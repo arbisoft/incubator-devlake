@@ -18,6 +18,7 @@ limitations under the License.
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -208,6 +209,18 @@ func PostReplay(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, erro
 	return &plugin.ApiResourceOutput{Body: queue, Status: http.StatusCreated}, nil
 }
 
+func CancelReplay(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	id, err := parseUintParam(input.Params["replayId"], "otel replay id")
+	if err != nil {
+		return nil, err
+	}
+	view, err := service.CancelOtelReplay(input.User, id)
+	if err != nil {
+		return codedError(err)
+	}
+	return &plugin.ApiResourceOutput{Body: view, Status: http.StatusOK}, nil
+}
+
 func ListReplays(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 	page, err := parsePositiveQuery(input.Query, "page", 1)
 	if err != nil {
@@ -264,9 +277,13 @@ func ValidateProjectRemoval(input *plugin.ApiResourceInput) (*plugin.ApiResource
 }
 
 func parseId(raw string) (uint64, errors.Error) {
+	return parseUintParam(raw, "otel connection id")
+}
+
+func parseUintParam(raw, label string) (uint64, errors.Error) {
 	id, err := strconv.ParseUint(raw, 10, 64)
 	if err != nil {
-		return 0, errors.BadInput.Wrap(err, "bad otel connection id format supplied")
+		return 0, errors.BadInput.Wrap(err, fmt.Sprintf("bad %s format supplied", label))
 	}
 	return id, nil
 }

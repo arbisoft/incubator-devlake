@@ -33,6 +33,7 @@ const (
 
 	OtelAuditActionOrganizationRebind = "organization_rebind"
 	OtelAuditActionReplayRequested    = "replay_requested"
+	OtelAuditActionReplayCancelled    = "replay_cancelled"
 )
 
 // The status lifecycle shared by the raw metric and log batch tables.

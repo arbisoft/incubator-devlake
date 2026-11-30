@@ -94,3 +94,10 @@ func TestCodedErrorLeavesAnUncodedErrorAlone(t *testing.T) {
 		t.Fatalf("codedError() = %+v, %v; want a nil output and the original error", output, got)
 	}
 }
+
+func TestCancelReplayRejectsABadId(t *testing.T) {
+	_, err := CancelReplay(&plugin.ApiResourceInput{Params: map[string]string{"replayId": "abc"}})
+	if err == nil || err.GetType() != errors.BadInput {
+		t.Fatalf("CancelReplay() error = %v, want BadInput", err)
+	}
+}
