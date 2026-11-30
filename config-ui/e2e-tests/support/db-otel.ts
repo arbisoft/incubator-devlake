@@ -39,6 +39,7 @@ export interface OtelReplayRow {
   kind: OtelReplayKind;
   status: string;
   requestedBy: string | null;
+  errorMessage: string | null;
   rangeStart: string;
   rangeEnd: string;
 }
@@ -82,14 +83,22 @@ export function otelAuditEvents(connectionId: number): OtelAuditRow[] {
   }));
 }
 
+// Audit actions recorded after the mark, oldest first, whatever connection they belong to.
+export function otelAuditActionsAfter(auditId: number): string[] {
+  return sqlRows(`SELECT action FROM ${AUDIT_TABLE} WHERE id > ${Number(auditId)} ORDER BY id;`).map(
+    ([action]) => action,
+  );
+}
+
 function replayRows(where: string): OtelReplayRow[] {
   return sqlRows(
-    `SELECT id, kind, status, requested_by, DATE_FORMAT(range_start, '%Y-%m-%d'), DATE_FORMAT(range_end, '%Y-%m-%d') FROM ${REPLAY_TABLE} ${where} ORDER BY id;`,
-  ).map(([id, kind, status, requestedBy, rangeStart, rangeEnd]) => ({
+    `SELECT id, kind, status, requested_by, error_message, DATE_FORMAT(range_start, '%Y-%m-%d'), DATE_FORMAT(range_end, '%Y-%m-%d') FROM ${REPLAY_TABLE} ${where} ORDER BY id;`,
+  ).map(([id, kind, status, requestedBy, errorMessage, rangeStart, rangeEnd]) => ({
     id: Number(id),
     kind: kind as OtelReplayKind,
     status,
     requestedBy: sqlNullable(requestedBy),
+    errorMessage: sqlNullable(errorMessage),
     rangeStart,
     rangeEnd,
   }));

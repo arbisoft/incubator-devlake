@@ -19,7 +19,9 @@
 import { HttpStatusCode } from 'axios';
 
 import { OTEL_ERROR_CODE, OTEL_REPLAY_KIND, OTEL_REPLAY_STATE } from '@/api/otel/constants';
-import type { OtelReplayKind, OtelReplayRange } from '@/api/otel/types';
+import type { OtelReplayKind, OtelReplayRange, OtelReplayState } from '@/api/otel/types';
+import { CONFIRM_TONE } from '@/ui/confirm-modal/constants';
+import type { ConfirmConfig } from '@/ui/types';
 import { formatPlural } from '@/utils/text';
 
 export const REPLAY_DAY_FORMAT = 'YYYY-MM-DD';
@@ -33,7 +35,14 @@ export const REPLAY_COLUMN = {
   STATUS: 'status',
   BATCHES: 'batches',
   ERROR: 'error',
+  ACTIONS: 'actions',
 } as const;
+
+export const CANCELLABLE_REPLAY_STATES: readonly OtelReplayState[] = [
+  OTEL_REPLAY_STATE.PENDING,
+  OTEL_REPLAY_STATE.WAITING,
+  OTEL_REPLAY_STATE.PROCESSING,
+];
 
 export const REPLAY_COPY = {
   rebindAction: (name: string) => `Change organization for ${name}`,
@@ -53,7 +62,18 @@ export const REPLAY_COPY = {
     status: 'Status',
     batches: 'Replayed / skipped',
     error: 'Error',
+    actions: 'Actions',
   },
+  cancel: 'Cancel',
+  cancelFor: (days: string, kind: string) => `Cancel the ${kind.toLowerCase()} rebuild for ${days}`,
+  cancelConfirm: {
+    tone: CONFIRM_TONE.DANGER,
+    title: (name: string) => `Cancel the rebuild for ${name}?`,
+    description: () =>
+      'A day already being rebuilt finishes first; nothing after it is rebuilt. You can queue the days again later.',
+    confirm: 'Cancel rebuild',
+  } satisfies ConfirmConfig,
+  cancelled: (name: string) => `Rebuild cancelled for ${name}.`,
   batches: (replayed: number, skipped: number) => `${replayed} / ${skipped}`,
   kind: {
     [OTEL_REPLAY_KIND.METRICS]: 'Metrics',
@@ -89,6 +109,9 @@ export const REPLAY_COPY = {
       "Some of these days can't be rebuilt. Pick days from the connection's first day, within the last 90 days, up to today (UTC).",
     rebindFailed: 'Unable to change the organization. Please try again.',
     replayFailed: 'Unable to queue the rebuild. Please try again.',
+    cancelFinished: 'This rebuild already finished. Refresh the list.',
+    cancelMissing: 'This rebuild no longer exists. Refresh the list.',
+    cancelFailed: 'Unable to cancel the rebuild. Please try again.',
   },
 };
 
@@ -102,4 +125,9 @@ export const REBIND_ERROR_MAP: Record<string, string> = {
 export const REPLAY_ERROR_MAP: Record<string, string> = {
   [HttpStatusCode.BadRequest]: REPLAY_COPY.errors.replay,
   [HttpStatusCode.NotFound]: REPLAY_COPY.errors.connectionMissing,
+};
+
+export const CANCEL_REPLAY_ERROR_MAP: Record<string, string> = {
+  [HttpStatusCode.NotFound]: REPLAY_COPY.errors.cancelMissing,
+  [OTEL_ERROR_CODE.REPLAY_FINISHED]: REPLAY_COPY.errors.cancelFinished,
 };
