@@ -3436,7 +3436,7 @@
         "spec": {
           "id": 26,
           "title": "Lead time for changes",
-          "description": "DORA's lead time for changes for pull requests shipped by these pipelines: from the pull request's first commit to the end of the production deployment that included it, median and p90 per bucket of deployment end. DORA counts pipelines shown here as Production or Not set, so with Environment = All this also includes non-production deployments. Needs the project's repositories in DevLake and DORA turned on.",
+          "description": "DORA's lead time for changes for pull requests shipped by these pipelines: from the pull request's first commit to the end of the production deployment that included it, median and p90 per bucket of deployment end. DORA counts pipelines shown here as Production or Not set; pipelines shown as Non-production have no lead time. Needs the project's repositories in DevLake and DORA turned on.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

@@ -2063,7 +2063,7 @@
         "spec": {
           "id": 16,
           "title": "By compute type",
-          "description": "CodeBuild builds, billed minutes and cost per compute type, in the range. Per minute is the average list price paid. Builds and actions with no list price are left out.",
+          "description": "CodeBuild builds, billed minutes and cost per compute type, in the range. Per minute is the average list price paid. Cost and Per minute leave out builds with no list price.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
