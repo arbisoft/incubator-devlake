@@ -862,3 +862,20 @@ func TestCancelReplayReleasesAProcessingRequest(t *testing.T) {
 	require.Nil(t, rows[0].LeaseOwner)
 	require.Zero(t, rows[0].ReplayedBatches)
 }
+
+func TestLiveConversionCommitsWhenEveryBatchOutlastsItsLease(t *testing.T) {
+	w := newWorld(t)
+	fixture := w.seedBase(w.day(-3))
+	w.seedLogBatches(baseLayout, w.day(-2), w.day(-1), w.today)
+	current := time.Now().UTC()
+	clock := func() time.Time {
+		current = current.Add(31 * time.Second)
+		return current
+	}
+	require.NoError(t, w.drainer.DrainWithClock(clock))
+
+	require.Zero(t, w.count(&models.OtelMetricBatch{}, "status <> ? OR attempt_count <> 1", models.OtelBatchStatusProcessed))
+	require.Zero(t, w.count(&models.OtelLogBatch{}, "status <> ? OR attempt_count <> 1", models.OtelBatchStatusProcessed))
+	requireFilled(t, w.factsOf(fixture.b.ID))
+	require.NotEmpty(t, w.logFactsOf(fixture.b.ID, orgB).Prompt)
+}
