@@ -203,15 +203,15 @@ func isBatchClaimable(status string, leaseUntil, nextAttemptAt *time.Time, now t
 	}
 }
 
-// commitInLease verifies the batch lease under lock, runs apply and marks the batch
-// processed in one transaction. diag carries the skip diagnostics recorded on the
-// processed batch.
+// commitInLease verifies under lock that this worker still owns the batch (a reclaim writes a
+// new owner; an expired lease alone does not stop it), runs apply and marks the batch processed
+// in one transaction. diag carries the skip diagnostics recorded on the processed batch.
 func (c *rawConverter) commitInLease(lease *batchLease, diag *preparedBatch, apply func(dal.Transaction) error) error {
 	label := rawBatchLabel(lease.table)
 	tx := c.db.Begin()
 	if err := tx.First(lease.table,
 		dal.Select("id"),
-		dal.Where("id = ? AND status = ? AND lease_owner = ? AND lease_until > ?", lease.id, lease.status, lease.owner, c.now().UTC()),
+		dal.Where("id = ? AND status = ? AND lease_owner = ?", lease.id, lease.status, lease.owner),
 		dal.Lock(true, false),
 	); err != nil {
 		c.rollback(tx)
