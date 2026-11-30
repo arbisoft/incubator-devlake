@@ -170,6 +170,7 @@ describe('OtelReplays', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: cancelLabel(target) }));
     expect(await screen.findByRole('dialog', { name: REPLAY_COPY.cancelConfirm.title(name) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: REPLAY_COPY.keepRebuild })).toBeTruthy();
     const listCalls = otel.listReplays.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: REPLAY_COPY.cancelConfirm.confirm }));
 
