@@ -593,3 +593,34 @@ func TestRebindRequeuesLogBatchesForTheReboundTeam(t *testing.T) {
 	require.Positive(t, replays[len(replays)-1].ReplayedBatches)
 	require.Equal(t, reboundR, w.logFactsOf(fixture.a.ID, orgR))
 }
+
+func TestReplayCompletesWhenEveryStepOutlastsTheLease(t *testing.T) {
+	w := newWorld(t)
+	fixture, _, _ := w.reboundBase()
+	before := []facts{w.factsOf(fixture.a.ID), w.factsOf(fixture.b.ID), w.factsOf(fixture.c.ID)}
+
+	newestMetrics := func() models.OtelReplayRequest {
+		requests := snapshot[models.OtelReplayRequest](w, "id", "kind = ?", models.OtelReplayKindMetrics)
+		require.NotEmpty(t, requests)
+		return requests[len(requests)-1]
+	}
+
+	_, err := service.CreateOtelReplay(e2eUser, &service.OtelReplayInput{OtelReplayRange: w.replayDates(-2, -1)})
+	require.NoError(t, err)
+	w.drainNow()
+	want := newestMetrics().ReplayedBatches
+	require.Positive(t, want)
+
+	_, err = service.CreateOtelReplay(e2eUser, &service.OtelReplayInput{OtelReplayRange: w.replayDates(-2, -1)})
+	require.NoError(t, err)
+	current := time.Now().UTC()
+	clock := func() time.Time {
+		current = current.Add(31 * time.Second)
+		return current
+	}
+	require.NoError(t, w.drainer.DrainWithClock(clock))
+
+	w.requireReplaysCompleted()
+	require.Equal(t, want, newestMetrics().ReplayedBatches)
+	require.Equal(t, before, []facts{w.factsOf(fixture.a.ID), w.factsOf(fixture.b.ID), w.factsOf(fixture.c.ID)})
+}
