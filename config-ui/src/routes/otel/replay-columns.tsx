@@ -25,7 +25,7 @@ import { COMMON_COPY } from '@/ui/constants';
 
 import { CANCELLABLE_REPLAY_STATES, REPLAY_COLUMN, REPLAY_COPY } from './replay-constants';
 import { REPLAY_STATE_TONE } from './tones';
-import { formatReplayDays } from './utils';
+import { formatReplayDays, formatReplayName } from './utils';
 
 export const getReplayColumns = (onCancel: (replay: OtelReplay) => void): TableColumnsType<OtelReplay> => [
   {
@@ -86,10 +86,7 @@ export const getReplayColumns = (onCancel: (replay: OtelReplay) => void): TableC
     align: 'right',
     render: (_, replay) => {
       if (!CANCELLABLE_REPLAY_STATES.includes(replay.state)) return COMMON_COPY.emptyValue;
-      const label = REPLAY_COPY.cancelFor(
-        formatReplayDays(replay.rangeStart, replay.rangeEnd),
-        REPLAY_COPY.kind[replay.kind],
-      );
+      const label = REPLAY_COPY.cancelFor(formatReplayName(replay));
       return (
         <Tooltip title={label}>
           <Button size="small" danger aria-label={label} onClick={() => onCancel(replay)}>

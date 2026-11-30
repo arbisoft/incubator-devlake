@@ -65,12 +65,13 @@ export const REPLAY_COPY = {
     actions: 'Actions',
   },
   cancel: 'Cancel',
-  cancelFor: (days: string, kind: string) => `Cancel the ${kind.toLowerCase()} rebuild for ${days}`,
+  replayName: (kind: OtelReplayKind, days: string) => `${REPLAY_COPY.kind[kind].toLowerCase()} for ${days}`,
+  cancelFor: (name: string) => `Cancel the rebuild for ${name}`,
   cancelConfirm: {
     tone: CONFIRM_TONE.DANGER,
     title: (name: string) => `Cancel the rebuild for ${name}?`,
     description: () =>
-      'A day already being rebuilt finishes first; nothing after it is rebuilt. You can queue the days again later.',
+      'A day already being saved finishes first; no further days are rebuilt. You can queue the days again later.',
     confirm: 'Cancel rebuild',
   } satisfies ConfirmConfig,
   cancelled: (name: string) => `Rebuild cancelled for ${name}.`,
