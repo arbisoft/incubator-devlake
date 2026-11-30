@@ -28,7 +28,7 @@ import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 import { silenceFeedback } from './components/__tests__/modal-test-utils';
 import { CANCELLABLE_REPLAY_STATES, REPLAY_COPY } from './replay-constants';
 import { OtelReplays } from './replays';
-import { formatReplayDays, formatReplayName } from './utils';
+import { formatReplayName } from './utils';
 
 vi.mock('@/api', () => ({ default: { otel: { listReplays: vi.fn(), createReplay: vi.fn(), cancelReplay: vi.fn() } } }));
 
@@ -50,8 +50,7 @@ const replay = (overrides: Partial<OtelReplay>): OtelReplay => ({
   ...overrides,
 });
 
-const cancelLabel = ({ rangeStart, rangeEnd, kind }: OtelReplay) =>
-  REPLAY_COPY.cancelFor(formatReplayDays(rangeStart, rangeEnd), REPLAY_COPY.kind[kind]);
+const cancelLabel = (replay: OtelReplay) => REPLAY_COPY.cancelFor(formatReplayName(replay));
 
 const MULTI_DAY_RANGE = '2026-10-01 – 2026-10-19';
 

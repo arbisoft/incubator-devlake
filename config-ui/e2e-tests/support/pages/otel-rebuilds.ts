@@ -263,7 +263,7 @@ export class OtelRebuildsTable {
 
   // The name the cancel dialog and toast give a single-day rebuild.
   cancelName(day: string, kind: OtelReplayKind = OTEL_REPLAY_KIND.METRICS): string {
-    return `${REPLAY_COPY.kind[kind].toLowerCase()} for ${day}`;
+    return REPLAY_COPY.replayName(kind, day);
   }
 
   cancelConfirmDialog(name: string): Locator {

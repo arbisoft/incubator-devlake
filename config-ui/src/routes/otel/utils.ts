@@ -250,4 +250,4 @@ export const formatReplayName = ({
   rangeStart,
   rangeEnd,
 }: Pick<OtelReplay, 'kind' | 'rangeStart' | 'rangeEnd'>) =>
-  `${REPLAY_COPY.kind[kind].toLowerCase()} for ${formatReplayDays(rangeStart, rangeEnd)}`;
+  REPLAY_COPY.replayName(kind, formatReplayDays(rangeStart, rangeEnd));
