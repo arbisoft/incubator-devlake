@@ -25,6 +25,7 @@ import {
   type OtelConnection,
   type OtelConnectionResponse,
   type OtelIngestionStatus,
+  type OtelReplay,
   type OtelReplayQueue,
   type OtelReplayRange,
 } from '@/api/otel';
@@ -46,6 +47,7 @@ import {
   SECONDS_PER_MINUTE,
 } from './constants';
 import {
+  CANCEL_REPLAY_ERROR_MAP,
   ORGANIZATION_ID_PATTERN,
   REBIND_ERROR_MAP,
   REPLAY_COPY,
@@ -239,3 +241,13 @@ export const getOtelRebindError = (error: unknown) =>
 
 export const getOtelReplayError = (error: unknown) =>
   toUserMessage(error, REPLAY_ERROR_MAP, REPLAY_COPY.errors.replayFailed);
+
+export const getOtelCancelReplayError = (error: unknown) =>
+  toUserMessage(error, CANCEL_REPLAY_ERROR_MAP, REPLAY_COPY.errors.cancelFailed);
+
+export const formatReplayName = ({
+  kind,
+  rangeStart,
+  rangeEnd,
+}: Pick<OtelReplay, 'kind' | 'rangeStart' | 'rangeEnd'>) =>
+  `${REPLAY_COPY.kind[kind].toLowerCase()} for ${formatReplayDays(rangeStart, rangeEnd)}`;
