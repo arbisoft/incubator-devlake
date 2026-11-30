@@ -88,7 +88,7 @@ export const OtelReplays = ({ version }: OtelReplaysProps) => {
           empty={{ ...empty, ...(failed && { title: REPLAY_COPY.unavailable }), size: EMPTY_STATE_SIZE.SECTION }}
         />
       </SectionCard>
-      <ConfirmModal {...confirmProps} />
+      <ConfirmModal {...confirmProps} cancelLabel={REPLAY_COPY.keepRebuild} />
       <ReplayModal open={open} onClose={() => setOpen(false)} onQueued={refresh} />
     </>
   );

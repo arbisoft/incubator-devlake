@@ -74,6 +74,7 @@ export const REPLAY_COPY = {
       'A day already being saved finishes first; no further days are rebuilt. You can queue the days again later.',
     confirm: 'Cancel rebuild',
   } satisfies ConfirmConfig,
+  keepRebuild: 'Keep rebuild',
   cancelled: (name: string) => `Rebuild cancelled for ${name}.`,
   batches: (replayed: number, skipped: number) => `${replayed} / ${skipped}`,
   kind: {
