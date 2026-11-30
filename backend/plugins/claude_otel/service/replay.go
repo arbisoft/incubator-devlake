@@ -101,22 +101,16 @@ func (c *rawConverter) claimNextReplay() (*models.OtelReplayRequest, string, boo
 	return request, leaseOwner, true, nil
 }
 
-// renewReplayLease renews the replay request's own row lease and, just as importantly,
-// re-verifies this worker still holds the converter's singleton global lease. A replay's
-// request-row lease and the global converter lease used to be independent: a replay running
-// longer than converterLeaseDuration kept its own lease fresh indefinitely while the global
-// lease silently expired underneath it, letting another replica take over global leadership
-// and start live-converting the same date range while the original replay was still running.
-// Requiring both here makes a replay abort as soon as leadership actually changes, instead of
-// only failing (or, before this fix, not failing at all) once it reaches commitReplay.
+// renewReplayLease extends the request lease while this worker still owns the processing request
+// and the converter lease; an expired timestamp alone does not stop it, a takeover or cancel does.
 func (c *rawConverter) renewReplayLease(requestID uint64, leaseOwner string) error {
 	now := c.now().UTC()
 	if err := c.db.UpdateColumn(&models.OtelReplayRequest{}, "lease_until", now.Add(converterLeaseDuration),
-		dal.Where("id = ? AND status = ? AND lease_owner = ? AND lease_until > ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner, now)); err != nil {
+		dal.Where("id = ? AND status = ? AND lease_owner = ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner)); err != nil {
 		return fmt.Errorf("renew replay request lease: %w", err)
 	}
 	request := &models.OtelReplayRequest{}
-	if err := c.db.First(request, dal.Where("id = ? AND status = ? AND lease_owner = ? AND lease_until > ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner, now)); err != nil {
+	if err := c.db.First(request, dal.Where("id = ? AND status = ? AND lease_owner = ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner)); err != nil {
 		if c.db.IsErrorNotFound(err) {
 			return errReplayLeaseLost
 		}
@@ -146,20 +140,14 @@ func (c *rawConverter) renewReplayLeaseIfDue(requestID uint64, leaseOwner string
 	return nil
 }
 
-// verifyConverterLease re-checks, inside the caller's already-open transaction, that this
-// worker still holds the singleton converter lease, and holds a row lock on it until that
-// transaction commits or rolls back. A replay's own request-row lease can outlive the global
-// lease that originally elected this worker; without this, a replica that lost global
-// leadership mid-replay could still commit a delete-and-replace of the range after a new
-// leader had already written live facts into it. Locking the row (rather than only reading
-// it) also blocks a concurrent acquireLease() from taking over for the short window this
-// transaction is writing, so the two can never interleave.
+// verifyConverterLease locks the converter lease row in tx and fails when another worker owns it;
+// the lock keeps a takeover out until tx ends.
 func (c *rawConverter) verifyConverterLease(tx dal.Transaction) error {
 	lease := &models.OtelConverterLease{}
 	if err := tx.First(lease, dal.Where("name = ?", converterLeaseName), dal.Lock(true, false)); err != nil {
 		return fmt.Errorf("verify Claude Code OTel converter lease before replay commit: %w", err)
 	}
-	if lease.Owner != c.workerID || !lease.LeaseUntil.After(c.now().UTC()) {
+	if lease.Owner != c.workerID {
 		return errReplayLeaseLost
 	}
 	return nil
@@ -419,12 +407,12 @@ func (c *rawConverter) commitReplayDay(requestID uint64, leaseOwner string, dayS
 	return nil
 }
 
-// lockReplayLeases locks the replay request row inside tx and verifies that this worker
-// still holds both the request lease and the converter lease. The caller rolls back on error.
+// lockReplayLeases locks the replay request row inside tx and verifies this worker still owns
+// the processing request and the converter lease. The caller rolls back on error.
 func (c *rawConverter) lockReplayLeases(tx dal.Transaction, requestID uint64, leaseOwner string) error {
 	request := &models.OtelReplayRequest{}
 	if err := tx.First(request,
-		dal.Where("id = ? AND status = ? AND lease_owner = ? AND lease_until > ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner, c.now().UTC()),
+		dal.Where("id = ? AND status = ? AND lease_owner = ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner),
 		dal.Lock(true, false),
 	); err != nil {
 		if tx.IsErrorNotFound(err) {

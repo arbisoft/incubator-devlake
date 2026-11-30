@@ -1311,3 +1311,35 @@ func TestExpectOrganizationRejectsTwoOrganizationsForOneConnection(t *testing.T)
 		t.Fatalf("expectOrganization() = %v (code %s, permanent %t); want a retryable %s", err, code, permanent, errorOrganizationMismatch)
 	}
 }
+
+func TestVerifyConverterLeaseFencesOnOwner(t *testing.T) {
+	now := time.Date(2026, 9, 15, 10, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		owner      string
+		leaseUntil time.Time
+		wantLost   bool
+	}{
+		{name: "own expired lease keeps running", owner: "first-converter", leaseUntil: now.Add(-time.Minute)},
+		{name: "taken over lease stops", owner: "second-converter", leaseUntil: now.Add(time.Minute), wantLost: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			transaction := dalmocks.NewTransaction(t)
+			transaction.EXPECT().First(mock.AnythingOfType("*models.OtelConverterLease"), mock.Anything, mock.Anything).Run(
+				func(lease interface{}, _ ...dal.Clause) {
+					lease.(*models.OtelConverterLease).Owner = tc.owner
+					lease.(*models.OtelConverterLease).LeaseUntil = tc.leaseUntil
+				},
+			).Return(nil)
+			converter := newRawConverter(dalmocks.NewDal(t), nil)
+			converter.workerID = "first-converter"
+			converter.now = func() time.Time { return now }
+
+			err := converter.verifyConverterLease(transaction)
+			if tc.wantLost != stdErrors.Is(err, errReplayLeaseLost) || (!tc.wantLost && err != nil) {
+				t.Fatalf("verifyConverterLease() error = %v, wantLost %v", err, tc.wantLost)
+			}
+		})
+	}
+}
