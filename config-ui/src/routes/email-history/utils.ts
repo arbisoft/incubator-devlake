@@ -23,7 +23,7 @@ import { STATUS_TONE, type ListQuery } from '@/ui';
 import type { StatusTone } from '@/ui/types';
 
 import { COPY, DRIVER_LOG, EMAIL_STATUS, EMAIL_TEMPLATE, RECIPIENTS_SHOWN } from './constants';
-import type { EmailHistoryItem, EmailStatus, HistoryFilters, HistorySortKey, MailStatus } from './types';
+import type { EmailHistoryItem, EmailStatus, EmailTemplate, HistoryFilters, HistorySortKey, MailStatus } from './types';
 
 const orUndefined = (value: string) => (value === '' ? undefined : value);
 
@@ -52,7 +52,7 @@ export const getStatusTone = (status: string): StatusTone => statusMeta(status)?
 export const getStatusLabel = (status: string) => statusMeta(status)?.label ?? status;
 
 export const getTemplateLabel = (template: string) =>
-  Object.hasOwn(EMAIL_TEMPLATE, template) ? EMAIL_TEMPLATE[template as keyof typeof EMAIL_TEMPLATE].label : template;
+  Object.hasOwn(EMAIL_TEMPLATE, template) ? EMAIL_TEMPLATE[template as EmailTemplate].label : template;
 
 // summarizeRecipients shows the first few addresses and counts the rest.
 export const summarizeRecipients = (recipients: string[]) => ({

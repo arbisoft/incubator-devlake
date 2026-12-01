@@ -16,9 +16,16 @@
  *
  */
 
-import type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, HistorySortKey, MailStatus } from '@/api/mail';
+import type {
+  EmailHistoryDetail,
+  EmailHistoryItem,
+  EmailStatus,
+  EmailTemplate,
+  HistorySortKey,
+  MailStatus,
+} from '@/api/mail';
 
-export type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, HistorySortKey, MailStatus };
+export type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, EmailTemplate, HistorySortKey, MailStatus };
 
 export type HistoryFilters = {
   status: string;

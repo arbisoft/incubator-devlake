@@ -19,7 +19,7 @@
 import { STATUS_TONE } from '@/ui';
 import type { StatusTone } from '@/ui/types';
 
-import type { EmailStatus, HistoryFilters } from './types';
+import type { EmailStatus, EmailTemplate, HistoryFilters } from './types';
 
 export const HISTORY_COLUMN = {
   SENT_ON: 'sentOn',
@@ -52,7 +52,7 @@ export const EMAIL_TEMPLATE = {
   alert: { value: 'alert', label: 'Alert' },
   report: { value: 'report', label: 'Report' },
   project_invite: { value: 'project_invite', label: 'Project invite' },
-} as const satisfies Record<string, { value: string; label: string }>;
+} as const satisfies { [T in EmailTemplate]: { value: T; label: string } };
 
 // The mail driver that logs emails instead of sending them.
 export const DRIVER_LOG = 'log';

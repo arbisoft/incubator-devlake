@@ -22,7 +22,14 @@ import type { SortParams } from '../types';
 
 import type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, MailStatus, TestEmailResult } from './types';
 
-export type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, MailStatus, TestEmailResult } from './types';
+export type {
+  EmailHistoryDetail,
+  EmailHistoryItem,
+  EmailStatus,
+  EmailTemplate,
+  MailStatus,
+  TestEmailResult,
+} from './types';
 
 export type HistorySortKey = 'createdAt' | 'sentOn' | 'status' | 'template' | 'subject';
 
