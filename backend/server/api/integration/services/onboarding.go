@@ -61,8 +61,9 @@ type inviteStore interface {
 	Compliance(projectName string) (*repositories.Compliance, errors.Error)
 }
 
-// inviteMailer queues an email. mail.Service satisfies it.
+// inviteMailer checks and queues an email. mail.Service satisfies it.
 type inviteMailer interface {
+	CheckRecipient(email string) errors.Error
 	Send(req mailsvc.SendRequest) (*mailsvc.SendResult, errors.Error)
 }
 
@@ -154,6 +155,10 @@ func NewInviteSender(store inviteStore, mailer inviteMailer, linkBaseURL string,
 func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)
 	if err != nil {
+		return nil, err
+	}
+	// Before any query: the scorecard below is built for every project, and a mail that can't be sent needs none.
+	if err := s.mailer.CheckRecipient(email); err != nil {
 		return nil, err
 	}
 	stored, err := findProject(s.store, projectName)

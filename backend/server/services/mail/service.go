@@ -139,16 +139,15 @@ func (s *Service) Status() Status {
 // provider. It returns a Conflict error when mail is off, and a BadInput error when the request is
 // invalid or no recipient is left after filtering. Nothing is recorded in either case.
 func (s *Service) Send(req SendRequest) (*SendResult, errors.Error) {
-	if !s.cfg.Enabled {
-		return nil, errors.Conflict.New("mail is disabled")
+	if err := s.checkEnabled(); err != nil {
+		return nil, err
 	}
 	if err := validateRequest(req); err != nil {
 		return nil, err
 	}
-	recipients := filterRecipients(req.Recipients, s.cfg.AllowedDomains)
-	if len(recipients.Valid) == 0 {
-		return nil, errors.BadInput.New(fmt.Sprintf(
-			"no valid recipients: %d invalid, %d outside the allowed domains", len(recipients.Invalid), recipients.OutsideDomains))
+	recipients, err := s.deliverable(req.Recipients)
+	if err != nil {
+		return nil, err
 	}
 	rendered, err := s.renderer.Render(req.Template, req.Data)
 	if err != nil {
@@ -157,7 +156,7 @@ func (s *Service) Send(req SendRequest) (*SendResult, errors.Error) {
 	now := s.now().UTC()
 	row := &models.EmailHistory{
 		Sender:      s.cfg.FromAddress,
-		Recipients:  strings.Join(recipients.Valid, ","),
+		Recipients:  strings.Join(recipients, ","),
 		Subject:     rendered.Subject,
 		Content:     rendered.HTML,
 		TextContent: rendered.Text,
@@ -175,7 +174,35 @@ func (s *Service) Send(req SendRequest) (*SendResult, errors.Error) {
 		return nil, err
 	}
 	s.queue.Notify()
-	return &SendResult{ID: row.ID, Status: row.Status, Recipients: len(recipients.Valid)}, nil
+	return &SendResult{ID: row.ID, Status: row.Status, Recipients: len(recipients)}, nil
+}
+
+// CheckRecipient reports whether Send would accept email as the only recipient, without rendering or recording
+// anything. It returns the errors Send would: a Conflict error when mail is off, and a BadInput error when the
+// address is invalid or outside the allowed domains. Callers use it before building an email that is costly to build.
+func (s *Service) CheckRecipient(email string) errors.Error {
+	if err := s.checkEnabled(); err != nil {
+		return err
+	}
+	_, err := s.deliverable([]string{email})
+	return err
+}
+
+func (s *Service) checkEnabled() errors.Error {
+	if !s.cfg.Enabled {
+		return errors.Conflict.New("mail is disabled")
+	}
+	return nil
+}
+
+// deliverable returns the candidates mail may go to, or a BadInput error when none is left.
+func (s *Service) deliverable(candidates []string) ([]string, errors.Error) {
+	filtered := filterRecipients(candidates, s.cfg.AllowedDomains)
+	if len(filtered.Valid) == 0 {
+		return nil, errors.BadInput.New(fmt.Sprintf(
+			"no valid recipients: %d invalid, %d outside the allowed domains", len(filtered.Invalid), filtered.OutsideDomains))
+	}
+	return filtered.Valid, nil
 }
 
 // validateRequest checks that each value fits its history column.

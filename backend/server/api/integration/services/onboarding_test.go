@@ -87,11 +87,14 @@ func (f *fakeOnboarding) Compliance(string) (*repositories.Compliance, errors.Er
 	return &c, nil
 }
 
-// fakeMailer records the request and returns err or a queued result.
+// fakeMailer records the request and returns err or a queued result. CheckRecipient returns checkErr.
 type fakeMailer struct {
-	req *mailsvc.SendRequest
-	err errors.Error
+	req      *mailsvc.SendRequest
+	err      errors.Error
+	checkErr errors.Error
 }
+
+func (f *fakeMailer) CheckRecipient(string) errors.Error { return f.checkErr }
 
 func (f *fakeMailer) Send(req mailsvc.SendRequest) (*mailsvc.SendResult, errors.Error) {
 	f.req = &req
@@ -189,8 +192,7 @@ func TestInviteSenderSend(t *testing.T) {
 		{name: "no users row", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.userName = "" }), wantStatus: http.StatusNotFound, wantField: "user not found"},
 		{name: "recent invite lookup error", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.failOn = "RecentInvite" }), wantStatus: http.StatusInternalServerError},
 		{name: "scorecard error", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.failOn = "Compliance" }), wantStatus: http.StatusInternalServerError},
-		{name: "mail off", email: "lead@arbisoft.com", store: ready, mailErr: errors.Conflict.New("mail is disabled"), wantStatus: http.StatusConflict},
-		{name: "domain not allowed", email: "lead@client.example", store: ready, mailErr: errors.BadInput.New("no valid recipients"), wantStatus: http.StatusBadRequest},
+		{name: "queueing fails", email: "lead@arbisoft.com", store: ready, mailErr: errors.Default.New("insert email history row"), wantStatus: http.StatusInternalServerError},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -252,6 +254,34 @@ func TestInviteSenderDoesNotQueueARecentInviteAgain(t *testing.T) {
 	}
 	if want := now.Add(-15 * time.Minute); !store.recentSince.Equal(want) {
 		t.Errorf("RecentInvite since = %v, want %v", store.recentSince, want)
+	}
+}
+
+func TestInviteSenderChecksTheMailBeforeTheScorecard(t *testing.T) {
+	cases := []struct {
+		name     string
+		checkErr errors.Error
+		want     int
+	}{
+		{name: "mail off", checkErr: errors.Conflict.New("mail is disabled"), want: http.StatusConflict},
+		{name: "domain not allowed", checkErr: errors.BadInput.New("no valid recipients"), want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeOnboarding{storedProject: "Payments", hasAccess: true, userName: "Ali Khan"}
+			mailer := &fakeMailer{checkErr: tc.checkErr}
+			svc, err := NewInviteSender(store, mailer, "")
+			if err != nil {
+				t.Fatalf("NewInviteSender() error = %v", err)
+			}
+
+			_, err = svc.Send("Payments", "lead@arbisoft.com", "")
+
+			wantStatus(t, err, tc.want, "")
+			if store.complianceCalls != 0 || store.accessArgs != nil || mailer.req != nil {
+				t.Errorf("scorecard reads = %d, access args = %q, sent = %+v, want nothing done", store.complianceCalls, store.accessArgs, mailer.req)
+			}
+		})
 	}
 }
 

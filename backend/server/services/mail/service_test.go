@@ -156,6 +156,41 @@ func TestSendRefusesWithoutRecording(t *testing.T) {
 	}
 }
 
+func TestCheckRecipientRefusesWhatSendWould(t *testing.T) {
+	disabled := enabledConfig()
+	disabled.Enabled = false
+	cases := []struct {
+		name  string
+		cfg   Config
+		email string
+		kind  *errors.Type // nil: accepted
+		want  string
+	}{
+		{name: "allowed", cfg: enabledConfig(), email: "Ali@Arbisoft.com"},
+		{name: "mail off", cfg: disabled, email: "ali@arbisoft.com", kind: errors.Conflict, want: "mail is disabled"},
+		{name: "outside the allowed domains", cfg: enabledConfig(), email: "x@gmail.com", kind: errors.BadInput,
+			want: "no valid recipients: 0 invalid, 1 outside the allowed domains"},
+		{name: "not an address", cfg: enabledConfig(), email: "legacy", kind: errors.BadInput, want: "1 invalid"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, history, queue := newTestService(t, tc.cfg, "")
+
+			err := svc.CheckRecipient(tc.email)
+
+			if tc.kind == nil {
+				assert.Nil(t, err)
+			} else {
+				require.NotNil(t, err)
+				assert.Equal(t, tc.kind, err.GetType())
+				assert.Contains(t, err.Error(), tc.want)
+			}
+			assert.Empty(t, history.rows, "checking records nothing")
+			assert.Zero(t, queue.n)
+		})
+	}
+}
+
 func TestSendReturnsTheStoreError(t *testing.T) {
 	svc, history, queue := newTestService(t, enabledConfig(), "")
 	history.err = errors.Default.New("db down")
