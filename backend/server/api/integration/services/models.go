@@ -197,7 +197,8 @@ type AIMonthlyCost struct {
 	CostUSD      string `json:"estimatedCostUsd" example:"12.12764220"`
 }
 
-// ProjectUserMapping is the result of POST /integration/map-project-user. Each flag says whether that call changed it.
+// ProjectUserMapping is the result of POST /integration/map-project-user. Each flag says whether that call changed it,
+// as the call saw it: calls for the same user that run at once may each report a creation that happened only once.
 type ProjectUserMapping struct {
 	// ProjectName is the project's stored name.
 	ProjectName string `json:"projectName" example:"Payments"`

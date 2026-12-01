@@ -82,7 +82,7 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 
 // PostMapProjectUser gives a user access to a project.
 // @Summary Give a user access to a project
-// @Description Creates the user in DevLake's users table, or updates their name when it differs, and gives them access to the project, in one transaction. Calling it again is safe: the flags say what changed. Any email domain is accepted. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
+// @Description Creates the user in DevLake's users table, or updates their name when it differs, and gives them access to the project, in one transaction. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
 // @Tags framework/integration
 // @Accept json
 // @Produce json

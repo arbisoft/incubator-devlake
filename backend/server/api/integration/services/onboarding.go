@@ -93,7 +93,8 @@ func NewProjectAccess(store accessStore) (*ProjectAccess, errors.Error) {
 }
 
 // Map creates or renames the user with email and gives them access to projectName. Calling it again changes
-// nothing. It returns a BadInput error naming the field when input is invalid, and a NotFound error when the
+// nothing. The result's flags are this call's view: calls for the same user that run at once may each report
+// created while only one of their names is kept. It returns a BadInput error naming the field when input is invalid, and a NotFound error when the
 // project doesn't exist. Any email domain is accepted.
 func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMapping, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)

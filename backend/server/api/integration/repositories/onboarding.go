@@ -115,6 +115,12 @@ func (r *Onboarding) ProjectName(name string) (string, bool, errors.Error) {
 
 // MapUser creates or renames the users row the Integration Service owns for email, and gives email access to
 // projectName, in one transaction: either both are saved or neither is. projectName must be a stored name.
+//
+// Concurrent calls for one email leave the right rows, but their results can overstate what each one changed: each
+// may see no row and report it created, while the inserts after the first do nothing, names included. There is no
+// lock, because SELECT ... FOR UPDATE on a row that doesn't exist yet takes a gap lock in MySQL and can deadlock.
+//
+// The org plugin's users.csv upload deletes every users row, this one included. Calling MapUser again restores it.
 func (r *Onboarding) MapUser(email, name, projectName string) (result UserMapping, err errors.Error) {
 	tx := r.db.Begin()
 	defer func() {
