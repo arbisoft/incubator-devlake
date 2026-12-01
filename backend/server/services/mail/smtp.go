@@ -23,6 +23,7 @@ import (
 	"crypto/x509"
 	goerrors "errors"
 	"fmt"
+	"io"
 	"net"
 	"net/textproto"
 	"strings"
@@ -130,7 +131,8 @@ func NewSMTPMailer(cfg SMTPConfig, opts ...SMTPOption) (*SMTPMailer, errors.Erro
 // copy, addressed only to them and sharing one Message-ID, so a server that rejects one address
 // doesn't stop the others: go-mail drops the whole transaction when any RCPT TO fails. When some
 // copies are delivered and others aren't, Send returns the Message-ID with a Partial error that
-// names the failed recipients.
+// names the failed recipients. The whole session ends when ctx is done, with a temporary error for the
+// copies the server hadn't accepted.
 func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Error) {
 	copies := make([]*gomail.Msg, 0, len(msg.To))
 	messageID := ""
@@ -149,12 +151,19 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	if len(copies) == 0 {
 		return "", errors.Default.Wrap(Permanent(goerrors.New("no recipients")), "build message: no recipients")
 	}
+	// go-mail uses ctx for the dial only. It reads the greeting, EHLO, STARTTLS and AUTH with no deadline,
+	// and later resets any deadline set on the connection. So the whole send is capped by closing the
+	// connection when ctx is done, which ends whatever read or write is blocked.
+	stop := make(chan struct{})
+	defer close(stop)
 	// a client per send keeps Send safe for concurrent use; go-mail clients hold connection state
 	var conn net.Conn
-	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		c, err := m.dial(ctx, network, addr)
+	dial := func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+		c, err := m.dial(dialCtx, network, addr)
 		if err == nil {
 			conn = c
+			// ctx, not dialCtx: go-mail cancels dialCtx as soon as the session is set up
+			go closeWhenDone(ctx, c, stop)
 		}
 		return c, err
 	}
@@ -210,6 +219,15 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 		return "", errors.Default.Wrap(Permanent(sendErr), "send through "+m.host+": "+strings.Join(reasons, "; "))
 	default:
 		return "", errors.Default.Wrap(sendErr, "send through "+m.host+": "+strings.Join(reasons, "; "))
+	}
+}
+
+// closeWhenDone closes conn if ctx is done before stop is closed. (context.AfterFunc needs Go 1.21.)
+func closeWhenDone(ctx context.Context, conn io.Closer, stop <-chan struct{}) {
+	select {
+	case <-ctx.Done():
+		_ = conn.Close() // the blocked call reports the error
+	case <-stop:
 	}
 }
 

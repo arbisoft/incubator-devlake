@@ -27,6 +27,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"io"
 	"math/big"
 	"net"
 	"strings"
@@ -36,6 +37,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/apache/incubator-devlake/core/errors"
 )
 
 const (
@@ -52,6 +55,8 @@ type fakeSMTP struct {
 	rejects   map[string]string // reply to RCPT TO for single addresses, checked after rcptReply
 	quitReply string            // reply to QUIT; empty means "221 bye"
 	rsetReply string            // reply to RSET; empty means "250 OK"
+	silent    bool              // accept the connection and never greet
+	stallAuth bool              // accept AUTH, then answer nothing more
 	ended     chan struct{}     // gets a value each time a session ends
 	wg        sync.WaitGroup
 
@@ -64,11 +69,15 @@ type fakeSMTP struct {
 	datas    []string // every message body, in order
 }
 
-func startFakeSMTP(t *testing.T, tlsConfig *tls.Config, rcptReply string) *fakeSMTP {
+// startFakeSMTP starts a fake server. setup changes it before it accepts its first connection.
+func startFakeSMTP(t *testing.T, tlsConfig *tls.Config, rcptReply string, setup ...func(*fakeSMTP)) *fakeSMTP {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	s := &fakeSMTP{t: t, ln: ln, tlsConfig: tlsConfig, rcptReply: rcptReply, ended: make(chan struct{}, 16)}
+	for _, change := range setup {
+		change(s)
+	}
 	s.wg.Add(1)
 	go s.serve()
 	t.Cleanup(func() {
@@ -109,6 +118,12 @@ func (s *fakeSMTP) session(conn net.Conn) {
 		}
 		_ = w.Flush()
 	}
+	// stall answers nothing more and returns once the client closes the connection
+	stall := func() { _, _ = io.Copy(io.Discard, r) }
+	if s.silent {
+		stall()
+		return
+	}
 	reply("220 fake ESMTP")
 	secure := false
 	for {
@@ -148,6 +163,10 @@ func (s *fakeSMTP) session(conn net.Conn) {
 			s.authUser, s.authPass = fields[1], fields[2]
 			s.mu.Unlock()
 			reply("235 2.7.0 Accepted")
+			if s.stallAuth {
+				stall()
+				return
+			}
 		case "RSET":
 			if s.rsetReply != "" {
 				reply(s.rsetReply)
@@ -381,6 +400,65 @@ func TestSMTPMailerSettingsTheServerCantMeetArePermanentAndCloseTheConnection(t 
 			}
 		})
 	}
+}
+
+func TestSMTPMailerAStalledServerEndsWhenTheContextDoes(t *testing.T) {
+	serverTLS, clientTLS := selfSignedTLS(t)
+	cases := []struct {
+		name  string
+		stall func(*fakeSMTP)
+	}{
+		{"never greets", func(s *fakeSMTP) { s.silent = true }},
+		{"stalls after AUTH", func(s *fakeSMTP) { s.stallAuth = true }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := startFakeSMTP(t, serverTLS, "", tc.stall)
+			m, err := NewSMTPMailer(SMTPConfig{
+				Host: "127.0.0.1", Port: srv.port(), Username: fakeUser, Password: fakePassword,
+				Security: SecurityStartTLS, Auth: AuthPlain, Timeout: 30 * time.Second,
+			}, WithTLSConfig(clientTLS))
+			require.Nil(t, err)
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+
+			done := make(chan errors.Error, 1)
+			go func() {
+				_, sendErr := m.Send(ctx, testMessage())
+				done <- sendErr
+			}()
+
+			select {
+			case sendErr := <-done:
+				require.NotNil(t, sendErr)
+				assert.False(t, IsPermanent(sendErr), "a stalled server may answer on the next try: %s", sendErr.Error())
+			case <-time.After(5 * time.Second):
+				t.Fatal("Send was still blocked long after its context ended")
+			}
+			select {
+			case <-srv.ended:
+			case <-time.After(2 * time.Second):
+				t.Fatal("the connection was left open")
+			}
+		})
+	}
+}
+
+func TestSMTPMailerALiveContextDoesNotCutTheSend(t *testing.T) {
+	srv := startFakeSMTP(t, nil, "")
+	m, err := NewSMTPMailer(SMTPConfig{Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone, Auth: AuthNone, Timeout: 5 * time.Second})
+	require.Nil(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	msg := testMessage()
+	msg.To = []string{"a@arbisoft.com", "b@arbisoft.com"}
+
+	_, sendErr := m.Send(ctx, msg)
+
+	require.Nil(t, sendErr)
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	assert.Len(t, srv.datas, 2)
 }
 
 func TestSMTPMailerSendsEachRecipientTheirOwnCopy(t *testing.T) {
