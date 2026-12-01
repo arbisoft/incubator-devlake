@@ -53,6 +53,10 @@ var authNotSupported = []error{
 // SMTP_SECURITY is starttls. go-mail has no sentinel error for it.
 const startTLSNotSupported = "does not support STARTTLS"
 
+// authNotOffered is go-mail's error for a server that offers no AUTH at all while SMTP_AUTH is set.
+// go-mail has no sentinel error for it.
+const authNotOffered = "does not support SMTP AUTH"
+
 // smtpAuthTypes maps SMTP_AUTH values to go-mail's auth types. AuthNone sends no AUTH command.
 var smtpAuthTypes = map[string]gomail.SMTPAuthType{
 	AuthPlain:   gomail.SMTPAuthPlain,
@@ -183,6 +187,10 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	// QUIT is sent on its own, after the copies. Once the server has accepted every copy, a failed QUIT
 	// can't undo the delivery, so its error is dropped: counting it would fail the email or send it again.
 	_ = client.CloseWithSMTPClient(session)
+	// go-mail's Quit leaves the connection open when QUIT fails or times out. Closing it twice is harmless.
+	if conn != nil {
+		_ = conn.Close()
+	}
 	if sendErr == nil {
 		return messageID, nil
 	}
@@ -276,7 +284,7 @@ func classify(ctx context.Context, err error) error {
 			return Permanent(err)
 		}
 	}
-	if strings.Contains(err.Error(), startTLSNotSupported) {
+	if strings.Contains(err.Error(), startTLSNotSupported) || strings.Contains(err.Error(), authNotOffered) {
 		return Permanent(err)
 	}
 	var recordErr tls.RecordHeaderError

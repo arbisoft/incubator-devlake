@@ -57,6 +57,8 @@ type fakeSMTP struct {
 	rsetReply string            // reply to RSET; empty means "250 OK"
 	silent    bool              // accept the connection and never greet
 	stallAuth bool              // accept AUTH, then answer nothing more
+	stallQuit bool              // never answer QUIT
+	noAuth    bool              // EHLO has no AUTH line
 	ended     chan struct{}     // gets a value each time a session ends
 	wg        sync.WaitGroup
 
@@ -139,7 +141,10 @@ func (s *fakeSMTP) session(conn net.Conn) {
 			if s.tlsConfig != nil && !secure {
 				lines = append(lines, "250-STARTTLS")
 			}
-			reply(append(lines, "250-AUTH PLAIN LOGIN", "250 8BITMIME")...)
+			if !s.noAuth {
+				lines = append(lines, "250-AUTH PLAIN LOGIN")
+			}
+			reply(append(lines, "250 8BITMIME")...)
 		case "STARTTLS":
 			reply("220 ready")
 			tlsConn := tls.Server(conn, s.tlsConfig)
@@ -207,6 +212,10 @@ func (s *fakeSMTP) session(conn net.Conn) {
 			s.mu.Unlock()
 			reply("250 OK queued")
 		case "QUIT":
+			if s.stallQuit {
+				stall()
+				return
+			}
 			if s.quitReply != "" {
 				reply(s.quitReply)
 				return
@@ -373,16 +382,18 @@ func TestSMTPMailerSettingsTheServerCantMeetArePermanentAndCloseTheConnection(t 
 		clientTLS *tls.Config
 		security  string
 		auth      string
+		noAuth    bool
 	}{
-		{"auth mechanism not offered", nil, clientTLS, SecurityNone, AuthCramMD5},
-		{"STARTTLS not offered", nil, clientTLS, SecurityStartTLS, AuthNone},
-		{"untrusted certificate", serverTLS, &tls.Config{ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12}, SecurityStartTLS, AuthNone},
-		{"wrong password", serverTLS, clientTLS, SecurityStartTLS, AuthPlain},
-		{"implicit TLS on a plain port", nil, clientTLS, SecurityTLS, AuthNone},
+		{"auth mechanism not offered", nil, clientTLS, SecurityNone, AuthCramMD5, false},
+		{"no AUTH offered at all", nil, clientTLS, SecurityNone, AuthPlain, true},
+		{"STARTTLS not offered", nil, clientTLS, SecurityStartTLS, AuthNone, false},
+		{"untrusted certificate", serverTLS, &tls.Config{ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12}, SecurityStartTLS, AuthNone, false},
+		{"wrong password", serverTLS, clientTLS, SecurityStartTLS, AuthPlain, false},
+		{"implicit TLS on a plain port", nil, clientTLS, SecurityTLS, AuthNone, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := startFakeSMTP(t, tc.serverTLS, "")
+			srv := startFakeSMTP(t, tc.serverTLS, "", func(s *fakeSMTP) { s.noAuth = tc.noAuth })
 			m, err := NewSMTPMailer(SMTPConfig{
 				Host: "127.0.0.1", Port: srv.port(), Username: fakeUser, Password: "wrong",
 				Security: tc.security, Auth: tc.auth, Timeout: 5 * time.Second,
@@ -441,6 +452,21 @@ func TestSMTPMailerAStalledServerEndsWhenTheContextDoes(t *testing.T) {
 				t.Fatal("the connection was left open")
 			}
 		})
+	}
+}
+
+func TestSMTPMailerClosesTheConnectionWhenQuitGetsNoReply(t *testing.T) {
+	srv := startFakeSMTP(t, nil, "", func(s *fakeSMTP) { s.stallQuit = true })
+	m, err := NewSMTPMailer(SMTPConfig{Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone, Auth: AuthNone, Timeout: 500 * time.Millisecond})
+	require.Nil(t, err)
+
+	_, sendErr := m.Send(context.Background(), testMessage())
+
+	require.Nil(t, sendErr, "the server accepted the copy, so a QUIT that times out doesn't fail the send")
+	select {
+	case <-srv.ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the connection was left open after QUIT timed out")
 	}
 }
 
