@@ -119,6 +119,20 @@ func (m *fakeMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	return "<id@fake>", nil
 }
 
+// stalledMailer blocks until the send's context is done, then fails with err.
+type stalledMailer struct {
+	err    error
+	onSend func()
+}
+
+func (m *stalledMailer) Send(ctx context.Context, _ *Message) (string, errors.Error) {
+	if m.onSend != nil {
+		m.onSend()
+	}
+	<-ctx.Done()
+	return "", errors.Default.Wrap(m.err, m.err.Error())
+}
+
 func queuedRow(id uint64) *models.EmailHistory {
 	return &models.EmailHistory{
 		ID: id, Sender: "devlake-alerts@arbisoft.com", Recipients: "a@arbisoft.com,b@arbisoft.com",
@@ -171,6 +185,50 @@ func TestWorkerSendBudgetUsesTheDefaultWithoutSMTPTimeout(t *testing.T) {
 	w.drain(context.Background())
 
 	assert.InDelta(t, 7*defaultTimeout, m.timeout, float64(500*time.Millisecond), "queuedRow has 2 recipients")
+}
+
+func TestWorkerSaysThatASendUsedUpItsBudget(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		status string
+		want   string
+	}{
+		{"the driver says timed out", goerrors.New("send through smtp.gmail.com: timed out"), models.EmailStatusQueued,
+			"send through smtp.gmail.com: timed out after 70ms"},
+		{"the driver says something else", goerrors.New("send through smtp.gmail.com: broken pipe"), models.EmailStatusQueued,
+			"send through smtp.gmail.com: broken pipe: timed out after 70ms"},
+		{"a partial send", Partial(goerrors.New("not delivered to 1 of 2 recipients through smtp.gmail.com: " +
+			"timed out, affected recipient(s): b@arbisoft.com")), models.EmailStatusSent,
+			"not delivered to 1 of 2 recipients through smtp.gmail.com: timed out after 70ms, affected recipient(s): b@arbisoft.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			row := queuedRow(1)
+			// 2 recipients: a budget of 7 x SMTP_TIMEOUT
+			w, err := NewWorker(&fakeQueue{rows: []*models.EmailHistory{row}}, &stalledMailer{err: tc.err},
+				Config{MaxRetries: 3, SMTP: SMTPConfig{Timeout: 10 * time.Millisecond}}, &recordingLogger{})
+			require.Nil(t, err)
+
+			w.drain(context.Background())
+
+			assert.Equal(t, tc.status, row.Status)
+			require.NotNil(t, row.ErrorMessage)
+			assert.Equal(t, tc.want, *row.ErrorMessage)
+		})
+	}
+}
+
+func TestWorkerShutdownIsNotATimeout(t *testing.T) {
+	row := queuedRow(1)
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &stalledMailer{err: goerrors.New("send through smtp.gmail.com: broken pipe"), onSend: cancel}
+	w, _ := newTestWorker(t, &fakeQueue{rows: []*models.EmailHistory{row}}, m, 3)
+
+	w.drain(ctx)
+
+	assert.Equal(t, models.EmailStatusQueued, row.Status)
+	assert.Equal(t, "send through smtp.gmail.com: broken pipe", *row.ErrorMessage)
 }
 
 // a slow server and a long list: every copy is within SMTP_TIMEOUT, so none may be cut off

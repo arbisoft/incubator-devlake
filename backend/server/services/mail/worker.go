@@ -21,6 +21,7 @@ import (
 	"context"
 	cryptorand "crypto/rand"
 	"encoding/hex"
+	goerrors "errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -248,12 +249,17 @@ func (w *Worker) process(ctx context.Context, row *models.EmailHistory) errors.E
 	// can't tell, and retrying can send the email twice. Delivery is at least once, never at most once.
 	sendCtx, cancel := context.WithTimeout(ctx, budget)
 	messageID, sendErr := w.mailer.Send(sendCtx, msg)
+	// a shutdown cancels ctx, so only the budget running out counts as a timeout
+	budgetSpent := ctx.Err() == nil && goerrors.Is(sendCtx.Err(), context.DeadlineExceeded)
 	cancel()
 	if sendErr != nil && !IsPartial(sendErr) && ctx.Err() != nil {
 		// shutting down: leave the row QUEUED for the next start, without spending an attempt
 		row.Attempts--
 	}
 	o := decide(row.Attempts, w.maxAttempts, sendErr, ctx.Err() != nil, w.now().UTC(), w.backoff)
+	if budgetSpent && sendErr != nil {
+		o.errorMessage = timeoutText(sendErr, budget)
+	}
 	apply(row, o, messageID)
 	if err := w.saveOutcome(row); err != nil {
 		return err
@@ -380,15 +386,37 @@ func apply(row *models.EmailHistory, o outcome, messageID string) {
 	}
 }
 
-// errorText is the readable reason kept on the row: the project error's own messages, without the
-// debug chain that Error() renders for logs.
+// timeoutText is errorText for a send that used up its budget: it says how long the send had, after the
+// driver's "timed out" when there is one.
+func timeoutText(err error, budget time.Duration) *string {
+	after := ": " + timedOutReason + " after " + budget.String()
+	msg := fullErrorText(err)
+	if strings.Contains(msg, ": "+timedOutReason) {
+		msg = strings.Replace(msg, ": "+timedOutReason, after, 1)
+	} else {
+		msg += after
+	}
+	return truncateErrorText(msg)
+}
+
+// errorText is the readable reason kept on the row.
 func errorText(err error) *string {
+	return truncateErrorText(fullErrorText(err))
+}
+
+// fullErrorText is the project error's own messages, without the debug chain that Error() renders for
+// logs.
+func fullErrorText(err error) string {
 	msg := err.Error()
 	if lakeErr := errors.AsLakeErrorType(err); lakeErr != nil {
 		if formatted := lakeErr.Messages().Format(); formatted != "" {
 			msg = formatted
 		}
 	}
+	return msg
+}
+
+func truncateErrorText(msg string) *string {
 	if runes := []rune(msg); len(runes) > maxErrorMessageLen {
 		msg = string(runes[:maxErrorMessageLen])
 	}

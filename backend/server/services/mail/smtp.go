@@ -38,6 +38,11 @@ import (
 // smtpPermanentCode is the first SMTP reply code that means "don't retry" (RFC 5321 §4.2.1).
 const smtpPermanentCode = 500
 
+// timedOutReason is the reason kept for a session or a copy that ran out of time. The connection's own
+// error then says things like "use of closed network connection", which hides why. The worker adds
+// how long the send had.
+const timedOutReason = "timed out"
+
 // authNotSupported are go-mail's errors for a server that doesn't offer the SMTP_AUTH mechanism.
 var authNotSupported = []error{
 	gomail.ErrPlainAuthNotSupported,
@@ -168,13 +173,15 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	defer close(stop)
 	// a client per send keeps Send safe for concurrent use; go-mail clients hold connection state
 	var conn net.Conn
+	var setupDeadline time.Time
 	dial := func(dialCtx context.Context, network, _ string) (net.Conn, error) {
 		// go-mail joins host and port with "%s:%d", which can't be dialed for an IPv6 address
 		c, err := m.dial(dialCtx, network, net.JoinHostPort(m.host, strconv.Itoa(m.port)))
 		if err == nil {
 			conn = c
 			// a server that never greets or stalls during the setup must not hold the send until ctx ends
-			_ = c.SetDeadline(time.Now().Add(m.timeout)) // if it can't be set, ctx still caps the send
+			setupDeadline = time.Now().Add(m.timeout)
+			_ = c.SetDeadline(setupDeadline) // if it can't be set, ctx still caps the send
 			// ctx, not dialCtx: go-mail cancels dialCtx as soon as the session is set up
 			go closeWhenDone(ctx, c, stop)
 		}
@@ -186,11 +193,13 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	}
 	session, err := client.DialToSMTPClientWithContext(ctx)
 	if err != nil {
+		stage := "could not connect"
 		// go-mail doesn't close the connection when EHLO, STARTTLS or AUTH fails, so it is closed here
 		if conn != nil {
 			_ = conn.Close()
+			stage = "SMTP session setup failed"
 		}
-		return "", errors.Default.Wrap(classify(ctx, err), "send through "+m.host+": dial failed: "+err.Error())
+		return "", errors.Default.Wrap(classify(ctx, err), "send through "+m.host+": "+stage+": "+failureReason(ctx, err))
 	}
 	sendErr := client.SendWithSMTPClient(session, copies...)
 	// QUIT is sent on its own, after the copies. Once the server has accepted every copy, a failed QUIT
@@ -206,8 +215,7 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	// go-mail sends RSET after each accepted copy and records a failed RSET as that copy's error, so a
 	// copy counts as failed only when the server didn't accept it. Sending an accepted copy again would
 	// duplicate it.
-	var failed []string
-	var reasons []string
+	var failed, reasons, timedOut []string
 	delivered := 0
 	allPermanent := true
 	for i, gm := range copies {
@@ -220,15 +228,28 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 		}
 		copyErr := gm.SendError()
 		failed = append(failed, msg.To[i])
-		reasons = append(reasons, copyErr.Error())
+		if why := failureReason(ctx, copyErr); why == timedOutReason {
+			timedOut = append(timedOut, msg.To[i])
+		} else {
+			reasons = append(reasons, why)
+		}
 		allPermanent = allPermanent && IsPermanent(classify(ctx, copyErr))
+	}
+	if len(timedOut) > 0 {
+		// one entry for all of them, first so the history table shows it
+		reasons = append([]string{timedOutReason + ", affected recipient(s): " + strings.Join(timedOut, ", ")}, reasons...)
 	}
 	switch {
 	case delivered == len(copies):
 		return messageID, nil
 	case len(failed) == 0:
-		// the session failed before any copy was tried: the connection check after dialing
-		return "", errors.Default.Wrap(classify(ctx, sendErr), "send through "+m.host+": "+sendErr.Error())
+		// the session failed before any copy was tried: the connection check after dialing, which still
+		// runs under the setup's deadline and doesn't say when that is what ended it
+		why := failureReason(ctx, sendErr)
+		if !time.Now().Before(setupDeadline) {
+			why = timedOutReason
+		}
+		return "", errors.Default.Wrap(classify(ctx, sendErr), "send through "+m.host+": "+why)
 	case delivered > 0:
 		return messageID, errors.Default.Wrap(Partial(sendErr), fmt.Sprintf("not delivered to %d of %d recipients through %s: %s",
 			len(failed), len(copies), m.host, strings.Join(reasons, "; ")))
@@ -237,6 +258,33 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	default:
 		return "", errors.Default.Wrap(sendErr, "send through "+m.host+": "+strings.Join(reasons, "; "))
 	}
+}
+
+// failureReason is the text kept for err. A server's reply is its own reason. Without one, running out
+// of time is reported as that, whether ctx's deadline closed the connection or the connection's own
+// deadline passed.
+func failureReason(ctx context.Context, err error) string {
+	if replyCode(err) > 0 {
+		return err.Error()
+	}
+	var netErr net.Error
+	if goerrors.Is(ctx.Err(), context.DeadlineExceeded) || (goerrors.As(err, &netErr) && netErr.Timeout()) {
+		return timedOutReason
+	}
+	return err.Error()
+}
+
+// replyCode is the SMTP reply code in err, or 0 when err isn't a server's reply.
+func replyCode(err error) int {
+	var sendErr *gomail.SendError
+	if goerrors.As(err, &sendErr) && sendErr.ErrorCode() > 0 {
+		return sendErr.ErrorCode()
+	}
+	var protoErr *textproto.Error
+	if goerrors.As(err, &protoErr) {
+		return protoErr.Code
+	}
+	return 0
 }
 
 // closeWhenDone closes conn if ctx is done before stop is closed. (context.AfterFunc needs Go 1.21.)

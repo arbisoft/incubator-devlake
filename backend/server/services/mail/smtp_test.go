@@ -476,6 +476,8 @@ func TestSMTPMailerAStalledServerEndsWhenTheContextDoes(t *testing.T) {
 			case sendErr := <-done:
 				require.NotNil(t, sendErr)
 				assert.False(t, IsPermanent(sendErr), "a stalled server may answer on the next try: %s", sendErr.Error())
+				assert.Contains(t, sendErr.Error(), "timed out")
+				assert.NotContains(t, sendErr.Error(), "dial failed")
 			case <-time.After(5 * time.Second):
 				t.Fatal("Send was still blocked long after its context ended")
 			}
@@ -515,6 +517,8 @@ func TestSMTPMailerAStalledSetupEndsAfterSMTPTimeout(t *testing.T) {
 			assert.Less(t, time.Since(start), 2*time.Second, "SMTP_TIMEOUT ends the setup, not the send's context")
 			assert.NoError(t, ctx.Err())
 			assert.False(t, IsPermanent(sendErr), "a stalled server may answer on the next try: %s", sendErr.Error())
+			assert.Contains(t, sendErr.Error(), "send through 127.0.0.1:")
+			assert.Contains(t, sendErr.Error(), "timed out")
 			select {
 			case <-srv.ended:
 			case <-time.After(2 * time.Second):
@@ -632,7 +636,25 @@ func TestSMTPMailerConnectionRefusedIsTemporary(t *testing.T) {
 
 	require.NotNil(t, sendErr)
 	assert.False(t, IsPermanent(sendErr))
-	assert.Contains(t, sendErr.Error(), "send through 127.0.0.1")
+	assert.Contains(t, sendErr.Error(), "send through 127.0.0.1: could not connect")
+}
+
+func TestSMTPMailerNamesTheRecipientsThatTimedOut(t *testing.T) {
+	srv := startFakeSMTP(t, nil, "", func(s *fakeSMTP) { s.rcptDelay = 400 * time.Millisecond })
+	m, err := NewSMTPMailer(SMTPConfig{Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone, Auth: AuthNone, Timeout: 5 * time.Second})
+	require.Nil(t, err)
+	msg := testMessage()
+	msg.To = []string{"a@arbisoft.com", "b@arbisoft.com", "c@arbisoft.com"}
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
+	defer cancel()
+
+	_, sendErr := m.Send(ctx, msg)
+
+	require.NotNil(t, sendErr)
+	assert.True(t, IsPartial(sendErr), sendErr.Error())
+	// the stored text; Error() also carries the connection's own error for the logs
+	assert.Equal(t, "not delivered to 2 of 3 recipients through 127.0.0.1: "+
+		"timed out, affected recipient(s): b@arbisoft.com, c@arbisoft.com", *errorText(sendErr))
 }
 
 func TestSMTPMailerRejectsABadMessageAsPermanent(t *testing.T) {
