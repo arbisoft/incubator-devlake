@@ -86,6 +86,7 @@ func mapUserMocks(mappingErr errors.Error) (*dalmocks.Dal, *dalmocks.Transaction
 	tx.On("All", mock.AnythingOfType("*[]crossdomain.User"), mock.Anything, mock.Anything).Return(nil)
 	tx.On("CreateIfNotExist", mock.AnythingOfType("*crossdomain.User")).Return(nil)
 	tx.On("Count", mock.Anything, mock.Anything).Return(int64(0), nil)
+	tx.On("Pluck", "user_login", mock.AnythingOfType("*[]string"), mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	tx.On("CreateIfNotExist", mock.AnythingOfType("*models.UserProjectMapping")).Return(mappingErr)
 	return db, tx
 }

@@ -160,7 +160,8 @@ func saveUser(tx dal.Transaction, email, name string) (created, renamed bool, er
 }
 
 // saveMapping adds the user_project_mapping row when it is missing. A row an admin stored with capital letters
-// counts as present, as in HasAccess, so the same person never gets a second row.
+// counts as present, as in HasAccess, so the same person never gets a second row. A new row uses the spelling the
+// login already has on other projects, because dashboards compare user_login with the Grafana login exactly.
 func saveMapping(tx dal.Transaction, email, projectName string) (bool, errors.Error) {
 	count, err := tx.Count(dal.From(&models.UserProjectMapping{}), dal.Where("LOWER(user_login) = ? AND project_name = ?", email, projectName))
 	if err != nil {
@@ -169,10 +170,33 @@ func saveMapping(tx dal.Transaction, email, projectName string) (bool, errors.Er
 	if count > 0 {
 		return false, nil
 	}
-	if err = tx.CreateIfNotExist(&models.UserProjectMapping{UserLogin: email, ProjectName: projectName}); err != nil {
+	login, err := storedLogin(tx, email)
+	if err != nil {
+		return false, err
+	}
+	if err = tx.CreateIfNotExist(&models.UserProjectMapping{UserLogin: login, ProjectName: projectName}); err != nil {
 		return false, errors.Default.Wrap(err, "create the project access")
 	}
 	return true, nil
+}
+
+// storedLogin returns email as user_project_mapping already spells it, or email itself when it has no row. When more
+// than one spelling is stored, the descending order picks the lowercase one if there is one.
+func storedLogin(tx dal.Transaction, email string) (string, errors.Error) {
+	var logins []string
+	err := tx.Pluck("user_login", &logins,
+		dal.From(&models.UserProjectMapping{}),
+		dal.Where("LOWER(user_login) = ?", email),
+		dal.Orderby("user_login DESC"),
+		dal.Limit(1),
+	)
+	if err != nil {
+		return "", errors.Default.Wrap(err, "look up the stored login")
+	}
+	if len(logins) == 0 {
+		return email, nil
+	}
+	return logins[0], nil
 }
 
 // HasAccess reports whether email is mapped to projectName. Logins stored with capital letters by an admin match too.

@@ -151,6 +151,32 @@ func TestOnboardingOnMySQL(t *testing.T) {
 		}
 	})
 
+	t.Run("MapUser spells a new mapping as the login is already stored", func(t *testing.T) {
+		const second = "Onboarding Second Project"
+		insert(t, tx,
+			&models.UserProjectMapping{UserLogin: "Lead@Example.invalid", ProjectName: "Other"},
+			&models.UserProjectMapping{UserLogin: "Both@Example.invalid", ProjectName: "Other"},
+			&models.UserProjectMapping{UserLogin: "both@example.invalid", ProjectName: second},
+		)
+		cases := []struct{ email, want string }{
+			{"lead@example.invalid", "Lead@Example.invalid"},
+			{"both@example.invalid", "both@example.invalid"},
+			{"fresh@example.invalid", "fresh@example.invalid"},
+		}
+		for _, tc := range cases {
+			got, err := repo.MapUser(tc.email, "Some Name", onboardingProject)
+			if err != nil || !got.AccessCreated {
+				t.Fatalf("MapUser(%q) = %+v, %v, want new access", tc.email, got, err)
+			}
+			var logins []string
+			err = tx.Pluck("user_login", &logins, dal.From(&models.UserProjectMapping{}),
+				dal.Where("LOWER(user_login) = ? AND project_name = ?", tc.email, onboardingProject))
+			if err != nil || len(logins) != 1 || logins[0] != tc.want {
+				t.Errorf("login stored for %q = %q, %v, want %q", tc.email, logins, err, tc.want)
+			}
+		}
+	})
+
 	t.Run("HasAccess", func(t *testing.T) {
 		cases := []struct {
 			email, project string
