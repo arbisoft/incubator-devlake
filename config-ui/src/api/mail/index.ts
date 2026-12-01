@@ -18,35 +18,19 @@
 
 import { request } from '@/utils';
 
-import type { SortParams } from '../types';
-
-import type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, MailStatus, TestEmailResult } from './types';
+import type { EmailHistoryDetail, HistoryPage, HistoryParams, MailStatus, TestEmailResult } from './types';
 
 export type {
   EmailHistoryDetail,
   EmailHistoryItem,
   EmailStatus,
   EmailTemplate,
+  HistoryPage,
+  HistoryParams,
+  HistorySortKey,
   MailStatus,
   TestEmailResult,
 } from './types';
-
-export type HistorySortKey = 'createdAt' | 'sentOn' | 'status' | 'template' | 'subject';
-
-export type HistoryParams = Pagination &
-  SortParams<HistorySortKey> & {
-    status?: EmailStatus;
-    template?: string;
-    projectName?: string;
-    search?: string;
-    from?: string;
-    to?: string;
-  };
-
-export type HistoryPage = {
-  items: EmailHistoryItem[];
-  count: number;
-};
 
 export const status = (signal?: AbortSignal): Promise<MailStatus> => request('/mail/status', { signal });
 

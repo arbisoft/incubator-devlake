@@ -142,6 +142,6 @@ export const COPY = {
 
 // SELECT_FILTERS are the filters picked from a fixed list; they differ only in these values.
 export const SELECT_FILTERS = [
-  { param: FILTER_PARAM.STATUS, label: COPY.filters.status, choices: EMAIL_STATUS },
-  { param: FILTER_PARAM.TEMPLATE, label: COPY.filters.template, choices: EMAIL_TEMPLATE },
+  { param: FILTER_PARAM.STATUS, choices: EMAIL_STATUS },
+  { param: FILTER_PARAM.TEMPLATE, choices: EMAIL_TEMPLATE },
 ] as const;

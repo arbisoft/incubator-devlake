@@ -46,7 +46,7 @@ export const buildHistoryQuery = (
   sortOrder,
   search: keyword,
   status: orUndefined(status) as EmailStatus | undefined,
-  template: orUndefined(template),
+  template: orUndefined(template) as EmailTemplate | undefined,
   projectName: orUndefined(projectName),
   from: orUndefined(from),
   to: orUndefined(to),
@@ -102,12 +102,14 @@ export const getBanner = (status: MailStatus | undefined, failed: boolean): { to
 // queuedChanged says whether a fresh copy of the page differs for any row that was queued: it moved,
 // left the page, or was updated. A change in the total also counts. Rows that weren't queued are ignored.
 export const queuedChanged = (shown: HistoryPage, fresh: HistoryPage) => {
-  if (fresh.count !== shown.count) return true;
-  const freshById = new Map(fresh.items.map((item) => [item.id, item]));
-  return shown.items.some((item) => {
-    if (item.status !== EMAIL_STATUS.QUEUED.value) return false;
-    const now = freshById.get(item.id);
-    return !now || now.status !== item.status || now.updatedAt !== item.updatedAt;
+  const { items: shownItems, count: shownCount } = shown;
+  const { items: freshItems, count: freshCount } = fresh;
+  if (freshCount !== shownCount) return true;
+  const freshById = new Map(freshItems.map((item) => [item.id, item]));
+  return shownItems.some(({ id, status, updatedAt }) => {
+    if (status !== EMAIL_STATUS.QUEUED.value) return false;
+    const now = freshById.get(id);
+    return !now || now.status !== status || now.updatedAt !== updatedAt;
   });
 };
 
