@@ -193,19 +193,21 @@ func TestPostMapProjectUser(t *testing.T) {
 }
 
 func TestPostSendInviteEmail(t *testing.T) {
+	long := strings.Repeat("é", 300)
 	cases := []struct {
 		name       string
-		caller     *common.User
+		keyName    string
 		wantSentBy string
 	}{
-		{name: "records the key's creator", caller: apiKeyCaller, wantSentBy: "Integration Bot"},
-		{name: "falls back to the creator's email", caller: &common.User{Email: "bot@arbisoft.com"}, wantSentBy: "bot@arbisoft.com"},
+		{name: "records the key", keyName: "integration-service", wantSentBy: "api-key:integration-service"},
+		{name: "cuts a long key name to the column", keyName: long, wantSentBy: "api-key:" + strings.Repeat("é", 255-len("api-key:"))},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			invites := &fakeInvites{}
+			key := shared.RestAPIKey{Name: tc.keyName, AllowedPath: scopedKey.AllowedPath}
 
-			resp := post(newOnboardingRouter(t, &fakeAccess{}, invites, tc.caller), invitePath, `{"projectName":"Payments","email":"lead@arbisoft.com"}`)
+			resp := post(newOnboardingRouter(t, &fakeAccess{}, invites, apiKeyCaller, key), invitePath, `{"projectName":"Payments","email":"lead@arbisoft.com"}`)
 
 			if resp.Code != http.StatusAccepted {
 				t.Fatalf("status = %d %s, want 202", resp.Code, resp.Body.String())

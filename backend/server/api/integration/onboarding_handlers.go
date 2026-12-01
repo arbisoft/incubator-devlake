@@ -28,8 +28,14 @@ import (
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
 
-// maxOnboardingBody caps the request body. The largest valid body is three 255-character fields.
-const maxOnboardingBody = 16 << 10
+const (
+	// maxOnboardingBody caps the request body. The largest valid body is three 255-character fields.
+	maxOnboardingBody = 16 << 10
+	// apiKeySenderPrefix marks an email history sender as an API key.
+	apiKeySenderPrefix = "api-key:"
+	// maxSenderLength is the size of the email history's sent_by column.
+	maxSenderLength = 255
+)
 
 // projectAccessGranter is what the handlers need from services.ProjectAccess.
 type projectAccessGranter interface {
@@ -104,7 +110,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 
 // PostSendInviteEmail queues a project invite email, unless one was queued recently.
 // @Summary Send a project invite email
-// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. The email is sent in the background and recorded in the email history. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
+// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -147,14 +153,16 @@ func bindBody(c *gin.Context, dst interface{}) bool {
 	return true
 }
 
-// callerName is who to record as the sender: the API key's creator, or empty for the system.
+// callerName is who to record as the sender: "api-key:" and the key's name, cut to the history column, or empty for
+// the system. The key's creator isn't used, so the column doesn't mix people's emails with calls made by a service.
 func callerName(c *gin.Context) string {
-	user, ok := shared.GetRestAuthUser(c.Request)
+	key, ok := shared.GetRestAPIKey(c.Request)
 	if !ok {
 		return ""
 	}
-	if name := strings.TrimSpace(user.Name); name != "" {
-		return name
+	sender := []rune(apiKeySenderPrefix + strings.TrimSpace(key.Name))
+	if len(sender) > maxSenderLength {
+		sender = sender[:maxSenderLength]
 	}
-	return strings.TrimSpace(user.Email)
+	return string(sender)
 }
