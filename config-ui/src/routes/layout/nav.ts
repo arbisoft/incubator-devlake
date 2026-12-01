@@ -23,20 +23,17 @@ import { canManageAccess, canManageAdminFeatures } from '@/routes/settings/guard
 import { NAV_ITEM_KIND, type NavItem } from '@/ui';
 
 import { NAV, NAV_DIVIDER_KEY, NAV_GATE } from './constants';
-import type { NavMeta, NavVisibility } from './types';
+import type { NavGate, NavMeta, NavVisibility } from './types';
 
-const isVisible = ({ gate }: NavMeta, { access, copyrightHide }: NavVisibility) => {
-  switch (gate) {
-    case NAV_GATE.ACCESS:
-      return canManageAccess(access);
-    case NAV_GATE.ADMIN:
-      return canManageAdminFeatures(access);
-    case NAV_GATE.COPYRIGHT:
-      return !copyrightHide;
-    default:
-      return true;
-  }
-};
+// GATE_CHECKS says who passes each gate. A gate without a check is a type error, so a new gate can't
+// show its items to everyone by omission.
+const GATE_CHECKS = {
+  [NAV_GATE.ACCESS]: ({ access }) => canManageAccess(access),
+  [NAV_GATE.ADMIN]: ({ access }) => canManageAdminFeatures(access),
+  [NAV_GATE.COPYRIGHT]: ({ copyrightHide }) => !copyrightHide,
+} satisfies Record<NavGate, (visibility: NavVisibility) => boolean>;
+
+const isVisible = ({ gate }: NavMeta, visibility: NavVisibility) => (gate ? GATE_CHECKS[gate](visibility) : true);
 
 export const getNavItems = (visibility: NavVisibility): NavItem[] => {
   const meta = (item: NavMeta) => {

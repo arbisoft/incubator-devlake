@@ -48,11 +48,13 @@ export type UseAccountMenuOptions = {
 
 export type IdentityLinkLocation = { key: string; search: string };
 
+export type NavGate = (typeof NAV_GATE)[keyof typeof NAV_GATE];
+
 export type NavMeta = {
   key: string;
   label: string;
   icon: ComponentType;
-  gate?: (typeof NAV_GATE)[keyof typeof NAV_GATE];
+  gate?: NavGate;
 };
 
 export type NavVisibility = {
