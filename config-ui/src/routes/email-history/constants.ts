@@ -38,7 +38,13 @@ export const FILTER_PARAM = {
   TO: 'to',
 } as const;
 
-export const DEFAULT_FILTERS: HistoryFilters = { status: '', template: '', projectName: '', from: '', to: '' };
+export const DEFAULT_FILTERS: HistoryFilters = {
+  [FILTER_PARAM.STATUS]: '',
+  [FILTER_PARAM.TEMPLATE]: '',
+  [FILTER_PARAM.PROJECT]: '',
+  [FILTER_PARAM.FROM]: '',
+  [FILTER_PARAM.TO]: '',
+};
 
 // EMAIL_STATUS is each email status with its badge tone and label. Keys are the API's values.
 export const EMAIL_STATUS = {
@@ -87,9 +93,10 @@ export const COPY = {
   filters: {
     status: 'Status',
     template: 'Template',
-    project: 'Project',
-    dateRange: ['Created from', 'Created to'] as [string, string],
-  },
+    projectName: 'Project',
+    from: 'Created from',
+    to: 'Created to',
+  } satisfies HistoryFilters,
   notSent: 'Not sent',
   moreRecipients: (n: number) => `+${n} more`,
   openEmail: (subject: string) => `Open email ${subject}`,
@@ -133,3 +140,9 @@ export const COPY = {
     },
   },
 };
+
+// SELECT_FILTERS are the filters picked from a fixed list; they differ only in these values.
+export const SELECT_FILTERS = [
+  { param: FILTER_PARAM.STATUS, label: COPY.filters.status, choices: EMAIL_STATUS },
+  { param: FILTER_PARAM.TEMPLATE, label: COPY.filters.template, choices: EMAIL_TEMPLATE },
+] as const;

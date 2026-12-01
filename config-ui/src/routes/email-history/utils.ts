@@ -23,7 +23,15 @@ import { STATUS_TONE, type ListQuery } from '@/ui';
 import type { StatusTone } from '@/ui/types';
 
 import { COPY, DRIVER_LOG, EMAIL_STATUS, EMAIL_TEMPLATE, RECIPIENTS_SHOWN } from './constants';
-import type { EmailHistoryItem, EmailStatus, EmailTemplate, HistoryFilters, HistorySortKey, MailStatus } from './types';
+import type {
+  EmailHistoryItem,
+  EmailStatus,
+  EmailTemplate,
+  HistoryFilters,
+  HistoryPage,
+  HistorySortKey,
+  MailStatus,
+} from './types';
 
 const orUndefined = (value: string) => (value === '' ? undefined : value);
 
@@ -54,6 +62,10 @@ export const getStatusLabel = (status: string) => statusMeta(status)?.label ?? s
 export const getTemplateLabel = (template: string) =>
   Object.hasOwn(EMAIL_TEMPLATE, template) ? EMAIL_TEMPLATE[template as EmailTemplate].label : template;
 
+// toOptions turns EMAIL_STATUS or EMAIL_TEMPLATE into select options.
+export const toOptions = (choices: Record<string, { value: string; label: string }>) =>
+  Object.values(choices).map(({ value, label }) => ({ value, label }));
+
 // summarizeRecipients shows the first few addresses and counts the rest.
 export const summarizeRecipients = (recipients: string[]) => ({
   shown: recipients.slice(0, RECIPIENTS_SHOWN).join(', '),
@@ -73,20 +85,19 @@ export const toDateRange = (start?: Date | null, end?: Date | null) => ({
 
 // getBanner says whether mail is on and where it sends.
 export const getBanner = (status: MailStatus | undefined, failed: boolean): { tone: StatusTone; message: string } => {
-  if (failed) return { tone: STATUS_TONE.ERROR, message: COPY.banner.failed };
+  const { failed: loadFailed, off, offReason, onLog, on } = COPY.banner;
+  if (failed) return { tone: STATUS_TONE.ERROR, message: loadFailed };
   if (!status) return { tone: STATUS_TONE.NEUTRAL, message: '' };
   const { enabled, disabledReason, driver, host, port } = status;
   if (!enabled) {
     return disabledReason
-      ? { tone: STATUS_TONE.WARNING, message: COPY.banner.offReason(disabledReason) }
-      : { tone: STATUS_TONE.NEUTRAL, message: COPY.banner.off };
+      ? { tone: STATUS_TONE.WARNING, message: offReason(disabledReason) }
+      : { tone: STATUS_TONE.NEUTRAL, message: off };
   }
-  if (driver === DRIVER_LOG) return { tone: STATUS_TONE.INFO, message: COPY.banner.onLog };
+  if (driver === DRIVER_LOG) return { tone: STATUS_TONE.INFO, message: onLog };
   const address = port ? `${host}:${port}` : (host ?? driver);
-  return { tone: STATUS_TONE.SUCCESS, message: COPY.banner.on(address) };
+  return { tone: STATUS_TONE.SUCCESS, message: on(address) };
 };
-
-type HistoryPage = { items: EmailHistoryItem[]; count: number };
 
 // queuedChanged says whether a fresh copy of the page differs for any row that was queued: it moved,
 // left the page, or was updated. A change in the total also counts. Rows that weren't queued are ignored.

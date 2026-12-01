@@ -22,18 +22,14 @@ import API from '@/api';
 import type { HistoryParams } from '@/api/mail';
 
 import { QUEUED_POLL_MS } from './constants';
-import type { EmailHistoryItem } from './types';
+import type { HistoryPage } from './types';
 import { hasQueued, queuedChanged } from './utils';
 
 // useQueuedPoll checks the shown page in the background while it has a queued email, and calls
 // onChange once a queued row moves on. Checking quietly keeps the table from flashing every tick.
 // A tick that comes while the last check is still running is skipped, so a slow API gets one
 // request at a time.
-export const useQueuedPoll = (
-  page: { items: EmailHistoryItem[]; count: number } | undefined,
-  query: HistoryParams,
-  onChange: () => void,
-) => {
+export const useQueuedPoll = (page: HistoryPage | undefined, query: HistoryParams, onChange: () => void) => {
   useEffect(() => {
     if (!page || !hasQueued(page.items)) return;
     const controller = new AbortController();

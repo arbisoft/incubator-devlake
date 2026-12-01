@@ -97,44 +97,40 @@ export const EmailDrawer = ({ open, emailId, onClose }: EmailDrawerProps) => {
   // a copy of another email, or an error from one, is never shown for this one
   const email = loaded?.id === emailId ? loaded : undefined;
   const error = failure && failure.id === emailId ? failure.error : undefined;
+  const { status = '', subject = '', errorMessage, content, textContent } = email ?? {};
+  const { title, close, loadFailed, error: errorTitle, preview, previewTitle, plainText } = COPY.drawer;
 
   return (
     <DetailDrawer
       open={open}
-      title={COPY.drawer.title}
-      status={
-        email && <StatusBadge tone={getStatusTone(email.status)} label={getStatusLabel(email.status)} variant="dot" />
-      }
+      title={title}
+      status={email && <StatusBadge tone={getStatusTone(status)} label={getStatusLabel(status)} variant="dot" />}
       onClose={onClose}
       footer={
         <Button type="primary" onClick={onClose}>
-          {COPY.drawer.close}
+          {close}
         </Button>
       }
     >
-      {error !== undefined && <Alert type="error" showIcon title={COPY.drawer.loadFailed} />}
+      {error !== undefined && <Alert type="error" showIcon title={loadFailed} />}
       {email && (
         <Content>
-          {email.errorMessage && (
+          {errorMessage && (
             <Alert
-              type={email.status === EMAIL_STATUS.FAILED.value ? 'error' : 'warning'}
+              type={status === EMAIL_STATUS.FAILED.value ? 'error' : 'warning'}
               showIcon
-              title={COPY.drawer.error}
-              description={email.errorMessage}
+              title={errorTitle}
+              description={errorMessage}
             />
           )}
           <KeyValueList items={fields(email)} />
           <section>
-            <SectionLabel>{COPY.drawer.preview}</SectionLabel>
-            <PreviewFrame
-              sandbox={PREVIEW_SANDBOX}
-              srcDoc={email.content}
-              title={COPY.drawer.previewTitle(email.subject)}
-            />
+            <SectionLabel>{preview}</SectionLabel>
+            <PreviewFrame sandbox={PREVIEW_SANDBOX} srcDoc={content} title={previewTitle(subject)} />
           </section>
           <section>
-            <SectionLabel>{COPY.drawer.plainText}</SectionLabel>
-            <PlainText>{email.textContent}</PlainText>
+            <SectionLabel>{plainText}</SectionLabel>
+            <PlainText>{textContent}</PlainText>
           </section>
         </Content>
       )}

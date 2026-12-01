@@ -43,7 +43,7 @@ export type HistoryParams = Pagination &
     to?: string;
   };
 
-type HistoryRes = {
+export type HistoryPage = {
   items: EmailHistoryItem[];
   count: number;
 };
@@ -52,7 +52,7 @@ export const status = (signal?: AbortSignal): Promise<MailStatus> => request('/m
 
 export const sendTest = (): Promise<TestEmailResult> => request('/mail/test', { method: 'POST' });
 
-export const history = (data: HistoryParams, signal?: AbortSignal): Promise<HistoryRes> =>
+export const history = (data: HistoryParams, signal?: AbortSignal): Promise<HistoryPage> =>
   request('/mail/history', { data, signal });
 
 export const historyEmail = (id: ID, signal?: AbortSignal): Promise<EmailHistoryDetail> =>

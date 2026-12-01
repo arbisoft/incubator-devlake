@@ -37,24 +37,17 @@ import { operator } from '@/utils';
 
 import { getColumns } from './columns';
 import { EmailDrawer, MailStatusBanner } from './components';
-import { COPY, DEFAULT_FILTERS, EMAIL_STATUS, EMAIL_TEMPLATE, FILTER_PARAM, PROJECT_OPTIONS_LIMIT } from './constants';
+import { COPY, DEFAULT_FILTERS, FILTER_PARAM, PROJECT_OPTIONS_LIMIT, SELECT_FILTERS } from './constants';
 import { FilterSelect, ProjectSelect } from './styled';
 import type { EmailHistoryItem, HistoryFilters, HistorySortKey } from './types';
 import { useQueuedPoll } from './use-queued-poll';
-import { buildHistoryQuery, buildProjectOptions, toDateRange } from './utils';
-
-const toOptions = (meta: Record<string, { value: string; label: string }>) =>
-  Object.values(meta).map(({ value, label }) => ({ value, label }));
-
-// The status and template filters differ only in these values.
-const selectFilters = [
-  { param: FILTER_PARAM.STATUS, label: COPY.filters.status, options: toOptions(EMAIL_STATUS) },
-  { param: FILTER_PARAM.TEMPLATE, label: COPY.filters.template, options: toOptions(EMAIL_TEMPLATE) },
-] as const;
+import { buildHistoryQuery, buildProjectOptions, toDateRange, toOptions } from './utils';
 
 export const EmailHistory = () => {
   const list = useListState<HistorySortKey, HistoryFilters>({ filters: DEFAULT_FILTERS });
   const { query: listQuery, filters, setFilter, setFilters, isFiltered } = list;
+  const { projectName, from, to } = filters;
+  const { projectName: projectLabel, from: fromLabel, to: toLabel } = COPY.filters;
   const { version, refresh } = useRefreshVersion();
   const [openId, setOpenId] = useState<number>();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -62,6 +55,7 @@ export const EmailHistory = () => {
 
   const query = useMemo(() => buildHistoryQuery(listQuery, filters), [listQuery, filters]);
   const { data, ready, error } = useRefreshData((signal) => API.mail.history(query, signal), [version, query]);
+  const { items = [], count = 0 } = data ?? {};
   useQueuedPoll(data, query, refresh);
   const { data: status, error: statusError } = useRefreshData((signal) => API.mail.status(signal), []);
   const [projectKeyword, setProjectKeyword] = useState('');
@@ -74,10 +68,10 @@ export const EmailHistory = () => {
   const projectOptions = useMemo(
     () =>
       buildProjectOptions(
-        filters.projectName,
+        projectName,
         (projects?.projects ?? []).map(({ name }) => name),
       ),
-    [filters.projectName, projects],
+    [projectName, projects],
   );
 
   const openRow = useCallback((row: EmailHistoryItem) => {
@@ -104,13 +98,13 @@ export const EmailHistory = () => {
 
   const toolbarFilters = (
     <>
-      {selectFilters.map(({ param, label, options }) => (
+      {SELECT_FILTERS.map(({ param, label, choices }) => (
         <FilterSelect
           key={param}
           allowClear
           aria-label={label}
           placeholder={label}
-          options={options}
+          options={toOptions(choices)}
           value={filters[param] || undefined}
           onChange={(value) => setFilter(param, String(value ?? ''))}
         />
@@ -118,17 +112,17 @@ export const EmailHistory = () => {
       <ProjectSelect
         allowClear
         showSearch={{ filterOption: false, onSearch: setProjectKeyword }}
-        aria-label={COPY.filters.project}
-        placeholder={COPY.filters.project}
+        aria-label={projectLabel}
+        placeholder={projectLabel}
         options={projectOptions}
-        value={filters.projectName || undefined}
+        value={projectName || undefined}
         onChange={(value) => setFilter(FILTER_PARAM.PROJECT, String(value ?? ''))}
         onOpenChange={(open) => !open && setProjectKeyword('')}
       />
       <DatePicker.RangePicker
-        aria-label={COPY.filters.dateRange.join(' – ')}
-        placeholder={COPY.filters.dateRange}
-        value={[filters.from ? dayjs(filters.from) : null, filters.to ? dayjs(filters.to) : null]}
+        aria-label={`${fromLabel} – ${toLabel}`}
+        placeholder={[fromLabel, toLabel]}
+        value={[from ? dayjs(from) : null, to ? dayjs(to) : null]}
         onChange={(dates) => setFilters(toDateRange(dates?.[0]?.toDate(), dates?.[1]?.toDate()))}
       />
     </>
@@ -144,10 +138,10 @@ export const EmailHistory = () => {
         ariaLabel={COPY.tableLabel}
         loading={!ready && error === undefined}
         columns={columns}
-        dataSource={data?.items ?? []}
+        dataSource={items}
         empty={empty}
         list={list}
-        total={data?.count ?? 0}
+        total={count}
       />
       <EmailDrawer open={drawerOpen} emailId={openId} onClose={() => setDrawerOpen(false)} />
     </ListPage>

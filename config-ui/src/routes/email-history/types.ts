@@ -21,19 +21,25 @@ import type {
   EmailHistoryItem,
   EmailStatus,
   EmailTemplate,
+  HistoryPage,
   HistorySortKey,
   MailStatus,
 } from '@/api/mail';
 
-export type { EmailHistoryDetail, EmailHistoryItem, EmailStatus, EmailTemplate, HistorySortKey, MailStatus };
+import type { FILTER_PARAM } from './constants';
 
-export type HistoryFilters = {
-  status: string;
-  template: string;
-  projectName: string;
-  from: string;
-  to: string;
+export type {
+  EmailHistoryDetail,
+  EmailHistoryItem,
+  EmailStatus,
+  EmailTemplate,
+  HistoryPage,
+  HistorySortKey,
+  MailStatus,
 };
+
+// The ids of the list's filters, which are also the API's query params.
+export type HistoryFilters = Record<(typeof FILTER_PARAM)[keyof typeof FILTER_PARAM], string>;
 
 export type EmailDrawerProps = {
   open: boolean;
