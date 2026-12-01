@@ -66,9 +66,12 @@ func (f *fakeInvites) Send(projectName, email, sentBy string) (*services.InviteE
 	return &services.InviteEmail{ID: 9, Status: "QUEUED"}, nil
 }
 
+// scopedKey is an API key whose allowed path names the onboarding routes.
+var scopedKey = shared.RestAPIKey{Name: "integration-service", AllowedPath: "^/integration/(map-project-user|send-invite-email)$"}
+
 // newOnboardingRouter registers the routes as router.go does. caller, when set, marks requests as
-// RestAuthentication does for an API key.
-func newOnboardingRouter(t *testing.T, access projectAccessGranter, invites inviteQueuer, caller *common.User) *gin.Engine {
+// RestAuthentication does for scopedKey, or for key when one is given.
+func newOnboardingRouter(t *testing.T, access projectAccessGranter, invites inviteQueuer, caller *common.User, key ...shared.RestAPIKey) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	h, err := NewOnboardingHandlers(access, invites)
@@ -78,11 +81,15 @@ func newOnboardingRouter(t *testing.T, access projectAccessGranter, invites invi
 	r := gin.New()
 	if caller != nil {
 		r.Use(func(c *gin.Context) {
-			c.Request = shared.SetRestAuthUser(c.Request, caller)
+			used := scopedKey
+			if len(key) > 0 {
+				used = key[0]
+			}
+			c.Request = shared.SetRestAPIKey(shared.SetRestAuthUser(c.Request, caller), used)
 			c.Next()
 		})
 	}
-	only := RequireAPIKey()
+	only := RequireScopedAPIKey()
 	r.POST(mapPath, only, h.PostMapProjectUser)
 	r.POST(invitePath, only, h.PostSendInviteEmail)
 	return r
@@ -119,6 +126,48 @@ func TestOnboardingRoutesNeedAnAPIKey(t *testing.T) {
 			}
 			if access.args != nil || invites.args != nil {
 				t.Error("the service was called without an API key")
+			}
+		})
+	}
+}
+
+func TestOnboardingRoutesNeedAKeyThatNamesThem(t *testing.T) {
+	cases := []struct {
+		name, allowedPath string
+		allowed           bool
+	}{
+		{name: "everything", allowedPath: ".*"},
+		{name: "anything non-empty", allowedPath: ".+"},
+		{name: "everything, anchored", allowedPath: "^/.*$"},
+		{name: "any one segment", allowedPath: "/[^/]+"},
+		{name: "any two segments", allowedPath: "/[^/]+/[^/]+"},
+		{name: "starting with a letter", allowedPath: "/[a-z].*"},
+		{name: "no underscores", allowedPath: "^/[^_]*$"},
+		{name: "a catch-all among named routes", allowedPath: "/projects|.*"},
+		{name: "does not compile", allowedPath: "("},
+		{name: "named routes", allowedPath: scopedKey.AllowedPath, allowed: true},
+		{name: "a list with the Integration Service's other routes", allowed: true,
+			allowedPath: "^/(is_valid|stats/.+|projects|user-project-mappings/[^/]+|integration/(map-project-user|send-invite-email))$"},
+		{name: "everything under integration", allowedPath: "/integration/.+", allowed: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, path := range []string{mapPath, invitePath} {
+				access, invites := &fakeAccess{}, &fakeInvites{}
+				r := newOnboardingRouter(t, access, invites, apiKeyCaller, shared.RestAPIKey{Name: "k", AllowedPath: tc.allowedPath})
+
+				resp := post(r, path, `{"projectName":"P","email":"a@b.com","name":"A"}`)
+
+				called := access.args != nil || invites.args != nil
+				if tc.allowed {
+					if resp.Code >= http.StatusMultipleChoices || !called {
+						t.Errorf("POST %s with allowed path %q = %d %s, want it served", path, tc.allowedPath, resp.Code, resp.Body.String())
+					}
+					continue
+				}
+				if resp.Code != http.StatusForbidden || called || !strings.Contains(resp.Body.String(), "must name "+path+" explicitly") {
+					t.Errorf("POST %s with allowed path %q = %d %s, want 403 and no service call", path, tc.allowedPath, resp.Code, resp.Body.String())
+				}
 			}
 		})
 	}

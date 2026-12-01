@@ -114,7 +114,8 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	registerIntegrationRoutes(r, basicRes, mailService, mailLinkBaseURL)
 
 	// user project mapping api
-	// admin-only: customer-admin sessions; API keys can't manage keys or project access
+	// admin-only: customer-admin sessions. API keys can't manage keys, or project access through these routes. The
+	// one way a key grants access is POST /integration/map-project-user, when its allowed path names that route.
 	r.GET("/user-project-mappings", admin, userprojectmapping.GetAllMappings)
 	r.GET("/user-project-mappings/:userLogin", admin, userprojectmapping.GetMappingsByUser)
 	r.POST("/user-project-mappings/:userLogin", admin, userprojectmapping.PostMapping)
@@ -182,8 +183,10 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	r.POST("/integration/map-project-user", apiKeyOnly, onboardingHandlers.PostMapProjectUser)
-	r.POST("/integration/send-invite-email", apiKeyOnly, onboardingHandlers.PostSendInviteEmail)
+	// These two grant project access and send email, so a catch-all API key can't call them.
+	scopedKeyOnly := integration.RequireScopedAPIKey()
+	r.POST("/integration/map-project-user", scopedKeyOnly, onboardingHandlers.PostMapProjectUser)
+	r.POST("/integration/send-invite-email", scopedKeyOnly, onboardingHandlers.PostSendInviteEmail)
 }
 
 func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {

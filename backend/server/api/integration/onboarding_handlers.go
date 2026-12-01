@@ -76,7 +76,7 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 
 // PostMapProjectUser gives a user access to a project.
 // @Summary Give a user access to a project
-// @Description Creates the user in DevLake's users table, or updates their name when it differs, and gives them access to the project, in one transaction. Calling it again is safe: the flags say what changed. Any email domain is accepted. Only a DevLake API key can call it: call /rest/integration/map-project-user.
+// @Description Creates the user in DevLake's users table, or updates their name when it differs, and gives them access to the project, in one transaction. Calling it again is safe: the flags say what changed. Any email domain is accepted. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -85,7 +85,7 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 // @Success 201 {object} services.ProjectUserMapping
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName, email or name"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope"
+// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project not found"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Router /integration/map-project-user [post]
@@ -104,7 +104,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 
 // PostSendInviteEmail queues a project invite email.
 // @Summary Send a project invite email
-// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. Every call queues a new email, sent in the background and recorded in the email history. Only a DevLake API key can call it: call /rest/integration/send-invite-email.
+// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. Every call queues a new email, sent in the background and recorded in the email history. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -113,7 +113,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 // @Success 202 {object} services.InviteEmail
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or the email is outside MAIL_ALLOWED_RECIPIENT_DOMAINS"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope"
+// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project, project access or user not found"
 // @Failure 409 {object} shared.ApiBody "Mail is disabled"
 // @Failure 500 {object} shared.ApiBody "Internal Error"

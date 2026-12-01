@@ -22,7 +22,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -211,7 +210,7 @@ func CheckAuthorizationHeader(c *gin.Context, logger log.Logger, db dal.Dal, api
 		})
 		return false
 	}
-	matched, matchErr := pathAllowed(apiKey.AllowedPath, path)
+	matched, matchErr := shared.PathAllowed(apiKey.AllowedPath, path)
 	if matchErr != nil {
 		logger.Error(matchErr, "regexp match path error")
 		c.Abort()
@@ -246,11 +245,6 @@ func CheckAuthorizationHeader(c *gin.Context, logger log.Logger, db dal.Dal, api
 	// Also store in the request context so the user survives gin's HandleContext
 	// resetting c.Keys when rerouting from /rest/... to /plugins/...
 	c.Request = shared.SetRestAuthUser(c.Request, user)
+	c.Request = shared.SetRestAPIKey(c.Request, shared.RestAPIKey{Name: apiKey.Name, AllowedPath: apiKey.AllowedPath})
 	return true
-}
-
-// pathAllowed reports whether an API key's allowed path covers the whole of path. The pattern is anchored at both
-// ends, so a pattern such as "/stats/.+" can't also match "/x/stats/y", and "^/(is_valid|stats/.+)$" works as written.
-func pathAllowed(allowedPath, path string) (bool, error) {
-	return regexp.MatchString("^(?:"+allowedPath+")$", path)
 }
