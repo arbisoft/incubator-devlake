@@ -48,6 +48,15 @@ export const EmailHistory = () => {
   const { query: listQuery, filters, setFilter, setFilters, isFiltered } = list;
   const { projectName, from, to } = filters;
   const { projectName: projectLabel, from: fromLabel, to: toLabel } = COPY.filters;
+  const {
+    title,
+    description,
+    searchPlaceholder,
+    tableLabel,
+    empty: emptyCopy,
+    noResults,
+    banner: { testQueued },
+  } = COPY;
   const { version, refresh } = useRefreshVersion();
   const [openId, setOpenId] = useState<number>();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -83,7 +92,7 @@ export const EmailHistory = () => {
   const sendTest = async () => {
     const [success] = await operator(() => API.mail.sendTest(), {
       setOperating: setSending,
-      formatMessage: () => COPY.banner.testQueued,
+      formatMessage: () => testQueued,
     });
     if (success) refresh();
   };
@@ -92,23 +101,26 @@ export const EmailHistory = () => {
     failed: error !== undefined,
     onRetry: refresh,
     filtered: isFiltered,
-    empty: COPY.empty,
-    noResults: COPY.noResults,
+    empty: emptyCopy,
+    noResults,
   });
 
   const toolbarFilters = (
     <>
-      {SELECT_FILTERS.map(({ param, label, choices }) => (
-        <FilterSelect
-          key={param}
-          allowClear
-          aria-label={label}
-          placeholder={label}
-          options={toOptions(choices)}
-          value={filters[param] || undefined}
-          onChange={(value) => setFilter(param, String(value ?? ''))}
-        />
-      ))}
+      {SELECT_FILTERS.map(({ param, choices }) => {
+        const label = COPY.filters[param];
+        return (
+          <FilterSelect
+            key={param}
+            allowClear
+            aria-label={label}
+            placeholder={label}
+            options={toOptions(choices)}
+            value={filters[param] || undefined}
+            onChange={(value) => setFilter(param, String(value ?? ''))}
+          />
+        );
+      })}
       <ProjectSelect
         allowClear
         showSearch={{ filterOption: false, onSearch: setProjectKeyword }}
@@ -130,12 +142,12 @@ export const EmailHistory = () => {
 
   return (
     <ListPage>
-      <PageHeader title={COPY.title} description={COPY.description} />
+      <PageHeader title={title} description={description} />
       <MailStatusBanner status={status} failed={statusError !== undefined} sending={sending} onSendTest={sendTest} />
-      <ListToolbar list={list} searchPlaceholder={COPY.searchPlaceholder} filters={toolbarFilters} />
+      <ListToolbar list={list} searchPlaceholder={searchPlaceholder} filters={toolbarFilters} />
       <DataTable<EmailHistoryItem, HistorySortKey>
         rowKey="id"
-        ariaLabel={COPY.tableLabel}
+        ariaLabel={tableLabel}
         loading={!ready && error === undefined}
         columns={columns}
         dataSource={items}

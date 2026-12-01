@@ -25,15 +25,15 @@ import { NAV_ITEM_KIND, type NavItem } from '@/ui';
 import { NAV, NAV_DIVIDER_KEY, NAV_GATE } from './constants';
 import type { NavGate, NavMeta, NavVisibility } from './types';
 
-// GATE_CHECKS says who passes each gate. A gate without a check is a type error, so a new gate can't
+// gateChecks says who passes each gate. A gate without a check is a type error, so a new gate can't
 // show its items to everyone by omission.
-const GATE_CHECKS = {
+const gateChecks = {
   [NAV_GATE.ACCESS]: ({ access }) => canManageAccess(access),
   [NAV_GATE.ADMIN]: ({ access }) => canManageAdminFeatures(access),
   [NAV_GATE.COPYRIGHT]: ({ copyrightHide }) => !copyrightHide,
 } satisfies Record<NavGate, (visibility: NavVisibility) => boolean>;
 
-const isVisible = ({ gate }: NavMeta, visibility: NavVisibility) => (gate ? GATE_CHECKS[gate](visibility) : true);
+const isVisible = ({ gate }: NavMeta, visibility: NavVisibility) => !gate || gateChecks[gate](visibility);
 
 export const getNavItems = (visibility: NavVisibility): NavItem[] => {
   const meta = (item: NavMeta) => {

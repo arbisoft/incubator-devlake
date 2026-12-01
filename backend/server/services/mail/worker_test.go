@@ -20,6 +20,8 @@ package mail
 import (
 	"context"
 	goerrors "errors"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,7 +43,8 @@ type fakeQueue struct {
 	failSaves int // the first failSaves saves fail with saveErr; 0 means every save fails when saveErr is set
 	listErr   errors.Error
 	claimErr  errors.Error
-	stolen    bool // another worker claims every row first
+	stolen    bool      // another worker claims every row first
+	lease     time.Time // the last claim's lease end
 }
 
 func (q *fakeQueue) DueQueued(now time.Time, limit int) ([]*models.EmailHistory, errors.Error) {
@@ -71,6 +74,7 @@ func (q *fakeQueue) Claim(row *models.EmailHistory, token string, now, leaseUnti
 		return false, nil
 	}
 	row.Attempts++
+	q.lease = leaseUntil
 	row.NextAttemptAt, row.ClaimToken, row.UpdatedAt = &leaseUntil, &token, now
 	return true, nil
 }
@@ -91,11 +95,15 @@ type fakeMailer struct {
 	results []error
 	sent    []*Message
 	onSend  func()
+	timeout time.Duration // what was left of the last send's deadline
 }
 
 func (m *fakeMailer) Send(ctx context.Context, msg *Message) (string, errors.Error) {
 	m.mu.Lock()
 	m.sent = append(m.sent, msg)
+	if deadline, ok := ctx.Deadline(); ok {
+		m.timeout = time.Until(deadline)
+	}
 	var err error
 	if len(m.results) > 0 {
 		err, m.results = m.results[0], m.results[1:]
@@ -109,6 +117,20 @@ func (m *fakeMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 		return "", errors.Default.Wrap(err, "fake send: "+err.Error())
 	}
 	return "<id@fake>", nil
+}
+
+// stalledMailer blocks until the send's context is done, then fails with err.
+type stalledMailer struct {
+	err    error
+	onSend func()
+}
+
+func (m *stalledMailer) Send(ctx context.Context, _ *Message) (string, errors.Error) {
+	if m.onSend != nil {
+		m.onSend()
+	}
+	<-ctx.Done()
+	return "", errors.Default.Wrap(m.err, m.err.Error())
 }
 
 func queuedRow(id uint64) *models.EmailHistory {
@@ -129,6 +151,111 @@ func newTestWorker(t *testing.T, q queueStore, m Mailer, maxRetries int, opts ..
 	w, err := NewWorker(q, m, cfg, logger, opts...)
 	require.Nil(t, err)
 	return w, logger
+}
+
+func TestWorkerSendBudgetGrowsWithTheRecipients(t *testing.T) {
+	// SMTP_TIMEOUT is 1s in newTestWorker: 3 slots for the setup and 2 for each recipient
+	cases := []struct {
+		recipients int
+		budget     time.Duration
+	}{
+		{1, 5 * time.Second},
+		{25, 53 * time.Second},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("%d recipients", tc.recipients), func(t *testing.T) {
+			row := queuedRow(1)
+			row.Recipients = strings.Join(addresses(tc.recipients), ",")
+			q, m := &fakeQueue{rows: []*models.EmailHistory{row}}, &fakeMailer{}
+			w, _ := newTestWorker(t, q, m, 3)
+
+			w.drain(context.Background())
+
+			assert.InDelta(t, tc.budget, m.timeout, float64(500*time.Millisecond), "the send's deadline")
+			assert.Equal(t, fixedNow.Add(tc.budget+claimLeaseMargin), q.lease, "the claim outlives the send")
+		})
+	}
+}
+
+func TestWorkerSendBudgetUsesTheDefaultWithoutSMTPTimeout(t *testing.T) {
+	m := &fakeMailer{}
+	w, err := NewWorker(&fakeQueue{rows: []*models.EmailHistory{queuedRow(1)}}, m, Config{}, &recordingLogger{})
+	require.Nil(t, err)
+
+	w.drain(context.Background())
+
+	assert.InDelta(t, 7*defaultTimeout, m.timeout, float64(500*time.Millisecond), "queuedRow has 2 recipients")
+}
+
+func TestWorkerSaysThatASendUsedUpItsBudget(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		status string
+		want   string
+	}{
+		{"the driver says timed out", goerrors.New("send through smtp.gmail.com: timed out"), models.EmailStatusQueued,
+			"send through smtp.gmail.com: timed out after 70ms"},
+		{"the driver says something else", goerrors.New("send through smtp.gmail.com: broken pipe"), models.EmailStatusQueued,
+			"send through smtp.gmail.com: broken pipe: timed out after 70ms"},
+		{"a partial send", Partial(goerrors.New("not delivered to 1 of 2 recipients through smtp.gmail.com: " +
+			"timed out, affected recipient(s): b@arbisoft.com")), models.EmailStatusSent,
+			"not delivered to 1 of 2 recipients through smtp.gmail.com: timed out after 70ms, affected recipient(s): b@arbisoft.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			row := queuedRow(1)
+			// 2 recipients: a budget of 7 x SMTP_TIMEOUT
+			w, err := NewWorker(&fakeQueue{rows: []*models.EmailHistory{row}}, &stalledMailer{err: tc.err},
+				Config{MaxRetries: 3, SMTP: SMTPConfig{Timeout: 10 * time.Millisecond}}, &recordingLogger{})
+			require.Nil(t, err)
+
+			w.drain(context.Background())
+
+			assert.Equal(t, tc.status, row.Status)
+			require.NotNil(t, row.ErrorMessage)
+			assert.Equal(t, tc.want, *row.ErrorMessage)
+		})
+	}
+}
+
+func TestWorkerShutdownIsNotATimeout(t *testing.T) {
+	row := queuedRow(1)
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &stalledMailer{err: goerrors.New("send through smtp.gmail.com: broken pipe"), onSend: cancel}
+	w, _ := newTestWorker(t, &fakeQueue{rows: []*models.EmailHistory{row}}, m, 3)
+
+	w.drain(ctx)
+
+	assert.Equal(t, models.EmailStatusQueued, row.Status)
+	assert.Equal(t, "send through smtp.gmail.com: broken pipe", *row.ErrorMessage)
+}
+
+// a slow server and a long list: every copy is within SMTP_TIMEOUT, so none may be cut off
+func TestWorkerDeliversALongListThroughASlowServer(t *testing.T) {
+	srv := startFakeSMTP(t, nil, "", func(s *fakeSMTP) { s.rcptDelay = 500 * time.Millisecond })
+	mailer, err := NewSMTPMailer(SMTPConfig{Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone, Auth: AuthNone, Timeout: time.Second})
+	require.Nil(t, err)
+	row := queuedRow(1)
+	row.Recipients = strings.Join(addresses(25), ",")
+	w, _ := newTestWorker(t, &fakeQueue{rows: []*models.EmailHistory{row}}, mailer, 3)
+
+	w.drain(context.Background())
+
+	assert.Equal(t, models.EmailStatusSent, row.Status)
+	assert.Nil(t, row.ErrorMessage)
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	assert.Len(t, srv.datas, 25)
+}
+
+// addresses returns n different recipients.
+func addresses(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("user%d@arbisoft.com", i+1)
+	}
+	return out
 }
 
 func TestWorkerClaimsWithTheInjectedToken(t *testing.T) {

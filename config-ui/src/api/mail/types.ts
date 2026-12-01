@@ -16,6 +16,8 @@
  *
  */
 
+import type { SortParams } from '../types';
+
 export type EmailStatus = 'QUEUED' | 'SENT' | 'FAILED';
 
 export type EmailTemplate = 'alert' | 'report' | 'project_invite';
@@ -61,4 +63,21 @@ export type EmailHistoryItem = {
 export type EmailHistoryDetail = EmailHistoryItem & {
   content: string;
   textContent: string;
+};
+
+export type HistorySortKey = 'createdAt' | 'sentOn' | 'status' | 'template' | 'subject';
+
+export type HistoryParams = Pagination &
+  SortParams<HistorySortKey> & {
+    status?: EmailStatus;
+    template?: EmailTemplate;
+    projectName?: string;
+    search?: string;
+    from?: string;
+    to?: string;
+  };
+
+export type HistoryPage = {
+  items: EmailHistoryItem[];
+  count: number;
 };

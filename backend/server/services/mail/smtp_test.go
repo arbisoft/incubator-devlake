@@ -27,9 +27,12 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	goerrors "errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
+	"net/textproto"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +58,7 @@ type fakeSMTP struct {
 	rejects   map[string]string // reply to RCPT TO for single addresses, checked after rcptReply
 	quitReply string            // reply to QUIT; empty means "221 bye"
 	rsetReply string            // reply to RSET; empty means "250 OK"
+	rcptDelay time.Duration     // wait before answering each RCPT TO
 	silent    bool              // accept the connection and never greet
 	stallAuth bool              // accept AUTH, then answer nothing more
 	stallQuit bool              // never answer QUIT
@@ -118,7 +122,7 @@ func (s *fakeSMTP) serve() {
 }
 
 func (s *fakeSMTP) session(conn net.Conn) {
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second)) // bounds a stuck test
+	raw := conn // a deadline on the raw connection also applies after STARTTLS
 	r, w := bufio.NewReader(conn), bufio.NewWriter(conn)
 	reply := func(lines ...string) {
 		for _, l := range lines {
@@ -135,6 +139,7 @@ func (s *fakeSMTP) session(conn net.Conn) {
 	reply("220 fake ESMTP")
 	secure := false
 	for {
+		_ = raw.SetDeadline(time.Now().Add(10 * time.Second)) // bounds a stuck test, one command at a time
 		line, err := r.ReadString('\n')
 		if err != nil {
 			return
@@ -187,6 +192,7 @@ func (s *fakeSMTP) session(conn net.Conn) {
 		case "MAIL", "NOOP":
 			reply("250 OK")
 		case "RCPT":
+			time.Sleep(s.rcptDelay)
 			if s.rcptReply != "" {
 				reply(s.rcptReply)
 				continue
@@ -385,6 +391,10 @@ func TestSMTPMailerClassifiesFailures(t *testing.T) {
 		{"wrong password is permanent", "wrong", "", true},
 		{"mailbox full (4xx) is temporary", fakePassword, "452 4.2.2 Mailbox full", false},
 		{"unknown user (5xx) is permanent", fakePassword, "550 5.1.1 No such user", true},
+		{"a 4xx reply that quotes go-mail's AUTH error is temporary", fakePassword,
+			"451 4.7.0 upstream relay does not support SMTP AUTH, try later", false},
+		{"a 4xx reply that quotes go-mail's STARTTLS error is temporary", fakePassword,
+			"421 4.7.0 upstream relay does not support STARTTLS", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -403,6 +413,36 @@ func TestSMTPMailerClassifiesFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyReadsGoMailsOwnTextsOnlyWithoutAReplyCode(t *testing.T) {
+	noAuth := goerrors.New("server does not support SMTP AUTH")
+	noStartTLS := goerrors.New(`STARTTLS mode set to: "TLSMandatory", but target host does not support STARTTLS`)
+	cases := []struct {
+		name      string
+		err       error
+		permanent bool
+	}{
+		{"go-mail's no-AUTH error", noAuth, true},
+		{"go-mail's no-STARTTLS error", noStartTLS, true},
+		{"wrapped", fmt.Errorf("dial: %w", noAuth), true},
+		{"joined", joinedError{goerrors.New("other"), fmt.Errorf("dial: %w", noStartTLS)}, true},
+		{"a 4xx reply with the same words", &textproto.Error{Code: 451, Msg: noAuth.Error()}, false},
+		{"a wrapped 4xx reply", fmt.Errorf("hello: %w", &textproto.Error{Code: 421, Msg: noStartTLS.Error()}), false},
+		{"another error that only contains the words", goerrors.New("proxy: server does not support SMTP AUTH today"), false},
+		{"a 5xx reply", &textproto.Error{Code: 535, Msg: "5.7.8 not accepted"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.permanent, IsPermanent(classify(context.Background(), tc.err)))
+		})
+	}
+}
+
+// joinedError is what errors.Join returns, which go-mail uses on Go 1.20 and later.
+type joinedError []error
+
+func (j joinedError) Error() string   { return "joined" }
+func (j joinedError) Unwrap() []error { return j }
 
 func TestSMTPMailerSettingsTheServerCantMeetArePermanentAndCloseTheConnection(t *testing.T) {
 	serverTLS, clientTLS := selfSignedTLS(t)
@@ -473,9 +513,49 @@ func TestSMTPMailerAStalledServerEndsWhenTheContextDoes(t *testing.T) {
 			case sendErr := <-done:
 				require.NotNil(t, sendErr)
 				assert.False(t, IsPermanent(sendErr), "a stalled server may answer on the next try: %s", sendErr.Error())
+				assert.Contains(t, sendErr.Error(), "timed out")
+				assert.NotContains(t, sendErr.Error(), "dial failed")
 			case <-time.After(5 * time.Second):
 				t.Fatal("Send was still blocked long after its context ended")
 			}
+			select {
+			case <-srv.ended:
+			case <-time.After(2 * time.Second):
+				t.Fatal("the connection was left open")
+			}
+		})
+	}
+}
+
+func TestSMTPMailerAStalledSetupEndsAfterSMTPTimeout(t *testing.T) {
+	serverTLS, clientTLS := selfSignedTLS(t)
+	cases := []struct {
+		name  string
+		stall func(*fakeSMTP)
+	}{
+		{"never greets", func(s *fakeSMTP) { s.silent = true }},
+		{"stalls after AUTH", func(s *fakeSMTP) { s.stallAuth = true }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := startFakeSMTP(t, serverTLS, "", tc.stall)
+			m, err := NewSMTPMailer(SMTPConfig{
+				Host: "127.0.0.1", Port: srv.port(), Username: fakeUser, Password: fakePassword,
+				Security: SecurityStartTLS, Auth: AuthPlain, Timeout: 200 * time.Millisecond,
+			}, WithTLSConfig(clientTLS))
+			require.Nil(t, err)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			start := time.Now()
+
+			_, sendErr := m.Send(ctx, testMessage())
+
+			require.NotNil(t, sendErr)
+			assert.Less(t, time.Since(start), 2*time.Second, "SMTP_TIMEOUT ends the setup, not the send's context")
+			assert.NoError(t, ctx.Err())
+			assert.False(t, IsPermanent(sendErr), "a stalled server may answer on the next try: %s", sendErr.Error())
+			assert.Contains(t, sendErr.Error(), "send through 127.0.0.1:")
+			assert.Contains(t, sendErr.Error(), "timed out")
 			select {
 			case <-srv.ended:
 			case <-time.After(2 * time.Second):
@@ -593,7 +673,25 @@ func TestSMTPMailerConnectionRefusedIsTemporary(t *testing.T) {
 
 	require.NotNil(t, sendErr)
 	assert.False(t, IsPermanent(sendErr))
-	assert.Contains(t, sendErr.Error(), "send through 127.0.0.1")
+	assert.Contains(t, sendErr.Error(), "send through 127.0.0.1: could not connect")
+}
+
+func TestSMTPMailerNamesTheRecipientsThatTimedOut(t *testing.T) {
+	srv := startFakeSMTP(t, nil, "", func(s *fakeSMTP) { s.rcptDelay = 400 * time.Millisecond })
+	m, err := NewSMTPMailer(SMTPConfig{Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone, Auth: AuthNone, Timeout: 5 * time.Second})
+	require.Nil(t, err)
+	msg := testMessage()
+	msg.To = []string{"a@arbisoft.com", "b@arbisoft.com", "c@arbisoft.com"}
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
+	defer cancel()
+
+	_, sendErr := m.Send(ctx, msg)
+
+	require.NotNil(t, sendErr)
+	assert.True(t, IsPartial(sendErr), sendErr.Error())
+	// the stored text; Error() also carries the connection's own error for the logs
+	assert.Equal(t, "not delivered to 2 of 3 recipients through 127.0.0.1: "+
+		"timed out, affected recipient(s): b@arbisoft.com, c@arbisoft.com", *errorText(sendErr))
 }
 
 func TestSMTPMailerRejectsABadMessageAsPermanent(t *testing.T) {
