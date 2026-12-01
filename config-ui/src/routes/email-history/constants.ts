@@ -57,7 +57,6 @@ export const EMAIL_STATUS = {
 export const EMAIL_TEMPLATE = {
   alert: { value: 'alert', label: 'Alert' },
   report: { value: 'report', label: 'Report' },
-  project_invite: { value: 'project_invite', label: 'Project invite' },
 } as const satisfies { [T in EmailTemplate]: { value: T; label: string } };
 
 // The mail driver that logs emails instead of sending them.
