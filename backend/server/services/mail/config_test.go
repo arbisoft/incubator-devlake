@@ -73,6 +73,7 @@ func TestParseConfigInvalidTurnsMailOff(t *testing.T) {
 		{"bad domain", envAllowedDomains, "localhost", `invalid domain "localhost"`},
 		{"missing host", envSMTPHost, "", "SMTP_HOST is required"},
 		{"host with a port", envSMTPHost, "smtp.gmail.com:587", "SMTP_HOST must be a host name or IP address only"},
+		{"IPv6 host in brackets", envSMTPHost, "[::1]", "write IPv6 without brackets"},
 		{"host with a scheme", envSMTPHost, "smtp://smtp.gmail.com", "SMTP_HOST must be a host name or IP address only"},
 		{"host with a path", envSMTPHost, "smtp.gmail.com/mail", "SMTP_HOST must be a host name or IP address only"},
 		{"host with a space", envSMTPHost, "smtp gmail.com", "SMTP_HOST must be a host name or IP address only"},

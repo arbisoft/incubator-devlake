@@ -26,6 +26,7 @@ import (
 	"io"
 	"net"
 	"net/textproto"
+	"strconv"
 	"strings"
 
 	gomail "github.com/wneessen/go-mail"
@@ -70,6 +71,7 @@ var smtpAuthTypes = map[string]gomail.SMTPAuthType{
 type SMTPMailer struct {
 	options []gomail.Option
 	host    string
+	port    int
 	dial    gomail.DialContextFunc
 }
 
@@ -128,7 +130,7 @@ func NewSMTPMailer(cfg SMTPConfig, opts ...SMTPOption) (*SMTPMailer, errors.Erro
 	if cfg.Security == SecurityTLS {
 		dial = (&tls.Dialer{NetDialer: netDialer, Config: settings.tlsConfig}).DialContext
 	}
-	return &SMTPMailer{options: options, host: cfg.Host, dial: dial}, nil
+	return &SMTPMailer{options: options, host: cfg.Host, port: cfg.Port, dial: dial}, nil
 }
 
 // Send delivers msg in one SMTP session and returns its Message-ID. Each recipient gets their own
@@ -162,8 +164,9 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	defer close(stop)
 	// a client per send keeps Send safe for concurrent use; go-mail clients hold connection state
 	var conn net.Conn
-	dial := func(dialCtx context.Context, network, addr string) (net.Conn, error) {
-		c, err := m.dial(dialCtx, network, addr)
+	dial := func(dialCtx context.Context, network, _ string) (net.Conn, error) {
+		// go-mail joins host and port with "%s:%d", which can't be dialed for an IPv6 address
+		c, err := m.dial(dialCtx, network, net.JoinHostPort(m.host, strconv.Itoa(m.port)))
 		if err == nil {
 			conn = c
 			// ctx, not dialCtx: go-mail cancels dialCtx as soon as the session is set up

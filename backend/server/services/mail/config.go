@@ -212,6 +212,8 @@ func (s SMTPConfig) problems() []string {
 	var out []string
 	if s.Host == "" {
 		out = append(out, envSMTPHost+" is required")
+	} else if strings.ContainsAny(s.Host, "[]") {
+		out = append(out, envSMTPHost+": write IPv6 without brackets, for example ::1; the port goes in "+envSMTPPort)
 	} else if !isSMTPHost(s.Host) {
 		out = append(out, envSMTPHost+" must be a host name or IP address only, without a scheme, port or path, for example smtp.gmail.com")
 	}
@@ -234,7 +236,7 @@ func (s SMTPConfig) problems() []string {
 	return out
 }
 
-// isSMTPHost reports whether host looks like a bare host name or IP address. It does no lookup. A
+// isSMTPHost reports whether host looks like a bare host name or IP address, IPv6 included. It does no lookup. A
 // port, scheme, path or user info would otherwise pass startup and make every send fail.
 func isSMTPHost(host string) bool {
 	if strings.ContainsAny(host, " \t\r\n/@[]") {

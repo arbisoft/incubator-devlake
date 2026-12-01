@@ -76,6 +76,12 @@ func startFakeSMTP(t *testing.T, tlsConfig *tls.Config, rcptReply string, setup 
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
+	return serveFakeSMTP(t, ln, tlsConfig, rcptReply, setup...)
+}
+
+// serveFakeSMTP is startFakeSMTP on a listener the caller made.
+func serveFakeSMTP(t *testing.T, ln net.Listener, tlsConfig *tls.Config, rcptReply string, setup ...func(*fakeSMTP)) *fakeSMTP {
+	t.Helper()
 	s := &fakeSMTP{t: t, ln: ln, tlsConfig: tlsConfig, rcptReply: rcptReply, ended: make(chan struct{}, 16)}
 	for _, change := range setup {
 		change(s)
@@ -228,7 +234,8 @@ func (s *fakeSMTP) session(conn net.Conn) {
 	}
 }
 
-// selfSignedTLS returns a server config and a client config that trusts it, for 127.0.0.1.
+// selfSignedTLS returns a server config and a client config that trusts it, for 127.0.0.1. The
+// certificate also covers ::1.
 func selfSignedTLS(t *testing.T) (server, client *tls.Config) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -236,7 +243,7 @@ func selfSignedTLS(t *testing.T) (server, client *tls.Config) {
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: "127.0.0.1"},
-		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1"), net.IPv6loopback},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
@@ -285,6 +292,29 @@ func TestSMTPMailerSendsOverSTARTTLSWithPlainAuth(t *testing.T) {
 	assert.Contains(t, srv.data, "text body")
 	assert.Contains(t, srv.data, "<p>html body</p>")
 	assert.Contains(t, srv.data, "Message-ID: "+id)
+}
+
+func TestSMTPMailerSendsToAnIPv6Host(t *testing.T) {
+	ln, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skipf("this machine has no IPv6 loopback: %v", err)
+	}
+	serverTLS, clientTLS := selfSignedTLS(t)
+	clientTLS.ServerName = "::1"
+	srv := serveFakeSMTP(t, ln, serverTLS, "")
+	m, mErr := NewSMTPMailer(SMTPConfig{
+		Host: "::1", Port: srv.port(), Username: fakeUser, Password: fakePassword,
+		Security: SecurityStartTLS, Auth: AuthPlain, Timeout: 5 * time.Second,
+	}, WithTLSConfig(clientTLS))
+	require.Nil(t, mErr)
+
+	_, sendErr := m.Send(context.Background(), testMessage())
+
+	require.Nil(t, sendErr)
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	assert.True(t, srv.usedTLS)
+	assert.Contains(t, srv.data, "text body")
 }
 
 func TestSMTPMailerWithoutTLSOrAuth(t *testing.T) {
