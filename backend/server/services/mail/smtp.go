@@ -56,13 +56,14 @@ var authNotSupported = []error{
 	gomail.ErrNoSupportedAuthDiscovered,
 }
 
-// startTLSNotSupported is in go-mail's error for a server that doesn't offer STARTTLS while
-// SMTP_SECURITY is starttls. go-mail has no sentinel error for it.
-const startTLSNotSupported = "does not support STARTTLS"
-
-// authNotOffered is go-mail's error for a server that offers no AUTH at all while SMTP_AUTH is set.
-// go-mail has no sentinel error for it.
-const authNotOffered = "does not support SMTP AUTH"
+// go-mail has no sentinel errors for these two, so their whole texts are matched: a server that offers
+// no AUTH at all while SMTP_AUTH is set, and one that doesn't offer STARTTLS while SMTP_SECURITY is
+// starttls, whose text has the TLS policy between the prefix and the suffix.
+const (
+	authNotOffered    = "server does not support SMTP AUTH"
+	startTLSErrPrefix = "STARTTLS mode set to: "
+	startTLSErrSuffix = "but target host does not support STARTTLS"
+)
 
 // smtpAuthTypes maps SMTP_AUTH values to go-mail's auth types. AuthNone sends no AUTH command.
 var smtpAuthTypes = map[string]gomail.SMTPAuthType{
@@ -320,7 +321,8 @@ func buildMsg(msg *Message, to string) (*gomail.Msg, error) {
 }
 
 // classify marks errors that retrying can't fix. Cancellation, timeouts, network errors and 4xx
-// replies stay temporary. 5xx replies (including failed authentication, 535) are permanent, and so are
+// replies stay temporary. 5xx replies (including failed authentication, 535) are permanent. A server's
+// reply is judged by its code only, whatever its text says. Without a reply, so are permanent the
 // settings the server can't meet: an SMTP_AUTH mechanism it doesn't offer, STARTTLS it doesn't offer,
 // implicit TLS on a plain port, or a certificate that doesn't verify.
 func classify(ctx context.Context, err error) error {
@@ -328,20 +330,18 @@ func classify(ctx context.Context, err error) error {
 		return err
 	}
 	// go-mail's IsTemp is false for network failures too, so only a 5xx reply code counts as permanent
-	var sendErr *gomail.SendError
-	if goerrors.As(err, &sendErr) && sendErr.ErrorCode() >= smtpPermanentCode {
-		return Permanent(err)
-	}
-	var protoErr *textproto.Error
-	if goerrors.As(err, &protoErr) && protoErr.Code >= smtpPermanentCode {
-		return Permanent(err)
+	if code := replyCode(err); code > 0 {
+		if code >= smtpPermanentCode {
+			return Permanent(err)
+		}
+		return err
 	}
 	for _, notSupported := range authNotSupported {
 		if goerrors.Is(err, notSupported) {
 			return Permanent(err)
 		}
 	}
-	if strings.Contains(err.Error(), startTLSNotSupported) || strings.Contains(err.Error(), authNotOffered) {
+	if lacksAuthOrStartTLS(err) {
 		return Permanent(err)
 	}
 	var recordErr tls.RecordHeaderError
@@ -354,6 +354,27 @@ func classify(ctx context.Context, err error) error {
 		return Permanent(err)
 	}
 	return err
+}
+
+// lacksAuthOrStartTLS reports whether err, or anything it wraps or joins, is go-mail's own error for a
+// server that offers no AUTH or no STARTTLS. Each error's text must be that error, not just contain it.
+func lacksAuthOrStartTLS(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := err.Error()
+	if text == authNotOffered || (strings.HasPrefix(text, startTLSErrPrefix) && strings.HasSuffix(text, startTLSErrSuffix)) {
+		return true
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, one := range joined.Unwrap() {
+			if lacksAuthOrStartTLS(one) {
+				return true
+			}
+		}
+		return false
+	}
+	return lacksAuthOrStartTLS(goerrors.Unwrap(err))
 }
 
 func firstHeader(gm *gomail.Msg, h gomail.Header) string {

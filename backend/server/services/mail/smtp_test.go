@@ -27,9 +27,12 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	goerrors "errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
+	"net/textproto"
 	"strings"
 	"sync"
 	"testing"
@@ -388,6 +391,10 @@ func TestSMTPMailerClassifiesFailures(t *testing.T) {
 		{"wrong password is permanent", "wrong", "", true},
 		{"mailbox full (4xx) is temporary", fakePassword, "452 4.2.2 Mailbox full", false},
 		{"unknown user (5xx) is permanent", fakePassword, "550 5.1.1 No such user", true},
+		{"a 4xx reply that quotes go-mail's AUTH error is temporary", fakePassword,
+			"451 4.7.0 upstream relay does not support SMTP AUTH, try later", false},
+		{"a 4xx reply that quotes go-mail's STARTTLS error is temporary", fakePassword,
+			"421 4.7.0 upstream relay does not support STARTTLS", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -406,6 +413,36 @@ func TestSMTPMailerClassifiesFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyReadsGoMailsOwnTextsOnlyWithoutAReplyCode(t *testing.T) {
+	noAuth := goerrors.New("server does not support SMTP AUTH")
+	noStartTLS := goerrors.New(`STARTTLS mode set to: "TLSMandatory", but target host does not support STARTTLS`)
+	cases := []struct {
+		name      string
+		err       error
+		permanent bool
+	}{
+		{"go-mail's no-AUTH error", noAuth, true},
+		{"go-mail's no-STARTTLS error", noStartTLS, true},
+		{"wrapped", fmt.Errorf("dial: %w", noAuth), true},
+		{"joined", joinedError{goerrors.New("other"), fmt.Errorf("dial: %w", noStartTLS)}, true},
+		{"a 4xx reply with the same words", &textproto.Error{Code: 451, Msg: noAuth.Error()}, false},
+		{"a wrapped 4xx reply", fmt.Errorf("hello: %w", &textproto.Error{Code: 421, Msg: noStartTLS.Error()}), false},
+		{"another error that only contains the words", goerrors.New("proxy: server does not support SMTP AUTH today"), false},
+		{"a 5xx reply", &textproto.Error{Code: 535, Msg: "5.7.8 not accepted"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.permanent, IsPermanent(classify(context.Background(), tc.err)))
+		})
+	}
+}
+
+// joinedError is what errors.Join returns, which go-mail uses on Go 1.20 and later.
+type joinedError []error
+
+func (j joinedError) Error() string   { return "joined" }
+func (j joinedError) Unwrap() []error { return j }
 
 func TestSMTPMailerSettingsTheServerCantMeetArePermanentAndCloseTheConnection(t *testing.T) {
 	serverTLS, clientTLS := selfSignedTLS(t)
