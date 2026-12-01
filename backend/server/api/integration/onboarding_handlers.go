@@ -83,7 +83,7 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 // @Security ApiKeyAuth
 // @Param body body MapProjectUserRequest true "The project, the user's email and full name"
 // @Success 201 {object} services.ProjectUserMapping
-// @Failure 400 {object} shared.ApiBody "Missing or invalid projectName, email or name"
+// @Failure 400 {object} shared.ApiBody "Missing or invalid projectName, email or name. A name may contain only letters, spaces and . ' -"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project not found"

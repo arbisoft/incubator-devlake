@@ -169,6 +169,48 @@ func TestProjectAccessMap(t *testing.T) {
 	}
 }
 
+func TestProjectAccessMapChecksTheNamesCharacters(t *testing.T) {
+	cases := []struct {
+		name, user string
+		valid      bool
+	}{
+		{name: "marks, apostrophe and hyphen", user: "Zoë O'Neil-Smith", valid: true},
+		{name: "initial", user: "Muhammad A. Khan", valid: true},
+		{name: "combining marks", user: "Zoe\u0308 Nu\u0303ez", valid: true},
+		{name: "Urdu", user: "محمد علی خان", valid: true},
+		{name: "Arabic with marks", user: "مُحَمَّد", valid: true},
+		{name: "newline", user: "Ali\nYour account is locked"},
+		{name: "carriage return and tab", user: "Ali\r\tKhan"},
+		{name: "URL", user: "Ali https://evil.example"},
+		{name: "digits", user: "Ali 2"},
+		{name: "emoji", user: "Ali 🎉"},
+		{name: "markup", user: "<b>Ali</b>"},
+		{name: "starts with punctuation", user: ". Ali"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeOnboarding{storedProject: "P"}
+			svc, err := NewProjectAccess(store)
+			if err != nil {
+				t.Fatalf("NewProjectAccess() error = %v", err)
+			}
+
+			_, err = svc.Map("P", "a@b.com", tc.user)
+
+			if !tc.valid {
+				wantStatus(t, err, http.StatusBadRequest, "name may contain only letters")
+				if store.mapped != nil {
+					t.Errorf("MapUser got %q, want no write", store.mapped)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Map(%q) error = %v", tc.user, err)
+			}
+		})
+	}
+}
+
 func TestInviteSenderSend(t *testing.T) {
 	ready := fakeOnboarding{storedProject: "Payments", hasAccess: true, userName: "Ali Khan",
 		compliance: repositories.Compliance{PR: repositories.Visibility{Visible: true, Sources: "GitHub"}, Score: "33.3%"}}

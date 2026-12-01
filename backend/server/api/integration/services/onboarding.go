@@ -20,6 +20,7 @@ package services
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,6 +41,10 @@ const (
 	// projectPagePath is config-ui's project page, followed by the escaped project name.
 	projectPagePath = "/projects/"
 )
+
+// displayName is a person's name: letters of any script with their marks, spaces and . ' -, starting with a letter or
+// mark. The name is printed in an email, so line breaks, digits and the : and / of a link are kept out.
+var displayName = regexp.MustCompile(`^[\p{L}\p{M}][\p{L}\p{M} .'\-]*$`)
 
 // projectFinder finds a project's stored name. repositories.Onboarding satisfies it.
 type projectFinder interface {
@@ -101,6 +106,9 @@ func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMappin
 	}
 	if utf8.RuneCountInString(name) > maxColumnLength {
 		return nil, errors.BadInput.New(fmt.Sprintf("name must be at most %d characters", maxColumnLength))
+	}
+	if !displayName.MatchString(name) {
+		return nil, errors.BadInput.New("name may contain only letters, spaces and . ' -")
 	}
 	stored, err := findProject(s.store, projectName)
 	if err != nil {
