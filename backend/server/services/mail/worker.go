@@ -34,7 +34,8 @@ import (
 const (
 	defaultPollInterval = 30 * time.Second // picks up rows left by a restart or a missed wake-up
 	defaultBatchSize    = 20               // rows sent per wake-up before the worker checks again
-	smtpRoundTrips      = 8                // dial, EHLO, STARTTLS, EHLO, AUTH, MAIL, RCPT, DATA: one SMTP_TIMEOUT each at most
+	setupSlots          = 3                // SMTP_TIMEOUTs a send gets for the dial, the connection setup and QUIT
+	copySlots           = 2                // SMTP_TIMEOUTs a send gets for each recipient's copy
 	backoffBase         = time.Minute      // wait before the first retry
 	backoffCap          = 30 * time.Minute // longest wait between retries
 	backoffJitter       = 0.2              // ±20% so retries don't line up with the poll ticks
@@ -93,7 +94,7 @@ type Worker struct {
 	fromName     string
 	replyTo      string
 	maxAttempts  int
-	sendTimeout  time.Duration
+	smtpTimeout  time.Duration
 	now          func() time.Time
 	backoff      Backoff
 	ready        func() bool
@@ -142,7 +143,7 @@ func NewWorker(store queueStore, mailer Mailer, cfg Config, logger log.Logger, o
 		fromName:     cfg.FromName,
 		replyTo:      cfg.ReplyTo,
 		maxAttempts:  cfg.MaxRetries + 1,
-		sendTimeout:  cfg.SMTP.Timeout * smtpRoundTrips,
+		smtpTimeout:  cfg.SMTP.Timeout,
 		now:          time.Now,
 		backoff:      ExponentialBackoff(rand.Float64), // jitter only; not security sensitive
 		ready:        func() bool { return true },
@@ -155,8 +156,8 @@ func NewWorker(store queueStore, mailer Mailer, cfg Config, logger log.Logger, o
 	for _, opt := range opts {
 		opt(w)
 	}
-	if w.sendTimeout <= 0 {
-		w.sendTimeout = defaultTimeout * smtpRoundTrips
+	if w.smtpTimeout <= 0 {
+		w.smtpTimeout = defaultTimeout
 	}
 	return w, nil
 }
@@ -211,6 +212,13 @@ func (w *Worker) drain(ctx context.Context) bool {
 	return len(rows) == w.batchSize && recorded == len(rows)
 }
 
+// sendBudget is how long one send to this many recipients may take. The driver limits the dial, the
+// setup and each copy to SMTP_TIMEOUT, so the budget is above what a send that keeps making progress
+// can use. It has no upper limit, because a limit would cut off a long recipient list part way.
+func (w *Worker) sendBudget(recipients int) time.Duration {
+	return w.smtpTimeout * time.Duration(setupSlots+copySlots*recipients)
+}
+
 // process makes one attempt to send row and saves the outcome. It first claims the row, which counts
 // the attempt and holds the row until the send has timed out, so no other worker sends it meanwhile.
 // A row whose attempts are already used up is failed without sending, so a crash mid-send can't make
@@ -224,8 +232,10 @@ func (w *Worker) process(ctx context.Context, row *models.EmailHistory) errors.E
 		// without a token the claim can't be told apart from another worker's, so the row waits for the next pass
 		return errors.Default.Wrap(tokenErr, fmt.Sprintf("make a claim token for email id=%d", row.ID))
 	}
+	msg := w.message(row)
+	budget := w.sendBudget(len(msg.To))
 	now := w.now().UTC()
-	claimed, err := w.store.Claim(row, token, now, now.Add(w.sendTimeout+claimLeaseMargin))
+	claimed, err := w.store.Claim(row, token, now, now.Add(budget+claimLeaseMargin))
 	if err != nil {
 		return err
 	}
@@ -236,8 +246,8 @@ func (w *Worker) process(ctx context.Context, row *models.EmailHistory) errors.E
 	// A send that times out or loses its connection after the message's last line was written is
 	// retried like any temporary error, although the server may have accepted the message: the driver
 	// can't tell, and retrying can send the email twice. Delivery is at least once, never at most once.
-	sendCtx, cancel := context.WithTimeout(ctx, w.sendTimeout)
-	messageID, sendErr := w.mailer.Send(sendCtx, w.message(row))
+	sendCtx, cancel := context.WithTimeout(ctx, budget)
+	messageID, sendErr := w.mailer.Send(sendCtx, msg)
 	cancel()
 	if sendErr != nil && !IsPartial(sendErr) && ctx.Err() != nil {
 		// shutting down: leave the row QUEUED for the next start, without spending an attempt

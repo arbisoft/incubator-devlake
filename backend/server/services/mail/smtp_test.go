@@ -55,6 +55,7 @@ type fakeSMTP struct {
 	rejects   map[string]string // reply to RCPT TO for single addresses, checked after rcptReply
 	quitReply string            // reply to QUIT; empty means "221 bye"
 	rsetReply string            // reply to RSET; empty means "250 OK"
+	rcptDelay time.Duration     // wait before answering each RCPT TO
 	silent    bool              // accept the connection and never greet
 	stallAuth bool              // accept AUTH, then answer nothing more
 	stallQuit bool              // never answer QUIT
@@ -118,7 +119,7 @@ func (s *fakeSMTP) serve() {
 }
 
 func (s *fakeSMTP) session(conn net.Conn) {
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second)) // bounds a stuck test
+	raw := conn // a deadline on the raw connection also applies after STARTTLS
 	r, w := bufio.NewReader(conn), bufio.NewWriter(conn)
 	reply := func(lines ...string) {
 		for _, l := range lines {
@@ -135,6 +136,7 @@ func (s *fakeSMTP) session(conn net.Conn) {
 	reply("220 fake ESMTP")
 	secure := false
 	for {
+		_ = raw.SetDeadline(time.Now().Add(10 * time.Second)) // bounds a stuck test, one command at a time
 		line, err := r.ReadString('\n')
 		if err != nil {
 			return
@@ -187,6 +189,7 @@ func (s *fakeSMTP) session(conn net.Conn) {
 		case "MAIL", "NOOP":
 			reply("250 OK")
 		case "RCPT":
+			time.Sleep(s.rcptDelay)
 			if s.rcptReply != "" {
 				reply(s.rcptReply)
 				continue
