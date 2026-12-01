@@ -17,7 +17,7 @@ limitations under the License.
 Project invite email: subject line and plain-text body.
 */ -}}
 {{define "subject"}}Your DevLake project {{.ProjectName}} is ready{{end -}}
-Hi {{.Name}},
+Hi {{if .Name}}{{.Name}}{{else}}there{{end}},
 
 The project {{.ProjectName}} has been created for you on DevLake. Set up the three items below to bring its compliance scorecard to 100%.
 {{range .Checks}}

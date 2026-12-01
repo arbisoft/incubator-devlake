@@ -56,7 +56,8 @@ var (
 type MapProjectUserRequest struct {
 	ProjectName string `json:"projectName" example:"Payments"`
 	Email       string `json:"email" example:"lead@arbisoft.com"`
-	// Name is the user's full name from the ERP. It replaces the stored name when they differ.
+	// Name is the user's full name from the ERP, optional. It replaces the stored name when they differ; empty leaves
+	// the stored name as it is.
 	Name string `json:"name" example:"Ali Khan"`
 }
 
@@ -82,14 +83,14 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 
 // PostMapProjectUser gives a user access to a project.
 // @Summary Give a user access to a project
-// @Description Creates the user in DevLake's users table, or updates their name when it differs, and gives them access to the project, in one transaction. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
+// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
 // @Security ApiKeyAuth
-// @Param body body MapProjectUserRequest true "The project, the user's email and full name"
+// @Param body body MapProjectUserRequest true "The project, the user's email and, optionally, full name"
 // @Success 201 {object} services.ProjectUserMapping
-// @Failure 400 {object} shared.ApiBody "Missing or invalid projectName, email or name. A name may contain only letters, spaces and . ' -"
+// @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or an invalid name. A name may contain only letters, spaces and . ' -"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project not found"
@@ -110,7 +111,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 
 // PostSendInviteEmail queues a project invite email, unless one was queued recently.
 // @Summary Send a project invite email
-// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
+// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email greets the name stored there, or says Hi there when it is empty. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -122,8 +123,8 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project, project access or user not found"
-// @Failure 409 {object} shared.ApiBody "Mail is disabled"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
+// @Failure 503 {object} shared.ApiBody "Mail is disabled"
 // @Router /integration/send-invite-email [post]
 func (h *OnboardingHandlers) PostSendInviteEmail(c *gin.Context) {
 	var req SendInviteEmailRequest
@@ -132,6 +133,11 @@ func (h *OnboardingHandlers) PostSendInviteEmail(c *gin.Context) {
 	}
 	result, err := h.invites.Send(req.ProjectName, req.Email, callerName(c))
 	if err != nil {
+		// Mail being off is the one Conflict here. The Integration Service reads any 409 as "already done", which
+		// would record a missing invite as sent, so it is answered as 503.
+		if err.GetType() == errors.Conflict {
+			err = errors.Unavailable.New(shared.SafeErrorMessage(err))
+		}
 		shared.ApiOutputError(c, err)
 		return
 	}

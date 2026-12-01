@@ -34,7 +34,8 @@ type fakeOnboarding struct {
 	storedProject string // the stored name ProjectName returns; empty means no project
 	mapping       repositories.UserMapping
 	hasAccess     bool
-	userName      string // empty means no users row
+	userName      string // empty means no users row, unless unnamed
+	unnamed       bool   // the users row exists with an empty name
 	compliance    repositories.Compliance
 	recent        *repositories.Invite
 	failOn        string // the method that returns an error
@@ -70,7 +71,7 @@ func (f *fakeOnboarding) HasAccess(email, projectName string) (bool, errors.Erro
 }
 
 func (f *fakeOnboarding) UserName(string) (string, bool, errors.Error) {
-	return f.userName, f.userName != "", f.fail("UserName")
+	return f.userName, f.userName != "" || f.unnamed, f.fail("UserName")
 }
 
 func (f *fakeOnboarding) RecentInvite(_, _ string, since time.Time) (*repositories.Invite, errors.Error) {
@@ -134,7 +135,7 @@ func TestProjectAccessMap(t *testing.T) {
 		{name: "project too long", project: long, email: "a@b.com", user: "Ali", wantStatus: http.StatusBadRequest, wantField: "projectName"},
 		{name: "email invalid", project: "P", email: "Ali <a@b.com>", user: "Ali", wantStatus: http.StatusBadRequest, wantField: "email"},
 		{name: "email too long for the column", project: "P", email: strings.Repeat("a", 250) + "@b.com", user: "Ali", wantStatus: http.StatusBadRequest, wantField: "email"},
-		{name: "name missing", project: "P", email: "a@b.com", user: "  ", wantStatus: http.StatusBadRequest, wantField: "name"},
+		{name: "name is optional", project: "P", email: "a@b.com", user: "  ", store: fakeOnboarding{storedProject: "P"}},
 		{name: "name too long", project: "P", email: "a@b.com", user: long, wantStatus: http.StatusBadRequest, wantField: "name"},
 		{name: "unknown project", project: "Nope", email: "a@b.com", user: "Ali", wantStatus: http.StatusNotFound, wantField: "project"},
 		{name: "store error", project: "P", email: "a@b.com", user: "Ali", store: fakeOnboarding{storedProject: "P", failOn: "MapUser"}, wantStatus: http.StatusInternalServerError},
@@ -324,6 +325,23 @@ func TestInviteSenderChecksTheMailBeforeTheScorecard(t *testing.T) {
 				t.Errorf("scorecard reads = %d, access args = %q, sent = %+v, want nothing done", store.complianceCalls, store.accessArgs, mailer.req)
 			}
 		})
+	}
+}
+
+func TestInviteSenderSendsToAUserWithoutAName(t *testing.T) {
+	store := &fakeOnboarding{storedProject: "Payments", hasAccess: true, unnamed: true}
+	mailer := &fakeMailer{}
+	svc, err := NewInviteSender(store, mailer, "")
+	if err != nil {
+		t.Fatalf("NewInviteSender() error = %v", err)
+	}
+
+	if _, err := svc.Send("Payments", "lead@arbisoft.com", ""); err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+
+	if data, ok := mailer.req.Data.(mailsvc.ProjectInviteData); !ok || data.Name != "" {
+		t.Errorf("Data = %+v, want an empty name", mailer.req.Data)
 	}
 }
 

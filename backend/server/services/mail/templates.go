@@ -91,7 +91,7 @@ type InviteCheck struct {
 // ProjectInviteData fills the project_invite template, sent when a user is given a new project.
 type ProjectInviteData struct {
 	Title       string // the heading of the shared layout
-	Name        string // the recipient's full name
+	Name        string // the recipient's full name; empty greets them as "there"
 	ProjectName string
 	Checks      []InviteCheck
 	Score       string // the compliance score, for example "33%"

@@ -92,23 +92,21 @@ func NewProjectAccess(store accessStore) (*ProjectAccess, errors.Error) {
 	return &ProjectAccess{store: store}, nil
 }
 
-// Map creates or renames the user with email and gives them access to projectName. Calling it again changes
-// nothing. The result's flags are this call's view: calls for the same user that run at once may each report
-// created while only one of their names is kept. It returns a BadInput error naming the field when input is invalid, and a NotFound error when the
-// project doesn't exist. Any email domain is accepted.
+// Map creates or renames the user with email and gives them access to projectName. name is optional: an empty one
+// creates the user without a name and never replaces a stored name. Calling it again changes nothing. The result's
+// flags are this call's view: calls for the same user that run at once may each report created while only one of
+// their names is kept. It returns a BadInput error naming the field when input is invalid, and a NotFound error when
+// the project doesn't exist. Any email domain is accepted.
 func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMapping, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)
 	if err != nil {
 		return nil, err
 	}
 	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, errors.BadInput.New("name is required")
-	}
 	if utf8.RuneCountInString(name) > maxColumnLength {
 		return nil, errors.BadInput.New(fmt.Sprintf("name must be at most %d characters", maxColumnLength))
 	}
-	if !displayName.MatchString(name) {
+	if name != "" && !displayName.MatchString(name) {
 		return nil, errors.BadInput.New("name may contain only letters, spaces and . ' -")
 	}
 	stored, err := findProject(s.store, projectName)
@@ -158,9 +156,9 @@ func NewInviteSender(store inviteStore, mailer inviteMailer, linkBaseURL string,
 // Send queues a project invite to email, which must already have access to projectName and a users row from
 // ProjectAccess.Map. When an invite to the same email and project was queued within inviteDedupWindow, none is
 // queued and that one is returned with Duplicate set; two calls at the same moment can still both queue. sentBy is
-// recorded in the history. It returns a BadInput error
-// for invalid input or a recipient outside MAIL_ALLOWED_RECIPIENT_DOMAINS, a NotFound error when the project, the
-// access or the user is missing, and a Conflict error when mail is off.
+// recorded in the history. It returns a BadInput error for invalid input or a recipient outside
+// MAIL_ALLOWED_RECIPIENT_DOMAINS, a NotFound error when the project, the access or the user is missing, and a
+// Conflict error when mail is off.
 func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)
 	if err != nil {

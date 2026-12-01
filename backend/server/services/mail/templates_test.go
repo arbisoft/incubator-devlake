@@ -134,6 +134,14 @@ func TestProjectInviteEscapesValuesAndHasNoButtonWithoutALink(t *testing.T) {
 	assert.NotContains(t, out.HTML, "Set up your project</a>")
 }
 
+func TestProjectInviteWithoutANameSaysHiThere(t *testing.T) {
+	out, err := builtinRenderer(t).Render(TemplateProjectInvite, ProjectInviteData{Title: "Ready", ProjectName: "P", Score: "0%"})
+
+	require.Nil(t, err)
+	assert.Contains(t, out.HTML, "Hi there,")
+	assert.Contains(t, out.Text, "Hi there,")
+}
+
 func TestRenderFoldsNewlinesInTheSubject(t *testing.T) {
 	out, err := builtinRenderer(t).Render(TemplateAlert, AlertData{Title: "Down\r\nBcc: evil@example.com", Summary: "x"})
 

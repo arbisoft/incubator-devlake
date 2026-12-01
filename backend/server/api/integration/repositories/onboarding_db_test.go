@@ -124,6 +124,27 @@ func TestOnboardingOnMySQL(t *testing.T) {
 		}
 	})
 
+	t.Run("MapUser never replaces a name with an empty one", func(t *testing.T) {
+		const email = "noname@example.invalid"
+		steps := []struct {
+			name, stored string
+			want         UserMapping
+		}{
+			{"", "", UserMapping{UserCreated: true, AccessCreated: true}},
+			{"Ali Khan", "Ali Khan", UserMapping{NameUpdated: true}},
+			{"", "Ali Khan", UserMapping{}},
+		}
+		for _, step := range steps {
+			got, err := repo.MapUser(email, step.name, onboardingProject)
+			if err != nil || got != step.want {
+				t.Fatalf("MapUser(%q) = %+v, %v, want %+v", step.name, got, err, step.want)
+			}
+			if name, found, err := repo.UserName(email); err != nil || !found || name != step.stored {
+				t.Errorf("UserName() = %q, %v, %v, want %q", name, found, err, step.stored)
+			}
+		}
+	})
+
 	t.Run("MapUser leaves other sources' rows alone", func(t *testing.T) {
 		insert(t, tx, &crossdomain.User{DomainEntity: entity("opsgenie:User:1:x"), Email: dbTestOther, Name: "Old Name"})
 

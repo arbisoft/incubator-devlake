@@ -141,7 +141,8 @@ func (r *Onboarding) MapUser(email, name, projectName string) (result UserMappin
 	return result, nil
 }
 
-// saveUser creates the user row, or updates its name when it differs.
+// saveUser creates the user row, or updates its name when a different one is given. An empty name never replaces a
+// stored one.
 func saveUser(tx dal.Transaction, email, name string) (created, renamed bool, err errors.Error) {
 	id := UserID(email)
 	var existing []crossdomain.User
@@ -156,7 +157,7 @@ func saveUser(tx dal.Transaction, email, name string) (created, renamed bool, er
 		}
 		return true, false, nil
 	}
-	if existing[0].Name == name {
+	if name == "" || existing[0].Name == name {
 		return false, false, nil
 	}
 	if err = tx.UpdateColumn(&crossdomain.User{}, "name", name, dal.Where("id = ?", id)); err != nil {

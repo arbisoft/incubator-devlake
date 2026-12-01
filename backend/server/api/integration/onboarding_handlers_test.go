@@ -243,11 +243,11 @@ func TestOnboardingRoutesReturnTheErrorStatus(t *testing.T) {
 		{name: "map: empty body", path: mapPath, body: ``, want: http.StatusBadRequest},
 		{name: "map: wrong type", path: mapPath, body: `{"email":5}`, want: http.StatusBadRequest},
 		{name: "map: too large", path: mapPath, body: `{"name":"` + strings.Repeat("a", maxOnboardingBody) + `"}`, want: http.StatusBadRequest},
-		{name: "map: invalid field", path: mapPath, body: `{}`, err: errors.BadInput.New("name is required"), want: http.StatusBadRequest, wantMessage: "name is required"},
+		{name: "map: invalid field", path: mapPath, body: `{}`, err: errors.BadInput.New("email is required"), want: http.StatusBadRequest, wantMessage: "email is required"},
 		{name: "map: unknown project", path: mapPath, body: `{}`, err: errors.NotFound.New("project not found"), want: http.StatusNotFound},
 		{name: "invite: not JSON", path: invitePath, body: `nope`, want: http.StatusBadRequest},
 		{name: "invite: no access", path: invitePath, body: `{}`, err: errors.NotFound.New("the user has no access to this project"), want: http.StatusNotFound},
-		{name: "invite: mail off", path: invitePath, body: `{}`, err: errors.Conflict.New("mail is disabled"), want: http.StatusConflict},
+		{name: "invite: mail off is not a conflict", path: invitePath, body: `{}`, err: errors.Conflict.New("mail is disabled"), want: http.StatusServiceUnavailable, wantMessage: `"message":"mail is disabled"`},
 		{name: "invite: database failure", path: invitePath, body: `{}`, err: errors.Default.New("look up the user"), want: http.StatusInternalServerError},
 	}
 	for _, tc := range cases {
