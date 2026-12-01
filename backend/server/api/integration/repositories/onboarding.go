@@ -21,6 +21,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
@@ -33,6 +34,9 @@ import (
 // userIDPrefix starts the id of every users row the Integration Service creates. Other sources keep their own rows,
 // which this repository never changes.
 const userIDPrefix = "integration:User:"
+
+// InviteSource marks project invites in the email history.
+const InviteSource = "integration_invite"
 
 // visibleMark starts a compliance scorecard column when the project has that kind of data; the sources follow it.
 // It must match compliance_scorecard.sql.
@@ -66,6 +70,12 @@ type Compliance struct {
 	PR    Visibility // version control
 	AI    Visibility // AI usage
 	Score string     // as the readiness card shows it, without its icon, for example "33.3%"
+}
+
+// Invite is a project invite already in the email history.
+type Invite struct {
+	ID     uint64
+	Status string // QUEUED, SENT or FAILED
 }
 
 // Onboarding reads and writes what the Integration Service needs to give a user a project: projects, the users rows
@@ -184,6 +194,26 @@ func (r *Onboarding) UserName(email string) (string, bool, errors.Error) {
 		return "", false, nil
 	}
 	return names[0], true, nil
+}
+
+// RecentInvite returns the newest project invite to email for projectName that was queued at or after since, or nil
+// when there is none. The invite's source_id is the email.
+func (r *Onboarding) RecentInvite(email, projectName string, since time.Time) (*Invite, errors.Error) {
+	var invites []Invite
+	err := r.db.All(&invites,
+		dal.Select("id, status"),
+		dal.From(&models.EmailHistory{}),
+		dal.Where("source = ? AND source_id = ? AND project_name = ? AND created_at >= ?", InviteSource, email, projectName, since),
+		dal.Orderby("created_at DESC, id DESC"),
+		dal.Limit(1),
+	)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "look up a recent project invite")
+	}
+	if len(invites) == 0 {
+		return nil, nil
+	}
+	return &invites[0], nil
 }
 
 // Compliance returns projectName's compliance scorecard row. It returns a NotFound error when there is none.

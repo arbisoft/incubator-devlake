@@ -102,15 +102,16 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 	shared.ApiOutputSuccess(c, result, http.StatusCreated)
 }
 
-// PostSendInviteEmail queues a project invite email.
+// PostSendInviteEmail queues a project invite email, unless one was queued recently.
 // @Summary Send a project invite email
-// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. Every call queues a new email, sent in the background and recorded in the email history. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
+// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email uses the name stored there. The email is sent in the background and recorded in the email history. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
 // @Security ApiKeyAuth
 // @Param body body SendInviteEmailRequest true "The project and the user's email"
-// @Success 202 {object} services.InviteEmail
+// @Success 200 {object} services.InviteEmail "Duplicate: an invite was queued in the last 15 minutes"
+// @Success 202 {object} services.InviteEmail "A new invite was queued"
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or the email is outside MAIL_ALLOWED_RECIPIENT_DOMAINS"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
@@ -128,7 +129,11 @@ func (h *OnboardingHandlers) PostSendInviteEmail(c *gin.Context) {
 		shared.ApiOutputError(c, err)
 		return
 	}
-	shared.ApiOutputSuccess(c, result, http.StatusAccepted)
+	status := http.StatusAccepted
+	if result.Duplicate {
+		status = http.StatusOK
+	}
+	shared.ApiOutputSuccess(c, result, status)
 }
 
 // bindBody decodes the JSON body into dst, capped at maxOnboardingBody. It writes a 400 and returns false when the

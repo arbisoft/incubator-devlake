@@ -22,6 +22,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/server/api/integration/repositories"
@@ -35,7 +36,11 @@ type fakeOnboarding struct {
 	hasAccess     bool
 	userName      string // empty means no users row
 	compliance    repositories.Compliance
+	recent        *repositories.Invite
 	failOn        string // the method that returns an error
+
+	recentSince     time.Time // since given to RecentInvite
+	complianceCalls int
 
 	mapped     []string // email, name, project given to MapUser
 	accessArgs []string // email, project given to HasAccess
@@ -68,7 +73,13 @@ func (f *fakeOnboarding) UserName(string) (string, bool, errors.Error) {
 	return f.userName, f.userName != "", f.fail("UserName")
 }
 
+func (f *fakeOnboarding) RecentInvite(_, _ string, since time.Time) (*repositories.Invite, errors.Error) {
+	f.recentSince = since
+	return f.recent, f.fail("RecentInvite")
+}
+
 func (f *fakeOnboarding) Compliance(string) (*repositories.Compliance, errors.Error) {
+	f.complianceCalls++
 	if err := f.fail("Compliance"); err != nil {
 		return nil, err
 	}
@@ -176,6 +187,7 @@ func TestInviteSenderSend(t *testing.T) {
 		{name: "unknown project", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.storedProject = "" }), wantStatus: http.StatusNotFound, wantField: "project"},
 		{name: "no access", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.hasAccess = false }), wantStatus: http.StatusNotFound, wantField: "access"},
 		{name: "no users row", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.userName = "" }), wantStatus: http.StatusNotFound, wantField: "user not found"},
+		{name: "recent invite lookup error", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.failOn = "RecentInvite" }), wantStatus: http.StatusInternalServerError},
 		{name: "scorecard error", email: "lead@arbisoft.com", store: with(func(f *fakeOnboarding) { f.failOn = "Compliance" }), wantStatus: http.StatusInternalServerError},
 		{name: "mail off", email: "lead@arbisoft.com", store: ready, mailErr: errors.Conflict.New("mail is disabled"), wantStatus: http.StatusConflict},
 		{name: "domain not allowed", email: "lead@client.example", store: ready, mailErr: errors.BadInput.New("no valid recipients"), wantStatus: http.StatusBadRequest},
@@ -204,7 +216,7 @@ func TestInviteSenderSend(t *testing.T) {
 				t.Errorf("HasAccess got %q, want %q", store.accessArgs, want)
 			}
 			req := mailer.req
-			if req.Template != mailsvc.TemplateProjectInvite || req.ProjectName != "Payments" || req.Source != inviteSource ||
+			if req.Template != mailsvc.TemplateProjectInvite || req.ProjectName != "Payments" || req.Source != repositories.InviteSource ||
 				req.SourceID != "lead@arbisoft.com" || req.SentBy != "Integration Bot" ||
 				!reflect.DeepEqual(req.Recipients, []string{"lead@arbisoft.com"}) {
 				t.Errorf("SendRequest = %+v", req)
@@ -214,6 +226,32 @@ func TestInviteSenderSend(t *testing.T) {
 				t.Errorf("Data = %+v", req.Data)
 			}
 		})
+	}
+}
+
+func TestInviteSenderDoesNotQueueARecentInviteAgain(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	store := &fakeOnboarding{storedProject: "Payments", hasAccess: true, userName: "Ali Khan",
+		recent: &repositories.Invite{ID: 4, Status: "SENT"}}
+	mailer := &fakeMailer{}
+	svc, err := NewInviteSender(store, mailer, "", WithInviteClock(func() time.Time { return now }))
+	if err != nil {
+		t.Fatalf("NewInviteSender() error = %v", err)
+	}
+
+	got, err := svc.Send("Payments", "lead@arbisoft.com", "api-key:integration-service")
+
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if want := (&InviteEmail{ID: 4, Status: "SENT", Duplicate: true}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Send() = %+v, want %+v", got, want)
+	}
+	if mailer.req != nil || store.complianceCalls != 0 {
+		t.Errorf("a duplicate queued %+v and read the scorecard %d times, want neither", mailer.req, store.complianceCalls)
+	}
+	if want := now.Add(-15 * time.Minute); !store.recentSince.Equal(want) {
+		t.Errorf("RecentInvite since = %v, want %v", store.recentSince, want)
 	}
 }
 

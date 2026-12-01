@@ -211,10 +211,13 @@ type ProjectUserMapping struct {
 	AccessCreated bool `json:"accessCreated"`
 }
 
-// InviteEmail identifies the queued project invite in the email history.
+// InviteEmail identifies the project invite in the email history.
 type InviteEmail struct {
 	// ID is the email history id.
 	ID uint64 `json:"id" example:"42"`
-	// Status is QUEUED: the email is sent in the background.
+	// Status is QUEUED for a new email, which is sent in the background. For a duplicate it is the earlier email's
+	// status: QUEUED, SENT or FAILED.
 	Status string `json:"status" example:"QUEUED"`
+	// Duplicate is true when an invite to this email for this project was queued recently, so none was queued now.
+	Duplicate bool `json:"duplicate"`
 }

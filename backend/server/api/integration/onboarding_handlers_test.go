@@ -54,8 +54,9 @@ func (f *fakeAccess) Map(projectName, email, name string) (*services.ProjectUser
 
 // fakeInvites records what Send got and returns err or a queued email.
 type fakeInvites struct {
-	args []string
-	err  errors.Error
+	args      []string
+	err       errors.Error
+	duplicate bool
 }
 
 func (f *fakeInvites) Send(projectName, email, sentBy string) (*services.InviteEmail, errors.Error) {
@@ -63,7 +64,7 @@ func (f *fakeInvites) Send(projectName, email, sentBy string) (*services.InviteE
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &services.InviteEmail{ID: 9, Status: "QUEUED"}, nil
+	return &services.InviteEmail{ID: 9, Status: "QUEUED", Duplicate: f.duplicate}, nil
 }
 
 // scopedKey is an API key whose allowed path names the onboarding routes.
@@ -217,6 +218,15 @@ func TestPostSendInviteEmail(t *testing.T) {
 				t.Errorf("body = %s (%v), want the queued email", resp.Body.String(), err)
 			}
 		})
+	}
+}
+
+func TestPostSendInviteEmailAnswers200ForADuplicate(t *testing.T) {
+	resp := post(newOnboardingRouter(t, &fakeAccess{}, &fakeInvites{duplicate: true}, apiKeyCaller), invitePath,
+		`{"projectName":"Payments","email":"lead@arbisoft.com"}`)
+
+	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"duplicate":true`) {
+		t.Errorf("got %d %s, want 200 with duplicate true", resp.Code, resp.Body.String())
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -31,8 +32,9 @@ import (
 const (
 	// maxColumnLength is the size of the users and user_project_mapping columns the values are stored in.
 	maxColumnLength = 255
-	// inviteSource marks project invites in the email history.
-	inviteSource = "integration_invite"
+	// inviteDedupWindow is how long an invite stops another one for the same email and project, so a caller that
+	// retries a slow request doesn't email the user again.
+	inviteDedupWindow = 15 * time.Minute
 	// inviteTitle is the heading of the project invite email.
 	inviteTitle = "Your DevLake project is ready"
 	// projectPagePath is config-ui's project page, followed by the escaped project name.
@@ -55,6 +57,7 @@ type inviteStore interface {
 	projectFinder
 	HasAccess(email, projectName string) (bool, errors.Error)
 	UserName(email string) (string, bool, errors.Error)
+	RecentInvite(email, projectName string, since time.Time) (*repositories.Invite, errors.Error)
 	Compliance(projectName string) (*repositories.Compliance, errors.Error)
 }
 
@@ -118,19 +121,34 @@ type InviteSender struct {
 	store       inviteStore
 	mailer      inviteMailer
 	linkBaseURL string
+	now         func() time.Time
+}
+
+// InviteOption changes an InviteSender.
+type InviteOption func(*InviteSender)
+
+// WithInviteClock replaces the clock; tests pass a fixed time.
+func WithInviteClock(now func() time.Time) InviteOption {
+	return func(s *InviteSender) { s.now = now }
 }
 
 // NewInviteSender returns the service. store and mailer must not be nil. linkBaseURL is config-ui's public address
 // without a trailing /, or empty to send the email without a link.
-func NewInviteSender(store inviteStore, mailer inviteMailer, linkBaseURL string) (*InviteSender, errors.Error) {
+func NewInviteSender(store inviteStore, mailer inviteMailer, linkBaseURL string, opts ...InviteOption) (*InviteSender, errors.Error) {
 	if store == nil || mailer == nil {
 		return nil, errors.Default.New("invite sender: nil dependency")
 	}
-	return &InviteSender{store: store, mailer: mailer, linkBaseURL: linkBaseURL}, nil
+	s := &InviteSender{store: store, mailer: mailer, linkBaseURL: linkBaseURL, now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s, nil
 }
 
 // Send queues a project invite to email, which must already have access to projectName and a users row from
-// ProjectAccess.Map. Every call queues a new email. sentBy is recorded in the history. It returns a BadInput error
+// ProjectAccess.Map. When an invite to the same email and project was queued within inviteDedupWindow, none is
+// queued and that one is returned with Duplicate set; two calls at the same moment can still both queue. sentBy is
+// recorded in the history. It returns a BadInput error
 // for invalid input or a recipient outside MAIL_ALLOWED_RECIPIENT_DOMAINS, a NotFound error when the project, the
 // access or the user is missing, and a Conflict error when mail is off.
 func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, errors.Error) {
@@ -156,6 +174,13 @@ func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, er
 	if !found {
 		return nil, errors.NotFound.New("user not found: call map-project-user first")
 	}
+	recent, err := s.store.RecentInvite(email, stored, s.now().UTC().Add(-inviteDedupWindow))
+	if err != nil {
+		return nil, err
+	}
+	if recent != nil {
+		return &InviteEmail{ID: recent.ID, Status: recent.Status, Duplicate: true}, nil
+	}
 	compliance, err := s.store.Compliance(stored)
 	if err != nil {
 		return nil, err
@@ -165,7 +190,7 @@ func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, er
 		Data:        inviteData(name, stored, *compliance, s.linkBaseURL),
 		Recipients:  []string{email},
 		ProjectName: stored,
-		Source:      inviteSource,
+		Source:      repositories.InviteSource,
 		// The project has its own column; the email alone always fits source_id's 255 characters.
 		SourceID: email,
 		SentBy:   sentBy,

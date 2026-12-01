@@ -19,6 +19,7 @@ package repositories
 
 import (
 	"testing"
+	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
@@ -46,7 +47,7 @@ func onboardingTx(t *testing.T) dal.Transaction {
 	db := testDB(t)
 	for _, table := range []interface{}{
 		&models.Project{}, &crossdomain.User{}, &models.UserProjectMapping{}, &crossdomain.ProjectMapping{},
-		&ticket.BoardIssue{}, &code.PullRequest{}, &ai.AiActivity{}, &models.BlueprintScope{},
+		&ticket.BoardIssue{}, &code.PullRequest{}, &ai.AiActivity{}, &models.BlueprintScope{}, &models.EmailHistory{},
 	} {
 		if !db.HasTable(table) {
 			if err := db.AutoMigrate(table); err != nil {
@@ -170,6 +171,30 @@ func TestOnboardingOnMySQL(t *testing.T) {
 	t.Run("UserName without a row", func(t *testing.T) {
 		if _, found, err := repo.UserName("nobody@example.invalid"); err != nil || found {
 			t.Errorf("UserName() found = %v, error = %v, want not found", found, err)
+		}
+	})
+
+	t.Run("RecentInvite", func(t *testing.T) {
+		now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		since := now.Add(-15 * time.Minute)
+		invite := func(source, email, project, status string, created time.Time) *models.EmailHistory {
+			return &models.EmailHistory{Source: &source, SourceId: &email, ProjectName: &project, Status: status, CreatedAt: created, UpdatedAt: created}
+		}
+		older := invite(InviteSource, dbTestUser, onboardingProject, "SENT", now.Add(-10*time.Minute))
+		newest := invite(InviteSource, dbTestUser, onboardingProject, "QUEUED", now.Add(-time.Minute))
+		insert(t, tx, older, newest,
+			invite(InviteSource, dbTestUser, "Another Project", "SENT", now),
+			invite(InviteSource, dbTestOther, onboardingProject, "SENT", now),
+			invite("mail_test", dbTestUser, onboardingProject, "SENT", now),
+			invite(InviteSource, "late@example.invalid", onboardingProject, "SENT", since.Add(-time.Second)),
+		)
+
+		got, err := repo.RecentInvite(dbTestUser, onboardingProject, since)
+		if err != nil || got == nil || *got != (Invite{ID: newest.ID, Status: "QUEUED"}) {
+			t.Errorf("RecentInvite() = %+v, %v, want the newest invite %d", got, err, newest.ID)
+		}
+		if got, err := repo.RecentInvite("late@example.invalid", onboardingProject, since); err != nil || got != nil {
+			t.Errorf("RecentInvite(older than since) = %+v, %v, want none", got, err)
 		}
 	})
 
