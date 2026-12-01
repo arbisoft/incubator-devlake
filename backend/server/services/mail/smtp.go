@@ -28,6 +28,7 @@ import (
 	"net/textproto"
 	"strconv"
 	"strings"
+	"time"
 
 	gomail "github.com/wneessen/go-mail"
 
@@ -72,6 +73,7 @@ type SMTPMailer struct {
 	options []gomail.Option
 	host    string
 	port    int
+	timeout time.Duration
 	dial    gomail.DialContextFunc
 }
 
@@ -130,15 +132,16 @@ func NewSMTPMailer(cfg SMTPConfig, opts ...SMTPOption) (*SMTPMailer, errors.Erro
 	if cfg.Security == SecurityTLS {
 		dial = (&tls.Dialer{NetDialer: netDialer, Config: settings.tlsConfig}).DialContext
 	}
-	return &SMTPMailer{options: options, host: cfg.Host, port: cfg.Port, dial: dial}, nil
+	return &SMTPMailer{options: options, host: cfg.Host, port: cfg.Port, timeout: cfg.Timeout, dial: dial}, nil
 }
 
 // Send delivers msg in one SMTP session and returns its Message-ID. Each recipient gets their own
 // copy, addressed only to them and sharing one Message-ID, so a server that rejects one address
 // doesn't stop the others: go-mail drops the whole transaction when any RCPT TO fails. When some
 // copies are delivered and others aren't, Send returns the Message-ID with a Partial error that
-// names the failed recipients. The whole session ends when ctx is done, with a temporary error for the
-// copies the server hadn't accepted.
+// names the failed recipients. The connection setup as a whole and each copy as a whole are limited to
+// SMTP_TIMEOUT. The whole session ends when ctx is done, with a temporary error for the copies the
+// server hadn't accepted.
 func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Error) {
 	copies := make([]*gomail.Msg, 0, len(msg.To))
 	messageID := ""
@@ -157,9 +160,10 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 	if len(copies) == 0 {
 		return "", errors.Default.Wrap(Permanent(goerrors.New("no recipients")), "build message: no recipients")
 	}
-	// go-mail uses ctx for the dial only. It reads the greeting, EHLO, STARTTLS and AUTH with no deadline,
-	// and later resets any deadline set on the connection. So the whole send is capped by closing the
-	// connection when ctx is done, which ends whatever read or write is blocked.
+	// go-mail uses ctx for the dial only, and reads the greeting, EHLO, STARTTLS and AUTH with no deadline.
+	// It sets its own deadline only in its connection check before each copy. So the deadline set at dial
+	// time below covers the whole setup, and go-mail replaces it for the copies. The whole send is capped
+	// by closing the connection when ctx is done, which ends whatever read or write is blocked.
 	stop := make(chan struct{})
 	defer close(stop)
 	// a client per send keeps Send safe for concurrent use; go-mail clients hold connection state
@@ -169,6 +173,8 @@ func (m *SMTPMailer) Send(ctx context.Context, msg *Message) (string, errors.Err
 		c, err := m.dial(dialCtx, network, net.JoinHostPort(m.host, strconv.Itoa(m.port)))
 		if err == nil {
 			conn = c
+			// a server that never greets or stalls during the setup must not hold the send until ctx ends
+			_ = c.SetDeadline(time.Now().Add(m.timeout)) // if it can't be set, ctx still caps the send
 			// ctx, not dialCtx: go-mail cancels dialCtx as soon as the session is set up
 			go closeWhenDone(ctx, c, stop)
 		}

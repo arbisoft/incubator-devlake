@@ -485,6 +485,42 @@ func TestSMTPMailerAStalledServerEndsWhenTheContextDoes(t *testing.T) {
 	}
 }
 
+func TestSMTPMailerAStalledSetupEndsAfterSMTPTimeout(t *testing.T) {
+	serverTLS, clientTLS := selfSignedTLS(t)
+	cases := []struct {
+		name  string
+		stall func(*fakeSMTP)
+	}{
+		{"never greets", func(s *fakeSMTP) { s.silent = true }},
+		{"stalls after AUTH", func(s *fakeSMTP) { s.stallAuth = true }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := startFakeSMTP(t, serverTLS, "", tc.stall)
+			m, err := NewSMTPMailer(SMTPConfig{
+				Host: "127.0.0.1", Port: srv.port(), Username: fakeUser, Password: fakePassword,
+				Security: SecurityStartTLS, Auth: AuthPlain, Timeout: 200 * time.Millisecond,
+			}, WithTLSConfig(clientTLS))
+			require.Nil(t, err)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			start := time.Now()
+
+			_, sendErr := m.Send(ctx, testMessage())
+
+			require.NotNil(t, sendErr)
+			assert.Less(t, time.Since(start), 2*time.Second, "SMTP_TIMEOUT ends the setup, not the send's context")
+			assert.NoError(t, ctx.Err())
+			assert.False(t, IsPermanent(sendErr), "a stalled server may answer on the next try: %s", sendErr.Error())
+			select {
+			case <-srv.ended:
+			case <-time.After(2 * time.Second):
+				t.Fatal("the connection was left open")
+			}
+		})
+	}
+}
+
 func TestSMTPMailerClosesTheConnectionWhenQuitGetsNoReply(t *testing.T) {
 	srv := startFakeSMTP(t, nil, "", func(s *fakeSMTP) { s.stallQuit = true })
 	m, err := NewSMTPMailer(SMTPConfig{Host: "127.0.0.1", Port: srv.port(), Security: SecurityNone, Auth: AuthNone, Timeout: 500 * time.Millisecond})
