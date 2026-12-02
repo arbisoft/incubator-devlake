@@ -38,9 +38,15 @@ func RequireAPIKey() gin.HandlerFunc {
 	}
 }
 
-// scopeProbes are paths no route uses, of one, two and three segments, with and without underscores. An allowed
-// path that matches any of them doesn't name its routes: it is a catch-all such as ".*", "^/.*$" or "^/[^_]*$".
-var scopeProbes = []string{"/__scope_probe__", "/scope-probe", "/scope-probe/nested", "/scope-probe/nested/path"}
+// scopeProbes are paths a key that names its routes never needs. They are made-up paths of one, two and three
+// segments, with and without - and _, plus a project path and a blueprint path shaped like real routes. An allowed
+// path that matches any of them is a catch-all or close to one, such as ".*", "^/[^_]*$", "/[a-z]+/.*" or "/[^s_].*".
+// A key that covers /projects/<name> or /blueprints/<id> is refused too, because those routes change and delete
+// projects.
+var scopeProbes = []string{
+	"/__scope_probe__", "/scope-probe", "/scope-probe/nested", "/scope-probe/nested/path",
+	"/scopeprobe", "/scopeprobe/nested", "/scopeprobe/nested/path", "/projects/scopeprobe", "/blueprints/1",
+}
 
 // RequireScopedAPIKey admits only an API key whose allowed path names its routes. A catch-all key, such as the ".*"
 // config-ui proposes for new keys, is refused. Use it on routes that change who can see what. RestAuthentication has
