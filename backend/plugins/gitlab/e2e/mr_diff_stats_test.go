@@ -20,6 +20,8 @@ package e2e
 import (
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/helpers/e2ehelper"
 	"github.com/apache/incubator-devlake/plugins/gitlab/impl"
@@ -67,4 +69,24 @@ func TestGitlabMrDiffStatsDataFlow(t *testing.T) {
 		CSVRelPath:   "./snapshot_tables/_tool_gitlab_merge_requests_sizes.csv",
 		TargetFields: []string{"additions", "deletions"},
 	})
+}
+
+func TestGitlabMrDiffStatsInput(t *testing.T) {
+	var gitlab impl.Gitlab
+	dataflowTester := e2ehelper.NewDataFlowTester(t, "gitlab", gitlab)
+	dataflowTester.FlushTabler(&models.GitlabMergeRequest{})
+	dataflowTester.ImportCsvIntoTabler("./raw_tables/_tool_gitlab_merge_requests_for_mr_diff_stats_test.csv", &models.GitlabMergeRequest{})
+
+	iterator, err := tasks.NewMrDiffStatsInput(dataflowTester.Dal, 1, 12345678, nil)
+	require.NoError(t, err)
+	defer iterator.Close()
+	var iids []int
+	for iterator.HasNext() {
+		batch, err := iterator.Fetch()
+		require.NoError(t, err)
+		for _, in := range batch.([]interface{}) {
+			iids = append(iids, *in.(*int))
+		}
+	}
+	require.ElementsMatch(t, []int{1, 3, 4, 5}, iids)
 }

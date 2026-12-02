@@ -25,6 +25,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
@@ -79,7 +80,11 @@ func CollectApiMergeRequestDiffStats(taskCtx plugin.SubTaskContext) errors.Error
 		return errors.Default.Wrap(err, "failed to read the project path")
 	}
 
-	iterator, err := getMrDiffStatsIterator(taskCtx, collectorWithState)
+	var since *time.Time
+	if collectorWithState.IsIncremental() {
+		since = collectorWithState.GetSince()
+	}
+	iterator, err := NewMrDiffStatsInput(db, data.Options.ConnectionId, data.Options.ProjectId, since)
 	if err != nil {
 		return err
 	}
@@ -113,22 +118,21 @@ func CollectApiMergeRequestDiffStats(taskCtx plugin.SubTaskContext) errors.Error
 	return collectorWithState.Execute()
 }
 
-func getMrDiffStatsIterator(taskCtx plugin.SubTaskContext, apiCollector *helper.StatefulApiCollector) (*helper.DalCursorIterator, errors.Error) {
-	db := taskCtx.GetDal()
-	data := taskCtx.GetData().(*GitlabTaskData)
+// NewMrDiffStatsInput returns the project's merge request iids in batches, only those updated after since when it is set.
+func NewMrDiffStatsInput(db dal.Dal, connectionId uint64, projectId int, since *time.Time) (*helper.DalCursorIterator, errors.Error) {
 	clauses := []dal.Clause{
-		dal.Select("gmr.gitlab_id, gmr.iid"),
+		dal.Select("gmr.iid"),
 		dal.From("_tool_gitlab_merge_requests gmr"),
-		dal.Where("gmr.project_id = ? and gmr.connection_id = ?", data.Options.ProjectId, data.Options.ConnectionId),
+		dal.Where("gmr.project_id = ? and gmr.connection_id = ?", projectId, connectionId),
 	}
-	if apiCollector.IsIncremental() && apiCollector.GetSince() != nil {
-		clauses = append(clauses, dal.Where("gitlab_updated_at > ?", *apiCollector.GetSince()))
+	if since != nil {
+		clauses = append(clauses, dal.Where("gitlab_updated_at > ?", *since))
 	}
 	cursor, err := db.Cursor(clauses...)
 	if err != nil {
 		return nil, err
 	}
-	return helper.NewBatchedDalCursorIterator(db, cursor, reflect.TypeOf(GitlabInput{}), mrDiffStatsBatchSize)
+	return helper.NewBatchedDalCursorIterator(db, cursor, reflect.TypeOf(0), mrDiffStatsBatchSize)
 }
 
 // quoteGraphqlString returns s as a quoted GraphQL string literal.
@@ -140,8 +144,8 @@ func quoteGraphqlString(s string) string {
 func buildMrDiffStatsQuery(projectPath string, inputs []interface{}) string {
 	iids := make([]string, 0, len(inputs))
 	for _, in := range inputs {
-		if input, ok := in.(*GitlabInput); ok {
-			iids = append(iids, quoteGraphqlString(strconv.Itoa(input.Iid)))
+		if iid, ok := in.(*int); ok {
+			iids = append(iids, quoteGraphqlString(strconv.Itoa(*iid)))
 		}
 	}
 	return fmt.Sprintf(

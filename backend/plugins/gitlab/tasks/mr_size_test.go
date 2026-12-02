@@ -114,7 +114,7 @@ func TestMrFileRowId(t *testing.T) {
 }
 
 func TestBuildMrDiffStatsQuery(t *testing.T) {
-	query := buildMrDiffStatsQuery(`group/pro"ject`, []interface{}{&GitlabInput{Iid: 3}, &GitlabInput{Iid: 4}})
+	query := buildMrDiffStatsQuery(`group/pro"ject`, []interface{}{intPtr(3), intPtr(4)})
 	require.Contains(t, query, `fullPath: "group/pro\"ject"`)
 	require.Contains(t, query, `iids: ["3", "4"]`)
 }
