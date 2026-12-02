@@ -208,6 +208,9 @@ type ProjectUserMapping struct {
 	UserCreated bool `json:"userCreated"`
 	// NameUpdated is true when the users row existed with another name, which was replaced.
 	NameUpdated bool `json:"nameUpdated"`
+	// NameIgnored is true when the given name was too long or had characters a name can't have, so it was not stored.
+	// Access is granted all the same, and a stored name is kept.
+	NameIgnored bool `json:"nameIgnored"`
 	// AccessCreated is true when the user_project_mapping row was created.
 	AccessCreated bool `json:"accessCreated"`
 }

@@ -136,7 +136,6 @@ func TestProjectAccessMap(t *testing.T) {
 		{name: "email invalid", project: "P", email: "Ali <a@b.com>", user: "Ali", wantStatus: http.StatusBadRequest, wantField: "email"},
 		{name: "email too long for the column", project: "P", email: strings.Repeat("a", 250) + "@b.com", user: "Ali", wantStatus: http.StatusBadRequest, wantField: "email"},
 		{name: "name is optional", project: "P", email: "a@b.com", user: "  ", store: fakeOnboarding{storedProject: "P"}},
-		{name: "name too long", project: "P", email: "a@b.com", user: long, wantStatus: http.StatusBadRequest, wantField: "name"},
 		{name: "unknown project", project: "Nope", email: "a@b.com", user: "Ali", wantStatus: http.StatusNotFound, wantField: "project"},
 		{name: "store error", project: "P", email: "a@b.com", user: "Ali", store: fakeOnboarding{storedProject: "P", failOn: "MapUser"}, wantStatus: http.StatusInternalServerError},
 	}
@@ -170,7 +169,7 @@ func TestProjectAccessMap(t *testing.T) {
 	}
 }
 
-func TestProjectAccessMapChecksTheNamesCharacters(t *testing.T) {
+func TestProjectAccessMapIgnoresAnInvalidName(t *testing.T) {
 	cases := []struct {
 		name, user string
 		valid      bool
@@ -180,6 +179,10 @@ func TestProjectAccessMapChecksTheNamesCharacters(t *testing.T) {
 		{name: "combining marks", user: "Zoe\u0308 Nu\u0303ez", valid: true},
 		{name: "Urdu", user: "محمد علی خان", valid: true},
 		{name: "Arabic with marks", user: "مُحَمَّد", valid: true},
+		{name: "curly apostrophe", user: "O\u2019Brien", valid: true},
+		{name: "Unicode hyphen", user: "Anne\u2010Marie", valid: true},
+		{name: "no-break space", user: "Ali\u00A0Khan", valid: true},
+		{name: "Persian with a zero-width non-joiner", user: "علی\u200Cرضا", valid: true},
 		{name: "newline", user: "Ali\nYour account is locked"},
 		{name: "carriage return and tab", user: "Ali\r\tKhan"},
 		{name: "URL", user: "Ali https://evil.example"},
@@ -187,6 +190,8 @@ func TestProjectAccessMapChecksTheNamesCharacters(t *testing.T) {
 		{name: "emoji", user: "Ali 🎉"},
 		{name: "markup", user: "<b>Ali</b>"},
 		{name: "starts with punctuation", user: ". Ali"},
+		{name: "comma", user: "Khan, Ali"},
+		{name: "too long", user: strings.Repeat("a", 256)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,17 +201,19 @@ func TestProjectAccessMapChecksTheNamesCharacters(t *testing.T) {
 				t.Fatalf("NewProjectAccess() error = %v", err)
 			}
 
-			_, err = svc.Map("P", "a@b.com", tc.user)
+			got, err := svc.Map("P", "a@b.com", tc.user)
 
-			if !tc.valid {
-				wantStatus(t, err, http.StatusBadRequest, "name may contain only letters")
-				if store.mapped != nil {
-					t.Errorf("MapUser got %q, want no write", store.mapped)
+			if err != nil {
+				t.Fatalf("Map(%q) error = %v, want access granted", tc.user, err)
+			}
+			if tc.valid {
+				if len(store.mapped) != 3 || store.mapped[1] != tc.user || got.NameIgnored {
+					t.Errorf("MapUser got %q and NameIgnored %v, want the name %q kept", store.mapped, got.NameIgnored, tc.user)
 				}
 				return
 			}
-			if err != nil {
-				t.Fatalf("Map(%q) error = %v", tc.user, err)
+			if want := []string{"a@b.com", "", "P"}; !reflect.DeepEqual(store.mapped, want) || !got.NameIgnored {
+				t.Errorf("MapUser got %q and NameIgnored %v, want %q and true", store.mapped, got.NameIgnored, want)
 			}
 		})
 	}

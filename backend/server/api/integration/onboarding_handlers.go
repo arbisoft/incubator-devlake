@@ -57,7 +57,7 @@ type MapProjectUserRequest struct {
 	ProjectName string `json:"projectName" example:"Payments"`
 	Email       string `json:"email" example:"lead@arbisoft.com"`
 	// Name is the user's full name from the ERP, optional. It replaces the stored name when they differ; empty leaves
-	// the stored name as it is.
+	// the stored name as it is. An invalid name is ignored and reported as nameIgnored.
 	Name string `json:"name" example:"Ali Khan"`
 }
 
@@ -83,14 +83,14 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 
 // PostMapProjectUser gives a user access to a project.
 // @Summary Give a user access to a project
-// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
+// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. A name that is too long or has characters a name can't have (only letters, spaces and . ' ’ - are allowed) is ignored: access is still granted, a stored name is kept, and nameIgnored is true. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
 // @Security ApiKeyAuth
 // @Param body body MapProjectUserRequest true "The project, the user's email and, optionally, full name"
 // @Success 201 {object} services.ProjectUserMapping
-// @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or an invalid name. A name may contain only letters, spaces and . ' -"
+// @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project not found"

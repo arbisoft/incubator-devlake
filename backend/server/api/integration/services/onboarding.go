@@ -42,9 +42,10 @@ const (
 	projectPagePath = "/projects/"
 )
 
-// displayName is a person's name: letters of any script with their marks, spaces and . ' -, starting with a letter or
-// mark. The name is printed in an email, so line breaks, digits and the : and / of a link are kept out.
-var displayName = regexp.MustCompile(`^[\p{L}\p{M}][\p{L}\p{M} .'\-]*$`)
+// displayName is a person's name: letters of any script with their marks, spaces (including the no-break space), the
+// zero-width non-joiner and . ' ’ - ‐, starting with a letter or mark. The name is printed in an email, so line
+// breaks, digits, commas and the : and / of a link are kept out.
+var displayName = regexp.MustCompile(`^[\p{L}\p{M}][\p{L}\p{M} \x{00A0}\x{200C}.'\x{2019}\-\x{2010}]*$`)
 
 // projectFinder finds a project's stored name. repositories.Onboarding satisfies it.
 type projectFinder interface {
@@ -93,21 +94,20 @@ func NewProjectAccess(store accessStore) (*ProjectAccess, errors.Error) {
 }
 
 // Map creates or renames the user with email and gives them access to projectName. name is optional: an empty one
-// creates the user without a name and never replaces a stored name. Calling it again changes nothing. The result's
-// flags are this call's view: calls for the same user that run at once may each report created while only one of
-// their names is kept. It returns a BadInput error naming the field when input is invalid, and a NotFound error when
-// the project doesn't exist. Any email domain is accepted.
+// creates the user without a name and never replaces a stored name. A name that is too long or has characters a name
+// can't have is ignored: access is still granted, the stored name is kept and the result has NameIgnored set. Calling
+// it again changes nothing. The result's flags are this call's view: calls for the same user that run at once may
+// each report created while only one of their names is kept. It returns a BadInput error naming the field when
+// projectName or email is invalid, and a NotFound error when the project doesn't exist. Any email domain is accepted.
 func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMapping, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)
 	if err != nil {
 		return nil, err
 	}
 	name = strings.TrimSpace(name)
-	if utf8.RuneCountInString(name) > maxColumnLength {
-		return nil, errors.BadInput.New(fmt.Sprintf("name must be at most %d characters", maxColumnLength))
-	}
-	if name != "" && !displayName.MatchString(name) {
-		return nil, errors.BadInput.New("name may contain only letters, spaces and . ' -")
+	nameIgnored := name != "" && (utf8.RuneCountInString(name) > maxColumnLength || !displayName.MatchString(name))
+	if nameIgnored {
+		name = ""
 	}
 	stored, err := findProject(s.store, projectName)
 	if err != nil {
@@ -120,6 +120,7 @@ func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMappin
 	return &ProjectUserMapping{
 		ProjectName: stored, Email: email,
 		UserCreated: result.UserCreated, NameUpdated: result.NameUpdated, AccessCreated: result.AccessCreated,
+		NameIgnored: nameIgnored,
 	}, nil
 }
 
