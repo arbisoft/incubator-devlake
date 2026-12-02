@@ -196,3 +196,32 @@ type AIMonthlyCost struct {
 	OutputTokens int64  `json:"outputTokens"`
 	CostUSD      string `json:"estimatedCostUsd" example:"12.12764220"`
 }
+
+// ProjectUserMapping is the result of POST /integration/map-project-user. Each flag says whether that call changed it,
+// as the call saw it: calls for the same user that run at once may each report a creation that happened only once.
+type ProjectUserMapping struct {
+	// ProjectName is the project's stored name.
+	ProjectName string `json:"projectName" example:"Payments"`
+	// Email is the user's email, lowercased.
+	Email string `json:"email" example:"lead@arbisoft.com"`
+	// UserCreated is true when the users row was created.
+	UserCreated bool `json:"userCreated"`
+	// NameUpdated is true when the users row existed with another name, which was replaced.
+	NameUpdated bool `json:"nameUpdated"`
+	// NameIgnored is true when the given name was too long or had characters a name can't have, so it was not stored.
+	// Access is granted all the same, and a stored name is kept.
+	NameIgnored bool `json:"nameIgnored"`
+	// AccessCreated is true when the user_project_mapping row was created.
+	AccessCreated bool `json:"accessCreated"`
+}
+
+// InviteEmail identifies the project invite in the email history.
+type InviteEmail struct {
+	// ID is the email history id.
+	ID uint64 `json:"id" example:"42"`
+	// Status is QUEUED for a new email, which is sent in the background. For a duplicate it is the earlier email's
+	// status: QUEUED, SENT or FAILED.
+	Status string `json:"status" example:"QUEUED"`
+	// Duplicate is true when an invite to this email for this project was queued recently, so none was queued now.
+	Duplicate bool `json:"duplicate"`
+}

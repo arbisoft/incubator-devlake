@@ -31,12 +31,58 @@ import (
 func RequireAPIKey() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, viaAPIKey := shared.GetRestAuthUser(c.Request); !viaAPIKey {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, &shared.ApiBody{
+			abortWithoutAPIKey(c)
+			return
+		}
+		c.Next()
+	}
+}
+
+// scopeProbes are paths a key that names its routes never needs. They are made-up paths of one, two and three
+// segments, with and without - and _, plus a project path and a blueprint path shaped like real routes. An allowed
+// path that matches any of them is a catch-all or close to one, such as ".*", "^/[^_]*$", "/[a-z]+/.*" or "/[^s_].*".
+// A key that covers /projects/<name> or /blueprints/<id> is refused too, because those routes change and delete
+// projects.
+var scopeProbes = []string{
+	"/__scope_probe__", "/scope-probe", "/scope-probe/nested", "/scope-probe/nested/path",
+	"/scopeprobe", "/scopeprobe/nested", "/scopeprobe/nested/path", "/projects/scopeprobe", "/blueprints/1",
+}
+
+// RequireScopedAPIKey admits only an API key whose allowed path names its routes. A catch-all key, such as the ".*"
+// config-ui proposes for new keys, is refused. Use it on routes that change who can see what. RestAuthentication has
+// already checked that the allowed path covers this request.
+func RequireScopedAPIKey() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		key, viaAPIKey := shared.GetRestAPIKey(c.Request)
+		if !viaAPIKey {
+			abortWithoutAPIKey(c)
+			return
+		}
+		if !namesItsRoutes(key.AllowedPath) {
+			c.AbortWithStatusJSON(http.StatusForbidden, &shared.ApiBody{
 				Success: false,
-				Message: "a DevLake API key is required: call /rest" + c.Request.URL.Path + " with Authorization: Bearer <API key>",
+				Message: "this API key's allowed path must name " + c.Request.URL.Path + " explicitly",
 			})
 			return
 		}
 		c.Next()
 	}
+}
+
+// namesItsRoutes reports whether allowedPath matches none of the probes. A pattern that doesn't compile counts as
+// not naming them.
+func namesItsRoutes(allowedPath string) bool {
+	for _, probe := range scopeProbes {
+		if matched, err := shared.PathAllowed(allowedPath, probe); err != nil || matched {
+			return false
+		}
+	}
+	return true
+}
+
+func abortWithoutAPIKey(c *gin.Context) {
+	c.AbortWithStatusJSON(http.StatusUnauthorized, &shared.ApiBody{
+		Success: false,
+		Message: "a DevLake API key is required: call /rest" + c.Request.URL.Path + " with Authorization: Bearer <API key>",
+	})
 }

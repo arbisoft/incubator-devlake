@@ -220,6 +220,51 @@ func TestRestAuthPercentEncodedPathReachesHandler(t *testing.T) {
 	}
 }
 
+// TestRestAuthKeepsTheKeysNameAndScope covers what handlers read about the key after the /rest reroute.
+func TestRestAuthKeepsTheKeysNameAndScope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const encryptionSecret = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" // 32 bytes
+	config.GetConfig().Set("ENCRYPTION_SECRET", encryptionSecret)
+
+	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+	helper := apikeyhelper.NewApiKeyHelper(basicRes, logruslog.Global)
+
+	const plaintext = "test-api-key-plaintext"
+	hashedKey, hashErr := helper.DigestToken(plaintext)
+	if hashErr != nil {
+		t.Fatalf("DigestToken: %v", hashErr)
+	}
+	db := &mockdal.Dal{}
+	db.On("First", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			dst := args.Get(0).(*coremodels.ApiKey)
+			dst.ApiKey = hashedKey
+			dst.Name = "integration-service"
+			dst.AllowedPath = "^/integration/map-project-user$"
+		}).
+		Return(nil)
+
+	router := gin.New()
+	router.Use(RestAuthentication(router, contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, db)))
+	router.POST("/integration/map-project-user", func(c *gin.Context) {
+		key, ok := shared.GetRestAPIKey(c.Request)
+		if !ok {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		c.String(http.StatusOK, key.Name+"|"+key.AllowedPath)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/rest/integration/map-project-user", nil)
+	req.Header.Set("Authorization", "Bearer "+plaintext)
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+
+	if want := "integration-service|^/integration/map-project-user$"; resp.Code != http.StatusOK || resp.Body.String() != want {
+		t.Fatalf("got %d %q, want 200 %q", resp.Code, resp.Body.String(), want)
+	}
+}
+
 func TestPathAllowedMatchesTheWholePath(t *testing.T) {
 	tests := []struct {
 		pattern, path string
@@ -236,12 +281,12 @@ func TestPathAllowedMatchesTheWholePath(t *testing.T) {
 		{"/projects|/blueprints", "/blueprints/1/trigger", false},
 	}
 	for _, tc := range tests {
-		got, err := pathAllowed(tc.pattern, tc.path)
+		got, err := shared.PathAllowed(tc.pattern, tc.path)
 		if err != nil || got != tc.want {
-			t.Errorf("pathAllowed(%q, %q) = (%v, %v), want %v", tc.pattern, tc.path, got, err, tc.want)
+			t.Errorf("PathAllowed(%q, %q) = (%v, %v), want %v", tc.pattern, tc.path, got, err, tc.want)
 		}
 	}
-	if _, err := pathAllowed("(", "/x"); err == nil {
-		t.Error("pathAllowed with a bad pattern returned no error")
+	if _, err := shared.PathAllowed("(", "/x"); err == nil {
+		t.Error("PathAllowed with a bad pattern returned no error")
 	}
 }
