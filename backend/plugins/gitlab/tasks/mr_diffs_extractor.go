@@ -50,13 +50,13 @@ type mrDiffFileRes struct {
 	Diff        string `json:"diff"`
 }
 
-// countDiffLines counts the added and deleted lines of a unified diff body.
+// countDiffLines counts the added and deleted lines of a diff body, which GitLab returns without file headers.
 func countDiffLines(diff string) (additions int, deletions int) {
 	for _, line := range strings.Split(diff, "\n") {
 		switch {
-		case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+		case strings.HasPrefix(line, "+"):
 			additions++
-		case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+		case strings.HasPrefix(line, "-"):
 			deletions++
 		}
 	}

@@ -129,3 +129,25 @@ func TestParseMrDiffStatsResponseNonJson(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, nodes)
 }
+
+func TestCountDiffLines(t *testing.T) {
+	tests := []struct {
+		name      string
+		diff      string
+		additions int
+		deletions int
+	}{
+		{"plain", "@@ -1,2 +1,2 @@\n-old\n+new\n context\n", 1, 1},
+		{"sql comment and front matter", "@@ -1,3 +1,1 @@\n--- a sql comment\n----\n keep\n", 0, 2},
+		{"increment", "@@ -1 +1 @@\n+++i;\n", 1, 0},
+		{"no newline marker", "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n", 1, 1},
+		{"empty", "", 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			additions, deletions := countDiffLines(tt.diff)
+			require.Equal(t, tt.additions, additions)
+			require.Equal(t, tt.deletions, deletions)
+		})
+	}
+}
