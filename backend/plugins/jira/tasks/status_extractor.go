@@ -55,10 +55,6 @@ func ExtractStatus(taskCtx plugin.SubTaskContext) errors.Error {
 			if err != nil {
 				return nil, err
 			}
-			if apiStatus.Scope != nil {
-				// FIXME: skip scope status
-				return nil, nil
-			}
 			var jiraStatus = &models.JiraStatus{
 				ConnectionId:   connectionId,
 				ID:             apiStatus.ID,

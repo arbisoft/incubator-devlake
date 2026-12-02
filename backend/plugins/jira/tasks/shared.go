@@ -21,7 +21,9 @@ import (
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
+	"github.com/apache/incubator-devlake/plugins/jira/models"
 	"net/http"
+	"strings"
 )
 
 func GetTotalPagesFromResponse(res *http.Response, args *api.ApiCollectorArgs) (int, errors.Error) {
@@ -45,4 +47,30 @@ func getStdStatus(statusKey string) string {
 	} else {
 		return ticket.IN_PROGRESS
 	}
+}
+
+// builtinStatusStdStatus maps Jira's default status names to standard statuses, for statuses deleted from Jira.
+var builtinStatusStdStatus = map[string]string{
+	"to do":       ticket.TODO,
+	"open":        ticket.TODO,
+	"reopened":    ticket.TODO,
+	"backlog":     ticket.TODO,
+	"in progress": ticket.IN_PROGRESS,
+	"done":        ticket.DONE,
+	"closed":      ticket.DONE,
+	"resolved":    ticket.DONE,
+}
+
+// resolveChangelogStatus returns the status name and standard status for a changelog status, by ID or by built-in name.
+func resolveChangelogStatus(id, name string, statusMap map[string]models.JiraStatus) (string, string, bool) {
+	if status, ok := statusMap[id]; ok {
+		return status.Name, getStdStatus(status.StatusCategory), true
+	}
+	if id == "" {
+		return "", "", false
+	}
+	if std, ok := builtinStatusStdStatus[strings.ToLower(strings.TrimSpace(name))]; ok {
+		return name, std, true
+	}
+	return "", "", false
 }

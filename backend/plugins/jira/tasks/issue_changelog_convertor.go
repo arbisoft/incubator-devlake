@@ -150,13 +150,13 @@ func ConvertIssueChangelogs(subtaskCtx plugin.SubTaskContext) errors.Error {
 					return nil, err
 				}
 			case "status":
-				if fromStatus, ok := statusMap[row.FromValue]; ok {
-					changelog.OriginalFromValue = fromStatus.Name
-					changelog.FromValue = getStdStatus(fromStatus.StatusCategory)
+				if name, std, ok := resolveChangelogStatus(row.FromValue, row.FromString, statusMap); ok {
+					changelog.OriginalFromValue = name
+					changelog.FromValue = std
 				}
-				if toStatus, ok := statusMap[row.ToValue]; ok {
-					changelog.OriginalToValue = toStatus.Name
-					changelog.ToValue = getStdStatus(toStatus.StatusCategory)
+				if name, std, ok := resolveChangelogStatus(row.ToValue, row.ToString, statusMap); ok {
+					changelog.OriginalToValue = name
+					changelog.ToValue = std
 				}
 			default:
 				if v, ok := issueFieldMap[row.Field]; ok && v.SchemaType == "user" {
