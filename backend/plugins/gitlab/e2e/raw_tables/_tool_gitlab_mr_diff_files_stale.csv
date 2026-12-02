@@ -1,0 +1,2 @@
+id,connection_id,merge_request_id,old_path,new_path,renamed_file,collapsed,too_large,additions,deletions
+1,1,35064956,src/stale.js,src/stale.js,0,0,0,9,9

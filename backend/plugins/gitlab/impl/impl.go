@@ -91,6 +91,8 @@ func (p Gitlab) GetTablesInfo() []dal.Tabler {
 		&models.GitlabMergeRequest{},
 		&models.GitlabMrComment{},
 		&models.GitlabMrCommit{},
+		&models.GitlabMrFileStat{},
+		&models.GitlabMrDiffFile{},
 		&models.GitlabMrLabel{},
 		&models.GitlabMrNote{},
 		&models.GitlabPipeline{},
