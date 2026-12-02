@@ -32,7 +32,6 @@ import (
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/plugin"
 	helper "github.com/apache/incubator-devlake/helpers/pluginhelper/api"
-	"github.com/apache/incubator-devlake/plugins/gitlab/models"
 )
 
 func init() {
@@ -74,10 +73,9 @@ func CollectApiMergeRequestDiffStats(taskCtx plugin.SubTaskContext) errors.Error
 	}
 
 	db := taskCtx.GetDal()
-	var project models.GitlabProject
-	err = db.First(&project, dal.Where("connection_id = ? AND gitlab_id = ?", data.Options.ConnectionId, data.Options.ProjectId))
+	projectPath, err := loadProjectPath(db, data.Options.ConnectionId, data.Options.ProjectId)
 	if err != nil {
-		return errors.Default.Wrap(err, "failed to read the project path")
+		return err
 	}
 
 	var since *time.Time
@@ -97,7 +95,7 @@ func CollectApiMergeRequestDiffStats(taskCtx plugin.SubTaskContext) errors.Error
 		UrlTemplate: "../graphql",
 		RequestBody: func(reqData *helper.RequestData) map[string]interface{} {
 			inputs, _ := reqData.Input.([]interface{})
-			return map[string]interface{}{"query": buildMrDiffStatsQuery(project.PathWithNamespace, inputs)}
+			return map[string]interface{}{"query": buildMrDiffStatsQuery(projectPath, inputs)}
 		},
 		ResponseParser: func(res *http.Response) ([]json.RawMessage, errors.Error) {
 			return parseMrDiffStatsResponse(res, logger)

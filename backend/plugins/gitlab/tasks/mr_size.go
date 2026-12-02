@@ -133,19 +133,19 @@ func ComputeMergeRequestSizes(subtaskCtx plugin.SubTaskContext) errors.Error {
 		if err := db.Fetch(cursor, mr); err != nil {
 			return errors.Default.Wrap(err, "failed to fetch merge request")
 		}
-		var stats []models.GitlabMrFileStat
-		if err := db.All(&stats, dal.Where("connection_id = ? AND merge_request_id = ?", data.Options.ConnectionId, mr.GitlabId)); err != nil {
-			return errors.Default.Wrap(err, "failed to load merge request file stats")
+		stats, err := loadMrFileStats(db, data.Options.ConnectionId, mr.GitlabId)
+		if err != nil {
+			return err
 		}
-		var stored []models.GitlabMrDiffFile
-		if err := db.All(&stored, dal.Where("connection_id = ? AND merge_request_id = ?", data.Options.ConnectionId, mr.GitlabId)); err != nil {
-			return errors.Default.Wrap(err, "failed to load merge request diff files")
+		stored, err := loadMrDiffFiles(db, data.Options.ConnectionId, mr.GitlabId)
+		if err != nil {
+			return err
 		}
 		additions, deletions := computeMrSize(stats, stored)
 		if sameIntPtr(mr.Additions, additions) && sameIntPtr(mr.Deletions, deletions) {
 			continue
 		}
-		err := db.UpdateColumns(
+		err = db.UpdateColumns(
 			&models.GitlabMergeRequest{},
 			[]dal.DalSet{{ColumnName: "additions", Value: additions}, {ColumnName: "deletions", Value: deletions}},
 			dal.Where("connection_id = ? AND gitlab_id = ?", mr.ConnectionId, mr.GitlabId),

@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
@@ -75,12 +74,8 @@ func ExtractApiMergeRequestDiffs(subtaskCtx plugin.SubTaskContext) errors.Error 
 				return nil, errors.Default.Wrap(err, "failed to decode the raw row input")
 			}
 			if !seen[input.GitlabId] {
-				err := db.Delete(
-					&models.GitlabMrDiffFile{},
-					dal.Where("connection_id = ? AND merge_request_id = ?", data.Options.ConnectionId, input.GitlabId),
-				)
-				if err != nil {
-					return nil, errors.Default.Wrap(err, "failed to delete existing merge request diff files")
+				if err := deleteMrDiffFiles(db, data.Options.ConnectionId, input.GitlabId); err != nil {
+					return nil, err
 				}
 				seen[input.GitlabId] = true
 			}

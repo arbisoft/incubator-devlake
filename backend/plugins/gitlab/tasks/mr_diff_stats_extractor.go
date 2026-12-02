@@ -21,7 +21,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
@@ -61,12 +60,8 @@ func ExtractApiMergeRequestDiffStats(subtaskCtx plugin.SubTaskContext) errors.Er
 			if convErr != nil {
 				return nil, errors.Default.Wrap(convErr, "failed to parse the merge request id")
 			}
-			err := db.Delete(
-				&models.GitlabMrFileStat{},
-				dal.Where("connection_id = ? AND merge_request_id = ?", data.Options.ConnectionId, mrId),
-			)
-			if err != nil {
-				return nil, errors.Default.Wrap(err, "failed to delete existing merge request file stats")
+			if err := deleteMrFileStats(db, data.Options.ConnectionId, mrId); err != nil {
+				return nil, err
 			}
 			results := make([]interface{}, 0, len(node.DiffStats))
 			for _, stat := range node.DiffStats {
