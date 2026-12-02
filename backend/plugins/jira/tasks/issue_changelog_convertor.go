@@ -25,6 +25,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/models/domainlayer"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/didgen"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
@@ -194,6 +195,9 @@ func ConvertIssueChangelogs(subtaskCtx plugin.SubTaskContext) errors.Error {
 func reportUnscopedChangelogs(subtaskCtx plugin.SubTaskContext, connectionId, boardId uint64) {
 	db := subtaskCtx.GetDal()
 	logger := subtaskCtx.GetLogger()
+	if !logger.IsLevelEnabled(log.LOG_DEBUG) {
+		return
+	}
 
 	count, err := db.Count(
 		dal.From("_tool_jira_issue_changelog_items"),
@@ -215,7 +219,7 @@ func reportUnscopedChangelogs(subtaskCtx plugin.SubTaskContext, connectionId, bo
 		return
 	}
 	if count > 0 {
-		logger.Warn(nil,
+		logger.Debug(
 			"%d collected changelog item(s) are not associated with board %d and were not "+
 				"converted; they belong to issues outside this board's scope. If they are "+
 				"expected in the domain layer, add a board that contains those issues.",
