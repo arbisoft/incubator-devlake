@@ -20,6 +20,7 @@ package e2e
 import (
 	"testing"
 
+	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/helpers/e2ehelper"
@@ -58,6 +59,9 @@ func TestGitlabMrDetailDataFlow(t *testing.T) {
 		CSVRelPath:  "./snapshot_tables/_tool_gitlab_mr_labels.csv",
 		IgnoreTypes: []interface{}{common.NoPKModel{}},
 	})
+
+	errors.Must(dataflowTester.Dal.Exec("UPDATE _tool_gitlab_merge_requests SET additions = 12, deletions = 5 WHERE connection_id = 1 AND gitlab_id = 32348491"))
+	errors.Must(dataflowTester.Dal.Exec("UPDATE _tool_gitlab_merge_requests SET additions = 0, deletions = 7 WHERE connection_id = 1 AND gitlab_id = 35064956"))
 
 	// verify conversion
 	dataflowTester.FlushTabler(&code.PullRequest{})

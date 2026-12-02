@@ -38,7 +38,7 @@ var ConvertApiMergeRequestsMeta = plugin.SubTaskMeta{
 	EnabledByDefault: true,
 	Description:      "Add domain layer PullRequest according to GitlabMergeRequest",
 	DomainTypes:      []string{plugin.DOMAIN_TYPE_CODE_REVIEW},
-	Dependencies:     []*plugin.SubTaskMeta{&ConvertProjectMeta},
+	Dependencies:     []*plugin.SubTaskMeta{&ConvertProjectMeta, &ComputeMergeRequestSizesMeta},
 }
 
 func ConvertApiMergeRequests(subtaskCtx plugin.SubTaskContext) errors.Error {
@@ -99,6 +99,12 @@ func ConvertApiMergeRequests(subtaskCtx plugin.SubTaskContext) errors.Error {
 				HeadRef:        gitlabMr.SourceBranch,
 				BaseRef:        gitlabMr.TargetBranch,
 				Component:      gitlabMr.Component,
+			}
+			if gitlabMr.Additions != nil {
+				domainPr.Additions = *gitlabMr.Additions
+			}
+			if gitlabMr.Deletions != nil {
+				domainPr.Deletions = *gitlabMr.Deletions
 			}
 			switch gitlabMr.State {
 			case "opened":

@@ -1,0 +1,4 @@
+id,connection_id,merge_request_id,old_path,new_path,renamed_file,collapsed,too_large,additions,deletions
+3905649161245605442,1,35064956,src/old.js,src/new.js,1,0,0,4,3
+12573667225344638222,1,35064956,src/b.js,src/b.js,0,0,0,3,1
+2916342732568226381,1,35064956,src/c.js,src/c.js,0,0,0,2,2
