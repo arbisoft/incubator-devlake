@@ -1,0 +1,12 @@
+id,provider,date,source_type,source_connection_id,_raw_data_params
+claude:AiActivity:11,claude_otel,2026-12-19,otel,5,
+claude:AiActivity:12,claude_otel,2026-12-05,otel,5,
+claude:AiActivity:21,claude_otel,2026-12-19,otel,6,
+claude:AiActivity:22,claude_otel,2026-12-05,otel,6,
+claude:AiActivity:31,claude_otel,2026-12-19,otel,7,
+claude:AiActivity:32,claude_otel,2026-12-05,otel,7,
+claude:AiActivity:41,claude_otel,2026-12-19,otel,8,
+claude:AiActivity:42,claude_otel,2026-12-05,otel,8,
+claude:AiActivity:51,claude_otel,2026-12-19,otel,9,
+claude:AiActivity:52,claude_otel,2026-12-05,otel,9,
+cursor:AiActivity:71,cursor,2026-12-19,,,"{""ConnectionId"":2,""ScopeId"":""ws-1""}"

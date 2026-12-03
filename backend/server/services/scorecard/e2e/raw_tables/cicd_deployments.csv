@@ -1,0 +1,7 @@
+id,cicd_scope_id,finished_date
+github:GithubDeployment:1:1,github:GithubRepo:1:101,2026-12-19 16:00:00
+github:GithubDeployment:1:2,github:GithubRepo:1:102,2026-12-19 16:00:00
+github:GithubDeployment:1:3,github:GithubRepo:1:103,2026-12-19 16:00:00
+github:GithubDeployment:1:4,github:GithubRepo:1:104,2026-12-19 16:00:00
+github:GithubDeployment:1:5,github:GithubRepo:1:105,2026-11-20 16:00:00
+github:GithubDeployment:1:7,github:GithubRepo:1:107,2026-12-19 16:00:00

@@ -74,7 +74,7 @@ func TestDeleteProjectRemovesOnlyItsUserProjectMappings(t *testing.T) {
 	dataDal.On("Count", mock.Anything).Return(int64(0), nil)
 	dataDal.On("Begin").Return(projectTx).Once()
 
-	var mappingDeleteClauses []dal.Clause
+	var mappingDeleteClauses, teamLevelDeleteClauses []dal.Clause
 	expectProjectRowLock(projectTx)
 	projectTx.On("First", mock.AnythingOfType("*models.Blueprint"), mock.Anything).Run(func(args mock.Arguments) {
 		args.Get(0).(*models.Blueprint).ID = 7
@@ -83,12 +83,23 @@ func TestDeleteProjectRemovesOnlyItsUserProjectMappings(t *testing.T) {
 		if _, ok := args.Get(0).(*models.UserProjectMapping); ok {
 			mappingDeleteClauses = args.Get(1).([]dal.Clause)
 		}
+		if _, ok := args.Get(0).(*models.TeamLevel); ok {
+			teamLevelDeleteClauses = args.Get(1).([]dal.Clause)
+		}
 	}).Return(nil)
 	projectTx.On("Delete", mock.Anything).Return(nil)
 	projectTx.On("Commit").Return(nil).Once()
 
 	if err := DeleteProject("project-to-delete"); err != nil {
 		t.Fatalf("DeleteProject() error = %v", err)
+	}
+
+	if len(teamLevelDeleteClauses) != 1 || teamLevelDeleteClauses[0].Type != dal.WhereClause {
+		t.Fatalf("team level delete clauses = %#v, want one WHERE clause", teamLevelDeleteClauses)
+	}
+	teamLevelWhere, ok := teamLevelDeleteClauses[0].Data.(dal.DalClause)
+	if !ok || teamLevelWhere.Expr != "project_name = ?" || len(teamLevelWhere.Params) != 1 || teamLevelWhere.Params[0] != "project-to-delete" {
+		t.Fatalf("team level delete filter = %#v, want project_name = ? with project-to-delete", teamLevelDeleteClauses[0].Data)
 	}
 
 	if len(mappingDeleteClauses) != 1 {
@@ -138,6 +149,14 @@ func TestPatchProjectRenameMovesOnlyItsUserProjectMappings(t *testing.T) {
 
 	if _, err := PatchProject("old-name", map[string]interface{}{"name": "new-name"}); err != nil {
 		t.Fatalf("PatchProject() error = %v", err)
+	}
+
+	teamLevel, ok := updates[fmt.Sprintf("%T", &models.TeamLevel{})]
+	if !ok {
+		t.Fatalf("no team_levels update issued; updates = %v", updates)
+	}
+	if teamLevel.column != "project_name" || teamLevel.value != "new-name" {
+		t.Fatalf("team level update = (%q, %v), want project_name = new-name", teamLevel.column, teamLevel.value)
 	}
 
 	got, ok := updates[fmt.Sprintf("%T", &models.UserProjectMapping{})]
