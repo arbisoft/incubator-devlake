@@ -38,4 +38,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
       - name: Check Claude dashboards and their drill-down links
-        run: python3 .github/scripts/check_claude_dashboards.py grafana/dashboards grafana/dashboards/Claude
+        run: |
+          python3 .github/scripts/check_claude_dashboards.py grafana/dashboards grafana/dashboards/Claude
+          python3 .github/scripts/check_claude_dashboards.py grafana/dashboards "grafana/dashboards/AI Impact"
