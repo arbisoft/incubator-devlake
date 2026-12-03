@@ -21,6 +21,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -58,13 +60,34 @@ var eventContentAttributes = map[string]map[string]struct{}{
 	eventCompaction: {"error": {}},
 }
 
-// toolParameterKeys are the tool_parameters fields kept. The others, such as full_command,
-// bash_command and file paths, can carry secrets and are dropped.
+// toolParameterKeys are the tool_parameters fields kept as sent. The others, such as
+// full_command, bash_command and file paths, can carry secrets and are dropped.
 var toolParameterKeys = map[string]struct{}{
 	"skill_name":      {},
 	"mcp_server_name": {},
 	"mcp_tool_name":   {},
+	"git_commit_id":   {},
+	"git_branch":      {},
 }
+
+// bashToolName is the tool_name of Bash tool events, the only ones whose command is read.
+const bashToolName = "Bash"
+
+// bashProgramParameter is the program a Bash command ran, derived at ingest, because
+// bash_command is the command's first word as written and can be a NAME=secret assignment.
+const bashProgramParameter = "bash_program"
+
+// bashWrappers run the program that follows them, so the program after them is reported.
+var bashWrappers = map[string]struct{}{"env": {}, "sudo": {}, "time": {}, "nohup": {}, "exec": {}, "command": {}}
+
+// bashDirectoryChanges are skipped so cd repo && go test reports go.
+var bashDirectoryChanges = map[string]struct{}{"cd": {}, "pushd": {}, "popd": {}}
+
+var (
+	bashSeparators       = regexp.MustCompile(`&&|\|\||;|\||\n`)
+	bashAssignment       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	bashPlainProgramName = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,64}$`)
+)
 
 // IngestLogs stores one authenticated OTLP Logs request as a raw batch. Events are derived
 // from it asynchronously by the log converter.
@@ -183,10 +206,15 @@ func filterToolParameters(attributes []*commonv1.KeyValue) []*commonv1.KeyValue 
 	if raw == "" || json.Unmarshal([]byte(raw), &parameters) != nil {
 		return attributes
 	}
-	kept := make(map[string]interface{}, len(toolParameterKeys))
+	kept := make(map[string]interface{}, len(toolParameterKeys)+1)
 	for key := range toolParameterKeys {
 		if value, ok := parameters[key]; ok {
 			kept[key] = value
+		}
+	}
+	if attributeString(attributes, "tool_name") == bashToolName {
+		if program := bashProgram(parameters); program != "" {
+			kept[bashProgramParameter] = program
 		}
 	}
 	if len(kept) == 0 {
@@ -200,6 +228,34 @@ func filterToolParameters(attributes []*commonv1.KeyValue) []*commonv1.KeyValue 
 		Key:   toolParametersAttribute,
 		Value: &commonv1.AnyValue{Value: &commonv1.AnyValue_StringValue{StringValue: string(encoded)}},
 	})
+}
+
+// bashProgram returns the base name of the first program a Bash command runs, skipping
+// directory changes, NAME=value assignments and wrappers, or "" when it isn't a plain name.
+func bashProgram(parameters map[string]interface{}) string {
+	command, _ := parameters["full_command"].(string)
+	if strings.TrimSpace(command) == "" {
+		command, _ = parameters["bash_command"].(string)
+	}
+	for _, segment := range bashSeparators.Split(command, -1) {
+		for _, word := range strings.Fields(segment) {
+			if bashAssignment.MatchString(word) {
+				continue
+			}
+			if _, wrapper := bashWrappers[word]; wrapper {
+				continue
+			}
+			if _, directoryChange := bashDirectoryChanges[word]; directoryChange {
+				break
+			}
+			name := path.Base(strings.Trim(word, `"'`))
+			if !bashPlainProgramName.MatchString(name) || strings.HasPrefix(name, "-") || name == "." || name == ".." {
+				return ""
+			}
+			return name
+		}
+	}
+	return ""
 }
 
 // untrimmedStringAttribute reads a string attribute exactly as sent, for content.

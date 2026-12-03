@@ -37,6 +37,7 @@ import (
 	dalmocks "github.com/apache/incubator-devlake/mocks/core/dal"
 	"github.com/apache/incubator-devlake/plugins/claude_otel/models"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	collectorlogs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	commonv1 "go.opentelemetry.io/proto/otlp/common/v1"
 	logsv1 "go.opentelemetry.io/proto/otlp/logs/v1"
@@ -81,7 +82,7 @@ func TestIngestLogsStripsContentBeforeStorage(t *testing.T) {
 				t.Fatalf("%s tool_parameters is not a JSON object: %q", logEventName(record), parameters)
 			}
 			for key := range fields {
-				if _, allowed := toolParameterKeys[key]; !allowed {
+				if _, allowed := toolParameterKeys[key]; !allowed && key != bashProgramParameter {
 					t.Fatalf("%s tool_parameters kept %q", logEventName(record), key)
 				}
 			}
@@ -121,22 +122,31 @@ func TestFilterToolParametersKeepsOnlyAllowlistedKeys(t *testing.T) {
 	}
 	tests := []struct {
 		name      string
+		toolName  string
 		parameter *commonv1.KeyValue
 		want      string
 	}{
-		{"mixed keys", stringParameters(`{"skill_name":"code-review","full_command":"curl -H 'Authorization: Bearer x'"}`), `{"skill_name":"code-review"}`},
-		{"mcp keys", stringParameters(`{"mcp_server_name":"github","mcp_tool_name":"create_issue","file_path":"/etc/passwd"}`), `{"mcp_server_name":"github","mcp_tool_name":"create_issue"}`},
-		{"only disallowed keys", stringParameters(`{"bash_command":"cat","full_command":"cat secret.txt"}`), ""},
-		{"invalid JSON", stringParameters(`full_command=cat secret.txt`), ""},
-		{"not an object", stringParameters(`["skill_name"]`), ""},
-		{"not a string", &commonv1.KeyValue{Key: toolParametersAttribute, Value: &commonv1.AnyValue{Value: &commonv1.AnyValue_KvlistValue{KvlistValue: &commonv1.KeyValueList{Values: []*commonv1.KeyValue{
+		{"mixed keys", "", stringParameters(`{"skill_name":"code-review","full_command":"curl -H 'Authorization: Bearer x'"}`), `{"skill_name":"code-review"}`},
+		{"mcp keys", "", stringParameters(`{"mcp_server_name":"github","mcp_tool_name":"create_issue","file_path":"/etc/passwd"}`), `{"mcp_server_name":"github","mcp_tool_name":"create_issue"}`},
+		{"bash command keeps only the program", "Bash", stringParameters(`{"bash_command":"cat","full_command":"cat secret.txt","description":"Read it"}`), `{"bash_program":"cat"}`},
+		{"git commit keys", "Bash", stringParameters(`{"bash_command":"git","full_command":"git commit -m x","git_commit_id":"896232fd","git_branch":"feat/FN-673"}`), `{"bash_program":"git","git_branch":"feat/FN-673","git_commit_id":"896232fd"}`},
+		{"client bash_program ignored", "Bash", stringParameters(`{"bash_program":"GH_TOKEN=secret","timeout":1000}`), ""},
+		{"command on another tool", "Read", stringParameters(`{"bash_command":"cat","full_command":"cat secret.txt"}`), ""},
+		{"only disallowed keys", "Bash", stringParameters(`{"timeout":1000,"description":"Read secret.txt","file_path":"/etc/passwd"}`), ""},
+		{"invalid JSON", "Bash", stringParameters(`full_command=cat secret.txt`), ""},
+		{"not an object", "", stringParameters(`["skill_name"]`), ""},
+		{"not a string", "Bash", &commonv1.KeyValue{Key: toolParametersAttribute, Value: &commonv1.AnyValue{Value: &commonv1.AnyValue_KvlistValue{KvlistValue: &commonv1.KeyValueList{Values: []*commonv1.KeyValue{
 			{Key: "full_command", Value: &commonv1.AnyValue{Value: &commonv1.AnyValue_StringValue{StringValue: "cat secret.txt"}}},
 		}}}}}, ""},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			event := &commonv1.KeyValue{Key: "event.name", Value: &commonv1.AnyValue{Value: &commonv1.AnyValue_StringValue{StringValue: "tool_result"}}}
-			filtered := filterToolParameters([]*commonv1.KeyValue{event, test.parameter})
+			attributes := []*commonv1.KeyValue{event, test.parameter}
+			if test.toolName != "" {
+				attributes = append(attributes, &commonv1.KeyValue{Key: "tool_name", Value: &commonv1.AnyValue{Value: &commonv1.AnyValue_StringValue{StringValue: test.toolName}}})
+			}
+			filtered := filterToolParameters(attributes)
 			if !hasAttribute(filtered, "event.name") {
 				t.Fatal("filterToolParameters() dropped an unrelated attribute")
 			}
@@ -150,6 +160,37 @@ func TestFilterToolParametersKeepsOnlyAllowlistedKeys(t *testing.T) {
 			if got != test.want {
 				t.Fatalf("tool_parameters = %s, want %s", got, test.want)
 			}
+		})
+	}
+}
+
+func TestBashProgram(t *testing.T) {
+	tests := []struct {
+		name       string
+		parameters map[string]interface{}
+		want       string
+	}{
+		{"plain command", map[string]interface{}{"full_command": "git status"}, "git"},
+		{"assignment value never kept", map[string]interface{}{"bash_command": "GH_TOKEN=ghp_secret", "full_command": "GH_TOKEN=ghp_secret gh pr view 1"}, "gh"},
+		{"only an assignment", map[string]interface{}{"bash_command": "FOO=secret"}, ""},
+		{"path", map[string]interface{}{"full_command": "/usr/local/bin/go test ./..."}, "go"},
+		{"relative script", map[string]interface{}{"full_command": "./scripts/build.sh --fast"}, "build.sh"},
+		{"leading cd", map[string]interface{}{"full_command": "cd /repo && npm test"}, "npm"},
+		{"only cd", map[string]interface{}{"full_command": "cd /repo"}, ""},
+		{"wrappers", map[string]interface{}{"full_command": "sudo env FOO=1 time make build"}, "make"},
+		{"wrapper flag", map[string]interface{}{"full_command": "sudo -u deploy make"}, ""},
+		{"pipe", map[string]interface{}{"full_command": "cat log.txt | grep error"}, "cat"},
+		{"semicolon", map[string]interface{}{"full_command": "cd /repo; pytest -q"}, "pytest"},
+		{"quoted program", map[string]interface{}{"full_command": `"git" log`}, "git"},
+		{"subshell", map[string]interface{}{"full_command": "(cd /repo && make)"}, ""},
+		{"not a plain name", map[string]interface{}{"full_command": "$(echo rm) -rf x"}, ""},
+		{"bash_command fallback", map[string]interface{}{"bash_command": "echo"}, "echo"},
+		{"no command", map[string]interface{}{"skill_name": "code-review"}, ""},
+		{"not a string", map[string]interface{}{"full_command": 42}, ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, bashProgram(test.parameters))
 		})
 	}
 }
