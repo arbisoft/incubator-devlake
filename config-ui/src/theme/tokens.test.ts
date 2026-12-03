@@ -157,6 +157,14 @@ describe('index.css', () => {
     }
   });
 
+  it('declares the Open Sans variable files that draw the team certificate', () => {
+    for (const style of ['normal', 'italic']) {
+      expect(normalized).toContain(
+        `font-style: ${style}; font-weight: 400 800; font-display: swap; src: url('./fonts/open-sans-latin-variable-${style}.woff2')`,
+      );
+    }
+  });
+
   it('uses the Figtree stack from the theme tokens', () => {
     const stack = getTheme('light').typography.fontFamily.replace(/"/g, "'").replace(/,\s*/g, ', ');
     expect(normalized.replace(/\(\s+/g, '(').replace(/,\s*/g, ', ')).toContain(stack);

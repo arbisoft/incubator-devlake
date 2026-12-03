@@ -34,6 +34,14 @@ export const CONNECTOR_BRAND_COLORS = {
   sonarqube: { light: '#126ED3', dark: '#1479E8' },
 } as const;
 
+// CERTIFICATE colours the team certificate PNG, which is drawn on a canvas and so can't use theme tokens.
+export const CERTIFICATE_COLORS = {
+  background: '#325BA9',
+  border: '#F2F2F2',
+  text: WHITE,
+  accent: '#FDDE4E',
+} as const;
+
 export const PALETTE = {
   light: {
     brand: { onPrimary: WHITE },

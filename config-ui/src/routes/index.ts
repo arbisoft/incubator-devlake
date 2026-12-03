@@ -32,4 +32,5 @@ export * from './otel';
 export * from './pipeline';
 export * from './project';
 export * from './redirect';
+export * from './scorecard';
 export * from './settings';

@@ -60,6 +60,7 @@ export const getNavItems = (visibility: NavVisibility): NavItem[] => {
     }),
     route(NAV.API_KEYS, PATHS.APIKEYS()),
     route(NAV.EMAIL_HISTORY, PATHS.EMAIL_HISTORY()),
+    route(NAV.SCORECARD, PATHS.SCORECARD()),
     route(NAV.SETTINGS, PATHS.SETTINGS_USERS(), {
       children: [
         route(NAV.USERS, PATHS.SETTINGS_USERS()),

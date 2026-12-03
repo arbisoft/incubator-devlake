@@ -32,6 +32,7 @@ import {
   SettingOutlined,
   SlackOutlined,
   TeamOutlined,
+  TrophyOutlined,
 } from '@ant-design/icons';
 import type { ComponentType } from 'react';
 
@@ -54,6 +55,7 @@ export const NAV = {
   PIPELINES: { key: 'pipelines', label: 'Pipelines', icon: PartitionOutlined },
   API_KEYS: { key: 'api-keys', label: 'API Keys', icon: KeyOutlined, gate: NAV_GATE.ADMIN },
   EMAIL_HISTORY: { key: 'email-history', label: 'Email History', icon: MailOutlined, gate: NAV_GATE.ADMIN },
+  SCORECARD: { key: 'scorecard', label: 'Scorecard', icon: TrophyOutlined, gate: NAV_GATE.ADMIN },
   SETTINGS: { key: 'settings', label: 'Settings', icon: SettingOutlined, gate: NAV_GATE.ACCESS },
   USERS: { key: 'users', label: 'User Management', icon: TeamOutlined, gate: NAV_GATE.ACCESS },
   AUTHENTICATION: { key: 'authentication', label: 'Authentication', icon: LockOutlined, gate: NAV_GATE.ACCESS },

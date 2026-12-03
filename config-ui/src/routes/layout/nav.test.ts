@@ -46,7 +46,7 @@ const activeKey = (pathname: string, access: AccessCurrent | null = ADMIN) =>
   findActiveKey(visibleItems(getNavItems({ access, copyrightHide: false })), pathname);
 
 describe('getNavItems', () => {
-  it('orders the sidebar as Projects, Connections, Advanced, API Keys, Email History, Settings, Resources, divider, Dashboards', () => {
+  it('orders the sidebar as Projects, Connections, Advanced, API Keys, Email History, Scorecard, Settings, Resources, divider, Dashboards', () => {
     const top = visibleItems(getNavItems({ access: ADMIN, copyrightHide: false })).map((item) => item.key);
     expect(top).toEqual([
       NAV.PROJECTS.key,
@@ -54,6 +54,7 @@ describe('getNavItems', () => {
       NAV.ADVANCED.key,
       NAV.API_KEYS.key,
       NAV.EMAIL_HISTORY.key,
+      NAV.SCORECARD.key,
       NAV.SETTINGS.key,
       NAV.RESOURCES.key,
       NAV_DIVIDER_KEY,
@@ -89,6 +90,11 @@ describe('getNavItems', () => {
   it('shows Email History to an administrator and when access is disabled, but not to a member or a failed lookup', () => {
     [ADMIN, { enabled: false }].forEach((access) => expect(visibleKeys(access)).toContain(NAV.EMAIL_HISTORY.key));
     [MEMBER, null].forEach((access) => expect(visibleKeys(access)).not.toContain(NAV.EMAIL_HISTORY.key));
+  });
+
+  it('shows Scorecard to an administrator and when access is disabled, but not to a member or a failed lookup', () => {
+    [ADMIN, { enabled: false }].forEach((access) => expect(visibleKeys(access)).toContain(NAV.SCORECARD.key));
+    [MEMBER, null].forEach((access) => expect(visibleKeys(access)).not.toContain(NAV.SCORECARD.key));
   });
 
   it('lists Users, Authentication and Recent Activities under Settings, in that order', () => {
