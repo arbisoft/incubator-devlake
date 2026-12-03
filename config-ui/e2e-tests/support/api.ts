@@ -465,6 +465,31 @@ export async function deleteApiKeysByPrefix(api: APIRequestContext): Promise<voi
   }
 }
 
+export interface ApiScorecardTeam {
+  projectName: string;
+  level: number;
+  previousLevel: number;
+  missingCategories: string[];
+  atRiskCategories: string[];
+  failingSyncs: string;
+  [key: string]: unknown;
+}
+
+export async function listScorecardTeams(api: APIRequestContext): Promise<ApiScorecardTeam[]> {
+  const res = await json<{ teams: ApiScorecardTeam[] }>(await api.get('/scorecard'), 'get the scorecard');
+  return res.teams;
+}
+
+// The status GET /scorecard answers a caller that has no session.
+export async function scorecardStatusWithoutSession(playwright: PlaywrightWorkerArgs['playwright']): Promise<number> {
+  const anonymous = await playwright.request.newContext({ baseURL: API_URL });
+  try {
+    return (await anonymous.get('/scorecard')).status();
+  } finally {
+    await anonymous.dispose();
+  }
+}
+
 export interface ApiAccessUser {
   id: number;
   role: string;

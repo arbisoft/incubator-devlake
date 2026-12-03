@@ -105,6 +105,10 @@ Auth state: B means local login on, A means local login off, "any" means the spe
 
 - `api-keys.spec.ts`: an API key created in the UI authenticates REST calls until revoked; search and expiration sort.
 
+**`scorecard/`**
+
+- `scorecard.spec.ts`: seeded `team_levels` rows show each team's level, category states and failing syncs; Share downloads a 2400 x 1800 certificate PNG at Level 1 and is absent at Level 0; the API serves the seeded levels to an admin and refuses a request without a session.
+
 **`settings/`**
 
 - `users.spec.ts`: the access page for an admin, and users search with its empty state.
