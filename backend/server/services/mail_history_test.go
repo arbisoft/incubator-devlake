@@ -93,11 +93,9 @@ func TestMailHistoryListOmitsContentCapsThePageAndSorts(t *testing.T) {
 	require.Nil(t, err)
 	var listClauses []dal.Clause
 	db.On("Count", mock.Anything, mock.Anything).Return(int64(250), nil).Once()
-	db.On("All", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	db.On("All", mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) {
-			for _, a := range args[1:] {
-				listClauses = append(listClauses, a.(dal.Clause))
-			}
+			listClauses = args.Get(1).([]dal.Clause)
 			*args.Get(0).(*[]*models.EmailHistory) = []*models.EmailHistory{{ID: 9}}
 		}).Return(nil).Once()
 
