@@ -300,7 +300,7 @@ var storedEventAttributes = map[string]struct{}{
 	"model": {}, "cost_usd": {}, "duration_ms": {}, "input_tokens": {}, "output_tokens": {},
 	"cache_read_tokens": {}, "cache_creation_tokens": {}, "request_id": {}, "query_source": {},
 	"speed": {}, "effort": {}, "error": {}, "error_type": {}, "status_code": {}, "attempt": {}, "response_length": {},
-	// tool_result and tool_decision. tool_parameters keeps only toolParameterKeys.
+	// tool_result and tool_decision. tool_parameters keeps only toolParameterKeys and bash_program.
 	"tool_name": {}, "tool_use_id": {}, "success": {}, "decision": {}, "source": {},
 	"decision_type": {}, "decision_source": {}, "tool_result_size_bytes": {},
 	toolParametersAttribute: {}, "mcp_server_scope": {},
