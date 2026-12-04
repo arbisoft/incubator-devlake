@@ -194,12 +194,12 @@ func TestOtelSessionSlotBackfillStatus(t *testing.T) {
 	}{
 		{
 			name:  "running",
-			state: &models.OtelBackfillState{Cursor: started.Add(-24 * time.Hour), Until: started, StartedAt: started, RowsWritten: 7},
+			state: &models.OtelBackfillState{CursorAt: started.Add(-24 * time.Hour), UntilAt: started, StartedAt: started, RowsWritten: 7},
 			want:  OtelBackfillStatus{State: backfillStateRunning, Cursor: started.Add(-24 * time.Hour), Until: started, StartedAt: started, RowsWritten: 7},
 		},
 		{
 			name:  "finished",
-			state: &models.OtelBackfillState{Cursor: started, Until: started, StartedAt: started, FinishedAt: &finished, RowsWritten: 9},
+			state: &models.OtelBackfillState{CursorAt: started, UntilAt: started, StartedAt: started, FinishedAt: &finished, RowsWritten: 9},
 			want:  OtelBackfillStatus{State: backfillStateFinished, Cursor: started, Until: started, StartedAt: started, FinishedAt: &finished, RowsWritten: 9},
 		},
 		{name: "no row", wantNil: true},

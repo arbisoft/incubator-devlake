@@ -62,7 +62,7 @@ func (c *rawConverter) stepSessionSlotBackfill(now time.Time) (bool, error) {
 	if state.FinishedAt != nil {
 		return false, nil
 	}
-	cursor, until := state.Cursor.UTC(), state.Until.UTC()
+	cursor, until := state.CursorAt.UTC(), state.UntilAt.UTC()
 	next, err := c.firstSlotEventAt(cursor, until)
 	if err != nil {
 		return false, err
@@ -99,11 +99,11 @@ func (c *rawConverter) startSessionSlotBackfill(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	state := &models.OtelBackfillState{Name: sessionSlotBackfillName, Cursor: until, Until: until, StartedAt: now, UpdatedAt: now}
+	state := &models.OtelBackfillState{Name: sessionSlotBackfillName, CursorAt: until, UntilAt: until, StartedAt: now, UpdatedAt: now}
 	if earliest == nil {
 		state.FinishedAt = &now
 	} else {
-		state.Cursor = sessionSlotStart(*earliest)
+		state.CursorAt = sessionSlotStart(*earliest)
 	}
 	if err := c.db.CreateIfNotExist(state); err != nil {
 		return fmt.Errorf("create backfill state: %w", err)
@@ -111,7 +111,7 @@ func (c *rawConverter) startSessionSlotBackfill(now time.Time) error {
 	if earliest == nil {
 		c.logInfo("Claude Code OTel session slot backfill had nothing to fill")
 	} else {
-		c.logInfo("Claude Code OTel session slot backfill started: %s to %s", state.Cursor.Format(time.RFC3339), until.Format(time.RFC3339))
+		c.logInfo("Claude Code OTel session slot backfill started: %s to %s", state.CursorAt.Format(time.RFC3339), until.Format(time.RFC3339))
 	}
 	return nil
 }
@@ -120,7 +120,7 @@ func (c *rawConverter) finishSessionSlotBackfill(state *models.OtelBackfillState
 	err := c.db.UpdateColumns(&models.OtelBackfillState{},
 		[]dal.DalSet{
 			{ColumnName: "finished_at", Value: now},
-			{ColumnName: "cursor", Value: state.Until},
+			{ColumnName: "cursor_at", Value: state.UntilAt},
 			{ColumnName: "updated_at", Value: now},
 		},
 		dal.Where("name = ?", sessionSlotBackfillName),
@@ -162,7 +162,7 @@ func (c *rawConverter) backfillSessionSlotPage(pageStart, pageEnd, now time.Time
 	}
 	if err = tx.UpdateColumns(&models.OtelBackfillState{},
 		[]dal.DalSet{
-			{ColumnName: "cursor", Value: pageEnd},
+			{ColumnName: "cursor_at", Value: pageEnd},
 			{ColumnName: "rows_written", Value: dal.Expr("rows_written + ?", len(rows))},
 			{ColumnName: "updated_at", Value: now},
 		},
