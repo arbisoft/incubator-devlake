@@ -23,6 +23,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
+	"github.com/apache/incubator-devlake/plugins/claude_otel/models"
 	"github.com/apache/incubator-devlake/plugins/claude_otel/service"
 	"github.com/stretchr/testify/require"
 	collectorlogs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
@@ -135,4 +136,104 @@ func TestSessionSlotsLateEventRebuildsOnlyItsSlot(t *testing.T) {
 	require.True(t, after[0].UpdatedAt.After(before[0].UpdatedAt))
 	require.Equal(t, before[1], after[1])
 	require.Equal(t, before[2], after[2])
+}
+
+const slotsLaterSession = "sess-slots-3"
+
+// simulateUpgrade removes the slot rows, and the backfill state unless keepState, as if the events predate the slots table.
+func simulateUpgrade(w *world, keepState bool) {
+	require.NoError(w.t, w.tester.Dal.Delete(&ai.AiSessionSlot{}, dal.Where("1 = 1")))
+	if !keepState {
+		require.NoError(w.t, w.tester.Dal.Delete(&models.OtelBackfillState{}, dal.Where("1 = 1")))
+	}
+}
+
+func backfillState(w *world) models.OtelBackfillState {
+	rows := snapshot[models.OtelBackfillState](w, "name", "name = ?", "session_slots")
+	require.Len(w.t, rows, 1)
+	return rows[0]
+}
+
+// slotsUpgradeSetup is slotsSetup plus a session on an earlier day.
+func slotsUpgradeSetup(t *testing.T) (*world, []ai.AiSessionSlot) {
+	w, _ := slotsSetup(t)
+	w.insertSlotRecords(slotToolResult(slotsLaterSession, w.day(-4).Add(14*time.Hour+7*time.Minute), 1, "Edit"))
+	rows := slotRows(w)
+	require.Len(t, rows, 4)
+	return w, rows
+}
+
+func TestSessionSlotBackfillMatchesLiveFill(t *testing.T) {
+	w, want := slotsUpgradeSetup(t)
+	simulateUpgrade(w, false)
+	require.Zero(t, w.count(&ai.AiSessionSlot{}, "1 = 1"))
+
+	w.drainNow()
+
+	require.Equal(t, want, slotRows(w))
+	state := backfillState(w)
+	require.NotNil(t, state.FinishedAt)
+	require.EqualValues(t, len(want), state.RowsWritten)
+}
+
+func TestSessionSlotBackfillStaysInWindow(t *testing.T) {
+	w := newWorld(t)
+	w.connection("alpha", orgR, w.day(-120))
+	old, recent := w.day(-100).Add(9*time.Hour), w.day(-10).Add(9*time.Hour)
+	w.insertSlotRecords(
+		slotToolResult(slotsSession, old, 1, "Edit"),
+		slotToolResult(slotsOtherSession, recent, 1, "Edit"),
+	)
+	require.EqualValues(t, 2, w.count(&ai.AiSessionSlot{}, "1 = 1"))
+	want := snapshot[ai.AiSessionSlot](w, "session_id, slot_start", "session_id = ?", slotsOtherSession)
+	require.Len(t, want, 1)
+	simulateUpgrade(w, false)
+
+	w.drainNow()
+
+	require.Equal(t, want, slotRows(w))
+	require.EqualValues(t, 1, backfillState(w).RowsWritten)
+}
+
+func TestSessionSlotBackfillRunsOnce(t *testing.T) {
+	w, _ := slotsUpgradeSetup(t)
+	simulateUpgrade(w, false)
+	w.drainNow()
+	require.NotNil(t, backfillState(w).FinishedAt)
+
+	simulateUpgrade(w, true)
+	w.drainNow()
+
+	require.Zero(t, w.count(&ai.AiSessionSlot{}, "1 = 1"))
+}
+
+func TestSessionSlotBackfillResumes(t *testing.T) {
+	w, want := slotsUpgradeSetup(t)
+	simulateUpgrade(w, false)
+
+	now := time.Now().UTC()
+	for step := 0; step < 2; step++ {
+		changed, err := w.drainer.PollOnce(now)
+		require.NoError(t, err)
+		require.True(t, changed)
+	}
+	state := backfillState(w)
+	require.Nil(t, state.FinishedAt)
+	require.Less(t, w.count(&ai.AiSessionSlot{}, "1 = 1"), int64(len(want)))
+
+	require.NoError(t, service.NewConverterDrainer().Drain(now.Add(time.Minute)))
+
+	require.Equal(t, want, slotRows(w))
+	require.NotNil(t, backfillState(w).FinishedAt)
+}
+
+func TestSessionSlotBackfillFreshDatabaseFinishesAtOnce(t *testing.T) {
+	w := newWorld(t)
+
+	w.drainNow()
+
+	state := backfillState(w)
+	require.NotNil(t, state.FinishedAt)
+	require.Zero(t, state.RowsWritten)
+	require.Zero(t, w.count(&ai.AiSessionSlot{}, "1 = 1"))
 }

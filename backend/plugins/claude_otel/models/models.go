@@ -35,5 +35,6 @@ func GetTablesInfo() []dal.Tabler {
 		&OtelMetricSeriesState{},
 		&OtelLogBatch{},
 		&OtelEvent{},
+		&OtelBackfillState{},
 	}
 }

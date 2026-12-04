@@ -56,6 +56,8 @@ type rawConverter struct {
 	// nextRetentionAt schedules raw retention; it is process-local because only the lease
 	// holder runs it and a new leader may safely run it immediately.
 	nextRetentionAt time.Time
+	// nextBackfillAt delays the session slot backfill after a failure; it is process-local like nextRetentionAt.
+	nextBackfillAt time.Time
 	// pollErrorLogged suppresses repeated poll failures, such as an unmigrated database
 	// during startup, until a poll succeeds again.
 	pollErrorLogged bool
@@ -81,6 +83,26 @@ func (d *ConverterDrainer) Drain(now time.Time) errors.Error {
 
 // DrainWithClock converts until idle, reading time from now on every call.
 func (d *ConverterDrainer) DrainWithClock(now func() time.Time) errors.Error {
+	if err := d.lead(now); err != nil {
+		return err
+	}
+	for {
+		processed, err := d.converter.pollOnce()
+		if err != nil || !processed {
+			return err
+		}
+	}
+}
+
+// PollOnce runs a single converter round under a fixed clock and reports whether it made progress.
+func (d *ConverterDrainer) PollOnce(now time.Time) (bool, errors.Error) {
+	if err := d.lead(func() time.Time { return now }); err != nil {
+		return false, err
+	}
+	return d.converter.pollOnce()
+}
+
+func (d *ConverterDrainer) lead(now func() time.Time) errors.Error {
 	d.converter.now = now
 	leader, err := d.converter.acquireLease()
 	if err != nil {
@@ -89,12 +111,7 @@ func (d *ConverterDrainer) DrainWithClock(now func() time.Time) errors.Error {
 	if !leader {
 		return errors.Default.New("Claude Code OTel converter lease is held by another worker")
 	}
-	for {
-		processed, err := d.converter.pollOnce()
-		if err != nil || !processed {
-			return err
-		}
-	}
+	return nil
 }
 
 func newRawConverter(db dal.Dal, logger log.Logger) *rawConverter {
@@ -153,7 +170,12 @@ func (c *rawConverter) pollOnce() (bool, errors.Error) {
 	if err := c.runRetention(); err != nil {
 		c.logWarn(err, "Claude Code OTel raw metric retention failed; conversion will continue")
 	}
-	return convertRound(c.processNextReplay, c.processNext, c.processNextLogBatch)
+	backfilled, backfillErr := c.backfillSessionSlots()
+	if backfillErr != nil {
+		c.logWarn(backfillErr, "Claude Code OTel session slot backfill failed; conversion will continue")
+	}
+	processed, err := convertRound(c.processNextReplay, c.processNext, c.processNextLogBatch)
+	return processed || backfilled, err
 }
 
 // convertRound runs one round of replay and live conversion. A completed replay request
