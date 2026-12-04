@@ -32,8 +32,8 @@ type addClaudeCodeOtelBackfillStates struct{}
 
 type otelBackfillState20261204 struct {
 	Name        string     `gorm:"type:varchar(64);primaryKey"`
-	Cursor      time.Time  `gorm:"type:datetime(3)"`
-	Until       time.Time  `gorm:"type:datetime(3)"`
+	CursorAt    time.Time  `gorm:"type:datetime(3)"`
+	UntilAt     time.Time  `gorm:"type:datetime(3)"`
 	StartedAt   time.Time  `gorm:"type:datetime(3)"`
 	FinishedAt  *time.Time `gorm:"type:datetime(3)"`
 	RowsWritten int64      `gorm:"not null;default:0"`

@@ -278,8 +278,8 @@ func otelSessionSlotBackfillStatus() (*OtelBackfillStatus, errors.Error) {
 	}
 	status := &OtelBackfillStatus{
 		State:       backfillStateRunning,
-		Cursor:      state.Cursor,
-		Until:       state.Until,
+		Cursor:      state.CursorAt,
+		Until:       state.UntilAt,
 		StartedAt:   state.StartedAt,
 		FinishedAt:  state.FinishedAt,
 		RowsWritten: state.RowsWritten,

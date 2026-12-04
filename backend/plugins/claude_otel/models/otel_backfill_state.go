@@ -24,8 +24,8 @@ const OtelBackfillStateTable = "_tool_claude_code_otel_backfill_states"
 // OtelBackfillState is the progress of one one-time backfill the converter runs after an upgrade.
 type OtelBackfillState struct {
 	Name        string     `gorm:"type:varchar(64);primaryKey"`
-	Cursor      time.Time  `gorm:"type:datetime(3)"`
-	Until       time.Time  `gorm:"type:datetime(3)"`
+	CursorAt    time.Time  `gorm:"type:datetime(3)"`
+	UntilAt     time.Time  `gorm:"type:datetime(3)"`
 	StartedAt   time.Time  `gorm:"type:datetime(3)"`
 	FinishedAt  *time.Time `gorm:"type:datetime(3)"`
 	RowsWritten int64      `gorm:"not null;default:0"`

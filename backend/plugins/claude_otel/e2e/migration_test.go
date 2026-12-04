@@ -199,7 +199,7 @@ func TestBackfillStatesMigrationIsRerunnable(t *testing.T) {
 	require.NoError(t, script.Up(basicRes))
 	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
 	require.True(t, tester.Dal.HasTable(models.OtelBackfillStateTable))
-	for _, column := range []string{"name", "cursor", "until", "started_at", "finished_at", "rows_written", "updated_at"} {
+	for _, column := range []string{"name", "cursor_at", "until_at", "started_at", "finished_at", "rows_written", "updated_at"} {
 		require.True(t, tester.Dal.HasColumn(models.OtelBackfillStateTable, column), column)
 	}
 }
