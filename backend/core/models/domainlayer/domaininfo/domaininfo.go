@@ -114,5 +114,6 @@ func GetDomainTablesInfo() []dal.Tabler {
 		&ai.AiPromptTool{},
 		&ai.AiSessionHook{},
 		&ai.AiCommit{},
+		&ai.AiSessionSlot{},
 	}
 }
