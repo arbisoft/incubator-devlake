@@ -58,6 +58,7 @@ var (
 	activityTicketServerParts    = []string{"atlassian", "jira", "plane", "linear"}
 	activityAzureDevOpsTokens    = stringSet("ado", "azure")
 	activityAzureDevOpsRepoTool  = "repo_"
+	activityAzureDevOpsWorkTool  = "wit_"
 	activityConfluenceToolPart   = "confluence"
 	activityTicketWritePrefixes  = []string{"create", "edit", "update", "add", "transition", "delete", "assign", "link", "set", "move", "remove"}
 	activityTicketWriteToolNames = stringSet("executewrite", "executedestructive")
@@ -126,7 +127,11 @@ func classifyMCPCall(server, tool string) activityKind {
 	case containsAny(server, activityGitHostServerParts), inSet(activityGitHostServers, server),
 		azureDevOps && strings.HasPrefix(tool, activityAzureDevOpsRepoTool):
 		return activityGitHostMCP
+	case azureDevOps && !strings.HasPrefix(tool, activityAzureDevOpsWorkTool):
+		return activityOtherMCP
 	case containsAny(server, activityTicketServerParts) || azureDevOps:
+		// Azure DevOps names its work item tools wit_<verb>_…, so the verb follows the prefix.
+		tool = strings.TrimPrefix(tool, activityAzureDevOpsWorkTool)
 		if strings.Contains(tool, activityConfluenceToolPart) {
 			return activityOtherMCP
 		}
