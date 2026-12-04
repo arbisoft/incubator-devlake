@@ -80,7 +80,7 @@ export type LayoutTokens = {
   sortSelectWidth: number;
   datePickerWidth: number;
   otelReplayRangeWidth: number;
-  otelReplayColumnWidth: Record<'requested' | 'days' | 'status' | 'batches' | 'error', number>;
+  otelReplayColumnWidth: Record<'requested' | 'days' | 'status' | 'batches' | 'error' | 'actions', number>;
   statusDotSize: number;
   chipMaxWidth: number;
   stageDotSize: number;
@@ -201,13 +201,7 @@ export const LAYOUT: LayoutTokens = {
   sortSelectWidth: 168,
   datePickerWidth: 224,
   otelReplayRangeWidth: 280,
-  otelReplayColumnWidth: {
-    requested: 180,
-    days: 210,
-    status: 190,
-    batches: 160,
-    error: 200,
-  },
+  otelReplayColumnWidth: { requested: 180, days: 210, status: 190, batches: 160, error: 200, actions: 110 },
   statusDotSize: 6,
   chipMaxWidth: 120,
   stageDotSize: 10,

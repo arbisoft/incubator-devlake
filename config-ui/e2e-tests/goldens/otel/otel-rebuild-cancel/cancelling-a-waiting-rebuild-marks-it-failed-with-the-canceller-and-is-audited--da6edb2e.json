@@ -1,0 +1,21 @@
+{
+  "titlePath": [
+    "Claude Code OTel data rebuild cancellation",
+    "cancelling a waiting rebuild marks it failed with the canceller and is audited"
+  ],
+  "writes": [
+    {
+      "method": "POST",
+      "path": "/api/plugins/claude_otel/replays",
+      "body": {
+        "endDate": "<masked>",
+        "startDate": "<masked>"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/claude_otel/replays/:id/cancel",
+      "body": null
+    }
+  ]
+}

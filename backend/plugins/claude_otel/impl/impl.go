@@ -122,5 +122,6 @@ func (p ClaudeOtel) ApiResources() map[string]map[string]plugin.ApiResourceHandl
 			"GET":  api.ListReplays,
 			"POST": api.PostReplay,
 		},
+		"replays/:replayId/cancel": {"POST": api.CancelReplay},
 	}
 }

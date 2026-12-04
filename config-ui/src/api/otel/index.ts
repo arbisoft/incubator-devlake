@@ -26,6 +26,7 @@ import type {
   OtelProject,
   OtelRebindInput,
   OtelRebindResponse,
+  OtelReplay,
   OtelReplayInput,
   OtelReplayPage,
   OtelReplayQueue,
@@ -82,6 +83,9 @@ export const rebind = (id: ID, data: OtelRebindInput): Promise<OtelRebindRespons
 
 export const createReplay = (data: OtelReplayInput): Promise<OtelReplayQueue> =>
   request(REPLAYS_PATH, { method: 'POST', data });
+
+export const cancelReplay = (id: ID): Promise<OtelReplay> =>
+  request(`${REPLAYS_PATH}/${id}/cancel`, { method: 'POST' });
 
 export const listReplays = (
   params: { page: number; pageSize: number },

@@ -24,6 +24,7 @@ import type { OtelConnection, OtelReplay } from '@/api/otel/types';
 import { REPLAY_COPY } from './replay-constants';
 import {
   formatReplayDays,
+  getOtelCancelReplayError,
   getOtelRebindError,
   getOtelReplayError,
   getRebindDefaults,
@@ -163,5 +164,13 @@ describe('routes/otel/utils replay helpers', () => {
     expect(getOtelRebindError(new Error('network error'))).toBe(REPLAY_COPY.errors.rebindFailed);
     expect(getOtelReplayError(httpError(400))).toBe(REPLAY_COPY.errors.replay);
     expect(getOtelReplayError(new Error('network error'))).toBe(REPLAY_COPY.errors.replayFailed);
+  });
+
+  it.each([
+    [httpError(404), REPLAY_COPY.errors.cancelMissing],
+    [httpError(409, OTEL_ERROR_CODE.REPLAY_FINISHED), REPLAY_COPY.errors.cancelFinished],
+    [new Error('network error'), REPLAY_COPY.errors.cancelFailed],
+  ])('maps a cancel failure to safe copy', (error, expected) => {
+    expect(getOtelCancelReplayError(error)).toBe(expected);
   });
 });

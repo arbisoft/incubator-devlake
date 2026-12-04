@@ -143,6 +143,13 @@
       "skips": 0,
       "fixmes": 0
     },
+    "otel/otel-rebuild-cancel.spec.ts": {
+      "tests": 1,
+      "expects": 9,
+      "backend": 0,
+      "skips": 0,
+      "fixmes": 0
+    },
     "otel/otel-rebuilds.spec.ts": {
       "tests": 6,
       "expects": 56,

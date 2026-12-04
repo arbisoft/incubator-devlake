@@ -51,8 +51,9 @@ const (
 
 // Error codes the Config UI maps to its own copy.
 const (
-	OtelErrorAlreadyBound = "OTEL_ALREADY_BOUND"
-	OtelErrorReplayRange  = "OTEL_REPLAY_RANGE"
+	OtelErrorAlreadyBound   = "OTEL_ALREADY_BOUND"
+	OtelErrorReplayRange    = "OTEL_REPLAY_RANGE"
+	OtelErrorReplayFinished = "OTEL_REPLAY_FINISHED"
 )
 
 // OtelReplayRange is a pair of UTC calendar days, inclusive.
@@ -119,6 +120,10 @@ type replayAuditDetail struct {
 	Queued []uint64          `json:"queued"`
 	Reused []uint64          `json:"reused"`
 	Ranges []OtelReplayRange `json:"ranges"`
+}
+
+type replayCancelAuditDetail struct {
+	Id uint64 `json:"id"`
 }
 
 func planReplayRanges(dates OtelReplayRange, createdAt *time.Time, now time.Time) ([]replayChunk, errors.Error) {
@@ -293,6 +298,50 @@ func CreateOtelReplay(user *common.User, input *OtelReplayInput) (queue *OtelRep
 		return nil, errors.Default.Wrap(err, "error committing Claude Code OTel replay requests")
 	}
 	return queue, nil
+}
+
+// CancelOtelReplay stops a pending or processing replay request; a running replay stops at its next lease check.
+func CancelOtelReplay(user *common.User, id uint64) (view *OtelReplayView, result errors.Error) {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+
+	tx := db.Begin()
+	defer rollbackOtelTransactionOnError(tx, &result)
+	request := &models.OtelReplayRequest{}
+	if err := tx.First(request, dal.Where("id = ?", id), dal.Lock(true, false)); err != nil {
+		if tx.IsErrorNotFound(err) {
+			return nil, errors.NotFound.New(fmt.Sprintf("otel replay request %d not found", id))
+		}
+		return nil, errors.Default.Wrap(err, "error loading Claude Code OTel replay request")
+	}
+	if request.Status != models.OtelReplayRequestStatusPending && request.Status != models.OtelReplayRequestStatusProcessing {
+		return nil, errors.Conflict.New("This rebuild has already finished.", errors.WithData(OtelErrorReplayFinished))
+	}
+	message := "Cancelled."
+	if actor := replayActor(user); actor != nil {
+		message = "Cancelled by " + *actor + "."
+	}
+	now := time.Now()
+	if err := tx.UpdateColumns(&models.OtelReplayRequest{}, []dal.DalSet{
+		{ColumnName: "status", Value: models.OtelReplayRequestStatusFailed},
+		{ColumnName: "lease_owner", Value: nil},
+		{ColumnName: "lease_until", Value: nil},
+		{ColumnName: "error_message", Value: &message},
+		{ColumnName: "completed_at", Value: now.UTC()},
+	}, dal.Where("id = ?", id)); err != nil {
+		return nil, errors.Default.Wrap(err, "error cancelling Claude Code OTel replay request")
+	}
+	if err := writeOtelAudit(tx, user, models.OtelAuditActionReplayCancelled, request.RequestedForConnectionId, nil, nil, replayCancelAuditDetail{Id: id}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, errors.Default.Wrap(err, "error committing Claude Code OTel replay cancel")
+	}
+	if err := db.First(request, dal.Where("id = ?", id)); err != nil {
+		return nil, errors.Default.Wrap(err, "error reloading Claude Code OTel replay request")
+	}
+	cancelled := replayView(request, now)
+	return &cancelled, nil
 }
 
 // RebindOtelOrganization changes the Anthropic organization bound to a connection and can queue a rebuild in the same transaction.

@@ -253,6 +253,29 @@ export class OtelRebuildsTable {
     return columnCell(this.table, row, REPLAY_COPY.columns.status);
   }
 
+  cancelButton(row: Locator): Locator {
+    return row.getByRole('button', { name: REPLAY_COPY.cancel });
+  }
+
+  async cancel(row: Locator): Promise<void> {
+    await this.cancelButton(row).click();
+  }
+
+  // The name the cancel dialog and toast give a single-day rebuild.
+  cancelName(day: string, kind: OtelReplayKind = OTEL_REPLAY_KIND.METRICS): string {
+    return REPLAY_COPY.replayName(kind, day);
+  }
+
+  cancelConfirmDialog(name: string): Locator {
+    return this.page.getByRole('dialog', { name: REPLAY_COPY.cancelConfirm.title(name), exact: true });
+  }
+
+  async confirmCancel(name: string): Promise<void> {
+    await this.cancelConfirmDialog(name)
+      .getByRole('button', { name: REPLAY_COPY.cancelConfirm.confirm, exact: true })
+      .click();
+  }
+
   async nextPage(): Promise<void> {
     await this.section.locator('.ant-pagination-next:not(.ant-pagination-disabled) button').click();
   }
