@@ -22,6 +22,8 @@ usage: check_claude_dashboards.py <dashboards root> <checked folder>
 Every dashboard under the checked folder must be classic dashboard JSON (not the v2
 resource format), reference the MySQL datasource by name, and link only to dashboards,
 panels and variables that exist. Link targets are looked up across the whole root.
+Every repos.url in a query must be lowercased and stripped of a trailing / and .git, as the
+repository_url columns it is compared with are.
 """
 
 import json
@@ -33,6 +35,9 @@ DASHBOARD_LINK = re.compile(r"/d/([A-Za-z0-9_-]+)([^\s\"']*)")
 VIEW_PANEL = re.compile(r"[?&]viewPanel=(?:panel-)?(\d+)")
 VAR_PARAM = re.compile(r"[?&]var-([A-Za-z0-9_]+)=")
 QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
+SQL_COMMENT = re.compile(r"--[^\n]*")
+REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
+NOT_ALIASES = {"where", "join", "on", "left", "right", "inner", "cross", "group", "order", "limit", "using", "as", "set", "from", "select", "and", "or"}
 
 
 def panels(items):
@@ -58,6 +63,30 @@ def links(dashboard):
                 if prop.get("id") == "links":
                     for link in prop.get("value") or []:
                         yield where, link.get("url", "")
+
+
+def queries(dashboard):
+    """Yields (where, sql) for every panel target and templating variable query."""
+    for panel in panels(dashboard.get("panels", [])):
+        where = f"panel {panel.get('id')} {panel.get('title', '')!r}"
+        for target in panel.get("targets", []):
+            if isinstance(target.get("rawSql"), str):
+                yield where, target["rawSql"]
+    for var in dashboard.get("templating", {}).get("list", []):
+        query = var.get("query")
+        if isinstance(query, dict):
+            query = query.get("query")
+        if isinstance(query, str):
+            yield f"variable {var.get('name')!r}", query
+
+
+def unnormalized_repos_urls(sql):
+    """Yields each repos alias whose .url appears outside the lowercased, suffix-stripped form."""
+    sql = SQL_COMMENT.sub("", sql)
+    for alias in sorted({m.group(1) for m in REPOS_ALIAS.finditer(sql) if m.group(1).lower() not in NOT_ALIASES}):
+        normalized = f"LOWER(REGEXP_REPLACE(REGEXP_REPLACE({alias}.url, '/$', ''), '[.]git$', ''))"
+        if len(re.findall(rf"\b{re.escape(alias)}\.url\b", sql)) != sql.count(normalized):
+            yield alias
 
 
 def datasources(node):
@@ -115,6 +144,13 @@ def main(root, checked):
                 for name in VAR_PARAM.findall(rest) + QUERYPARAM_VAR.findall(rest):
                     if name not in names:
                         errors.append(f"{path}: {where} sets variable {name!r} that {uid!r} does not define")
+
+        for where, sql in queries(dashboard):
+            for alias in unnormalized_repos_urls(sql):
+                errors.append(
+                    f"{path}: {where} compares repos.url without normalizing it; use "
+                    f"LOWER(REGEXP_REPLACE(REGEXP_REPLACE({alias}.url, '/$', ''), '[.]git$', ''))"
+                )
 
     for error in errors:
         print(error)
