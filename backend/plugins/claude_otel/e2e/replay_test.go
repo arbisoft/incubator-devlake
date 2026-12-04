@@ -71,7 +71,7 @@ func newWorld(t *testing.T) *world {
 	for _, table := range models.GetTablesInfo() {
 		tester.FlushTabler(table)
 	}
-	for _, table := range []dal.Tabler{&ai.AiActivity{}, &ai.AiModelUsage{}, &ai.AiToolDecision{}, &ai.AiSourcePreference{}, &ai.AiPrompt{}, &ai.AiPromptSkill{}, &ai.AiPromptFailure{}, &ai.AiPermissionModeChange{}, &ai.AiPromptTool{}, &ai.AiSessionHook{}, &crossdomain.Account{}} {
+	for _, table := range []dal.Tabler{&ai.AiActivity{}, &ai.AiModelUsage{}, &ai.AiToolDecision{}, &ai.AiSourcePreference{}, &ai.AiPrompt{}, &ai.AiPromptSkill{}, &ai.AiPromptFailure{}, &ai.AiPermissionModeChange{}, &ai.AiPromptTool{}, &ai.AiSessionHook{}, &ai.AiCommit{}, &ai.AiSessionSlot{}, &crossdomain.Account{}} {
 		tester.FlushTabler(table)
 	}
 	now := time.Now().UTC()

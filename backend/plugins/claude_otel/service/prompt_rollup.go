@@ -94,6 +94,8 @@ type sessionTarget struct {
 	earliestObserved time.Time
 	// hooksRegistered is set when the batch holds a hook_registered event of the session.
 	hooksRegistered bool
+	// slots are the 5-minute UTC slots the batch's events of the session fall in.
+	slots map[time.Time]struct{}
 }
 
 func sessionTargets(events []preparedEvent) []*sessionTarget {
@@ -103,11 +105,14 @@ func sessionTargets(events []preparedEvent) []*sessionTarget {
 		key := fmt.Sprintf("%d\x00%s\x00%s", event.ConnectionId, event.UserKey, event.SessionId)
 		target := byKey[key]
 		if target == nil {
-			target = &sessionTarget{connectionID: event.ConnectionId, userKey: event.UserKey, sessionID: event.SessionId, promptIDs: make(map[string]struct{})}
+			target = &sessionTarget{connectionID: event.ConnectionId, userKey: event.UserKey, sessionID: event.SessionId, promptIDs: make(map[string]struct{}), slots: make(map[time.Time]struct{})}
 			byKey[key] = target
 		}
 		if event.PromptId != "" {
 			target.promptIDs[event.PromptId] = struct{}{}
+		}
+		if event.SessionId != "" {
+			target.slots[sessionSlotStart(event.EventTimestamp)] = struct{}{}
 		}
 		if event.SessionId != "" && event.EventName == eventHookRegistered {
 			target.hooksRegistered = true
@@ -776,6 +781,11 @@ func rollupSessions(tx dal.Transaction, workspaceKeys map[uint64]string, targets
 		}
 		if err := rollupSession(tx, workspaceKey, target); err != nil {
 			return classifyStorageError(err)
+		}
+		if target.sessionID != "" && len(target.slots) > 0 {
+			if err := rebuildSessionSlots(tx, workspaceKey, target); err != nil {
+				return classifyStorageError(err)
+			}
 		}
 	}
 	return nil
