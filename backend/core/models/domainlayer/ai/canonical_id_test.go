@@ -55,6 +55,7 @@ func TestCanonicalIDsAreStable(t *testing.T) {
 		{CanonicalKey{IDKindPermissionModeChange, "claude", "org", []string{"sess-1", changedAt, "default", "plan"}}, "ai:permission_mode_change:01e42eb011fa31c6ee416aadcf7b08277010ce76ea6656ab808f37b7454a61e5"},
 		{CanonicalKey{IDKindPromptTool, "claude", "org", []string{"p1", "Bash", ""}}, "ai:prompt_tool:22ce8b12109e835cd732d16ceb2387274312bf5e9dfaab85a578eda6512dc0f6"},
 		{CanonicalKey{IDKindSessionHook, "claude", "org", []string{"sess-1", "settings", "PreToolUse", "lint"}}, "ai:session_hook:96ba86fcb7c6cab4d6b910073121ab72b2bd7cd83c1f3a1efcb3a916fa1355ff"},
+		{CanonicalKey{IDKindSessionSlot, "claude", "org", []string{"sess-1", TimeGrain(time.Date(2026, 9, 14, 10, 5, 0, 0, time.UTC))}}, "ai:session_slot:317faf441c369838c4e90904ff3c3f31903289e4efa798ac8e5f10136daa2642"},
 	}
 	for _, test := range tests {
 		if got := test.key.ID(); got != test.want {

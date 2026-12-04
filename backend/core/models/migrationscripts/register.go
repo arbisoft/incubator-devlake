@@ -166,5 +166,6 @@ func All() []plugin.MigrationScript {
 		new(changeCqIssueCodeBlocksComponentToText),
 		new(addEmailHistory),
 		new(addAiDailyFactsRepositoryUrl),
+		new(addAiSessionSlots),
 	}
 }
