@@ -400,6 +400,15 @@ func PatchProject(name string, body map[string]interface{}) (*models.ApiOutputPr
 		if err != nil {
 			return nil, err
 		}
+		// TeamLevel
+		err = tx.UpdateColumn(
+			&models.TeamLevel{},
+			"project_name", project.Name,
+			dal.Where("project_name = ?", name),
+		)
+		if err != nil {
+			return nil, err
+		}
 		if projectService != nil {
 			if err := projectService.RenameProject(tx, name, project.Name); err != nil {
 				return nil, err
@@ -544,6 +553,11 @@ func DeleteProject(name string) errors.Error {
 	err = tx.Delete(&models.UserProjectMapping{}, dal.Where("project_name = ?", name))
 	if err != nil {
 		return errors.Default.Wrap(err, "error deleting user project mapping")
+	}
+	// TeamLevel is the project's scorecard row; there is one per project and it must not outlive it.
+	err = tx.Delete(&models.TeamLevel{}, dal.Where("project_name = ?", name))
+	if err != nil {
+		return errors.Default.Wrap(err, "error deleting team level")
 	}
 	err = tx.Commit()
 	return err

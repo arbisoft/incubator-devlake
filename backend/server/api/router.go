@@ -103,6 +103,9 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	// mail status, test email and email history (admin-only)
 	mailService, mailLinkBaseURL := registerMailRoutes(r, basicRes, admin)
 
+	// team scorecard levels (admin-only) and the daily evaluation behind them
+	registerScorecardRoutes(r, basicRes, admin, mailLinkBaseURL)
+
 	// auth (OIDC and local user login)
 	auth.RegisterRoutes(r)
 

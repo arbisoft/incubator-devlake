@@ -218,6 +218,42 @@ export function deleteReadinessSeed(token: string): void {
   `);
 }
 
+export interface TeamLevelSeed {
+  level: number;
+  previousLevel: number;
+  levelChangedDaysAgo: number;
+  failingSyncs: string;
+  // Days since each category's newest data; null means it never had data.
+  seenDaysAgo: {
+    sonar: number | null;
+    pm: number | null;
+    vcs: number | null;
+    ai: number | null;
+    devops: number | null;
+  };
+  missing: string;
+}
+
+const seenSql = (days: number | null): string => (days === null ? 'NULL' : `DATE_SUB(NOW(3), INTERVAL ${days} DAY)`);
+
+// Gives the project its one team_levels row, as the daily evaluation would have written it.
+export function seedTeamLevel(projectName: string, seed: TeamLevelSeed): void {
+  const project = projectName.replace(/'/g, "''");
+  const failing = seed.failingSyncs ? `'${seed.failingSyncs.replace(/'/g, "''")}'` : 'NULL';
+  const { sonar, pm, vcs, ai, devops } = seed.seenDaysAgo;
+  runSql(`
+    INSERT INTO team_levels (project_name, level, previous_level, level_changed_at, missing_categories, last_evaluated_at, failing_syncs,
+      sonar_last_seen, pm_last_seen, vcs_last_seen, ai_last_seen, devops_last_seen, created_at, updated_at)
+    VALUES ('${project}', ${seed.level}, ${seed.previousLevel}, DATE_SUB(NOW(3), INTERVAL ${seed.levelChangedDaysAgo} DAY), '${seed.missing}', NOW(3), ${failing},
+      ${seenSql(sonar)}, ${seenSql(pm)}, ${seenSql(vcs)}, ${seenSql(ai)}, ${seenSql(devops)}, NOW(3), NOW(3));
+  `);
+}
+
+// Removes the rows of the projects whose name starts with the prefix, whether or not the test that seeded them passed.
+export function deleteTeamLevelsNamedLike(prefix: string): void {
+  runSql(`DELETE FROM team_levels WHERE project_name LIKE '${prefix.replace(/'/g, "''")}%';`);
+}
+
 // Length of the stored (encrypted) secret access key of an AWS connection, so a spec can check it is still set without reading it.
 export function awsStoredSecretLength(connectionId: number): number {
   return Number(

@@ -41,6 +41,7 @@ import {
   Pipeline,
   ApiKeys,
   EmailHistory,
+  Scorecard,
   SettingsActivity,
   SettingsAuthentication,
   SettingsUserManagement,
@@ -179,6 +180,11 @@ export const routes: RouteObject[] = [
         path: ROUTE_SEGMENTS.EMAIL_HISTORY,
         loader: adminFeaturesLoader,
         element: <EmailHistory />,
+      },
+      {
+        path: ROUTE_SEGMENTS.SCORECARD,
+        loader: adminFeaturesLoader,
+        element: <Scorecard />,
       },
       {
         path: ROUTE_SEGMENTS.ACCESS,

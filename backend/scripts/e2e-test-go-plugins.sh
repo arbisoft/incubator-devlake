@@ -27,7 +27,7 @@ fi
 export TZ=UTC
 export ENV_PATH=${ENV_PATH:-$ROOT_DIR/.env}
 
-for m in $(go list $ROOT_DIR/plugins/... | egrep 'e2e'); do
-  echo start running e2e test for plugin $m;
+for m in $(go list $ROOT_DIR/plugins/... $ROOT_DIR/server/services/scorecard/... | egrep 'e2e'); do
+  echo start running e2e test for $m;
   go test -timeout 300s $EXTRA -v $m
 done

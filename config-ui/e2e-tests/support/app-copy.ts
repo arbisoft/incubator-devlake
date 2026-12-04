@@ -46,6 +46,7 @@ export { COPY as INTEGRATION_CARD_COPY } from '../../src/ui/integration-card/con
 export { HEALTH_STORAGE_KEY, HEALTH_TTL_MS } from '../../src/features/connections/constants';
 export { INTEGRATION_CATEGORY } from '../../src/plugins/catalog';
 export { COPY as API_KEYS_COPY } from '../../src/routes/api-keys/constants';
+export { CATEGORY as SCORECARD_CATEGORY, COPY as SCORECARD_COPY } from '../../src/routes/scorecard/constants';
 export { COPY as PROJECT_HOME_COPY } from '../../src/routes/project/home/constants';
 export {
   COPY as BLUEPRINT_HOME_COPY,

@@ -74,7 +74,7 @@ func TestDeleteProjectRemovesOnlyItsUserProjectMappings(t *testing.T) {
 	dataDal.On("Count", mock.Anything).Return(int64(0), nil)
 	dataDal.On("Begin").Return(projectTx).Once()
 
-	var mappingDeleteClauses []dal.Clause
+	var mappingDeleteClauses, teamLevelDeleteClauses []dal.Clause
 	expectProjectRowLock(projectTx)
 	projectTx.On("First", mock.AnythingOfType("*models.Blueprint"), mock.Anything).Run(func(args mock.Arguments) {
 		args.Get(0).(*models.Blueprint).ID = 7
@@ -83,12 +83,23 @@ func TestDeleteProjectRemovesOnlyItsUserProjectMappings(t *testing.T) {
 		if _, ok := args.Get(0).(*models.UserProjectMapping); ok {
 			mappingDeleteClauses = args.Get(1).([]dal.Clause)
 		}
+		if _, ok := args.Get(0).(*models.TeamLevel); ok {
+			teamLevelDeleteClauses = args.Get(1).([]dal.Clause)
+		}
 	}).Return(nil)
-	projectTx.On("Delete", mock.Anything).Return(nil)
+	projectTx.On("Delete", mock.Anything, mock.Anything).Return(nil)
 	projectTx.On("Commit").Return(nil).Once()
 
 	if err := DeleteProject("project-to-delete"); err != nil {
 		t.Fatalf("DeleteProject() error = %v", err)
+	}
+
+	if len(teamLevelDeleteClauses) != 1 || teamLevelDeleteClauses[0].Type != dal.WhereClause {
+		t.Fatalf("team level delete clauses = %#v, want one WHERE clause", teamLevelDeleteClauses)
+	}
+	teamLevelWhere, ok := teamLevelDeleteClauses[0].Data.(dal.DalClause)
+	if !ok || teamLevelWhere.Expr != "project_name = ?" || len(teamLevelWhere.Params) != 1 || teamLevelWhere.Params[0] != "project-to-delete" {
+		t.Fatalf("team level delete filter = %#v, want project_name = ? with project-to-delete", teamLevelDeleteClauses[0].Data)
 	}
 
 	if len(mappingDeleteClauses) != 1 {
@@ -133,11 +144,19 @@ func TestPatchProjectRenameMovesOnlyItsUserProjectMappings(t *testing.T) {
 	projectTx.On("UpdateColumn", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		updates[fmt.Sprintf("%T", args.Get(0))] = update{column: args.String(1), value: args.Get(2), clauses: args.Get(3).([]dal.Clause)}
 	}).Return(nil)
-	projectTx.On("Update", mock.Anything).Return(nil)
+	projectTx.On("Update", mock.Anything, mock.Anything).Return(nil)
 	projectTx.On("Commit").Return(nil).Once()
 
 	if _, err := PatchProject("old-name", map[string]interface{}{"name": "new-name"}); err != nil {
 		t.Fatalf("PatchProject() error = %v", err)
+	}
+
+	teamLevel, ok := updates[fmt.Sprintf("%T", &models.TeamLevel{})]
+	if !ok {
+		t.Fatalf("no team_levels update issued; updates = %v", updates)
+	}
+	if teamLevel.column != "project_name" || teamLevel.value != "new-name" {
+		t.Fatalf("team level update = (%q, %v), want project_name = new-name", teamLevel.column, teamLevel.value)
 	}
 
 	got, ok := updates[fmt.Sprintf("%T", &models.UserProjectMapping{})]
@@ -333,7 +352,6 @@ func TestDeleteProject_SuccessfulDeletionInSingleTransaction(t *testing.T) {
 		args.Get(0).(*models.Blueprint).ID = 42
 	}).Return(nil).Once()
 	tx.On("Delete", mock.Anything, mock.Anything).Return(nil)
-	tx.On("Delete", mock.Anything).Return(nil)
 	tx.On("Commit").Return(nil).Once()
 
 	mockDB := dalmocks.NewDal(t)
@@ -354,7 +372,7 @@ func TestDeleteProject_SuccessfulDeletionInSingleTransaction(t *testing.T) {
 	assert.Equal(t, 1, len(hook.deleteCalls))
 	assert.Equal(t, tx, hook.deleteCalls[0].tx)
 	assert.Equal(t, "project-success", hook.deleteCalls[0].projectName)
-	assert.Len(t, tx.Calls, 13)
+	assert.Len(t, tx.Calls, 14) // includes the team_levels row delete
 	tx.AssertNotCalled(t, "Rollback")
 }
 
@@ -403,7 +421,7 @@ func TestPatchProject_RunsRenameHookBeforeRenamingProjectRow(t *testing.T) {
 			renamed = append(renamed, args.Get(2).(string))
 		}
 	}).Return(nil)
-	tx.On("Update", mock.Anything).Return(nil)
+	tx.On("Update", mock.Anything, mock.Anything).Return(nil)
 	tx.On("Commit").Return(nil).Once()
 	mockDB := dalmocks.NewDal(t)
 	mockDB.On("Begin").Return(tx).Once()
@@ -426,7 +444,7 @@ func TestPatchProject_SkipsRenameHookWhenNameIsUnchanged(t *testing.T) {
 
 	tx := dalmocks.NewTransaction(t)
 	expectProjectRowLock(tx)
-	tx.On("Update", mock.Anything).Return(nil)
+	tx.On("Update", mock.Anything, mock.Anything).Return(nil)
 	tx.On("Commit").Return(nil).Once()
 	mockDB := dalmocks.NewDal(t)
 	mockDB.On("Begin").Return(tx).Once()
@@ -474,7 +492,7 @@ func TestCreateProjectDuplicateNameIsConflict(t *testing.T) {
 
 	duplicateErr := errors.Default.New("duplicate entry")
 	dataDal.On("Begin").Return(projectTx).Once()
-	dataDal.On("Create", mock.Anything).Return(duplicateErr).Once()
+	dataDal.On("Create", mock.Anything, mock.Anything).Return(duplicateErr).Once()
 	dataDal.On("IsDuplicationError", duplicateErr).Return(true).Once()
 	projectTx.On("Rollback").Return(nil).Once()
 

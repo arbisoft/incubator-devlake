@@ -1,0 +1,12 @@
+board_id,issue_id
+jira:JiraBoard:1:1,jira:JiraIssue:1:11
+jira:JiraBoard:1:1,jira:JiraIssue:1:12
+jira:JiraBoard:1:2,jira:JiraIssue:1:21
+jira:JiraBoard:1:2,jira:JiraIssue:1:22
+jira:JiraBoard:1:3,jira:JiraIssue:1:31
+jira:JiraBoard:1:3,jira:JiraIssue:1:32
+jira:JiraBoard:1:4,jira:JiraIssue:1:41
+jira:JiraBoard:1:4,jira:JiraIssue:1:42
+jira:JiraBoard:1:5,jira:JiraIssue:1:51
+jira:JiraBoard:1:5,jira:JiraIssue:1:52
+jira:JiraBoard:1:7,jira:JiraIssue:1:71

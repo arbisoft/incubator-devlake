@@ -97,7 +97,7 @@ func TestReplaceUserProjectMappingsDeletesUnwantedAndInsertsMissing(t *testing.T
 		deleteClauses = args.Get(1).([]dal.Clause)
 	}).Return(nil).Once()
 	var created []string
-	tx.On("CreateIfNotExist", mock.Anything).Run(func(args mock.Arguments) {
+	tx.On("CreateIfNotExist", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		created = append(created, args.Get(0).(*models.UserProjectMapping).ProjectName)
 	}).Return(nil)
 	tx.On("Commit").Return(nil).Once()
@@ -128,7 +128,7 @@ func TestReplaceUserProjectMappingsRollsBackOnFailure(t *testing.T) {
 	tx := dalmocks.NewTransaction(t)
 	dataDal.On("Begin").Return(tx).Once()
 	tx.On("Delete", mock.Anything, mock.Anything).Return(nil).Once()
-	tx.On("CreateIfNotExist", mock.Anything).Return(errors.Default.New("boom")).Once()
+	tx.On("CreateIfNotExist", mock.Anything, mock.Anything).Return(errors.Default.New("boom")).Once()
 	tx.On("Rollback").Return(nil).Once()
 
 	assert.NotNil(t, ReplaceUserProjectMappings("a@x.com", []string{"p1"}))

@@ -32,6 +32,7 @@ import plugin from './plugin';
 import * as project from './project';
 import * as scope from './scope';
 import * as scopeConfig from './scope-config';
+import * as scorecard from './scorecard';
 import * as store from './store';
 import * as task from './task';
 
@@ -54,6 +55,7 @@ const API = {
   project,
   scope,
   scopeConfig,
+  scorecard,
   store,
   task,
   migrate,

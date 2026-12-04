@@ -165,5 +165,6 @@ func All() []plugin.MigrationScript {
 		new(addDashboardDateIndexes),
 		new(changeCqIssueCodeBlocksComponentToText),
 		new(addEmailHistory),
+		new(addTeamLevels),
 	}
 }

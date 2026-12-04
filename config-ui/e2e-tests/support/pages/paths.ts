@@ -41,6 +41,7 @@ export const PATHS = {
   pipelines: '/advanced/pipelines',
   pipeline: (id: number) => `/advanced/pipeline/${id}`,
   keys: '/keys',
+  scorecard: '/scorecard',
   access: '/access',
   settingsUsers: '/settings/users',
   settingsGrafanaUsers: '/settings/users/grafana',

@@ -1,0 +1,7 @@
+id,name,last_analysis_date
+sonarqube:SonarqubeProject:1:k1,sonar all-live,2026-12-18 10:00:00
+sonarqube:SonarqubeProject:1:k2,sonar stale-sonar,2026-11-20 10:00:00
+sonarqube:SonarqubeProject:1:k3,sonar at-risk-new,2026-12-04 10:00:00
+sonarqube:SonarqubeProject:1:k4,sonar held,2026-12-03 10:00:00
+sonarqube:SonarqubeProject:1:k5,sonar dropped,2026-12-18 10:00:00
+sonarqube:SonarqubeProject:1:k7,sonar blueprint-ai,2026-12-19 10:00:00

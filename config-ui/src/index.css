@@ -48,6 +48,23 @@
   src: url('./fonts/figtree-latin-700-normal.woff2') format('woff2');
 }
 
+/* Open Sans draws the team certificate PNG; the variable files cover weights 400 to 800. */
+@font-face {
+  font-family: 'Open Sans';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./fonts/open-sans-latin-variable-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Open Sans';
+  font-style: italic;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./fonts/open-sans-latin-variable-italic.woff2') format('woff2');
+}
+
 /* Initial-paint fallbacks follow the OS scheme via system colours; ThemeProvider overrides them from theme tokens. */
 :root {
   color-scheme: light dark;
