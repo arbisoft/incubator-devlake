@@ -73,9 +73,40 @@ var toolParameterKeys = map[string]struct{}{
 // bashToolName is the tool_name of Bash tool events, the only ones whose command is read.
 const bashToolName = "Bash"
 
-// bashProgramParameter is the program a Bash command ran, derived at ingest, because
-// bash_command is the command's first word as written and can be a NAME=secret assignment.
-const bashProgramParameter = "bash_program"
+// The program a Bash command ran and its allowlisted verb, derived at ingest because bash_command can be a NAME=secret assignment.
+const (
+	bashProgramParameter    = "bash_program"
+	bashSubcommandParameter = "bash_subcommand"
+)
+
+// bashVerbPrograms are the toolchains whose first non-flag argument is a verb.
+var bashVerbPrograms = stringSet("go", "cargo", "npm", "yarn", "pnpm", "bun", "deno", "make", "mvn", "mvnw", "gradle", "gradlew", "dotnet", "swift", "bazel", "flutter", "dart")
+
+// bashRunScriptPrograms take "run <script>" before the script name.
+var bashRunScriptPrograms = stringSet("npm", "yarn", "pnpm", "bun", "deno")
+
+// bashSubcommandVerbs are the only verbs kept from a toolchain command.
+var bashSubcommandVerbs = stringSet("test", "verify", "build", "compile", "package", "install", "ci", "check")
+
+// bashRunnerLaunchers run the tool named by their first non-flag argument.
+var bashRunnerLaunchers = stringSet("npx", "bunx", "pnpx", "uvx")
+
+// bashTwoWordLaunchers map a program to the argument that makes it a runner launcher.
+var bashTwoWordLaunchers = map[string]string{"pnpm": "dlx", "yarn": "dlx", "uv": "run", "poetry": "run"}
+
+// bashRunnerTools are the only tools kept from a runner command.
+var bashRunnerTools = stringSet("jest", "vitest", "mocha", "playwright", "cypress", "pytest", "tsc", "webpack", "esbuild", "rollup")
+
+// bashPythonPrograms run a module with -m.
+var bashPythonPrograms = stringSet("python", "python3")
+
+func stringSet(values ...string) map[string]struct{} {
+	set := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		set[value] = struct{}{}
+	}
+	return set
+}
 
 // bashWrappers run the program that follows them, so the program after them is reported.
 var bashWrappers = map[string]struct{}{"env": {}, "sudo": {}, "time": {}, "nohup": {}, "exec": {}, "command": {}}
@@ -213,8 +244,12 @@ func filterToolParameters(attributes []*commonv1.KeyValue) []*commonv1.KeyValue 
 		}
 	}
 	if attributeString(attributes, "tool_name") == bashToolName {
-		if program := bashProgram(parameters); program != "" {
+		program, args := bashInvocation(parameters)
+		if program != "" {
 			kept[bashProgramParameter] = program
+		}
+		if subcommand := bashSubcommand(program, args); subcommand != "" {
+			kept[bashSubcommandParameter] = subcommand
 		}
 	}
 	if len(kept) == 0 {
@@ -230,15 +265,15 @@ func filterToolParameters(attributes []*commonv1.KeyValue) []*commonv1.KeyValue 
 	})
 }
 
-// bashProgram returns the base name of the first program a Bash command runs, skipping
-// directory changes, NAME=value assignments and wrappers, or "" when it isn't a plain name.
-func bashProgram(parameters map[string]interface{}) string {
+// bashInvocation returns the first program a Bash command runs, past cd, NAME=value and wrappers, and the words after it; the name is "" when it isn't plain.
+func bashInvocation(parameters map[string]interface{}) (string, []string) {
 	command, _ := parameters["full_command"].(string)
 	if strings.TrimSpace(command) == "" {
 		command, _ = parameters["bash_command"].(string)
 	}
 	for _, segment := range bashSeparators.Split(command, -1) {
-		for _, word := range strings.Fields(segment) {
+		words := strings.Fields(segment)
+		for index, word := range words {
 			if bashAssignment.MatchString(word) {
 				continue
 			}
@@ -250,12 +285,80 @@ func bashProgram(parameters map[string]interface{}) string {
 			}
 			name := path.Base(strings.Trim(word, `"'`))
 			if !bashPlainProgramName.MatchString(name) || strings.HasPrefix(name, "-") || name == "." || name == ".." {
-				return ""
+				return "", nil
 			}
-			return name
+			args := make([]string, 0, len(words)-index-1)
+			for _, arg := range words[index+1:] {
+				args = append(args, strings.Trim(arg, `"'`))
+			}
+			return name, args
 		}
 	}
+	return "", nil
+}
+
+// bashSubcommand returns an allowlisted verb or tool name for a toolchain or runner command, or "".
+func bashSubcommand(program string, args []string) string {
+	if launcher, ok := bashTwoWordLaunchers[program]; ok && len(args) > 0 && args[0] == launcher {
+		if tool := firstBashArgument(args[1:]); inSet(bashRunnerTools, tool) {
+			return tool
+		}
+	}
+	if inSet(bashRunnerLaunchers, program) {
+		if tool := firstBashArgument(args); inSet(bashRunnerTools, tool) {
+			return tool
+		}
+		return ""
+	}
+	if inSet(bashPythonPrograms, program) {
+		if len(args) > 1 && args[0] == "-m" && inSet(bashRunnerTools, args[1]) {
+			return args[1]
+		}
+		return ""
+	}
+	if !inSet(bashVerbPrograms, program) {
+		return ""
+	}
+	prefix := ""
+	verbIndex := firstBashArgumentIndex(args)
+	verb := ""
+	if verbIndex >= 0 {
+		verb = args[verbIndex]
+	}
+	if verb == "run" && inSet(bashRunScriptPrograms, program) {
+		prefix = "run "
+		verb = ""
+		if verbIndex+1 < len(args) {
+			verb = args[verbIndex+1]
+		}
+	}
+	verb, _, _ = strings.Cut(verb, ":")
+	if !inSet(bashSubcommandVerbs, verb) {
+		return ""
+	}
+	return prefix + verb
+}
+
+// firstBashArgument returns the first argument that is neither a flag nor a NAME=value assignment.
+func firstBashArgument(args []string) string {
+	if index := firstBashArgumentIndex(args); index >= 0 {
+		return args[index]
+	}
 	return ""
+}
+
+func firstBashArgumentIndex(args []string) int {
+	for index, arg := range args {
+		if !strings.HasPrefix(arg, "-") && !bashAssignment.MatchString(arg) {
+			return index
+		}
+	}
+	return -1
+}
+
+func inSet(set map[string]struct{}, value string) bool {
+	_, ok := set[value]
+	return ok
 }
 
 // untrimmedStringAttribute reads a string attribute exactly as sent, for content.

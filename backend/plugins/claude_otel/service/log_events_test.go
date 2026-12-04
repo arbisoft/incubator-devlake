@@ -82,7 +82,7 @@ func TestIngestLogsStripsContentBeforeStorage(t *testing.T) {
 				t.Fatalf("%s tool_parameters is not a JSON object: %q", logEventName(record), parameters)
 			}
 			for key := range fields {
-				if _, allowed := toolParameterKeys[key]; !allowed && key != bashProgramParameter {
+				if _, allowed := toolParameterKeys[key]; !allowed && key != bashProgramParameter && key != bashSubcommandParameter {
 					t.Fatalf("%s tool_parameters kept %q", logEventName(record), key)
 				}
 			}
@@ -130,6 +130,8 @@ func TestFilterToolParametersKeepsOnlyAllowlistedKeys(t *testing.T) {
 		{"mcp keys", "", stringParameters(`{"mcp_server_name":"github","mcp_tool_name":"create_issue","file_path":"/etc/passwd"}`), `{"mcp_server_name":"github","mcp_tool_name":"create_issue"}`},
 		{"bash command keeps only the program", "Bash", stringParameters(`{"bash_command":"cat","full_command":"cat secret.txt","description":"Read it"}`), `{"bash_program":"cat"}`},
 		{"git commit keys", "Bash", stringParameters(`{"bash_command":"git","full_command":"git commit -m x","git_commit_id":"896232fd","git_branch":"feat/FN-673"}`), `{"bash_program":"git","git_branch":"feat/FN-673","git_commit_id":"896232fd"}`},
+		{"npm run keeps the subcommand only", "Bash", stringParameters(`{"bash_command":"npm","full_command":"npm run test -- --token=secret"}`), `{"bash_program":"npm","bash_subcommand":"run test"}`},
+		{"client bash_subcommand ignored", "Bash", stringParameters(`{"bash_subcommand":"GH_TOKEN=secret"}`), ""},
 		{"client bash_program ignored", "Bash", stringParameters(`{"bash_program":"GH_TOKEN=secret","timeout":1000}`), ""},
 		{"command on another tool", "Read", stringParameters(`{"bash_command":"cat","full_command":"cat secret.txt"}`), ""},
 		{"only disallowed keys", "Bash", stringParameters(`{"timeout":1000,"description":"Read secret.txt","file_path":"/etc/passwd"}`), ""},
@@ -190,7 +192,45 @@ func TestBashProgram(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			require.Equal(t, test.want, bashProgram(test.parameters))
+			program, _ := bashInvocation(test.parameters)
+			require.Equal(t, test.want, program)
+		})
+	}
+}
+
+func TestBashSubcommand(t *testing.T) {
+	tests := []struct {
+		command string
+		want    string
+	}{
+		{"go test ./...", "test"},
+		{"go build", "build"},
+		{"go -C x test", ""},
+		{"npm test", "test"},
+		{"npm run test:unit", "run test"},
+		{"npm run dev", ""},
+		{"yarn build", "build"},
+		{"yarn dev", ""},
+		{"yarn run test", "run test"},
+		{"pnpm dlx jest", "jest"},
+		{"npx vitest run", "vitest"},
+		{"npx some-unknown", ""},
+		{"make -j8 test", "test"},
+		{"make deploy", ""},
+		{"cargo check", "check"},
+		{"./gradlew build", "build"},
+		{"GH_TOKEN=x go test", "test"},
+		{"python -m pytest -q", "pytest"},
+		{"python script.py", ""},
+		{"uv run pytest", "pytest"},
+		{"git commit -m test", ""},
+		{"cd repo && npm run build", "run build"},
+		{"npm run build:prod", "run build"},
+	}
+	for _, test := range tests {
+		t.Run(test.command, func(t *testing.T) {
+			program, args := bashInvocation(map[string]interface{}{"full_command": test.command})
+			require.Equal(t, test.want, bashSubcommand(program, args))
 		})
 	}
 }
