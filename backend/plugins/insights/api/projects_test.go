@@ -1,0 +1,72 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package api
+
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/core/plugin"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeService struct {
+	projects []models.ProjectSummary
+	err      errors.Error
+	gotUser  *common.User
+	calls    int
+}
+
+func (f *fakeService) ListProjects(_ context.Context, user *common.User) ([]models.ProjectSummary, errors.Error) {
+	f.calls++
+	f.gotUser = user
+	return f.projects, f.err
+}
+
+func useFake(t *testing.T, f *fakeService) {
+	previous := svc
+	svc = f
+	t.Cleanup(func() { svc = previous })
+}
+
+func TestListProjects(t *testing.T) {
+	user := &common.User{Name: "Dev", Email: "dev@example.test"}
+
+	t.Run("passes the user through and returns the list", func(t *testing.T) {
+		fake := &fakeService{projects: []models.ProjectSummary{{Name: "Alpha"}, {Name: "Beta"}}}
+		useFake(t, fake)
+		out, err := ListProjects(&plugin.ApiResourceInput{User: user})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, out.Status)
+		require.Equal(t, fake.projects, out.Body)
+		require.Same(t, user, fake.gotUser)
+		require.Equal(t, 1, fake.calls)
+	})
+
+	t.Run("returns the service error as is", func(t *testing.T) {
+		boom := errors.Default.New("boom")
+		useFake(t, &fakeService{err: boom})
+		out, err := ListProjects(&plugin.ApiResourceInput{User: user})
+		require.Nil(t, out)
+		require.Equal(t, boom, err)
+	})
+}
