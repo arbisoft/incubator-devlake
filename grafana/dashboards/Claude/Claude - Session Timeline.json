@@ -15,12 +15,24 @@
       }
     ]
   },
-  "description": "Gantt-style timeline of one user's Claude Code sessions from OTel prompt events: when each session was open and when its prompts ran.",
+  "description": "One developer's Claude Code sessions: each 5-minute slot coloured by its main kind of work, with commit, pull request and ticket lanes, a session trace, every tool call, and the solid-bar session timeline. Open it from Claude Team Activity, or pick a User.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Claude Team Activity",
+      "tooltip": "Everyone's Claude Code activity by kind of work",
+      "type": "link",
+      "url": "/d/claude_team_activity_mysql"
+    },
     {
       "asDropdown": false,
       "icon": "dashboard",
@@ -60,6 +72,672 @@
   ],
   "liveNow": false,
   "panels": [
+    {
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "mode": "html",
+        "content": "<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#2a78d6;vertical-align:middle;margin:0 4px 0 12px\"></span>Edits<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#eb6834;vertical-align:middle;margin:0 4px 0 12px\"></span>Shell<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#1baf7a;vertical-align:middle;margin:0 4px 0 12px\"></span>Research<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#eda100;vertical-align:middle;margin:0 4px 0 12px\"></span>Tickets<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#e87ba4;vertical-align:middle;margin:0 4px 0 12px\"></span>Git host<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#0ca30c;vertical-align:middle;margin:0 4px 0 12px\"></span>Subagents<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#7f6fe0;vertical-align:middle;margin:0 4px 0 12px\"></span>Browser<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#8e8c84;vertical-align:middle;margin:0 4px 0 12px\"></span>Other<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:currentColor;vertical-align:middle;margin:0 4px 0 12px\"></span>Commits, pull requests and ticket changes (marker lanes)<br>A faded slot is agent-only: the session was working but no one sent a prompt in those 5 minutes."
+      },
+      "pluginVersion": "13.2.2",
+      "title": "",
+      "transparent": true,
+      "type": "text"
+    },
+    {
+      "datasource": "mysql",
+      "description": "One lane per Claude Code session of the selected developer, coloured per 5-minute slot by its main kind of work, for the 30 most recently active sessions in the range. Hover a slot for the tools its session used, with call counts, most used first: MCP server and tool, the Bash program and subcommand where they are known, skills and subagents. Arguments, file paths and full commands are not collected. Lanes are labelled with the session's repository (GH:, GL: or BB: and its path, or Unknown) and the first 8 characters of its session ID. Below them, marker lanes: Commits shows the commits the sessions made, with short SHA and branch. Pull requests shows pull requests opened or merged in the range that contain one of the developer's commits from the last 30 days, or whose head branch matches one in the same repository. Ticket changes shows the shown sessions' ticket-system tool calls that change something (create, edit, update, add, transition, delete, assign, link, set, move, remove), by system and tool. Pull requests show only when DevLake has them; a missing link is a gap in the data or the process, not an error. Times are shown in your browser's timezone.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "custom": {
+            "fillOpacity": 100,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "displayName": "${__series.name}",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^E1\\|(.*)$",
+                "result": {
+                  "color": "#2a78d6",
+                  "text": "Edits · $1",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^E0\\|(.*)$",
+                "result": {
+                  "color": "#2a78d666",
+                  "text": "Edits, agent only · $1",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^S1\\|(.*)$",
+                "result": {
+                  "color": "#eb6834",
+                  "text": "Shell · $1",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^S0\\|(.*)$",
+                "result": {
+                  "color": "#eb683466",
+                  "text": "Shell, agent only · $1",
+                  "index": 3
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^R1\\|(.*)$",
+                "result": {
+                  "color": "#1baf7a",
+                  "text": "Research · $1",
+                  "index": 4
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^R0\\|(.*)$",
+                "result": {
+                  "color": "#1baf7a66",
+                  "text": "Research, agent only · $1",
+                  "index": 5
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^T1\\|(.*)$",
+                "result": {
+                  "color": "#eda100",
+                  "text": "Tickets · $1",
+                  "index": 6
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^T0\\|(.*)$",
+                "result": {
+                  "color": "#eda10066",
+                  "text": "Tickets, agent only · $1",
+                  "index": 7
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^G1\\|(.*)$",
+                "result": {
+                  "color": "#e87ba4",
+                  "text": "Git host · $1",
+                  "index": 8
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^G0\\|(.*)$",
+                "result": {
+                  "color": "#e87ba466",
+                  "text": "Git host, agent only · $1",
+                  "index": 9
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^A1\\|(.*)$",
+                "result": {
+                  "color": "#0ca30c",
+                  "text": "Subagents · $1",
+                  "index": 10
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^A0\\|(.*)$",
+                "result": {
+                  "color": "#0ca30c66",
+                  "text": "Subagents, agent only · $1",
+                  "index": 11
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^B1\\|(.*)$",
+                "result": {
+                  "color": "#7f6fe0",
+                  "text": "Browser · $1",
+                  "index": 12
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^B0\\|(.*)$",
+                "result": {
+                  "color": "#7f6fe066",
+                  "text": "Browser, agent only · $1",
+                  "index": 13
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^O1\\|(.*)$",
+                "result": {
+                  "color": "#8e8c84",
+                  "text": "Other · $1",
+                  "index": 14
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^O0\\|(.*)$",
+                "result": {
+                  "color": "#8e8c8466",
+                  "text": "Other, agent only · $1",
+                  "index": 15
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^MC\\|(.*)$",
+                "result": {
+                  "color": "text",
+                  "text": "$1",
+                  "index": 16
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^MP\\|(.*)$",
+                "result": {
+                  "color": "text",
+                  "text": "$1",
+                  "index": 17
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^MT\\|(.*)$",
+                "result": {
+                  "color": "text",
+                  "text": "$1",
+                  "index": 18
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "transparent",
+                  "index": 19,
+                  "text": ""
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 16,
+        "w": 24,
+        "x": 0,
+        "y": 3
+      },
+      "id": 4,
+      "options": {
+        "alignValue": "left",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "mergeValues": false,
+        "rowHeight": 0.85,
+        "showValue": "never",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- One lane per session of the selected developer, coloured per 5-minute slot by its main kind of work, then lanes for\n-- the developer's commits, pull request events and ticket changes. slots is the sessions' active slots in the range,\n-- sess and top keep the 30 most recently active sessions, and the outer query draws each slot or marker for 5 minutes.\nWITH slots AS (\n  SELECT s.workspace_key, s.session_id, s.slot_start, MAX(s.repository_url) AS repository_url,\n    SUM(s.prompt_count) AS p, SUM(s.edit_calls) AS e,\n    SUM(s.shell_git_calls + s.shell_test_calls + s.shell_build_calls + s.shell_other_calls) AS sh,\n    SUM(s.shell_git_calls) AS sg, SUM(s.shell_test_calls) AS st, SUM(s.shell_build_calls) AS sb,\n    SUM(s.research_calls) AS r, SUM(s.ticket_read_calls + s.ticket_write_calls) AS t, SUM(s.git_host_mcp_calls) AS g,\n    SUM(s.subagent_calls) AS sa, SUM(s.browser_mcp_calls) AS b, SUM(s.other_mcp_calls + s.other_tool_calls) AS o,\n    SUM(s.estimated_cost_usd) AS cost\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    -- user is single-select, so this is one developer.\n    AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n    -- '__all__' is the Repository filter's allValue, so a range with no repositories can't produce IN ().\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(s.repository_url, 'Unknown') IN (${repository:sqlstring}))\n  GROUP BY s.workspace_key, s.session_id, s.slot_start\n), sess AS (\n  -- The session's repository is the last one seen in the range; GROUP_CONCAT skips slots without one.\n  SELECT workspace_key, session_id, MIN(slot_start) AS first_slot,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY slot_start DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    DENSE_RANK() OVER (ORDER BY MAX(slot_start) DESC, workspace_key, session_id) AS recency\n  FROM slots\n  GROUP BY workspace_key, session_id\n), top AS (\n  -- More lanes than this can't be read in one panel. Narrow the Repository filter or the time range instead.\n  SELECT sess.*, CONCAT(CASE\n        WHEN repository_url IS NULL THEN 'Unknown'\n        WHEN repository_url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(repository_url, '^https?://[^/]+/', 'GH: ')\n        WHEN repository_url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(repository_url, '^https?://[^/]+/', 'GL: ')\n        WHEN repository_url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(repository_url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN repository_url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(repository_url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(repository_url, '^https?://', '')\n      END, ' · ', LEFT(session_id, 8)) AS lane\n  FROM sess\n  WHERE recency <= 30\n), tool_calls AS (\n  -- Every tool call of the shown sessions in the range, read once through the session index, with the tool named as\n  -- precisely as it is stored: MCP server and tool, Bash program and allowlisted subcommand, or skill name.\n  SELECT ev.organization_id AS workspace_key, ev.session_id, ev.event_timestamp AS t, ev.mcp_server_name,\n    COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.mcp_tool_name')), SUBSTRING_INDEX(ev.tool_name, '__', -1)) AS mcp_tool,\n    CASE\n      WHEN ev.mcp_server_name <> '' THEN CONCAT(ev.mcp_server_name, ': ', COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.mcp_tool_name')), SUBSTRING_INDEX(ev.tool_name, '__', -1)))\n      WHEN ev.tool_name = 'Bash' THEN IF(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program') IS NULL, 'Bash',\n        CONCAT_WS(' ', 'Bash:', JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program')), JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_subcommand'))))\n      WHEN ev.tool_name = 'Skill' AND ev.skill_name <> '' THEN CONCAT('Skill: ', ev.skill_name)\n      WHEN ev.tool_name IN ('Agent', 'Task') THEN 'Subagent'\n      ELSE ev.tool_name\n    END AS tool\n  FROM top\n  JOIN _tool_claude_code_otel_events ev ON ev.session_id = top.session_id AND ev.organization_id = top.workspace_key\n  WHERE ev.event_name = 'tool_result'\n    AND ev.event_timestamp >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND ev.event_timestamp < $__timeTo()\n), slot_tools AS (\n  -- The slot's tools with their call counts, most used first; past eight, the rest are counted.\n  SELECT workspace_key, session_id, slot_start,\n    CONCAT(SUBSTRING_INDEX(GROUP_CONCAT(CONCAT(tool, ' ×', calls) ORDER BY calls DESC, tool SEPARATOR ' · '), ' · ', 8),\n      IF(COUNT(*) > 8, CONCAT(' · +', COUNT(*) - 8, ' more tools'), '')) AS tools\n  FROM (\n    SELECT workspace_key, session_id, DATE_ADD(TIMESTAMP(DATE_FORMAT(t, '%Y-%m-%d %H:00:00')), INTERVAL MINUTE(t) DIV 5 * 5 MINUTE) AS slot_start, tool, COUNT(*) AS calls\n    FROM tool_calls\n    GROUP BY 1, 2, 3, 4\n  ) x\n  GROUP BY 1, 2, 3\n), k AS (\n  SELECT top.lane, top.first_slot, st.tools, slots.*,\n    -- The main kind is the one with the most tool calls in the slot; ties go to the earlier kind in this list.\n    CASE\n      WHEN GREATEST(e, sh, r, t, g, sa, b, o) = 0 THEN 'O'\n      WHEN e = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'E'\n      WHEN sh = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'S'\n      WHEN r = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'R'\n      WHEN t = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'T'\n      WHEN g = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'G'\n      WHEN sa = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'A'\n      WHEN b = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'B'\n      ELSE 'O'\n    END AS kind,\n    LEAD(slots.slot_start) OVER (PARTITION BY slots.workspace_key, slots.session_id ORDER BY slots.slot_start) AS next_start\n  FROM slots\n  JOIN top ON top.workspace_key = slots.workspace_key AND top.session_id = slots.session_id\n  LEFT JOIN slot_tools st ON st.workspace_key = slots.workspace_key AND st.session_id = slots.session_id AND st.slot_start = slots.slot_start\n), commits AS (\n  -- Commits the developer's sessions made in the range, under the same filters as the sessions.\n  SELECT DATE_ADD(TIMESTAMP(DATE_FORMAT(c.first_seen_at, '%Y-%m-%d %H:00:00')), INTERVAL MINUTE(c.first_seen_at) DIV 5 * 5 MINUTE) AS slot_start,\n    CONCAT('MC|', COUNT(DISTINCT c.commit_sha), IF(COUNT(DISTINCT c.commit_sha) = 1, ' commit: ', ' commits: '),\n      GROUP_CONCAT(DISTINCT CONCAT(LEFT(c.commit_sha, 7), IF(c.branch_name <> '', CONCAT(' on ', c.branch_name), '')) ORDER BY c.commit_sha SEPARATOR ', ')) AS state\n  FROM ai_commits c\n  WHERE c.first_seen_at >= $__timeFrom() AND c.first_seen_at < $__timeTo()\n    AND c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(c.user_email, ''), c.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(c.repository_url, 'Unknown') IN (${repository:sqlstring}))\n  GROUP BY 1\n), recent_commits AS (\n  -- The developer's commits from up to 30 days before the range, so a pull request opened or merged in the range\n  -- still links to work done earlier.\n  SELECT DISTINCT c.commit_sha, c.branch_name, c.repository_url\n  FROM ai_commits c\n  WHERE c.first_seen_at >= DATE_SUB($__timeFrom(), INTERVAL 30 DAY) AND c.first_seen_at < $__timeTo()\n    AND c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(c.user_email, ''), c.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(c.repository_url, 'Unknown') IN (${repository:sqlstring}))\n), prs AS (\n  -- A pull request is linked when its head branch is a commit's branch in the same repository, or when it contains\n  -- one of the commits. Branch names alone aren't enough: other repositories reuse them.\n  SELECT pr.id\n  FROM recent_commits c\n  JOIN repos r ON LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = r.id AND pr.head_ref = c.branch_name\n  WHERE c.branch_name <> ''\n  UNION\n  SELECT prc.pull_request_id\n  FROM recent_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n), pr_events AS (\n  SELECT pr.created_date AS t, 0 AS merged, CONCAT('#', pr.pull_request_key, ' opened: ', LEFT(pr.title, 80)) AS txt\n  FROM pull_requests pr\n  WHERE pr.id IN (SELECT id FROM prs) AND pr.created_date >= $__timeFrom() AND pr.created_date < $__timeTo()\n  UNION ALL\n  SELECT pr.merged_date, 1, CONCAT('#', pr.pull_request_key, ' merged: ', LEFT(pr.title, 80))\n  FROM pull_requests pr\n  WHERE pr.id IN (SELECT id FROM prs) AND pr.merged_date >= $__timeFrom() AND pr.merged_date < $__timeTo()\n), pr_slots AS (\n  SELECT DATE_ADD(TIMESTAMP(DATE_FORMAT(t, '%Y-%m-%d %H:00:00')), INTERVAL MINUTE(t) DIV 5 * 5 MINUTE) AS slot_start, CONCAT('MP|', GROUP_CONCAT(txt ORDER BY t SEPARATOR ' · ')) AS state\n  FROM pr_events\n  GROUP BY 1\n), ticket_calls AS (\n  -- Tool calls of ticket systems, matched by server name as in the slot rollup: Jira and Atlassian (not Confluence\n  -- tools), Plane, Linear, and Azure DevOps.\n  SELECT t,\n    CASE\n      WHEN LOWER(mcp_server_name) REGEXP 'atlassian|jira' THEN 'Jira'\n      WHEN LOWER(mcp_server_name) REGEXP 'plane' THEN 'Plane'\n      WHEN LOWER(mcp_server_name) REGEXP 'linear' THEN 'Linear'\n      ELSE 'Azure DevOps'\n    END AS ticket_system,\n    mcp_tool AS tool\n  FROM tool_calls\n  WHERE t >= $__timeFrom()\n    AND (LOWER(mcp_server_name) REGEXP 'atlassian|jira|plane|linear' OR LOWER(mcp_server_name) REGEXP '(^|[^a-z0-9])(ado|azure)([^a-z0-9]|$)')\n), ticket_writes AS (\n  -- A write is a tool whose name starts with a write verb, as in the slot rollup.\n  SELECT DATE_ADD(TIMESTAMP(DATE_FORMAT(t, '%Y-%m-%d %H:00:00')), INTERVAL MINUTE(t) DIV 5 * 5 MINUTE) AS slot_start, ticket_system, tool, COUNT(*) AS calls\n  FROM ticket_calls\n  WHERE LOWER(tool) NOT LIKE '%confluence%'\n    AND (ticket_system <> 'Azure DevOps' OR LOWER(tool) LIKE 'wit\\_%')\n    AND (LOWER(REGEXP_REPLACE(tool, '^wit_', '')) REGEXP '^(create|edit|update|add|transition|delete|assign|link|set|move|remove)'\n      OR LOWER(tool) IN ('executewrite', 'executedestructive'))\n  GROUP BY 1, 2, 3\n), ticket_slots AS (\n  SELECT slot_start,\n    CONCAT('MT|', GROUP_CONCAT(CONCAT(ticket_system, ': ', tool, ' ×', calls) ORDER BY ticket_system, tool SEPARATOR ' · ')) AS state\n  FROM ticket_writes\n  GROUP BY slot_start\n), markers AS (\n  SELECT 1 AS lane_order, 'Commits' AS lane, slot_start, state FROM commits\n  UNION ALL SELECT 2, 'Pull requests', slot_start, state FROM pr_slots\n  UNION ALL SELECT 3, 'Ticket changes', slot_start, state FROM ticket_slots\n), marker_runs AS (\n  SELECT markers.*, LEAD(slot_start) OVER (PARTITION BY lane ORDER BY slot_start) AS next_start\n  FROM markers\n)\nSELECT t AS time, lane, state\nFROM (\n  -- state is \"<kind><1 if a person sent a prompt, else 0>|<tooltip text>\"; the value mappings colour by the first two\n  -- characters and show the text. Marker lanes use MC (commits), MP (pull requests) and MT (ticket changes).\n  SELECT GREATEST(slot_start, $__timeFrom()) AS t, 0 AS lane_group, first_slot AS lane_sort, lane, 0 AS ord,\n    CONCAT(kind, IF(p > 0, '1', '0'), '|', CONCAT_WS(' · ', IF(p > 0, CONCAT(p, IF(p = 1, ' prompt', ' prompts')), NULL), tools,\n      CONCAT('$', FORMAT(cost, 2)))) AS state\n  FROM k\n  UNION ALL\n  SELECT DATE_ADD(slot_start, INTERVAL 5 MINUTE), 0, first_slot, lane, 1, NULL\n  FROM k\n  WHERE next_start IS NULL OR next_start > DATE_ADD(slot_start, INTERVAL 5 MINUTE)\n  UNION ALL\n  SELECT slot_start, 1, lane_order, lane, 0, state\n  FROM marker_runs\n  UNION ALL\n  SELECT DATE_ADD(slot_start, INTERVAL 5 MINUTE), 1, lane_order, lane, 1, NULL\n  FROM marker_runs\n  WHERE next_start IS NULL OR next_start > DATE_ADD(slot_start, INTERVAL 5 MINUTE)\n) pts\nORDER BY lane_group, lane_sort, lane, t, ord\n"
+        }
+      ],
+      "title": "Developer Activity",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "lane"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ],
+      "type": "state-timeline"
+    },
+    {
+      "datasource": "mysql",
+      "description": "One row per session of the selected developer that was active in the range, newest first, the same sessions as Developer Activity. Hands-on is 5 minutes for each slot with a prompt; Agent only is 5 minutes for each active slot without one. Commits and Branch come from the session's commits in the range. Ticket comes from the session's latest branch name, when DevLake has that issue: a tracker key such as ABC-123 (Jira, or Plane by its work item link), or an issue number such as 826 in 826-fix or issue-826, matched among the GitHub or GitLab issues of that branch's repository. Pull requests lists every pull request linked as on Developer Activity, and the link opens the most recent. Ticket reads and writes, Test runs, Builds, Skill uses and Subagents are counted from the session's slots. Ticket changes names those writes by system and tool, as on Developer Activity. Empty cells mean nothing matched. Click a session to list its tool calls.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "First active"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, HH:mm"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last active"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, HH:mm"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the ticket",
+                    "url": "${__data.fields.ticket_url}",
+                    "targetBlank": true
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pull requests"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the most recent pull request",
+                    "url": "${__data.fields.pr_url}",
+                    "targetBlank": true
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ticket_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pr_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this session's tool calls",
+                    "url": "/d/claude_session_timeline_mysql?var-user=${user:percentencode}&${project:queryparam}&${otel_teams:queryparam}&${repository:queryparam}&var-session=${__data.fields.session_id}&${__url_time_range}&viewPanel=panel-6"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Branch"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(Hands-on|Agent only)$"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket changes"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "session_id"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "id": 5,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- One row per session of the selected developer that was active in the range, newest first. totals adds up the\n-- session's slots, branches finds its commits' branches, prs links pull requests to them as on the timeline, and\n-- the ticket is the key in the session's latest branch name when DevLake has that issue.\nWITH slots AS (\n  SELECT s.*\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(s.repository_url, 'Unknown') IN (${repository:sqlstring}))\n), totals AS (\n  SELECT workspace_key, session_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY slot_start DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(slot_start) AS first_slot, MAX(slot_start) AS last_slot,\n    -- Hands-on is 5 minutes per slot with a prompt; agent-only is 5 minutes per active slot without one.\n    SUM(prompt_count > 0) * 5 AS hands_on_minutes, SUM(prompt_count = 0) * 5 AS agent_minutes,\n    MAX(headless) AS headless,\n    SUM(prompt_count) AS prompts, SUM(estimated_cost_usd) AS cost,\n    SUM(ticket_read_calls) AS ticket_reads, SUM(ticket_write_calls) AS ticket_writes,\n    SUM(skill_uses) AS skill_uses, SUM(subagent_calls) AS subagents,\n    SUM(shell_test_calls) AS test_runs, SUM(shell_build_calls) AS builds\n  FROM slots\n  GROUP BY workspace_key, session_id\n  ORDER BY last_slot DESC, workspace_key, session_id\n  -- The same 30 sessions as the timeline.\n  LIMIT 30\n), ticket_writes AS (\n  -- Ticket-system writes of the sessions, classified and filtered as on the timeline's ticket lane.\n  SELECT t.workspace_key, t.session_id, ticket_system, tool, COUNT(*) AS calls\n  FROM (\n    SELECT ev.session_id, ev.organization_id,\n      CASE\n        WHEN LOWER(ev.mcp_server_name) REGEXP 'atlassian|jira' THEN 'Jira'\n        WHEN LOWER(ev.mcp_server_name) REGEXP 'plane' THEN 'Plane'\n        WHEN LOWER(ev.mcp_server_name) REGEXP 'linear' THEN 'Linear'\n        ELSE 'Azure DevOps'\n      END AS ticket_system,\n      COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.mcp_tool_name')), SUBSTRING_INDEX(ev.tool_name, '__', -1)) AS tool\n    FROM totals t\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = t.session_id AND ev.organization_id = t.workspace_key\n    WHERE ev.event_name = 'tool_result'\n      AND ev.event_timestamp >= $__timeFrom() AND ev.event_timestamp < $__timeTo()\n      AND (LOWER(ev.mcp_server_name) REGEXP 'atlassian|jira|plane|linear' OR LOWER(ev.mcp_server_name) REGEXP '(^|[^a-z0-9])(ado|azure)([^a-z0-9]|$)')\n  ) c\n  JOIN totals t ON t.session_id = c.session_id AND t.workspace_key = c.organization_id\n  WHERE LOWER(c.tool) NOT LIKE '%confluence%'\n    AND (c.ticket_system <> 'Azure DevOps' OR LOWER(c.tool) LIKE 'wit\\_%')\n    AND (LOWER(REGEXP_REPLACE(c.tool, '^wit_', '')) REGEXP '^(create|edit|update|add|transition|delete|assign|link|set|move|remove)'\n      OR LOWER(c.tool) IN ('executewrite', 'executedestructive'))\n  GROUP BY t.workspace_key, t.session_id, ticket_system, tool\n), ticket_names AS (\n  SELECT workspace_key, session_id,\n    GROUP_CONCAT(CONCAT(ticket_system, ': ', tool, ' ×', calls) ORDER BY ticket_system, tool SEPARATOR ' · ') AS ticket_changes\n  FROM ticket_writes\n  GROUP BY workspace_key, session_id\n), session_commits AS (\n  -- The sessions' commits in the range, with their branch and repository.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN totals t ON t.workspace_key = c.workspace_key AND t.session_id = c.session_id\n  WHERE c.first_seen_at >= $__timeFrom() AND c.first_seen_at < $__timeTo()\n    AND c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), branches AS (\n  SELECT workspace_key, session_id, MAX(source_connection_id) AS source_connection_id, COUNT(DISTINCT commit_sha) AS commits,\n    GROUP_CONCAT(DISTINCT NULLIF(branch_name, '') ORDER BY branch_name SEPARATOR ', ') AS branches,\n    SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(branch_name, '') ORDER BY first_seen_at DESC SEPARATOR '\\n'), '\\n', 1) AS latest_branch,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY first_seen_at DESC SEPARATOR '\\n'), '\\n', 1) AS latest_repo\n  FROM session_commits\n  GROUP BY workspace_key, session_id\n), branch_refs AS (\n  -- The ticket reference in the session's latest branch: a tracker key such as ABC-123, and an issue number such as\n  -- 826 in 826-fix, issue-826 or 826/fix.\n  SELECT branches.*,\n    UPPER(REGEXP_SUBSTR(latest_branch, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(latest_branch, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(latest_branch), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(latest_branch, '^[0-9]+(?=/)')) AS issue_number\n  FROM branches\n), prs AS (\n  -- Linked as on the timeline: head branch in the same repository, or one of the session's commits.\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM session_commits c\n  JOIN repos r ON LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = r.id AND pr.head_ref = c.branch_name\n  WHERE c.branch_name <> ''\n  UNION\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n), pr_summary AS (\n  -- Every linked pull request is listed; the link opens the most recently created one.\n  SELECT prs.workspace_key, prs.session_id,\n    GROUP_CONCAT(CONCAT('#', pr.pull_request_key, ' ', LEFT(pr.title, 60), ' (', LOWER(pr.status), ')') ORDER BY pr.created_date DESC SEPARATOR ' · ') AS pull_requests,\n    SUBSTRING_INDEX(GROUP_CONCAT(pr.url ORDER BY pr.created_date DESC SEPARATOR '\\n'), '\\n', 1) AS pr_url\n  FROM prs\n  JOIN pull_requests pr ON pr.id = prs.id\n  GROUP BY prs.workspace_key, prs.session_id\n), keyed_tickets AS (\n  -- Tracker keys (Jira key, or Plane's key at the end of the issue URL), matched only among issues on boards of the session's projects that the viewer can see.\n  SELECT DISTINCT b.workspace_key, b.session_id, b.ticket_key AS shown_key, 1 AS priority, i.title, i.status, i.url\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key OR i.url LIKE CONCAT('%/', b.ticket_key)\n  JOIN board_issues bi ON bi.issue_id = i.id\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = pm.project_name AND cp.connection_id = b.source_connection_id\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE b.ticket_key IS NOT NULL\n), numbered_tickets AS (\n  -- Issue numbers: GitHub and GitLab number issues per repository, so the number is matched only among the issues\n  -- on the board of the branch's repository.\n  SELECT b.workspace_key, b.session_id, CONCAT('#', b.issue_number) AS shown_key, 2 AS priority, i.title, i.status, i.url\n  FROM branch_refs b\n  JOIN repos r ON LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) = b.latest_repo\n  JOIN board_issues bi ON bi.board_id = r.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n  WHERE b.issue_number IS NOT NULL\n), tickets AS (\n  -- One ticket per session: a tracker key wins over an issue number, then the first by URL.\n  SELECT workspace_key, session_id, shown_key, title, status, url\n  FROM (\n    SELECT x.*, ROW_NUMBER() OVER (PARTITION BY workspace_key, session_id ORDER BY priority, url) AS rn\n    FROM (SELECT * FROM keyed_tickets UNION ALL SELECT * FROM numbered_tickets) x\n  ) ranked\n  WHERE rn = 1\n)\nSELECT\n  CONCAT(CASE\n        WHEN t.repository_url IS NULL THEN 'Unknown'\n        WHEN t.repository_url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(t.repository_url, '^https?://[^/]+/', 'GH: ')\n        WHEN t.repository_url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(t.repository_url, '^https?://[^/]+/', 'GL: ')\n        WHEN t.repository_url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(t.repository_url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN t.repository_url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(t.repository_url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(t.repository_url, '^https?://', '')\n      END, ' · ', LEFT(t.session_id, 8)) AS `Session`,\n  t.first_slot AS `First active`,\n  DATE_ADD(t.last_slot, INTERVAL 5 MINUTE) AS `Last active`,\n  CONCAT(FLOOR(t.hands_on_minutes / 60), 'h ', LPAD(MOD(t.hands_on_minutes, 60), 2, '0'), 'm') AS `Hands-on`,\n  CONCAT(FLOOR(t.agent_minutes / 60), 'h ', LPAD(MOD(t.agent_minutes, 60), 2, '0'), 'm') AS `Agent only`,\n  IF(t.headless, 'Yes', 'No') AS `Headless`,\n  t.prompts AS `Prompts`,\n  t.cost AS `Cost`,\n  COALESCE(b.commits, 0) AS `Commits`,\n  b.branches AS `Branch`,\n  -- Only keys DevLake has an issue for: branch names also hold dates and other KEY-123 lookalikes.\n  CONCAT(tk.shown_key, ' ', LEFT(tk.title, 60)) AS `Ticket`,\n  tk.status AS `Ticket status`,\n  ps.pull_requests AS `Pull requests`,\n  t.ticket_reads AS `Ticket reads`,\n  t.ticket_writes AS `Ticket writes`,\n  tn.ticket_changes AS `Ticket changes`,\n  t.test_runs AS `Test runs`,\n  t.builds AS `Builds`,\n  t.skill_uses AS `Skill uses`,\n  t.subagents AS `Subagents`,\n  tk.url AS ticket_url,\n  ps.pr_url,\n  t.session_id\nFROM totals t\nLEFT JOIN branches b ON b.workspace_key = t.workspace_key AND b.session_id = t.session_id\nLEFT JOIN tickets tk ON tk.workspace_key = t.workspace_key AND tk.session_id = t.session_id\nLEFT JOIN ticket_names tn ON tn.workspace_key = t.workspace_key AND tn.session_id = t.session_id\nLEFT JOIN pr_summary ps ON ps.workspace_key = t.workspace_key AND ps.session_id = t.session_id\nORDER BY t.last_slot DESC, t.workspace_key, t.session_id"
+        }
+      ],
+      "title": "Session Trace",
+      "type": "table"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Every tool call of the selected developer's sessions in the range, newest first, up to 2,000: the same sessions as Developer Activity, narrowed by the Session filter. Tools are named as precisely as they are stored: MCP server and tool, the Bash program and allowlisted subcommand (such as go test or git), skill names, and Subagent. Calls made before the Bash program was collected show as Bash. Arguments, file paths, full commands and tool output are not collected. Branch and Commit are filled for calls that made a commit.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, HH:mm:ss"
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tool"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 31
+      },
+      "id": 6,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- Every tool call of the selected developer's sessions in the range, newest first: the same sessions as Developer\n-- Activity, narrowed by the Session filter. Tools are named as precisely as they are stored; arguments, file paths\n-- and full commands are not collected.\nWITH sessions AS (\n  SELECT s.workspace_key, s.session_id, SUBSTRING_INDEX(GROUP_CONCAT(s.repository_url ORDER BY s.slot_start DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url, MAX(s.slot_start) AS last_slot\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(s.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    -- '__all__' is the Session filter's allValue.\n    AND ('__all__' IN (${session:sqlstring}) OR s.session_id IN (${session:sqlstring}))\n  GROUP BY s.workspace_key, s.session_id\n  ORDER BY last_slot DESC, s.workspace_key, s.session_id\n  LIMIT 30\n)\nSELECT ev.event_timestamp AS `Time`,\n  CONCAT(CASE\n        WHEN se.repository_url IS NULL THEN 'Unknown'\n        WHEN se.repository_url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(se.repository_url, '^https?://[^/]+/', 'GH: ')\n        WHEN se.repository_url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(se.repository_url, '^https?://[^/]+/', 'GL: ')\n        WHEN se.repository_url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(se.repository_url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN se.repository_url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(se.repository_url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(se.repository_url, '^https?://', '')\n      END, ' · ', LEFT(se.session_id, 8)) AS `Session`,\n  CASE\n      WHEN ev.mcp_server_name <> '' THEN CONCAT(ev.mcp_server_name, ': ', COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.mcp_tool_name')), SUBSTRING_INDEX(ev.tool_name, '__', -1)))\n      WHEN ev.tool_name = 'Bash' THEN IF(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program') IS NULL, 'Bash',\n        CONCAT_WS(' ', 'Bash:', JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program')), JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_subcommand'))))\n      WHEN ev.tool_name = 'Skill' AND ev.skill_name <> '' THEN CONCAT('Skill: ', ev.skill_name)\n      WHEN ev.tool_name IN ('Agent', 'Task') THEN 'Subagent'\n      ELSE ev.tool_name\n    END AS `Tool`,\n  ev.duration_ms AS `Duration`,\n  CASE WHEN ev.success THEN 'Yes' WHEN ev.success IS NULL THEN '' ELSE 'No' END AS `Succeeded`,\n  JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.git_branch')) AS `Branch`,\n  LEFT(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.git_commit_id')), 7) AS `Commit`\nFROM sessions se\nJOIN _tool_claude_code_otel_events ev ON ev.session_id = se.session_id AND ev.organization_id = se.workspace_key\nWHERE ev.event_name = 'tool_result'\n  AND ev.event_timestamp >= $__timeFrom() AND ev.event_timestamp < $__timeTo()\nORDER BY ev.event_timestamp DESC\n-- A table this long is read by scrolling or by narrowing the Session filter; more rows would slow the panel.\nLIMIT 2000"
+        }
+      ],
+      "title": "Tool Calls",
+      "type": "table"
+    },
     {
       "datasource": "mysql",
       "description": "One row per Claude Code session, drawn as one solid bar in the session's own colour from its first prompt's start to its last prompt's end. A session that started before the range and was used again in it runs from the start of the range. Idle time between prompts is included, even if the session was closed and resumed. A session still running after the range ends at the end of the range. Hover a bar for the session's prompt count and tokens (input, output, cache read and cache write together) in the range, its Session Age, from its first prompt's start to its last prompt's end, and its Activity Time, the time its prompts ran for, idle time left out and overlapping prompts counted once. Session Age and Activity Time include the session's prompts from before the range, but only those the User and Repository filters and your access let you see. Grafana's own Duration in the tooltip is only the part of the bar inside the range. Shows the 30 most recently active sessions in the range. Colours are assigned in the order sessions started, so they can change with the time range or filters. Rows are labelled with the session's repository (GH:, GL: or BB: and its path, or Unknown) and the first 8 characters of its session ID. Times are shown in your browser's timezone.",
@@ -440,7 +1118,7 @@
         "h": 17,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 45
       },
       "id": 1,
       "options": {
@@ -500,17 +1178,67 @@
   "templating": {
     "list": [
       {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Project",
+        "multi": true,
+        "name": "project",
+        "options": [],
+        "query": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT\n    c.team_slug AS __text,\n    c.team_slug AS __value\nFROM _tool_claude_code_otel_connections AS c\nINNER JOIN _tool_claude_code_otel_connection_projects AS cp\n    ON cp.connection_id = c.id\nWHERE c.status = 'active'\n  AND (('__all__' IN (${project:sqlstring}) OR cp.project_name IN (${project:sqlstring})) AND cp.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring}))\nORDER BY c.team_slug;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Claude Code OTel teams",
+        "multi": true,
+        "name": "otel_teams",
+        "options": [],
+        "query": "SELECT DISTINCT\n    c.team_slug AS __text,\n    c.team_slug AS __value\nFROM _tool_claude_code_otel_connections AS c\nINNER JOIN _tool_claude_code_otel_connection_projects AS cp\n    ON cp.connection_id = c.id\nWHERE c.status = 'active'\n  AND (('__all__' IN (${project:sqlstring}) OR cp.project_name IN (${project:sqlstring})) AND cp.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring}))\nORDER BY c.team_slug;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
         "allowCustomValue": false,
         "current": {},
         "datasource": "mysql",
-        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- The label is the person's full name from their DevLake account, falling back to the email; the value stays the\n-- email (or user key) that every panel filters on.\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM ai_prompts p\n  LEFT JOIN accounts a ON a.id = p.account_id\n  WHERE p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND upm_g.user_login = ${__user.login:sqlstring})\n  GROUP BY 1\n  UNION ALL SELECT '__none__', NULL\n) u\n-- The viewer's own email sorts first, so the dashboard opens on their sessions.\nORDER BY u.user = ${__user.email:sqlstring} DESC, 1;",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code activity in the time range, under the Project and Team filters and your access. The label\n-- is the person's full name from their DevLake account, falling back to the email; the value stays the email (or user\n-- key) that every panel filters on.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\n-- The viewer's own email sorts first, so the dashboard opens on their sessions.\nORDER BY u.user = ${__user.email:sqlstring} DESC, 1;\n",
         "hide": 0,
         "includeAll": false,
         "label": "User",
         "multi": false,
         "name": "user",
         "options": [],
-        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- The label is the person's full name from their DevLake account, falling back to the email; the value stays the\n-- email (or user key) that every panel filters on.\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM ai_prompts p\n  LEFT JOIN accounts a ON a.id = p.account_id\n  WHERE p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND upm_g.user_login = ${__user.login:sqlstring})\n  GROUP BY 1\n  UNION ALL SELECT '__none__', NULL\n) u\n-- The viewer's own email sorts first, so the dashboard opens on their sessions.\nORDER BY u.user = ${__user.email:sqlstring} DESC, 1;",
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code activity in the time range, under the Project and Team filters and your access. The label\n-- is the person's full name from their DevLake account, falling back to the email; the value stays the email (or user\n-- key) that every panel filters on.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\n-- The viewer's own email sorts first, so the dashboard opens on their sessions.\nORDER BY u.user = ${__user.email:sqlstring} DESC, 1;\n",
         "refresh": 2,
         "regex": "/^(?!__none__$)/",
         "regexApplyTo": "value",
@@ -528,14 +1256,39 @@
           ]
         },
         "datasource": "mysql",
-        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Repositories the selected user's prompts ran in during the time range, labelled as on Token Usage by Repository.\n-- A prompt counts when it overlaps the range, as on the Session Timeline panel, so a prompt that began\n-- before the range still lists its repository.\n-- 'Unknown' stands for prompts without a repository; a real repository_url is always an\n-- https URL, so it cannot clash.\nSELECT CASE\n    WHEN r.url = 'Unknown' THEN 'Unknown'\n    WHEN r.url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/', 'GH: ')\n    WHEN r.url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/', 'GL: ')\n    WHEN r.url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/', 'BB: ')\n    -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n    WHEN r.url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/(scm/)?', 'BB: ')\n    ELSE REGEXP_REPLACE(r.url, '^https?://', '')\n  END AS __text, r.url AS __value\nFROM (\n  SELECT DISTINCT COALESCE(p.repository_url, 'Unknown') AS url\n  FROM ai_prompts p\n  WHERE p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${user:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${user:sqlstring}))\n    -- ended_at isn't indexed, so the lower bound on started_at lets MySQL use its index. It assumes\n    -- no prompt runs over 24 hours, as on Working Time.\n    AND p.started_at >= DATE_SUB($__timeFrom(), INTERVAL 24 HOUR)\n    AND p.started_at < $__timeTo() AND p.ended_at > $__timeFrom()\n  UNION SELECT '__none__'\n) r\nORDER BY r.url = 'Unknown', 1;",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Repositories the selected developer's sessions were active in during the time range, labelled as on Token Usage by\n-- Repository. 'Unknown' stands for activity without a repository; a real repository_url is always an https URL, so\n-- it cannot clash.\nSELECT CASE\n        WHEN NULLIF(r.url, 'Unknown') IS NULL THEN 'Unknown'\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/', 'GH: ')\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/', 'GL: ')\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://', '')\n      END AS __text, r.url AS __value\nFROM (\n  SELECT DISTINCT COALESCE(s.repository_url, 'Unknown') AS url\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n  UNION SELECT '__none__'\n) r\nORDER BY r.url = 'Unknown', 1;\n",
         "hide": 0,
         "includeAll": true,
         "label": "Repository",
         "multi": true,
         "name": "repository",
         "options": [],
-        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Repositories the selected user's prompts ran in during the time range, labelled as on Token Usage by Repository.\n-- A prompt counts when it overlaps the range, as on the Session Timeline panel, so a prompt that began\n-- before the range still lists its repository.\n-- 'Unknown' stands for prompts without a repository; a real repository_url is always an\n-- https URL, so it cannot clash.\nSELECT CASE\n    WHEN r.url = 'Unknown' THEN 'Unknown'\n    WHEN r.url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/', 'GH: ')\n    WHEN r.url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/', 'GL: ')\n    WHEN r.url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/', 'BB: ')\n    -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n    WHEN r.url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(r.url, '^https?://[^/]+/(scm/)?', 'BB: ')\n    ELSE REGEXP_REPLACE(r.url, '^https?://', '')\n  END AS __text, r.url AS __value\nFROM (\n  SELECT DISTINCT COALESCE(p.repository_url, 'Unknown') AS url\n  FROM ai_prompts p\n  WHERE p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${user:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${user:sqlstring}))\n    -- ended_at isn't indexed, so the lower bound on started_at lets MySQL use its index. It assumes\n    -- no prompt runs over 24 hours, as on Working Time.\n    AND p.started_at >= DATE_SUB($__timeFrom(), INTERVAL 24 HOUR)\n    AND p.started_at < $__timeTo() AND p.ended_at > $__timeFrom()\n  UNION SELECT '__none__'\n) r\nORDER BY r.url = 'Unknown', 1;",
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Repositories the selected developer's sessions were active in during the time range, labelled as on Token Usage by\n-- Repository. 'Unknown' stands for activity without a repository; a real repository_url is always an https URL, so\n-- it cannot clash.\nSELECT CASE\n        WHEN NULLIF(r.url, 'Unknown') IS NULL THEN 'Unknown'\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/', 'GH: ')\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/', 'GL: ')\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN NULLIF(r.url, 'Unknown') REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(NULLIF(r.url, 'Unknown'), '^https?://', '')\n      END AS __text, r.url AS __value\nFROM (\n  SELECT DISTINCT COALESCE(s.repository_url, 'Unknown') AS url\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n  UNION SELECT '__none__'\n) r\nORDER BY r.url = 'Unknown', 1;\n",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- The selected developer's sessions active in the time range under the Repository filter, newest first. Only\n-- Tool Calls uses it; All shows every shown session's calls.\nSELECT s.label AS __text, s.session_id AS __value\nFROM (\n  SELECT x.session_id, CONCAT(CASE\n        WHEN x.repository_url IS NULL THEN 'Unknown'\n        WHEN x.repository_url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/', 'GH: ')\n        WHEN x.repository_url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/', 'GL: ')\n        WHEN x.repository_url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN x.repository_url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(x.repository_url, '^https?://', '')\n      END, ' · ', LEFT(x.session_id, 8)) AS label, x.last_slot\n  FROM (\n    -- Labelled with the session's latest repository, as on Developer Activity and Session Trace.\n    SELECT s.session_id, SUBSTRING_INDEX(GROUP_CONCAT(s.repository_url ORDER BY s.slot_start DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url, MAX(s.slot_start) AS last_slot\n    FROM ai_session_slots s\n    WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n      AND s.active\n      AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n      AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n      AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(s.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    GROUP BY s.session_id\n  ) x\n  UNION ALL SELECT '__none__', '__none__', NULL\n) s\nORDER BY s.last_slot IS NULL, s.last_slot DESC;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Session",
+        "multi": false,
+        "name": "session",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- The selected developer's sessions active in the time range under the Repository filter, newest first. Only\n-- Tool Calls uses it; All shows every shown session's calls.\nSELECT s.label AS __text, s.session_id AS __value\nFROM (\n  SELECT x.session_id, CONCAT(CASE\n        WHEN x.repository_url IS NULL THEN 'Unknown'\n        WHEN x.repository_url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/', 'GH: ')\n        WHEN x.repository_url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/', 'GL: ')\n        WHEN x.repository_url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN x.repository_url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(x.repository_url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(x.repository_url, '^https?://', '')\n      END, ' · ', LEFT(x.session_id, 8)) AS label, x.last_slot\n  FROM (\n    -- Labelled with the session's latest repository, as on Developer Activity and Session Trace.\n    SELECT s.session_id, SUBSTRING_INDEX(GROUP_CONCAT(s.repository_url ORDER BY s.slot_start DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url, MAX(s.slot_start) AS last_slot\n    FROM ai_session_slots s\n    WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n      AND s.active\n      AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n      AND COALESCE(NULLIF(s.user_email, ''), s.user_key) = ${user:sqlstring}\n      AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(s.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    GROUP BY s.session_id\n  ) x\n  UNION ALL SELECT '__none__', '__none__', NULL\n) s\nORDER BY s.last_slot IS NULL, s.last_slot DESC;",
         "refresh": 2,
         "regex": "/^(?!__none__$)/",
         "regexApplyTo": "value",

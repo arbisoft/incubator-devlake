@@ -1,0 +1,946 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "datasource",
+          "uid": "grafana"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "preload": false,
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "claude",
+    "anthropic",
+    "devlake",
+    "ai"
+  ],
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "browser",
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "uid": "claude_team_activity_mysql",
+  "title": "Claude Team Activity",
+  "id": null,
+  "description": "When each developer worked in Claude Code and on what kind of work, across the projects you can see. Open a developer for their sessions, commits, pull requests and every tool call.",
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Claude Session Timeline",
+      "tooltip": "One developer's sessions, commits, pull requests and tool calls",
+      "type": "link",
+      "url": "/d/claude_session_timeline_mysql"
+    },
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Claude Working Time",
+      "tooltip": "How long Claude Code worked for each user, per repository and workday",
+      "type": "link",
+      "url": "/d/claude_usage_time_mysql"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Project",
+        "multi": true,
+        "name": "project",
+        "options": [],
+        "query": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT\n    c.team_slug AS __text,\n    c.team_slug AS __value\nFROM _tool_claude_code_otel_connections AS c\nINNER JOIN _tool_claude_code_otel_connection_projects AS cp\n    ON cp.connection_id = c.id\nWHERE c.status = 'active'\n  AND (('__all__' IN (${project:sqlstring}) OR cp.project_name IN (${project:sqlstring})) AND cp.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring}))\nORDER BY c.team_slug;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Claude Code OTel teams",
+        "multi": true,
+        "name": "otel_teams",
+        "options": [],
+        "query": "SELECT DISTINCT\n    c.team_slug AS __text,\n    c.team_slug AS __value\nFROM _tool_claude_code_otel_connections AS c\nINNER JOIN _tool_claude_code_otel_connection_projects AS cp\n    ON cp.connection_id = c.id\nWHERE c.status = 'active'\n  AND (('__all__' IN (${project:sqlstring}) OR cp.project_name IN (${project:sqlstring})) AND cp.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring}))\nORDER BY c.team_slug;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code activity in the time range, under the Project and Team filters and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Developers",
+        "multi": true,
+        "name": "developers",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code activity in the time range, under the Project and Team filters and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "mode": "html",
+        "content": "<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#2a78d6;vertical-align:middle;margin:0 4px 0 12px\"></span>Edits<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#eb6834;vertical-align:middle;margin:0 4px 0 12px\"></span>Shell<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#1baf7a;vertical-align:middle;margin:0 4px 0 12px\"></span>Research<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#eda100;vertical-align:middle;margin:0 4px 0 12px\"></span>Tickets<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#e87ba4;vertical-align:middle;margin:0 4px 0 12px\"></span>Git host<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#0ca30c;vertical-align:middle;margin:0 4px 0 12px\"></span>Subagents<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#7f6fe0;vertical-align:middle;margin:0 4px 0 12px\"></span>Browser<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#8e8c84;vertical-align:middle;margin:0 4px 0 12px\"></span>Other<br>A faded slot is agent-only: the session was working but no one sent a prompt in those 5 minutes."
+      },
+      "pluginVersion": "13.2.2",
+      "title": "",
+      "transparent": true,
+      "type": "text"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Totals for the developers in Team Activity, from the same 5-minute slots. Hands-on hours are 5 minutes for each slot where a developer sent a prompt; agent-only hours are active slots where a session worked without one. Each developer's slot counts once, however many sessions ran in it. Commits are those Claude Code made in the range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hands-on hours"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Agent-only hours"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 3
+      },
+      "id": 2,
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- Totals for the developers in the team view: the same slots, so the numbers match its lanes.\nWITH slots AS (\n  SELECT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user, s.workspace_key, s.session_id, s.slot_start,\n    s.prompt_count, s.estimated_cost_usd\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(s.user_email, ''), s.user_key) IN (${developers:sqlstring}))\n), per_user_slot AS (\n  -- Hands-on and agent-only time count each developer's slot once across parallel sessions.\n  SELECT user, slot_start, MAX(prompt_count > 0) AS hands_on\n  FROM slots\n  GROUP BY user, slot_start\n)\nSELECT\n  (SELECT COUNT(DISTINCT user) FROM slots) AS `Developers`,\n  (SELECT SUM(hands_on) * 5 / 60 FROM per_user_slot) AS `Hands-on hours`,\n  (SELECT SUM(1 - hands_on) * 5 / 60 FROM per_user_slot) AS `Agent-only hours`,\n  (SELECT COUNT(DISTINCT workspace_key, session_id) FROM slots) AS `Sessions`,\n  (SELECT SUM(prompt_count) FROM slots) AS `Prompts`,\n  (SELECT COUNT(DISTINCT c.commit_sha)\n    FROM ai_commits c\n    WHERE c.first_seen_at >= $__timeFrom() AND c.first_seen_at < $__timeTo()\n      AND c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n      AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(c.user_email, ''), c.user_key) IN (${developers:sqlstring}))) AS `Commits`,\n  (SELECT SUM(estimated_cost_usd) FROM slots) AS `Cost`\n"
+        }
+      ],
+      "title": "Team Totals",
+      "type": "stat"
+    },
+    {
+      "datasource": "mysql",
+      "description": "One lane per developer who used Claude Code in the time range, under the Project, Team and Developers filters and your access. Each 5-minute slot is coloured by its main kind of work, the kind with the most tool calls across the developer's sessions in that slot; a slot with no tool calls, only prompts and model replies, counts as Other. A faded slot is agent-only: a session was working but the developer sent no prompt in it, as with headless runs, subagents and long tool runs. Empty time is time not spent in Claude Code. Slots with only startup events, such as hooks and plugin loads, are left out. The lane label shows the developer's hands-on time in the range: 5 minutes for each slot where they sent a prompt, counted once across parallel sessions. This is not the working time on Claude Working Time, which counts from the first prompt to the last. Hover a slot for its prompts, tool calls by kind and cost. Times are shown in your browser's timezone; slots are 5-minute UTC slots. To open a developer's sessions, use their name in Developers below.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "custom": {
+            "fillOpacity": 100,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "displayName": "${__series.name}",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^E1\\|(.*)$",
+                "result": {
+                  "color": "#2a78d6",
+                  "text": "Edits · $1",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^E0\\|(.*)$",
+                "result": {
+                  "color": "#2a78d666",
+                  "text": "Edits, agent only · $1",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^S1\\|(.*)$",
+                "result": {
+                  "color": "#eb6834",
+                  "text": "Shell · $1",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^S0\\|(.*)$",
+                "result": {
+                  "color": "#eb683466",
+                  "text": "Shell, agent only · $1",
+                  "index": 3
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^R1\\|(.*)$",
+                "result": {
+                  "color": "#1baf7a",
+                  "text": "Research · $1",
+                  "index": 4
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^R0\\|(.*)$",
+                "result": {
+                  "color": "#1baf7a66",
+                  "text": "Research, agent only · $1",
+                  "index": 5
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^T1\\|(.*)$",
+                "result": {
+                  "color": "#eda100",
+                  "text": "Tickets · $1",
+                  "index": 6
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^T0\\|(.*)$",
+                "result": {
+                  "color": "#eda10066",
+                  "text": "Tickets, agent only · $1",
+                  "index": 7
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^G1\\|(.*)$",
+                "result": {
+                  "color": "#e87ba4",
+                  "text": "Git host · $1",
+                  "index": 8
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^G0\\|(.*)$",
+                "result": {
+                  "color": "#e87ba466",
+                  "text": "Git host, agent only · $1",
+                  "index": 9
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^A1\\|(.*)$",
+                "result": {
+                  "color": "#0ca30c",
+                  "text": "Subagents · $1",
+                  "index": 10
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^A0\\|(.*)$",
+                "result": {
+                  "color": "#0ca30c66",
+                  "text": "Subagents, agent only · $1",
+                  "index": 11
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^B1\\|(.*)$",
+                "result": {
+                  "color": "#7f6fe0",
+                  "text": "Browser · $1",
+                  "index": 12
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^B0\\|(.*)$",
+                "result": {
+                  "color": "#7f6fe066",
+                  "text": "Browser, agent only · $1",
+                  "index": 13
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^O1\\|(.*)$",
+                "result": {
+                  "color": "#8e8c84",
+                  "text": "Other · $1",
+                  "index": 14
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^O0\\|(.*)$",
+                "result": {
+                  "color": "#8e8c8466",
+                  "text": "Other, agent only · $1",
+                  "index": 15
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "transparent",
+                  "index": 16,
+                  "text": ""
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 22,
+        "w": 24,
+        "x": 0,
+        "y": 7
+      },
+      "id": 3,
+      "options": {
+        "alignValue": "left",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "mergeValues": false,
+        "rowHeight": 0.85,
+        "showValue": "never",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- slots is each developer's active 5-minute slots in the range, all their sessions added together. k picks each\n-- slot's main kind of work, and the outer query draws each slot from its start until the next slot or 5 minutes on.\nWITH slots AS (\n  SELECT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user, s.slot_start,\n    SUM(s.prompt_count) AS p, SUM(s.edit_calls) AS e,\n    SUM(s.shell_git_calls + s.shell_test_calls + s.shell_build_calls + s.shell_other_calls) AS sh,\n    SUM(s.shell_git_calls) AS sg, SUM(s.shell_test_calls) AS st, SUM(s.shell_build_calls) AS sb,\n    SUM(s.research_calls) AS r, SUM(s.ticket_read_calls + s.ticket_write_calls) AS t, SUM(s.git_host_mcp_calls) AS g,\n    SUM(s.subagent_calls) AS sa, SUM(s.browser_mcp_calls) AS b, SUM(s.other_mcp_calls + s.other_tool_calls) AS o,\n    SUM(s.estimated_cost_usd) AS cost\n  FROM ai_session_slots s\n  -- A slot that began up to 5 minutes before the range still shows its part inside it.\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    -- Slots with only startup events (hooks, plugin loads, MCP connections) aren't activity.\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    -- The Developers filter; __all__ is its allValue.\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(s.user_email, ''), s.user_key) IN (${developers:sqlstring}))\n  GROUP BY 1, 2\n), people AS (\n  -- Hands-on time is 5 minutes for each slot where the developer sent a prompt, counted once across parallel sessions.\n  SELECT user, SUM(p > 0) * 5 AS hands_on_minutes\n  FROM slots\n  GROUP BY user\n), names AS (\n  -- The label is the person's full name from their DevLake account, falling back to the email.\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM people)\n  GROUP BY a.email\n), k AS (\n  SELECT slots.*,\n    -- The main kind is the one with the most tool calls in the slot; ties go to the earlier kind in this list.\n    CASE\n      WHEN GREATEST(e, sh, r, t, g, sa, b, o) = 0 THEN 'O'\n      WHEN e = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'E'\n      WHEN sh = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'S'\n      WHEN r = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'R'\n      WHEN t = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'T'\n      WHEN g = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'G'\n      WHEN sa = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'A'\n      WHEN b = GREATEST(e, sh, r, t, g, sa, b, o) THEN 'B'\n      ELSE 'O'\n    END AS kind,\n    LEAD(slot_start) OVER (PARTITION BY user ORDER BY slot_start) AS next_start\n  FROM slots\n), labelled AS (\n  SELECT k.*,\n    CONCAT(COALESCE(n.full_name, k.user), ' · ', FLOOR(pe.hands_on_minutes / 60), 'h ', LPAD(MOD(pe.hands_on_minutes, 60), 2, '0'), 'm hands-on') AS developer\n  FROM k\n  JOIN people pe ON pe.user = k.user\n  LEFT JOIN names n ON n.email = k.user\n)\nSELECT t AS time, developer, state\nFROM (\n  -- state is \"<kind><1 if a person sent a prompt, else 0>|<tooltip text>\": the panel's value mappings colour the slot\n  -- by the first two characters and show the text.\n  SELECT GREATEST(slot_start, $__timeFrom()) AS t, 0 AS ord, developer,\n    CONCAT(kind, IF(p > 0, '1', '0'), '|', CONCAT_WS(' · ',\n      CONCAT(p, IF(p = 1, ' prompt', ' prompts')),\n      NULLIF(CONCAT_WS(', ',\n        IF(e > 0, CONCAT(e, ' edits'), NULL),\n        IF(sh > 0, CONCAT(sh, ' shell', IF(sg + st + sb > 0, CONCAT(' (', CONCAT_WS(', ', IF(sg > 0, CONCAT(sg, ' git'), NULL), IF(st > 0, CONCAT(st, ' test'), NULL), IF(sb > 0, CONCAT(sb, ' build'), NULL)), ')'), '')), NULL),\n        IF(r > 0, CONCAT(r, ' research'), NULL),\n        IF(t > 0, CONCAT(t, ' ticket'), NULL),\n        IF(g > 0, CONCAT(g, ' git host'), NULL),\n        IF(sa > 0, CONCAT(sa, ' subagents'), NULL),\n        IF(b > 0, CONCAT(b, ' browser'), NULL),\n        IF(o > 0, CONCAT(o, ' other'), NULL)), ''),\n      CONCAT('$', FORMAT(cost, 2)))) AS state\n  FROM labelled\n  UNION ALL\n  -- After a slot with no slot right after it, the lane is empty until the next one.\n  SELECT DATE_ADD(slot_start, INTERVAL 5 MINUTE), 1, developer, NULL\n  FROM labelled\n  WHERE next_start IS NULL OR next_start > DATE_ADD(slot_start, INTERVAL 5 MINUTE)\n) pts\nORDER BY developer, t, ord\n"
+        }
+      ],
+      "title": "Team Activity",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "developer"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ],
+      "type": "state-timeline"
+    },
+    {
+      "datasource": "mysql",
+      "description": "One row per developer in Team Activity, most hands-on time first. Hands-on and agent-only time are counted as in Team Totals. Main kinds of work are the developer's three most used kinds, as a share of their tool calls. Ticket writes count ticket-system calls that change something. Click a name to open their sessions on Claude Session Timeline, where every tool call is listed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hands-on"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Agent only"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "developer_key"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Developer"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 240
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this developer's sessions",
+                    "url": "/d/claude_session_timeline_mysql?var-user=${__data.fields.developer_key:percentencode}&${project:queryparam}&${otel_teams:queryparam}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Main kinds of work"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sessions"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prompts"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Commits"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket writes"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "id": 4,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- One row per developer in the team view. kinds unpivots their tool calls by kind and top keeps their three main kinds.\nWITH slots AS (\n  SELECT COALESCE(NULLIF(s.user_email, ''), s.user_key) AS user, s.workspace_key, s.session_id, s.slot_start,\n    s.prompt_count, s.estimated_cost_usd, s.ticket_write_calls, s.edit_calls,\n    s.shell_git_calls + s.shell_test_calls + s.shell_build_calls + s.shell_other_calls AS shell_calls,\n    s.research_calls, s.ticket_read_calls + s.ticket_write_calls AS ticket_calls, s.git_host_mcp_calls,\n    s.subagent_calls, s.browser_mcp_calls, s.other_mcp_calls + s.other_tool_calls AS other_calls\n  FROM ai_session_slots s\n  WHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n    AND s.active\n    AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(s.user_email, ''), s.user_key) IN (${developers:sqlstring}))\n), per_user_slot AS (\n  SELECT user, slot_start, MAX(prompt_count > 0) AS hands_on\n  FROM slots\n  GROUP BY user, slot_start\n), time_totals AS (\n  SELECT user, SUM(hands_on) * 5 / 60 AS hands_on_hours, SUM(1 - hands_on) * 5 / 60 AS agent_hours\n  FROM per_user_slot\n  GROUP BY user\n), totals AS (\n  SELECT user, COUNT(DISTINCT workspace_key, session_id) AS sessions, SUM(prompt_count) AS prompts,\n    SUM(estimated_cost_usd) AS cost, SUM(ticket_write_calls) AS ticket_writes,\n    SUM(edit_calls) AS e, SUM(shell_calls) AS sh, SUM(research_calls) AS r, SUM(ticket_calls) AS t,\n    SUM(git_host_mcp_calls) AS g, SUM(subagent_calls) AS sa, SUM(browser_mcp_calls) AS b, SUM(other_calls) AS o\n  FROM slots\n  GROUP BY user\n), kinds AS (\n  SELECT user, 'Edits' AS kind, 1 AS ord, e AS calls, e + sh + r + t + g + sa + b + o AS total FROM totals\n  UNION ALL SELECT user, 'Shell', 2, sh, e + sh + r + t + g + sa + b + o FROM totals\n  UNION ALL SELECT user, 'Research', 3, r, e + sh + r + t + g + sa + b + o FROM totals\n  UNION ALL SELECT user, 'Tickets', 4, t, e + sh + r + t + g + sa + b + o FROM totals\n  UNION ALL SELECT user, 'Git host', 5, g, e + sh + r + t + g + sa + b + o FROM totals\n  UNION ALL SELECT user, 'Subagents', 6, sa, e + sh + r + t + g + sa + b + o FROM totals\n  UNION ALL SELECT user, 'Browser', 7, b, e + sh + r + t + g + sa + b + o FROM totals\n  UNION ALL SELECT user, 'Other', 8, o, e + sh + r + t + g + sa + b + o FROM totals\n), top_kinds AS (\n  SELECT user, GROUP_CONCAT(CONCAT(kind, ' ', ROUND(100 * calls / total), '%') ORDER BY calls DESC, ord SEPARATOR ' · ') AS mix\n  FROM (SELECT kinds.*, ROW_NUMBER() OVER (PARTITION BY user ORDER BY calls DESC, ord) AS rn FROM kinds WHERE calls > 0) x\n  WHERE rn <= 3\n  GROUP BY user\n), commits AS (\n  SELECT COALESCE(NULLIF(c.user_email, ''), c.user_key) AS user, COUNT(DISTINCT c.commit_sha) AS commits\n  FROM ai_commits c\n  WHERE c.first_seen_at >= $__timeFrom() AND c.first_seen_at < $__timeTo()\n    AND c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(c.user_email, ''), c.user_key) IN (${developers:sqlstring}))\n  GROUP BY 1\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM totals)\n  GROUP BY a.email\n)\nSELECT\n  COALESCE(n.full_name, t.user) AS `Developer`,\n  tt.hands_on_hours AS `Hands-on`,\n  tt.agent_hours AS `Agent only`,\n  t.sessions AS `Sessions`,\n  t.prompts AS `Prompts`,\n  t.cost AS `Cost`,\n  COALESCE(c.commits, 0) AS `Commits`,\n  t.ticket_writes AS `Ticket writes`,\n  k.mix AS `Main kinds of work`,\n  -- The email or user key the Session Timeline link filters on; hidden in the table.\n  t.user AS developer_key\nFROM totals t\nJOIN time_totals tt ON tt.user = t.user\nLEFT JOIN top_kinds k ON k.user = t.user\nLEFT JOIN commits c ON c.user = t.user\nLEFT JOIN names n ON n.email = t.user\nORDER BY tt.hands_on_hours DESC, 1"
+        }
+      ],
+      "title": "Developers",
+      "type": "table"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Tool calls per hour by kind for the developers in Team Activity, from the same slots and colours. Shell includes git, tests and builds; Other includes other MCP servers and tools. Times are shown in your browser's timezone.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "barAlignment": 0,
+            "fillOpacity": 100,
+            "lineWidth": 0,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            },
+            "axisPlacement": "auto",
+            "axisLabel": "",
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": false,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "gradientMode": "none",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Edits"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2a78d6"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shell"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#eb6834"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Research"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#1baf7a"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tickets"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#eda100"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Git host"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e87ba4"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Subagents"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0ca30c"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Browser"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#7f6fe0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Other"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8c84"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 41
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc",
+          "hideZeros": true
+        }
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "-- Tool calls per hour by kind for the developers in the team view, from the same slots.\n-- A slot that began up to 5 minutes before the range counts in the range's first hour, as in the other panels.\nSELECT UNIX_TIMESTAMP(TIMESTAMP(DATE_FORMAT(GREATEST(s.slot_start, $__timeFrom()), '%Y-%m-%d %H:00:00'))) AS time,\n  SUM(s.edit_calls) AS `Edits`,\n  SUM(s.shell_git_calls + s.shell_test_calls + s.shell_build_calls + s.shell_other_calls) AS `Shell`,\n  SUM(s.research_calls) AS `Research`,\n  SUM(s.ticket_read_calls + s.ticket_write_calls) AS `Tickets`,\n  SUM(s.git_host_mcp_calls) AS `Git host`,\n  SUM(s.subagent_calls) AS `Subagents`,\n  SUM(s.browser_mcp_calls) AS `Browser`,\n  SUM(s.other_mcp_calls + s.other_tool_calls) AS `Other`\nFROM ai_session_slots s\nWHERE s.slot_start >= DATE_SUB($__timeFrom(), INTERVAL 5 MINUTE) AND s.slot_start < $__timeTo()\n  AND s.active\n  AND s.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n  AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(s.user_email, ''), s.user_key) IN (${developers:sqlstring}))\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "title": "Tool Calls by Kind",
+      "type": "timeseries"
+    }
+  ]
+}
