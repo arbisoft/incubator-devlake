@@ -24,9 +24,11 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/errors"
 	dalmocks "github.com/apache/incubator-devlake/mocks/core/dal"
 	"github.com/apache/incubator-devlake/plugins/claude_otel/models"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestClassifyOtelIngestionHealth(t *testing.T) {
@@ -177,6 +179,52 @@ func TestOtelConverterLeaseStatusActive(t *testing.T) {
 				t.Fatalf("otelConverterLeaseStatus().Active = %t, want %t (leaseUntil=%s, now=%s)",
 					status.Active, testCase.want, testCase.leaseUntil, now)
 			}
+		})
+	}
+}
+
+func TestOtelSessionSlotBackfillStatus(t *testing.T) {
+	started := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	finished := started.Add(time.Hour)
+	testCases := []struct {
+		name    string
+		state   *models.OtelBackfillState
+		wantNil bool
+		want    OtelBackfillStatus
+	}{
+		{
+			name:  "running",
+			state: &models.OtelBackfillState{CursorAt: started.Add(-24 * time.Hour), UntilAt: started, StartedAt: started, RowsWritten: 7},
+			want:  OtelBackfillStatus{State: backfillStateRunning, Cursor: started.Add(-24 * time.Hour), Until: started, StartedAt: started, RowsWritten: 7},
+		},
+		{
+			name:  "finished",
+			state: &models.OtelBackfillState{CursorAt: started, UntilAt: started, StartedAt: started, FinishedAt: &finished, RowsWritten: 9},
+			want:  OtelBackfillStatus{State: backfillStateFinished, Cursor: started, Until: started, StartedAt: started, FinishedAt: &finished, RowsWritten: 9},
+		},
+		{name: "no row", wantNil: true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			mockDal := withMockDal(t)
+			call := mockDal.EXPECT().First(mock.AnythingOfType("*models.OtelBackfillState"), mock.Anything)
+			if testCase.state == nil {
+				call.Return(errors.NotFound.New("not found"))
+				mockDal.EXPECT().IsErrorNotFound(mock.Anything).Return(true)
+			} else {
+				call.Run(func(dst interface{}, _ ...dal.Clause) {
+					*dst.(*models.OtelBackfillState) = *testCase.state
+				}).Return(nil)
+			}
+
+			status, err := otelSessionSlotBackfillStatus()
+			require.NoError(t, err)
+			if testCase.wantNil {
+				require.Nil(t, status)
+				return
+			}
+			require.Equal(t, &testCase.want, status)
 		})
 	}
 }

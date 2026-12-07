@@ -159,6 +159,51 @@ func TestAiCommitsMigrationIsRerunnable(t *testing.T) {
 	}
 }
 
+func TestAiSessionSlotsMigrationIsRerunnable(t *testing.T) {
+	tester := e2ehelper.NewDataFlowTester(t, "claude_otel", impl.ClaudeOtel{})
+	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
+	var script plugin.MigrationScript
+	for _, candidate := range coremigrations.All() {
+		if candidate.Version() == 20261204120000 {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "core migration 20261204120000 is not registered")
+	require.NoError(t, script.Up(basicRes))
+	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	require.True(t, tester.Dal.HasTable("ai_session_slots"))
+	for _, column := range []string{"slot_start", "active", "other_event_count", "shell_test_calls", "estimated_cost_usd"} {
+		require.True(t, tester.Dal.HasColumn("ai_session_slots", column), column)
+	}
+	for _, index := range []string{"idx_ai_session_slots_session", "idx_ai_session_slots_slot"} {
+		var count int
+		require.NoError(t, tester.Db.Raw(
+			"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?",
+			"ai_session_slots", index).Row().Scan(&count))
+		require.Positive(t, count, index)
+	}
+}
+
+func TestBackfillStatesMigrationIsRerunnable(t *testing.T) {
+	tester := e2ehelper.NewDataFlowTester(t, "claude_otel", impl.ClaudeOtel{})
+	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
+	t.Cleanup(func() { tester.FlushTabler(&models.OtelBackfillState{}) })
+	require.NoError(t, tester.Dal.Exec("DROP TABLE IF EXISTS "+models.OtelBackfillStateTable))
+	var script plugin.MigrationScript
+	for _, candidate := range migrationscripts.All() {
+		if candidate.Version() == 20261204120000 {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "plugin migration 20261204120000 is not registered")
+	require.NoError(t, script.Up(basicRes))
+	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	require.True(t, tester.Dal.HasTable(models.OtelBackfillStateTable))
+	for _, column := range []string{"name", "cursor_at", "until_at", "started_at", "finished_at", "rows_written", "updated_at"} {
+		require.True(t, tester.Dal.HasColumn(models.OtelBackfillStateTable, column), column)
+	}
+}
+
 func TestDashboardDateIndexesMigrationIsRerunnable(t *testing.T) {
 	tester := e2ehelper.NewDataFlowTester(t, "claude_otel", impl.ClaudeOtel{})
 	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)

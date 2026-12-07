@@ -42,6 +42,7 @@ const (
 	IDKindPromptTool           IDKind = "prompt_tool"
 	IDKindSessionHook          IDKind = "session_hook"
 	IDKindCommit               IDKind = "commit"
+	IDKindSessionSlot          IDKind = "session_slot"
 )
 
 // CanonicalKey identifies one fact independently of the source that reported it, so a

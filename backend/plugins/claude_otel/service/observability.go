@@ -60,6 +60,23 @@ type OtelIngestionStatus struct {
 	// Logs reports the raw log queue, which produces events and ai_prompts. The fields
 	// above report the raw metric queue; State and Reasons cover both.
 	Logs *OtelQueueStatus `json:"logs"`
+	// SessionSlotBackfill is the one-time ai_session_slots backfill; it is progress, not health.
+	SessionSlotBackfill *OtelBackfillStatus `json:"sessionSlotBackfill,omitempty"`
+}
+
+const (
+	backfillStateRunning  = "running"
+	backfillStateFinished = "finished"
+)
+
+// OtelBackfillStatus is the progress of a one-time backfill.
+type OtelBackfillStatus struct {
+	State       string     `json:"state"` // running or finished
+	Cursor      time.Time  `json:"cursor"`
+	Until       time.Time  `json:"until"`
+	StartedAt   time.Time  `json:"startedAt"`
+	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	RowsWritten int64      `json:"rowsWritten"`
 }
 
 // OtelQueueStatus is one raw batch queue's backlog and recent quarantines. Log batches
@@ -132,6 +149,10 @@ func GetOtelIngestionStatus() (*OtelIngestionStatus, errors.Error) {
 	if err != nil {
 		return nil, err
 	}
+	backfill, err := otelSessionSlotBackfillStatus()
+	if err != nil {
+		return nil, err
+	}
 	activeReplay, err := activeOtelReplay(now)
 	if err != nil {
 		return nil, err
@@ -153,6 +174,7 @@ func GetOtelIngestionStatus() (*OtelIngestionStatus, errors.Error) {
 		BatchCounts:           metrics.BatchCounts,
 		OldestNonterminal:     metrics.OldestNonterminal,
 		ConverterLease:        lease,
+		SessionSlotBackfill:   backfill,
 		ActiveReplay:          activeReplay,
 		RecentPermanentErrors: metrics.RecentPermanentErrors,
 		PermanentErrorReasons: metrics.PermanentErrorReasons,
@@ -244,6 +266,28 @@ func otelConverterLeaseStatus(now time.Time) (*OtelConverterLeaseStatus, errors.
 		AgeSeconds: int64(maxDuration(now.Sub(lease.UpdatedAt), 0).Seconds()),
 		Active:     lease.LeaseUntil.After(now),
 	}, nil
+}
+
+func otelSessionSlotBackfillStatus() (*OtelBackfillStatus, errors.Error) {
+	state := &models.OtelBackfillState{}
+	if err := db.First(state, dal.Where("name = ?", sessionSlotBackfillName)); err != nil {
+		if db.IsErrorNotFound(err) {
+			return nil, nil
+		}
+		return nil, errors.Default.Wrap(err, "failed to read Claude Code OTel session slot backfill state")
+	}
+	status := &OtelBackfillStatus{
+		State:       backfillStateRunning,
+		Cursor:      state.CursorAt,
+		Until:       state.UntilAt,
+		StartedAt:   state.StartedAt,
+		FinishedAt:  state.FinishedAt,
+		RowsWritten: state.RowsWritten,
+	}
+	if state.FinishedAt != nil {
+		status.State = backfillStateFinished
+	}
+	return status, nil
 }
 
 func otelRecentPermanentErrors(table dal.Tabler, now time.Time) (int64, []OtelPermanentErrorReason, errors.Error) {

@@ -34,5 +34,6 @@ func All() []plugin.MigrationScript {
 		new(addClaudeCodeOtelHourlySessionStarts),
 		new(addClaudeCodeOtelEventSessionNameIndex),
 		new(addClaudeCodeOtelHourlyRepository),
+		new(addClaudeCodeOtelBackfillStates),
 	}
 }
