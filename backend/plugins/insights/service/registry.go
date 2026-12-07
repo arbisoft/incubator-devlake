@@ -21,7 +21,6 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +60,9 @@ const (
 	projectsParam  = "projects"
 	defaultTimeout = 10 * time.Second
 )
+
+// paramTerminators are the characters gorm accepts after a named parameter.
+const paramTerminators = " ,)\"'`\r\n;"
 
 var namedParamPattern = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*)`)
 
@@ -173,15 +175,6 @@ func (r *Registry) Get(id models.QueryID) (Runner, bool) {
 	return runner, ok
 }
 
-func (r *Registry) All() []Runner {
-	all := make([]Runner, 0, len(r.runners))
-	for _, runner := range r.runners {
-		all = append(all, runner)
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].Spec().ID < all[j].Spec().ID })
-	return all
-}
-
 func validateSpec(spec Spec) string {
 	if spec.ID == "" {
 		return "id is empty"
@@ -216,6 +209,11 @@ func validateSpec(spec Spec) string {
 	for name := range declared {
 		if _, ok := used[name]; !ok {
 			return fmt.Sprintf("sql never uses parameter @%s", name)
+		}
+	}
+	for _, loc := range namedParamPattern.FindAllStringSubmatchIndex(spec.SQL, -1) {
+		if end := loc[1]; end < len(spec.SQL) && !strings.ContainsRune(paramTerminators, rune(spec.SQL[end])) {
+			return fmt.Sprintf("parameter @%s must be followed by a space, comma, closing bracket or line break", spec.SQL[loc[2]:loc[3]])
 		}
 	}
 	return ""

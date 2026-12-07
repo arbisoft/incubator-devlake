@@ -74,7 +74,6 @@ func resolveProjects(allowed []string, selected []string) []string {
 	for _, name := range allowed {
 		if _, ok := wanted[name]; ok {
 			resolved = append(resolved, name)
-			delete(wanted, name)
 		}
 	}
 	return resolved

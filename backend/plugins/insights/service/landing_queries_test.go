@@ -20,11 +20,13 @@ package service
 import (
 	"testing"
 
+	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/stretchr/testify/require"
 )
 
 func TestDefaultQueriesRegister(t *testing.T) {
 	registry, err := NewRegistry(DefaultQueries()...)
 	require.NoError(t, err)
-	require.NotEmpty(t, registry.All())
+	_, found := registry.Get(models.QueryTokensByModel)
+	require.True(t, found)
 }

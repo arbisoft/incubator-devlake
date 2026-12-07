@@ -40,7 +40,7 @@ type nameRow struct {
 }
 
 func (w *world) reader() *gorm.DB {
-	reader, err := service.OpenReader(w.tester.Cfg)
+	reader, err := service.OpenReader(w.tester.Cfg, w.tester.Log)
 	require.NoError(w.t, err)
 	return reader
 }

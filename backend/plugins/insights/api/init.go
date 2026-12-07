@@ -42,7 +42,7 @@ var svc insightsService
 
 func Init(basicRes corecontext.BasicRes) errors.Error {
 	cfg := basicRes.GetConfigReader()
-	reader, err := service.OpenReader(cfg)
+	reader, err := service.OpenReader(cfg, basicRes.GetLogger())
 	if err != nil {
 		return err
 	}

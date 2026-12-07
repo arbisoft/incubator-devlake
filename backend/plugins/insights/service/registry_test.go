@@ -50,6 +50,15 @@ func TestNewRegistryRejects(t *testing.T) {
 		{"duplicate id", []Spec{validSpec(), validSpec()}},
 		{"zero max rows", []Spec{mutate(func(s *Spec) { s.MaxRows = 0 })}},
 		{"param named projects", []Spec{mutate(func(s *Spec) { s.Params = []Param{TimeParam("projects")} })}},
+		{"tab after projects", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects\tAND 1 = 1" })}},
+		{"minus after parameter", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND NOW() > @to-INTERVAL 1 DAY"
+			s.Params = []Param{TimeParam("to")}
+		})}},
+		{"plus after parameter", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND col=@from+0"
+			s.Params = []Param{TimeParam("from")}
+		})}},
 		{"empty id", []Spec{mutate(func(s *Spec) { s.ID = "" })}},
 		{"negative timeout", []Spec{mutate(func(s *Spec) { s.Timeout = -1 })}},
 		{"negative ttl", []Spec{mutate(func(s *Spec) { s.CacheTTL = -1 })}},
@@ -87,17 +96,27 @@ func TestNewRegistryAccepts(t *testing.T) {
 	runner, ok := registry.Get("test.valid")
 	require.True(t, ok)
 	require.Equal(t, models.QueryID("test.valid"), runner.Spec().ID)
-	require.Len(t, registry.All(), 1)
 }
 
-func TestRegistryAllIsSorted(t *testing.T) {
-	b, a := validSpec(), validSpec()
-	b.ID, a.ID = "b.query", "a.query"
-	registry, err := NewRegistry(DefineQuery[stubRow](b), DefineQuery[stubRow](a))
-	require.NoError(t, err)
-	all := registry.All()
-	require.Equal(t, models.QueryID("a.query"), all[0].Spec().ID)
-	require.Equal(t, models.QueryID("b.query"), all[1].Spec().ID)
+func TestNewRegistryAcceptsTerminators(t *testing.T) {
+	cases := []struct {
+		name string
+		sql  string
+		args []Param
+	}{
+		{"parameter at the very end", "SELECT 1 WHERE 1 IN @projects AND 2 = @n", []Param{IntParam("n", 1, 5)}},
+		{"parameter before a closing bracket", "SELECT 1 WHERE (1 IN @projects)", nil},
+		{"parameter before a line break", "SELECT 1 WHERE 1 IN @projects\nAND 1 = 1", nil},
+		{"parameter before a comma", "SELECT @n, 1 WHERE 1 IN @projects", []Param{IntParam("n", 1, 5)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := validSpec()
+			spec.SQL, spec.Params = tc.sql, tc.args
+			_, err := NewRegistry(DefineQuery[stubRow](spec))
+			require.NoError(t, err)
+		})
+	}
 }
 
 func TestResultMeta(t *testing.T) {

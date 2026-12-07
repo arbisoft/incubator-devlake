@@ -22,13 +22,16 @@ import (
 	"database/sql"
 	goerrors "errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/config"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/runner"
 	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
+	gormLogger "gorm.io/gorm/logger"
 )
 
 const (
@@ -43,8 +46,20 @@ const (
 	lakeDbUrlKey          = "DB_URL"
 )
 
+func readerLogLevel(cfg config.ConfigReader) gormLogger.LogLevel {
+	switch strings.ToLower(cfg.GetString("DB_LOGGING_LEVEL")) {
+	case "silent":
+		return gormLogger.Silent
+	case "warn":
+		return gormLogger.Warn
+	case "info":
+		return gormLogger.Info
+	}
+	return gormLogger.Error
+}
+
 // OpenReader opens the pool registered queries run on.
-func OpenReader(cfg config.ConfigReader) (*gorm.DB, errors.Error) {
+func OpenReader(cfg config.ConfigReader, logger log.Logger) (*gorm.DB, errors.Error) {
 	url := cfg.GetString(insightsDbUrlKey)
 	if url == "" {
 		url = cfg.GetString(lakeDbUrlKey)
@@ -52,7 +67,14 @@ func OpenReader(cfg config.ConfigReader) (*gorm.DB, errors.Error) {
 	if url == "" {
 		return nil, errors.Default.New("no database URL for insights queries")
 	}
-	db, err := runner.MakeDbConnection(url, &gorm.Config{SkipDefaultTransaction: true})
+	db, err := runner.MakeDbConnection(url, &gorm.Config{
+		SkipDefaultTransaction: true,
+		Logger: gormLogger.New(logger, gormLogger.Config{
+			SlowThreshold:             defaultTimeout,
+			LogLevel:                  readerLogLevel(cfg),
+			IgnoreRecordNotFoundError: true,
+		}),
+	})
 	if err != nil {
 		return nil, errors.Default.New("open the insights database connection")
 	}
