@@ -876,6 +876,65 @@ func TestCommitReplayAbortsWhenConverterLeaseWasTakenOver(t *testing.T) {
 	}
 }
 
+func TestCommitReplayDayExtendsBothLeasesAtCommit(t *testing.T) {
+	t0 := time.Date(2026, 9, 15, 10, 0, 0, 0, time.UTC)
+	slowNow := t0.Add(31 * time.Second)
+	wantLeaseUntil := slowNow.Add(converterLeaseDuration)
+	leaseOwner := "replay-lease-owner"
+	requestLeaseUntil := t0.Add(30 * time.Second)
+
+	database := dalmocks.NewDal(t)
+	transaction := dalmocks.NewTransaction(t)
+	database.EXPECT().Begin().Return(transaction)
+	transaction.EXPECT().First(mock.AnythingOfType("*models.OtelReplayRequest"), mock.Anything, mock.Anything, mock.Anything).Run(
+		func(request interface{}, _ ...dal.Clause) {
+			*request.(*models.OtelReplayRequest) = models.OtelReplayRequest{
+				Model:      common.Model{ID: 1},
+				Status:     models.OtelReplayRequestStatusProcessing,
+				LeaseOwner: &leaseOwner,
+				LeaseUntil: &requestLeaseUntil,
+			}
+		},
+	).Return(nil)
+	transaction.EXPECT().First(mock.AnythingOfType("*models.OtelConverterLease"), mock.Anything, mock.Anything).Run(
+		func(lease interface{}, _ ...dal.Clause) {
+			lease.(*models.OtelConverterLease).Owner = "first-converter"
+			lease.(*models.OtelConverterLease).LeaseUntil = requestLeaseUntil
+		},
+	).Return(nil)
+	// Empty aggregates leave only the range deletes: four hourly facts, the canonical activity, two canonical facts.
+	transaction.EXPECT().Delete(mock.Anything, mock.Anything).Return(nil).Times(6)
+	transaction.EXPECT().Delete(mock.Anything, mock.Anything, mock.Anything).Return(nil).Once()
+	setsHave := func(want map[string]time.Time) interface{} {
+		return mock.MatchedBy(func(sets []dal.DalSet) bool {
+			for column, value := range want {
+				found := false
+				for _, set := range sets {
+					if got, ok := set.Value.(time.Time); set.ColumnName == column && ok && got.Equal(value) {
+						found = true
+					}
+				}
+				if !found {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	transaction.EXPECT().UpdateColumns(mock.AnythingOfType("*models.OtelReplayRequest"), setsHave(map[string]time.Time{"lease_until": wantLeaseUntil}), mock.Anything).Return(nil).Once()
+	transaction.EXPECT().UpdateColumns(mock.AnythingOfType("*models.OtelConverterLease"), setsHave(map[string]time.Time{"lease_until": wantLeaseUntil, "updated_at": slowNow}), mock.Anything).Return(nil).Once()
+	transaction.EXPECT().Commit().Return(nil).Once()
+
+	converter := newRawConverter(database, nil)
+	converter.workerID = "first-converter"
+	converter.now = func() time.Time { return slowNow }
+
+	err := converter.commitReplayDay(1, leaseOwner, t0.Truncate(24*time.Hour), map[string]*hourlyAggregate{}, 1, 0, nil)
+	if err != nil {
+		t.Fatalf("commitReplayDay() error = %v, want nil", err)
+	}
+}
+
 func TestAdvanceQueuesRunsLogsWhenMetricsFail(t *testing.T) {
 	logsRan := false
 	advanced, err := advanceQueues(

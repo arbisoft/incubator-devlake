@@ -61,6 +61,7 @@ func (c *rawConverter) processNextReplay() (bool, errors.Error) {
 	}
 	if replayErr != nil {
 		if stdErrors.Is(replayErr, errReplayLeaseLost) {
+			c.logWarn(replayErr, fmt.Sprintf("Claude Code OTel replay request %d stopped: another worker took it over or it was cancelled", request.ID))
 			return false, nil
 		}
 		c.logWarn(replayErr, fmt.Sprintf("Claude Code OTel replay request %d failed", request.ID))
@@ -393,13 +394,24 @@ func (c *rawConverter) commitReplayDay(requestID uint64, leaseOwner string, dayS
 		c.rollback(tx)
 		return err
 	}
+	// a long day save must not let the leases lapse before the commit releases its locks
+	now := c.now().UTC()
+	leaseUntil := now.Add(converterLeaseDuration)
 	if err := tx.UpdateColumns(&models.OtelReplayRequest{}, []dal.DalSet{
+		{ColumnName: "lease_until", Value: leaseUntil},
 		{ColumnName: "replayed_batches", Value: replayed},
 		{ColumnName: "skipped_batches", Value: skipped},
 		{ColumnName: "error_message", Value: diagnostic},
 	}, dal.Where("id = ? AND status = ? AND lease_owner = ?", requestID, models.OtelReplayRequestStatusProcessing, leaseOwner)); err != nil {
 		c.rollback(tx)
 		return fmt.Errorf("record Claude Code OTel replay day: %w", err)
+	}
+	if err := tx.UpdateColumns(&models.OtelConverterLease{}, []dal.DalSet{
+		{ColumnName: "lease_until", Value: leaseUntil},
+		{ColumnName: "updated_at", Value: now},
+	}, dal.Where("name = ? AND owner = ?", converterLeaseName, c.workerID)); err != nil {
+		c.rollback(tx)
+		return fmt.Errorf("extend Claude Code OTel converter lease after replay day: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit Claude Code OTel replay: %w", err)
