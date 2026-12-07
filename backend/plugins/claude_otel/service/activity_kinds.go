@@ -52,10 +52,10 @@ type toolCall struct {
 }
 
 var (
-	activityBrowserServerParts   = []string{"chrome", "browser", "playwright", "puppeteer"}
-	activityGitHostServerParts   = []string{"github", "gitlab", "bitbucket"}
+	activityBrowserServerTokens  = stringSet("chrome", "browser", "playwright", "puppeteer")
+	activityGitHostServerTokens  = stringSet("github", "gitlab", "bitbucket")
 	activityGitHostServers       = stringSet("ccd_pr")
-	activityTicketServerParts    = []string{"atlassian", "jira", "plane", "linear"}
+	activityTicketServerTokens   = stringSet("atlassian", "jira", "plane", "linear")
 	activityAzureDevOpsTokens    = stringSet("ado", "azure")
 	activityAzureDevOpsRepoTool  = "repo_"
 	activityAzureDevOpsWorkTool  = "wit_"
@@ -117,19 +117,17 @@ func mcpCall(call toolCall) (string, string, bool) {
 
 func classifyMCPCall(server, tool string) activityKind {
 	server, tool = strings.ToLower(server), strings.ToLower(tool)
-	azureDevOps := false
-	for _, token := range activityNonAlphanumeric.Split(server, -1) {
-		azureDevOps = azureDevOps || inSet(activityAzureDevOpsTokens, token)
-	}
+	tokens := activityNonAlphanumeric.Split(server, -1)
+	azureDevOps := anyTokenInSet(tokens, activityAzureDevOpsTokens)
 	switch {
-	case containsAny(server, activityBrowserServerParts):
+	case anyTokenInSet(tokens, activityBrowserServerTokens):
 		return activityBrowserMCP
-	case containsAny(server, activityGitHostServerParts), inSet(activityGitHostServers, server),
+	case anyTokenInSet(tokens, activityGitHostServerTokens), inSet(activityGitHostServers, server),
 		azureDevOps && strings.HasPrefix(tool, activityAzureDevOpsRepoTool):
 		return activityGitHostMCP
 	case azureDevOps && !strings.HasPrefix(tool, activityAzureDevOpsWorkTool):
 		return activityOtherMCP
-	case containsAny(server, activityTicketServerParts) || azureDevOps:
+	case anyTokenInSet(tokens, activityTicketServerTokens) || azureDevOps:
 		// Azure DevOps names its work item tools wit_<verb>_…, so the verb follows the prefix.
 		tool = strings.TrimPrefix(tool, activityAzureDevOpsWorkTool)
 		if strings.Contains(tool, activityConfluenceToolPart) {
@@ -155,9 +153,9 @@ func classifyBashCall(program, subcommand string) activityKind {
 	return activityShellOther
 }
 
-func containsAny(value string, parts []string) bool {
-	for _, part := range parts {
-		if strings.Contains(value, part) {
+func anyTokenInSet(tokens []string, set map[string]struct{}) bool {
+	for _, token := range tokens {
+		if inSet(set, token) {
 			return true
 		}
 	}
