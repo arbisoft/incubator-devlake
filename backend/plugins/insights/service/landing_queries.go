@@ -17,4 +17,36 @@ limitations under the License.
 
 package service
 
-func DefaultQueries() []Runner { return []Runner{} }
+import (
+	"embed"
+	"time"
+
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+)
+
+//go:embed sql
+var sqlFiles embed.FS
+
+func mustSQL(path string) string {
+	content, err := sqlFiles.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	return string(content)
+}
+
+func DefaultQueries() []Runner {
+	return []Runner{
+		DefineQuery[models.TokensByModelRow](Spec{
+			ID:  models.QueryTokensByModel,
+			SQL: mustSQL("sql/landing/tokens_by_model.sql"),
+			Params: []Param{
+				TimeParam("from"),
+				TimeParam("to"),
+				EnumParam("bucket", string(models.BucketWeek), string(models.BucketMonth)),
+			},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  2000,
+		}),
+	}
+}

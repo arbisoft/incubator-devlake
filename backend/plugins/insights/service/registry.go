@@ -23,11 +23,13 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 type ParamKind string
@@ -91,6 +93,7 @@ func (r Result[Row]) WithMeta(meta models.Meta) Response {
 type Runner interface {
 	Spec() Spec
 	Empty() Response
+	Columns() []string
 	Run(ctx context.Context, reader *gorm.DB, args BoundArgs) (Response, errors.Error)
 }
 
@@ -99,6 +102,18 @@ type queryRunner[Row any] struct{ spec Spec }
 func DefineQuery[Row any](spec Spec) Runner { return queryRunner[Row]{spec: spec} }
 
 func (q queryRunner[Row]) Spec() Spec { return q.spec }
+
+func (q queryRunner[Row]) Columns() []string {
+	parsed, err := schema.Parse(new(Row), &sync.Map{}, schema.NamingStrategy{})
+	if err != nil {
+		return []string{}
+	}
+	columns := make([]string, 0, len(parsed.Fields))
+	for _, field := range parsed.Fields {
+		columns = append(columns, field.DBName)
+	}
+	return columns
+}
 
 func (q queryRunner[Row]) Empty() Response { return Result[Row]{Rows: []Row{}} }
 
