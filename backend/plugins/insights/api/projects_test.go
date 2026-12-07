@@ -26,6 +26,7 @@ import (
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/apache/incubator-devlake/plugins/insights/service"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,6 +35,18 @@ type fakeService struct {
 	err      errors.Error
 	gotUser  *common.User
 	calls    int
+
+	queryResp service.Response
+	gotReq    models.QueryRequest
+	queryUser *common.User
+	queryCall int
+}
+
+func (f *fakeService) RunQuery(_ context.Context, user *common.User, req models.QueryRequest) (service.Response, errors.Error) {
+	f.queryCall++
+	f.queryUser = user
+	f.gotReq = req
+	return f.queryResp, f.err
 }
 
 func (f *fakeService) ListProjects(_ context.Context, user *common.User) ([]models.ProjectSummary, errors.Error) {

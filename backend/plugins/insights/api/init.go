@@ -28,20 +28,34 @@ import (
 	"github.com/apache/incubator-devlake/plugins/insights/service"
 )
 
-const accessEnabledKey = "AUTH_ACCESS_ENABLED"
+const (
+	accessEnabledKey = "AUTH_ACCESS_ENABLED"
+	cacheMaxEntries  = 500
+)
 
 type insightsService interface {
 	ListProjects(ctx context.Context, user *common.User) ([]models.ProjectSummary, errors.Error)
+	RunQuery(ctx context.Context, user *common.User, req models.QueryRequest) (service.Response, errors.Error)
 }
 
 var svc insightsService
 
 func Init(basicRes corecontext.BasicRes) errors.Error {
-	enabled := basicRes.GetConfigReader().GetBool(accessEnabledKey)
+	cfg := basicRes.GetConfigReader()
+	reader, err := service.OpenReader(cfg)
+	if err != nil {
+		return err
+	}
+	registry, err := service.NewRegistry(service.DefaultQueries()...)
+	if err != nil {
+		return err
+	}
 	built, err := service.NewInsights(service.Deps{
-		Scope:  service.NewMappingScope(basicRes.GetDal(), enabled),
-		Logger: basicRes.GetLogger(),
-		Now:    time.Now,
+		Scope:    service.NewMappingScope(basicRes.GetDal(), cfg.GetBool(accessEnabledKey)),
+		Reader:   reader,
+		Registry: registry,
+		Cache:    service.NewCache(time.Now, cacheMaxEntries),
+		Now:      time.Now,
 	})
 	if err != nil {
 		return err

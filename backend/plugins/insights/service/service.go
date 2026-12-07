@@ -19,40 +19,54 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
-	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"gorm.io/gorm"
 )
 
 type Deps struct {
-	Scope  ProjectScope
-	Reader *gorm.DB
-	Logger log.Logger
-	Now    func() time.Time
+	Scope    ProjectScope
+	Reader   *gorm.DB
+	Registry *Registry
+	Cache    *Cache
+	Now      func() time.Time
 }
 
 type Insights struct {
-	scope  ProjectScope
-	reader *gorm.DB
-	logger log.Logger
-	now    func() time.Time
+	scope    ProjectScope
+	reader   *gorm.DB
+	registry *Registry
+	cache    *Cache
+	now      func() time.Time
 }
 
 func NewInsights(deps Deps) (*Insights, errors.Error) {
 	if deps.Scope == nil {
 		return nil, errors.Default.New("insights scope is required")
 	}
-	if deps.Logger == nil {
-		return nil, errors.Default.New("insights logger is required")
+	if deps.Reader == nil {
+		return nil, errors.Default.New("insights reader is required")
+	}
+	if deps.Registry == nil {
+		return nil, errors.Default.New("insights registry is required")
+	}
+	if deps.Cache == nil {
+		return nil, errors.Default.New("insights cache is required")
 	}
 	if deps.Now == nil {
 		return nil, errors.Default.New("insights clock is required")
 	}
-	return &Insights{scope: deps.Scope, reader: deps.Reader, logger: deps.Logger, now: deps.Now}, nil
+	return &Insights{
+		scope:    deps.Scope,
+		reader:   deps.Reader,
+		registry: deps.Registry,
+		cache:    deps.Cache,
+		now:      deps.Now,
+	}, nil
 }
 
 func (s *Insights) ListProjects(ctx context.Context, user *common.User) ([]models.ProjectSummary, errors.Error) {
@@ -65,4 +79,40 @@ func (s *Insights) ListProjects(ctx context.Context, user *common.User) ([]model
 		projects = append(projects, models.ProjectSummary{Name: name})
 	}
 	return projects, nil
+}
+
+func (s *Insights) RunQuery(ctx context.Context, user *common.User, req models.QueryRequest) (Response, errors.Error) {
+	runner, ok := s.registry.Get(req.Query)
+	if !ok {
+		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
+	}
+	allowed, err := s.scope.Allowed(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	projects := resolveProjects(allowed, req.Projects)
+	spec := runner.Spec()
+	args, err := Bind(spec, req.Params, projects)
+	if err != nil {
+		return nil, err
+	}
+	if len(projects) == 0 {
+		return runner.Empty(), nil
+	}
+	if cached, hit := s.cache.Get(args.Key()); hit {
+		meta := cached.ResultMeta()
+		meta.Cached = true
+		meta.TookMs = 0
+		return cached.WithMeta(meta), nil
+	}
+	start := s.now()
+	resp, err := runner.Run(ctx, s.reader, args)
+	if err != nil {
+		return nil, err
+	}
+	meta := resp.ResultMeta()
+	meta.TookMs = s.now().Sub(start).Milliseconds()
+	resp = resp.WithMeta(meta)
+	s.cache.Set(args.Key(), resp, spec.CacheTTL)
+	return resp, nil
 }

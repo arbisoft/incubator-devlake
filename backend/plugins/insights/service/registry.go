@@ -1,0 +1,227 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"gorm.io/gorm"
+)
+
+type ParamKind string
+
+const (
+	ParamTime ParamKind = "time"
+	ParamEnum ParamKind = "enum"
+	ParamInt  ParamKind = "int"
+)
+
+type Param struct {
+	Name     string
+	Kind     ParamKind
+	Allowed  []string // enum values
+	Min, Max int64    // int bounds, inclusive
+}
+
+func TimeParam(name string) Param { return Param{Name: name, Kind: ParamTime} }
+
+func EnumParam(name string, allowed ...string) Param {
+	return Param{Name: name, Kind: ParamEnum, Allowed: allowed}
+}
+
+func IntParam(name string, min, max int64) Param {
+	return Param{Name: name, Kind: ParamInt, Min: min, Max: max}
+}
+
+const (
+	projectsParam  = "projects"
+	defaultTimeout = 10 * time.Second
+)
+
+var namedParamPattern = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*)`)
+
+type Spec struct {
+	ID       models.QueryID
+	SQL      string
+	Params   []Param
+	CacheTTL time.Duration // 0 = not cached
+	MaxRows  int
+	Timeout  time.Duration // 0 = defaultTimeout
+}
+
+type Response interface {
+	ResultMeta() models.Meta
+	WithMeta(meta models.Meta) Response
+}
+
+type Result[Row any] struct {
+	Rows []Row       `json:"rows"`
+	Meta models.Meta `json:"meta"`
+}
+
+func (r Result[Row]) ResultMeta() models.Meta { return r.Meta }
+
+func (r Result[Row]) WithMeta(meta models.Meta) Response {
+	r.Meta = meta
+	return r
+}
+
+type Runner interface {
+	Spec() Spec
+	Empty() Response
+	Run(ctx context.Context, reader *gorm.DB, args BoundArgs) (Response, errors.Error)
+}
+
+type queryRunner[Row any] struct{ spec Spec }
+
+func DefineQuery[Row any](spec Spec) Runner { return queryRunner[Row]{spec: spec} }
+
+func (q queryRunner[Row]) Spec() Spec { return q.spec }
+
+func (q queryRunner[Row]) Empty() Response { return Result[Row]{Rows: []Row{}} }
+
+func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, args BoundArgs) (Response, errors.Error) {
+	limit := q.spec.Timeout
+	if limit == 0 {
+		limit = defaultTimeout
+	}
+	rows := make([]Row, 0)
+	truncated := false
+	err := ReadOnlyTx(ctx, reader, limit, func(tx *gorm.DB) error {
+		cursor, err := tx.Raw(q.spec.SQL, args.Named()...).Rows()
+		if err != nil {
+			return err
+		}
+		defer cursor.Close()
+		for cursor.Next() {
+			if len(rows) == q.spec.MaxRows {
+				truncated = true
+				break
+			}
+			var row Row
+			if err := tx.ScanRows(cursor, &row); err != nil {
+				return err
+			}
+			rows = append(rows, row)
+		}
+		return cursor.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return Result[Row]{Rows: rows, Meta: models.Meta{Truncated: truncated}}, nil
+}
+
+type Registry struct {
+	runners map[models.QueryID]Runner
+}
+
+func NewRegistry(runners ...Runner) (*Registry, errors.Error) {
+	registry := &Registry{runners: make(map[models.QueryID]Runner, len(runners))}
+	for _, runner := range runners {
+		spec := runner.Spec()
+		if reason := validateSpec(spec); reason != "" {
+			return nil, errors.Default.New(fmt.Sprintf("query %s: %s", spec.ID, reason))
+		}
+		if _, exists := registry.runners[spec.ID]; exists {
+			return nil, errors.Default.New(fmt.Sprintf("query %s: registered twice", spec.ID))
+		}
+		registry.runners[spec.ID] = runner
+	}
+	return registry, nil
+}
+
+func (r *Registry) Get(id models.QueryID) (Runner, bool) {
+	runner, ok := r.runners[id]
+	return runner, ok
+}
+
+func (r *Registry) All() []Runner {
+	all := make([]Runner, 0, len(r.runners))
+	for _, runner := range r.runners {
+		all = append(all, runner)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].Spec().ID < all[j].Spec().ID })
+	return all
+}
+
+func validateSpec(spec Spec) string {
+	if spec.ID == "" {
+		return "id is empty"
+	}
+	if spec.MaxRows <= 0 {
+		return "max rows must be positive"
+	}
+	if spec.Timeout < 0 || spec.CacheTTL < 0 {
+		return "timeout and cache ttl must not be negative"
+	}
+	head := strings.ToUpper(strings.TrimSpace(spec.SQL))
+	if !strings.HasPrefix(head, "SELECT") && !strings.HasPrefix(head, "WITH") {
+		return "sql must start with SELECT or WITH"
+	}
+	if strings.Contains(spec.SQL, ";") {
+		return "sql must not contain a semicolon"
+	}
+	declared, reason := declaredNames(spec.Params)
+	if reason != "" {
+		return reason
+	}
+	used := make(map[string]struct{})
+	for _, match := range namedParamPattern.FindAllStringSubmatch(spec.SQL, -1) {
+		used[match[1]] = struct{}{}
+	}
+	declared[projectsParam] = struct{}{}
+	for name := range used {
+		if _, ok := declared[name]; !ok {
+			return fmt.Sprintf("sql uses undeclared parameter @%s", name)
+		}
+	}
+	for name := range declared {
+		if _, ok := used[name]; !ok {
+			return fmt.Sprintf("sql never uses parameter @%s", name)
+		}
+	}
+	return ""
+}
+
+func declaredNames(params []Param) (map[string]struct{}, string) {
+	names := make(map[string]struct{}, len(params)+1)
+	for _, param := range params {
+		if param.Name == projectsParam {
+			return nil, "parameter name projects is reserved"
+		}
+		if _, dup := names[param.Name]; dup {
+			return nil, fmt.Sprintf("parameter %s is declared twice", param.Name)
+		}
+		names[param.Name] = struct{}{}
+		if param.Kind == ParamEnum && len(param.Allowed) == 0 {
+			return nil, fmt.Sprintf("enum parameter %s has no allowed values", param.Name)
+		}
+		if param.Kind == ParamInt && param.Min > param.Max {
+			return nil, fmt.Sprintf("int parameter %s has min above max", param.Name)
+		}
+	}
+	return names, ""
+}

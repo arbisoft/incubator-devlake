@@ -1,0 +1,109 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"testing"
+
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
+)
+
+type stubRow struct {
+	N int64 `gorm:"column:n"`
+}
+
+func validSpec() Spec {
+	return Spec{ID: "test.valid", SQL: "SELECT 1 AS n WHERE 1 IN @projects", MaxRows: 5}
+}
+
+func TestNewRegistryRejects(t *testing.T) {
+	mutate := func(fn func(s *Spec)) Spec {
+		s := validSpec()
+		fn(&s)
+		return s
+	}
+	cases := []struct {
+		name  string
+		specs []Spec
+	}{
+		{"update statement", []Spec{mutate(func(s *Spec) { s.SQL = "UPDATE projects SET name = @projects" })}},
+		{"semicolon", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects;" })}},
+		{"no projects param", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1" })}},
+		{"undeclared param", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects AND 2 = @other" })}},
+		{"declared param unused", []Spec{mutate(func(s *Spec) { s.Params = []Param{TimeParam("from")} })}},
+		{"duplicate id", []Spec{validSpec(), validSpec()}},
+		{"zero max rows", []Spec{mutate(func(s *Spec) { s.MaxRows = 0 })}},
+		{"param named projects", []Spec{mutate(func(s *Spec) { s.Params = []Param{TimeParam("projects")} })}},
+		{"empty id", []Spec{mutate(func(s *Spec) { s.ID = "" })}},
+		{"negative timeout", []Spec{mutate(func(s *Spec) { s.Timeout = -1 })}},
+		{"negative ttl", []Spec{mutate(func(s *Spec) { s.CacheTTL = -1 })}},
+		{"enum without values", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @e = 1"
+			s.Params = []Param{EnumParam("e")}
+		})}},
+		{"int with inverted bounds", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @n = 1"
+			s.Params = []Param{IntParam("n", 5, 1)}
+		})}},
+		{"duplicate param names", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @n = 1"
+			s.Params = []Param{IntParam("n", 1, 5), IntParam("n", 1, 5)}
+		})}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runners := make([]Runner, 0, len(tc.specs))
+			for _, spec := range tc.specs {
+				runners = append(runners, DefineQuery[stubRow](spec))
+			}
+			registry, err := NewRegistry(runners...)
+			require.Error(t, err)
+			require.Nil(t, registry)
+		})
+	}
+}
+
+func TestNewRegistryAccepts(t *testing.T) {
+	spec := validSpec()
+	spec.SQL = "\n  with x AS (SELECT 1 AS n) SELECT n FROM x WHERE n IN @projects"
+	registry, err := NewRegistry(DefineQuery[stubRow](spec))
+	require.NoError(t, err)
+	runner, ok := registry.Get("test.valid")
+	require.True(t, ok)
+	require.Equal(t, models.QueryID("test.valid"), runner.Spec().ID)
+	require.Len(t, registry.All(), 1)
+}
+
+func TestRegistryAllIsSorted(t *testing.T) {
+	b, a := validSpec(), validSpec()
+	b.ID, a.ID = "b.query", "a.query"
+	registry, err := NewRegistry(DefineQuery[stubRow](b), DefineQuery[stubRow](a))
+	require.NoError(t, err)
+	all := registry.All()
+	require.Equal(t, models.QueryID("a.query"), all[0].Spec().ID)
+	require.Equal(t, models.QueryID("b.query"), all[1].Spec().ID)
+}
+
+func TestResultMeta(t *testing.T) {
+	result := Result[stubRow]{Rows: []stubRow{{N: 1}}}
+	changed := result.WithMeta(models.Meta{Cached: true, TookMs: 7})
+	require.Equal(t, models.Meta{}, result.ResultMeta())
+	require.Equal(t, models.Meta{Cached: true, TookMs: 7}, changed.ResultMeta())
+	require.Equal(t, result.Rows, changed.(Result[stubRow]).Rows)
+}

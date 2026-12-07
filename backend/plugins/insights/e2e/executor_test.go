@@ -1,0 +1,115 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/errors"
+	coremodels "github.com/apache/incubator-devlake/core/models"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/apache/incubator-devlake/plugins/insights/service"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+type countRow struct {
+	N int64 `gorm:"column:n"`
+}
+
+type nameRow struct {
+	Name string `gorm:"column:name"`
+}
+
+func (w *world) reader() *gorm.DB {
+	reader, err := service.OpenReader(w.tester.Cfg)
+	require.NoError(w.t, err)
+	return reader
+}
+
+func (w *world) seedNamedProjects(names ...string) {
+	for _, name := range names {
+		require.NoError(w.t, w.tester.Dal.Create(&coremodels.Project{BaseProject: coremodels.BaseProject{Name: name}}))
+	}
+}
+
+func bindProjects(t *testing.T, spec service.Spec, projects ...string) service.BoundArgs {
+	args, err := service.Bind(spec, nil, projects)
+	require.NoError(t, err)
+	return args
+}
+
+func TestReadOnlyTxRefusesWrites(t *testing.T) {
+	w := newWorld(t)
+	err := service.ReadOnlyTx(context.Background(), w.reader(), time.Second, func(tx *gorm.DB) error {
+		return tx.Exec("INSERT INTO projects (name) VALUES ('should-not-exist')").Error
+	})
+	require.Error(t, err)
+	n, countErr := w.tester.Dal.Count(dal.From(&coremodels.Project{}), dal.Where("name = ?", "should-not-exist"))
+	require.NoError(t, countErr)
+	require.Zero(t, n)
+}
+
+func TestQueryTimeLimit(t *testing.T) {
+	w := newWorld(t)
+	spec := service.Spec{
+		ID:      "test.slow",
+		SQL:     "SELECT COUNT(*) AS n FROM information_schema.columns a, information_schema.columns b, information_schema.columns c WHERE 'x' IN @projects",
+		MaxRows: 10,
+		Timeout: 300 * time.Millisecond,
+	}
+	runner := service.DefineQuery[countRow](spec)
+	started := time.Now()
+	_, err := runner.Run(context.Background(), w.reader(), bindProjects(t, spec, "x"))
+	require.Error(t, err)
+	require.Equal(t, errors.Timeout.GetHttpCode(), err.GetType().GetHttpCode())
+	require.Less(t, time.Since(started), 4*time.Second)
+}
+
+func TestQueryRowCap(t *testing.T) {
+	w := newWorld(t)
+	w.seedNamedProjects("Alpha", "Beta", "Gamma")
+	cases := []struct {
+		name      string
+		maxRows   int
+		wantRows  int
+		truncated bool
+	}{
+		{"cap below row count truncates", 2, 2, true},
+		{"cap at row count does not", 3, 3, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := service.Spec{
+				ID:      models.QueryID("test.cap"),
+				SQL:     "SELECT name FROM projects WHERE name IN @projects ORDER BY name",
+				MaxRows: tc.maxRows,
+			}
+			runner := service.DefineQuery[nameRow](spec)
+			resp, err := runner.Run(context.Background(), w.reader(), bindProjects(t, spec, "Alpha", "Beta", "Gamma"))
+			require.NoError(t, err)
+			result, ok := resp.(service.Result[nameRow])
+			require.True(t, ok)
+			require.Len(t, result.Rows, tc.wantRows)
+			require.Equal(t, tc.truncated, result.Meta.Truncated)
+		})
+	}
+}
