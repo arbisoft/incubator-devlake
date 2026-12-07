@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
@@ -752,4 +753,129 @@ func TestLiveRepositoryRowsJoinAnExistingUserDay(t *testing.T) {
 	require.Equal(t, added, rows[0].LinesAdded+rows[1].LinesAdded)
 	require.Positive(t, rows[0].NumSessions)
 	require.Positive(t, rows[1].NumSessions)
+}
+
+func TestReplayCompletesWhenEveryStepOutlastsTheLease(t *testing.T) {
+	w := newWorld(t)
+	fixture, _, _ := w.reboundBase()
+	before := []facts{w.factsOf(fixture.a.ID), w.factsOf(fixture.b.ID), w.factsOf(fixture.c.ID)}
+
+	newestMetrics := func() models.OtelReplayRequest {
+		requests := snapshot[models.OtelReplayRequest](w, "id", "kind = ?", models.OtelReplayKindMetrics)
+		require.NotEmpty(t, requests)
+		return requests[len(requests)-1]
+	}
+
+	_, err := service.CreateOtelReplay(e2eUser, &service.OtelReplayInput{OtelReplayRange: w.replayDates(-2, -1)})
+	require.NoError(t, err)
+	w.drainNow()
+	want := newestMetrics().ReplayedBatches
+	require.Positive(t, want)
+
+	_, err = service.CreateOtelReplay(e2eUser, &service.OtelReplayInput{OtelReplayRange: w.replayDates(-2, -1)})
+	require.NoError(t, err)
+	current := time.Now().UTC()
+	clock := func() time.Time {
+		current = current.Add(31 * time.Second)
+		return current
+	}
+	require.NoError(t, w.drainer.DrainWithClock(clock))
+
+	w.requireReplaysCompleted()
+	require.Equal(t, want, newestMetrics().ReplayedBatches)
+	require.Equal(t, before, []facts{w.factsOf(fixture.a.ID), w.factsOf(fixture.b.ID), w.factsOf(fixture.c.ID)})
+}
+
+func TestCancelReplayStopsPendingRequestsAndIsAudited(t *testing.T) {
+	w := newWorld(t)
+	fixture, _, _ := w.reboundBase()
+	before := []facts{w.factsOf(fixture.a.ID), w.factsOf(fixture.b.ID), w.factsOf(fixture.c.ID)}
+	existing := w.count(&models.OtelReplayRequest{}, "1 = 1")
+
+	queue, err := service.CreateOtelReplay(e2eUser, &service.OtelReplayInput{OtelReplayRange: w.replayDates(-2, -1)})
+	require.NoError(t, err)
+	require.NotEmpty(t, queue.Queued)
+	for _, queued := range queue.Queued {
+		view, err := service.CancelOtelReplay(e2eUser, queued.Id)
+		require.NoError(t, err)
+		require.Equal(t, service.OtelReplayStateFailed, view.State)
+		require.NotNil(t, view.ErrorMessage)
+		require.Equal(t, "Cancelled by e2e@example.com.", *view.ErrorMessage)
+	}
+	w.drainNow()
+
+	require.Equal(t, before, []facts{w.factsOf(fixture.a.ID), w.factsOf(fixture.b.ID), w.factsOf(fixture.c.ID)})
+	for _, queued := range queue.Queued {
+		rows := snapshot[models.OtelReplayRequest](w, "id", "id = ?", queued.Id)
+		require.Len(t, rows, 1)
+		require.Equal(t, models.OtelReplayRequestStatusFailed, rows[0].Status)
+		require.Nil(t, rows[0].LeaseOwner)
+		require.NotNil(t, rows[0].CompletedAt)
+		require.Zero(t, rows[0].ReplayedBatches)
+	}
+	require.Equal(t, existing+int64(len(queue.Queued)), w.count(&models.OtelReplayRequest{}, "1 = 1"))
+	require.EqualValues(t, len(queue.Queued), w.count(&models.OtelAuditEvent{}, "action = ?", models.OtelAuditActionReplayCancelled))
+}
+
+func TestCancelReplayRejectsFinishedAndUnknownRequests(t *testing.T) {
+	w := newWorld(t)
+	w.reboundBase()
+	completed := snapshot[models.OtelReplayRequest](w, "id", "status = ?", models.OtelReplayRequestStatusCompleted)
+	require.NotEmpty(t, completed)
+
+	_, err := service.CancelOtelReplay(e2eUser, completed[0].ID)
+	require.Error(t, err)
+	require.Equal(t, errors.Conflict, err.GetType())
+	require.Equal(t, service.OtelErrorReplayFinished, err.GetData())
+
+	_, err = service.CancelOtelReplay(e2eUser, 999999)
+	require.Error(t, err)
+	require.Equal(t, errors.NotFound, err.GetType())
+
+	require.Equal(t, completed[:1], snapshot[models.OtelReplayRequest](w, "id", "id = ?", completed[0].ID))
+	require.Zero(t, w.count(&models.OtelAuditEvent{}, "action = ?", models.OtelAuditActionReplayCancelled))
+}
+
+func TestCancelReplayReleasesAProcessingRequest(t *testing.T) {
+	w := newWorld(t)
+	w.reboundBase()
+	_, err := service.CreateOtelReplay(e2eUser, &service.OtelReplayInput{OtelReplayRange: w.replayDates(-2, -1)})
+	require.NoError(t, err)
+	pending := snapshot[models.OtelReplayRequest](w, "id", "status = ? AND kind = ?", models.OtelReplayRequestStatusPending, models.OtelReplayKindMetrics)
+	require.Len(t, pending, 1)
+	id := pending[0].ID
+
+	require.NoError(t, w.tester.Dal.UpdateColumns(&models.OtelReplayRequest{}, []dal.DalSet{
+		{ColumnName: "status", Value: models.OtelReplayRequestStatusProcessing},
+		{ColumnName: "lease_owner", Value: "dead-worker"},
+		{ColumnName: "lease_until", Value: time.Now().UTC().Add(time.Minute)},
+	}, dal.Where("id = ?", id)))
+
+	view, err := service.CancelOtelReplay(e2eUser, id)
+	require.NoError(t, err)
+	require.Equal(t, service.OtelReplayStateFailed, view.State)
+	w.drainAfterMidnight()
+
+	rows := snapshot[models.OtelReplayRequest](w, "id", "id = ?", id)
+	require.Len(t, rows, 1)
+	require.Equal(t, models.OtelReplayRequestStatusFailed, rows[0].Status)
+	require.Nil(t, rows[0].LeaseOwner)
+	require.Zero(t, rows[0].ReplayedBatches)
+}
+
+func TestLiveConversionCommitsWhenEveryBatchOutlastsItsLease(t *testing.T) {
+	w := newWorld(t)
+	fixture := w.seedBase(w.day(-3))
+	w.seedLogBatches(baseLayout, w.day(-2), w.day(-1), w.today)
+	current := time.Now().UTC()
+	clock := func() time.Time {
+		current = current.Add(31 * time.Second)
+		return current
+	}
+	require.NoError(t, w.drainer.DrainWithClock(clock))
+
+	require.Zero(t, w.count(&models.OtelMetricBatch{}, "status <> ? OR attempt_count <> 1", models.OtelBatchStatusProcessed))
+	require.Zero(t, w.count(&models.OtelLogBatch{}, "status <> ? OR attempt_count <> 1", models.OtelBatchStatusProcessed))
+	requireFilled(t, w.factsOf(fixture.b.ID))
+	require.NotEmpty(t, w.logFactsOf(fixture.b.ID, orgB).Prompt)
 }

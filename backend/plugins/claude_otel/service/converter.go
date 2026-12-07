@@ -76,7 +76,12 @@ func NewConverterDrainer() *ConverterDrainer {
 }
 
 func (d *ConverterDrainer) Drain(now time.Time) errors.Error {
-	d.converter.now = func() time.Time { return now }
+	return d.DrainWithClock(func() time.Time { return now })
+}
+
+// DrainWithClock converts until idle, reading time from now on every call.
+func (d *ConverterDrainer) DrainWithClock(now func() time.Time) errors.Error {
+	d.converter.now = now
 	leader, err := d.converter.acquireLease()
 	if err != nil {
 		return err

@@ -17,17 +17,20 @@
  */
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { message } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
-import { OTEL_REPLAY_KIND, OTEL_REPLAY_STATE, type OtelReplay } from '@/api/otel';
+import { OTEL_ERROR_CODE, OTEL_REPLAY_KIND, OTEL_REPLAY_STATE, type OtelReplay } from '@/api/otel';
 import { COMMON_COPY } from '@/ui';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
-import { REPLAY_COPY } from './replay-constants';
+import { silenceFeedback } from './components/__tests__/modal-test-utils';
+import { CANCELLABLE_REPLAY_STATES, REPLAY_COPY } from './replay-constants';
 import { OtelReplays } from './replays';
+import { formatReplayName } from './utils';
 
-vi.mock('@/api', () => ({ default: { otel: { listReplays: vi.fn(), createReplay: vi.fn() } } }));
+vi.mock('@/api', () => ({ default: { otel: { listReplays: vi.fn(), createReplay: vi.fn(), cancelReplay: vi.fn() } } }));
 
 const otel = vi.mocked(API.otel);
 
@@ -47,6 +50,8 @@ const replay = (overrides: Partial<OtelReplay>): OtelReplay => ({
   ...overrides,
 });
 
+const cancelLabel = (replay: OtelReplay) => REPLAY_COPY.cancelFor(formatReplayName(replay));
+
 const MULTI_DAY_RANGE = '2026-10-01 – 2026-10-19';
 
 const ROWS = [
@@ -62,7 +67,7 @@ const ROWS = [
 ];
 
 describe('OtelReplays', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(silenceFeedback);
 
   it('lists rebuild requests with state, kind, inclusive days and the error in a fixed layout', async () => {
     otel.listReplays.mockResolvedValue({ replays: ROWS, count: ROWS.length });
@@ -111,5 +116,82 @@ describe('OtelReplays', () => {
 
     expect(await screen.findByText(MULTI_DAY_RANGE)).toBeTruthy();
     expect(otel.listReplays).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers Cancel only on pending, waiting and processing rebuilds', async () => {
+    const rows = [
+      replay({
+        id: 11,
+        state: OTEL_REPLAY_STATE.PENDING,
+        rangeStart: '2026-10-11T00:00:00Z',
+        rangeEnd: '2026-10-12T00:00:00Z',
+      }),
+      replay({
+        id: 12,
+        state: OTEL_REPLAY_STATE.WAITING,
+        rangeStart: '2026-10-12T00:00:00Z',
+        rangeEnd: '2026-10-13T00:00:00Z',
+      }),
+      replay({
+        id: 13,
+        state: OTEL_REPLAY_STATE.PROCESSING,
+        rangeStart: '2026-10-13T00:00:00Z',
+        rangeEnd: '2026-10-14T00:00:00Z',
+      }),
+      replay({
+        id: 14,
+        state: OTEL_REPLAY_STATE.COMPLETED,
+        rangeStart: '2026-10-14T00:00:00Z',
+        rangeEnd: '2026-10-15T00:00:00Z',
+      }),
+      replay({
+        id: 15,
+        state: OTEL_REPLAY_STATE.FAILED,
+        rangeStart: '2026-10-15T00:00:00Z',
+        rangeEnd: '2026-10-16T00:00:00Z',
+      }),
+    ];
+    otel.listReplays.mockResolvedValue({ replays: rows, count: rows.length });
+    renderWithTheme(<OtelReplays version={0} />);
+    await screen.findByText('2026-10-11');
+
+    rows.forEach((row) => {
+      const expected = CANCELLABLE_REPLAY_STATES.includes(row.state) ? 1 : 0;
+      expect(screen.queryAllByRole('button', { name: cancelLabel(row) })).toHaveLength(expected);
+    });
+  });
+
+  it('cancels a rebuild after confirming and refreshes the list', async () => {
+    const target = replay({ id: 7 });
+    const name = formatReplayName(target);
+    otel.listReplays.mockResolvedValue({ replays: [target], count: 1 });
+    otel.cancelReplay.mockResolvedValue({ ...target, state: OTEL_REPLAY_STATE.FAILED });
+    renderWithTheme(<OtelReplays version={0} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: cancelLabel(target) }));
+    expect(await screen.findByRole('dialog', { name: REPLAY_COPY.cancelConfirm.title(name) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: REPLAY_COPY.keepRebuild })).toBeTruthy();
+    const listCalls = otel.listReplays.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: REPLAY_COPY.cancelConfirm.confirm }));
+
+    await waitFor(() => expect(otel.cancelReplay).toHaveBeenCalledWith(target.id));
+    await waitFor(() => expect(message.success).toHaveBeenCalledWith(REPLAY_COPY.cancelled(name)));
+    await waitFor(() => expect(otel.listReplays.mock.calls.length).toBeGreaterThan(listCalls));
+  });
+
+  it('keeps the confirm open with the mapped message when the rebuild already finished', async () => {
+    const target = replay({ id: 8 });
+    const name = formatReplayName(target);
+    otel.listReplays.mockResolvedValue({ replays: [target], count: 1 });
+    otel.cancelReplay.mockRejectedValue({
+      response: { status: 409, data: { code: OTEL_ERROR_CODE.REPLAY_FINISHED, message: 'finished' } },
+    });
+    renderWithTheme(<OtelReplays version={0} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: cancelLabel(target) }));
+    fireEvent.click(await screen.findByRole('button', { name: REPLAY_COPY.cancelConfirm.confirm }));
+
+    await waitFor(() => expect(message.error).toHaveBeenCalledWith(REPLAY_COPY.errors.cancelFinished));
+    expect(screen.getByRole('dialog', { name: REPLAY_COPY.cancelConfirm.title(name) })).toBeTruthy();
   });
 });

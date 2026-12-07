@@ -21,15 +21,24 @@ import { Button } from 'antd';
 import { useMemo, useState } from 'react';
 
 import API from '@/api';
+import type { OtelReplay } from '@/api/otel';
 import { useAutoRefresh } from '@/hooks';
-import { DataTable, EMPTY_STATE_SIZE, SectionCard, buildListEmpty, useRefreshVersion } from '@/ui';
+import { ConfirmModal, DataTable, EMPTY_STATE_SIZE, SectionCard, buildListEmpty, useRefreshVersion } from '@/ui';
 
 import { ReplayModal } from './components';
+import { useConfirmedMutation } from './components/use-confirmed-mutation';
 import { OTEL_POLL } from './constants';
 import { getReplayColumns } from './replay-columns';
 import { REPLAY_COPY } from './replay-constants';
 import type { OtelReplaysProps } from './types';
 import { usePageState } from './use-page-state';
+import { formatReplayName, getOtelCancelReplayError } from './utils';
+
+const resolve = (replay: OtelReplay) => ({ config: REPLAY_COPY.cancelConfirm, name: formatReplayName(replay) });
+
+const request = (replay: OtelReplay) => API.otel.cancelReplay(replay.id);
+
+const formatSuccess = (replay: OtelReplay) => REPLAY_COPY.cancelled(formatReplayName(replay));
 
 export const OtelReplays = ({ version }: OtelReplaysProps) => {
   const { page, pageSize, paginationFor } = usePageState();
@@ -40,7 +49,14 @@ export const OtelReplays = ({ version }: OtelReplaysProps) => {
     [version, localVersion, page, pageSize],
     OTEL_POLL,
   );
-  const columns = useMemo(() => getReplayColumns(), []);
+  const { request: confirmCancel, confirmProps } = useConfirmedMutation({
+    resolve,
+    request,
+    formatError: getOtelCancelReplayError,
+    formatSuccess,
+    onSuccess: refresh,
+  });
+  const columns = useMemo(() => getReplayColumns(confirmCancel), [confirmCancel]);
   const failed = data === undefined && error !== undefined;
   const empty = buildListEmpty({
     failed,
@@ -72,6 +88,7 @@ export const OtelReplays = ({ version }: OtelReplaysProps) => {
           empty={{ ...empty, ...(failed && { title: REPLAY_COPY.unavailable }), size: EMPTY_STATE_SIZE.SECTION }}
         />
       </SectionCard>
+      <ConfirmModal {...confirmProps} cancelLabel={REPLAY_COPY.keepRebuild} />
       <ReplayModal open={open} onClose={() => setOpen(false)} onQueued={refresh} />
     </>
   );

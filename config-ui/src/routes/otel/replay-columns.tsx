@@ -16,18 +16,18 @@
  *
  */
 
-import { Typography, type TableColumnsType } from 'antd';
+import { Button, Tooltip, Typography, type TableColumnsType } from 'antd';
 
 import type { OtelReplay } from '@/api/otel';
 import { LAYOUT } from '@/theme/scales';
 import { IdentityCell, STATUS_BADGE_VARIANT, StatusBadge, formatDateTime } from '@/ui';
 import { COMMON_COPY } from '@/ui/constants';
 
-import { REPLAY_COLUMN, REPLAY_COPY } from './replay-constants';
+import { CANCELLABLE_REPLAY_STATES, REPLAY_COLUMN, REPLAY_COPY } from './replay-constants';
 import { REPLAY_STATE_TONE } from './tones';
-import { formatReplayDays } from './utils';
+import { formatReplayDays, formatReplayName } from './utils';
 
-export const getReplayColumns = (): TableColumnsType<OtelReplay> => [
+export const getReplayColumns = (onCancel: (replay: OtelReplay) => void): TableColumnsType<OtelReplay> => [
   {
     key: REPLAY_COLUMN.REQUESTED,
     title: REPLAY_COPY.columns.requested,
@@ -78,5 +78,22 @@ export const getReplayColumns = (): TableColumnsType<OtelReplay> => [
       ) : (
         COMMON_COPY.emptyValue
       ),
+  },
+  {
+    key: REPLAY_COLUMN.ACTIONS,
+    title: REPLAY_COPY.columns.actions,
+    width: LAYOUT.otelReplayColumnWidth.actions,
+    align: 'right',
+    render: (_, replay) => {
+      if (!CANCELLABLE_REPLAY_STATES.includes(replay.state)) return COMMON_COPY.emptyValue;
+      const label = REPLAY_COPY.cancelFor(formatReplayName(replay));
+      return (
+        <Tooltip title={label}>
+          <Button size="small" danger aria-label={label} onClick={() => onCancel(replay)}>
+            {REPLAY_COPY.cancel}
+          </Button>
+        </Tooltip>
+      );
+    },
   },
 ];
