@@ -1,0 +1,7 @@
+"id","repo_id","name","commit_sha","is_default","ref_type"
+"ref-a-main","repo-a","main","a000000000000000000000000000000000000001",1,"BRANCH"
+"ref-a-fresh","repo-a","fresh","a000000000000000000000000000000000000002",0,"BRANCH"
+"ref-a-stale","repo-a","stale","a000000000000000000000000000000000000003",0,"BRANCH"
+"ref-a-old","repo-a","old","a000000000000000000000000000000000000004",0,"BRANCH"
+"ref-a-orphan","repo-a","orphan","a000000000000000000000000000000000000005",0,"BRANCH"
+"ref-b-stale","repo-b","stale","b000000000000000000000000000000000000001",0,"BRANCH"
