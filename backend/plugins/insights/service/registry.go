@@ -201,7 +201,7 @@ func validateSpec(spec Spec) string {
 			return reason
 		}
 	}
-	return validateSQL(spec.SQL, spec.Params)
+	return validateSQL(spec.SQL, spec.Params, nil)
 }
 
 func validateRange(rule *RangeRule, params []Param) string {
@@ -229,7 +229,7 @@ func validateRange(rule *RangeRule, params []Param) string {
 	return ""
 }
 
-func validateSQL(sqlText string, params []Param) string {
+func validateSQL(sqlText string, params []Param, optional []string) string {
 	head := strings.ToUpper(strings.TrimSpace(sqlText))
 	if !strings.HasPrefix(head, "SELECT") && !strings.HasPrefix(head, "WITH") {
 		return "sql must start with SELECT or WITH"
@@ -252,8 +252,15 @@ func validateSQL(sqlText string, params []Param) string {
 		used[match[1]] = struct{}{}
 	}
 	declared[projectsParam] = struct{}{}
+	allowed := make(map[string]struct{}, len(optional))
+	for _, name := range optional {
+		allowed[name] = struct{}{}
+	}
 	for name := range used {
-		if _, ok := declared[name]; !ok {
+		if _, ok := declared[name]; ok {
+			continue
+		}
+		if _, ok := allowed[name]; !ok {
 			return fmt.Sprintf("sql uses undeclared parameter @%s", name)
 		}
 	}
