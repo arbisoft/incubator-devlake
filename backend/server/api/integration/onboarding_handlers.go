@@ -25,6 +25,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
@@ -40,7 +41,7 @@ const (
 
 // projectAccessGranter is what the handlers need from services.ProjectAccess.
 type projectAccessGranter interface {
-	Map(projectName, email, name, role, actor string) (*services.ProjectUserMapping, errors.Error)
+	Map(projectName, email, name, role, actor string, opts ...repositories.MapOption) (*services.ProjectUserMapping, errors.Error)
 }
 
 // inviteQueuer is what the handlers need from services.InviteSender.

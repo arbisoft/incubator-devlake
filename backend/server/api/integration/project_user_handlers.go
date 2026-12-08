@@ -131,7 +131,8 @@ func (h *ProjectUserHandlers) PostUser(c *gin.Context) {
 		return
 	}
 	projectName := c.Param(ProjectNameParam)
-	mapping, err := h.users.Map(projectName, req.Email, req.Name, access.RoleViewer, principal.Email)
+	// The users row is shared by every project, so an Editor names only a person who is new.
+	mapping, err := h.users.Map(projectName, req.Email, req.Name, access.RoleViewer, principal.Email, repositories.KeepExistingName())
 	if err != nil {
 		outputError(c, err)
 		return

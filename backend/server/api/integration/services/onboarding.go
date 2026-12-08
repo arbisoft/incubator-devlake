@@ -58,7 +58,7 @@ type projectFinder interface {
 // accessStore is what ProjectAccess needs. repositories.Onboarding satisfies it.
 type accessStore interface {
 	projectFinder
-	MapUser(email, name, projectName, role, actor string) (repositories.UserMapping, errors.Error)
+	MapUser(email, name, projectName, role, actor string, opts ...repositories.MapOption) (repositories.UserMapping, errors.Error)
 }
 
 // inviteStore is what InviteSender reads. repositories.Onboarding satisfies it.
@@ -106,7 +106,7 @@ func NewProjectAccess(store accessStore) (*ProjectAccess, errors.Error) {
 // role is the access role a new user gets (access.RoleEditor or access.RoleViewer); a user who already has a role keeps
 // it. actor is who asked, for the audit event of a new user. A user an administrator blocked is refused with a
 // Forbidden error and nothing changes.
-func (s *ProjectAccess) Map(projectName, email, name, role, actor string) (*ProjectUserMapping, errors.Error) {
+func (s *ProjectAccess) Map(projectName, email, name, role, actor string, opts ...repositories.MapOption) (*ProjectUserMapping, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)
 	if err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ func (s *ProjectAccess) Map(projectName, email, name, role, actor string) (*Proj
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.store.MapUser(email, name, stored, role, actor)
+	result, err := s.store.MapUser(email, name, stored, role, actor, opts...)
 	if err != nil {
 		return nil, err
 	}

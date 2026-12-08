@@ -139,6 +139,9 @@ func TestPostUserAddsANewPersonAsAViewerAndQueuesTheInvite(t *testing.T) {
 	if want := []string{"Payments", "sara@arbisoft.com", "Sara Ahmed", access.RoleViewer, "editor@arbisoft.com"}; !reflect.DeepEqual(users.args, want) {
 		t.Errorf("Map got %q, want %q: a new person is a viewer and the editor is the actor", users.args, want)
 	}
+	if users.options != 1 {
+		t.Errorf("Map got %d options, want KeepExistingName: an Editor must not rename a person every project shares", users.options)
+	}
 	if want := []string{"Payments", "sara@arbisoft.com", "editor@arbisoft.com"}; !reflect.DeepEqual(invites.args, want) {
 		t.Errorf("Send got %q, want %q", invites.args, want)
 	}

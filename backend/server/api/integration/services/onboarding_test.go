@@ -48,6 +48,7 @@ type fakeOnboarding struct {
 	roleFound  bool
 	blocked    bool
 	mapped     []string // email, name, project, role, actor given to MapUser
+	mapOptions int      // how many options MapUser got
 	accessArgs []string // email, project given to HasAccess
 }
 
@@ -64,8 +65,9 @@ func (f *fakeOnboarding) ProjectName(string) (string, bool, errors.Error) {
 	return f.storedProject, f.storedProject != "", f.fail("ProjectName")
 }
 
-func (f *fakeOnboarding) MapUser(email, name, projectName, role, actor string) (repositories.UserMapping, errors.Error) {
+func (f *fakeOnboarding) MapUser(email, name, projectName, role, actor string, opts ...repositories.MapOption) (repositories.UserMapping, errors.Error) {
 	f.mapped = []string{email, name, projectName, role, actor}
+	f.mapOptions = len(opts)
 	return f.mapping, f.fail("MapUser")
 }
 
@@ -471,5 +473,18 @@ func TestOnboardingConstructorsRejectNil(t *testing.T) {
 	}
 	if _, err := NewInviteSender(&fakeOnboarding{}, nil, ""); err == nil {
 		t.Error("NewInviteSender(nil mailer) error = nil, want an error")
+	}
+}
+
+func TestProjectAccessMapPassesItsOptionsToTheStore(t *testing.T) {
+	store := &fakeOnboarding{storedProject: "P"}
+	svc, _ := NewProjectAccess(store)
+
+	if _, err := svc.Map("P", "a@b.com", "Ali", access.RoleViewer, "editor@arbisoft.com", repositories.KeepExistingName()); err != nil {
+		t.Fatalf("Map() error = %v", err)
+	}
+
+	if store.mapOptions != 1 {
+		t.Errorf("MapUser got %d options, want the one Map was given", store.mapOptions)
 	}
 }

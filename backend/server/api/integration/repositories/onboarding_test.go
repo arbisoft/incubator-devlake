@@ -124,6 +124,47 @@ func TestMapUserCommitsTheUserAndTheAccessTogether(t *testing.T) {
 	tx.AssertNotCalled(t, "Rollback")
 }
 
+func TestMapUserRenamesAnExistingUserOnlyWhenAllowed(t *testing.T) {
+	cases := []struct {
+		name       string
+		opts       []MapOption
+		wantRename bool
+	}{
+		{name: "by default", wantRename: true},
+		{name: "with KeepExistingName", opts: []MapOption{KeepExistingName()}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db, tx := &dalmocks.Dal{}, &dalmocks.Transaction{}
+			db.On("Begin").Return(tx)
+			tx.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Run(func(args mock.Arguments) {
+				*args.Get(0).(*access.AccessUser) = access.AccessUser{Email: "boss@arbisoft.com", Role: access.RoleCustomerAdmin, Status: "active"}
+			}).Return(nil)
+			tx.On("All", mock.AnythingOfType("*[]crossdomain.User"), mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+				*args.Get(0).(*[]crossdomain.User) = []crossdomain.User{{Email: "boss@arbisoft.com", Name: "The Boss"}}
+			}).Return(nil)
+			tx.On("UpdateColumn", mock.Anything, "name", mock.Anything, mock.Anything).Return(nil)
+			tx.On("Count", mock.Anything, mock.Anything).Return(int64(1), nil)
+			tx.On("Commit").Return(nil)
+			repo, _ := NewOnboarding(db)
+
+			got, err := repo.MapUser("boss@arbisoft.com", "Someone Else", "Payments", access.RoleViewer, "editor@arbisoft.com", tc.opts...)
+
+			if err != nil {
+				t.Fatalf("MapUser() error = %v", err)
+			}
+			if got.NameUpdated != tc.wantRename {
+				t.Errorf("NameUpdated = %v, want %v", got.NameUpdated, tc.wantRename)
+			}
+			if tc.wantRename {
+				tx.AssertCalled(t, "UpdateColumn", mock.Anything, "name", "Someone Else", mock.Anything)
+			} else {
+				tx.AssertNotCalled(t, "UpdateColumn", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
 func TestMapUserRollsBackTheUserWhenTheAccessFails(t *testing.T) {
 	db, tx := mapUserMocks(errors.Default.New("insert failed"))
 	tx.On("Rollback").Return(nil)

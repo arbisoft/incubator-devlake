@@ -29,6 +29,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
@@ -40,12 +41,14 @@ const (
 
 // fakeAccess records what Map got and returns err or a canned result.
 type fakeAccess struct {
-	args []string
-	err  errors.Error
+	args    []string
+	options int
+	err     errors.Error
 }
 
-func (f *fakeAccess) Map(projectName, email, name, role, actor string) (*services.ProjectUserMapping, errors.Error) {
+func (f *fakeAccess) Map(projectName, email, name, role, actor string, opts ...repositories.MapOption) (*services.ProjectUserMapping, errors.Error) {
 	f.args = []string{projectName, email, name, role, actor}
+	f.options = len(opts)
 	if f.err != nil {
 		return nil, f.err
 	}
