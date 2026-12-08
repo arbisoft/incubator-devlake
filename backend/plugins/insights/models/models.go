@@ -19,7 +19,7 @@ package models
 
 import "github.com/apache/incubator-devlake/core/dal"
 
-// GetTablesInfo returns no tables because the plugin only reads.
+// GetTablesInfo returns the table that holds one value per project, metric and day.
 func GetTablesInfo() []dal.Tabler {
-	return []dal.Tabler{}
+	return []dal.Tabler{&DailyValue{}}
 }

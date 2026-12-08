@@ -25,6 +25,7 @@ import (
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
+	"gorm.io/gorm"
 )
 
 const (
@@ -38,12 +39,7 @@ type insightsService interface {
 
 var svc insightsService
 
-func Init(basicRes corecontext.BasicRes) errors.Error {
-	cfg := basicRes.GetConfigReader()
-	reader, err := service.OpenReader(cfg, basicRes.GetLogger())
-	if err != nil {
-		return err
-	}
+func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 	registry, err := service.NewRegistry(service.DefaultQueries()...)
 	if err != nil {
 		return err
