@@ -420,3 +420,61 @@ func TestBlueprintPatchStopsOnALookupFailure(t *testing.T) {
 		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
 	}
 }
+
+func TestHasKeysDifferingInCase(t *testing.T) {
+	cases := []struct {
+		name string
+		json string
+		want bool
+	}{
+		{name: "plain object", json: `{"projectName":"a","name":"b"}`},
+		{name: "exact duplicate", json: `{"projectName":"a","projectName":"b"}`},
+		{name: "top level", json: `{"ProjectName":"Theirs","projectName":"Mine"}`, want: true},
+		{name: "inside an array of objects", json: `{"connections":[{"pluginName":"jira","PluginName":"webhook"}]}`, want: true},
+		{name: "same key in sibling objects", json: `{"a":{"name":1},"b":{"Name":2}}`},
+		{name: "key equal to a value", json: `{"name":"Name","Name2":"name"}`},
+		{name: "nested after a nested object", json: `{"a":{"x":1},"A":2}`, want: true},
+		{name: "array of scalars", json: `["a","A"]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := hasKeysDifferingInCase([]byte(tc.json))
+			if err != nil {
+				t.Fatalf("hasKeysDifferingInCase(%s) error = %v", tc.json, err)
+			}
+			if got != tc.want {
+				t.Errorf("hasKeysDifferingInCase(%s) = %v, want %v", tc.json, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGuardsRefuseKeysDifferingInCase(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true}},
+		fakeOwners{projects: map[uint64]string{7: "Mine"}})
+	moved := `{"ProjectName":"Theirs","projectName":"Mine"}`
+	webhooks := `{"Connections":[{"pluginName":"webhook","connectionId":5}],"connections":[]}`
+
+	cases := []struct {
+		name     string
+		method   string
+		route    string
+		target   string
+		body     string
+		guard    gin.HandlerFunc
+		wantCode int
+	}{
+		{name: "patch moving the blueprint", method: http.MethodPatch, route: "/b/:id", target: "/b/7", body: moved, guard: g.BlueprintPatch("id"), wantCode: http.StatusBadRequest},
+		{name: "patch adding a webhook", method: http.MethodPatch, route: "/b/:id", target: "/b/7", body: webhooks, guard: g.BlueprintPatch("id"), wantCode: http.StatusBadRequest},
+		{name: "create in another project", method: http.MethodPost, route: "/x", target: "/x", body: moved, guard: g.Project(ByBodyProject()), wantCode: http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := serve(t, tc.method, tc.route, tc.target, tc.body, false, tc.guard)
+
+			if got.Code != tc.wantCode || got.Reached {
+				t.Errorf("got %d reached=%v, want %d and the handler not run", got.Code, got.Reached, tc.wantCode)
+			}
+		})
+	}
+}

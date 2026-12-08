@@ -23,6 +23,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -99,8 +100,15 @@ func parseID(raw string) (uint64, bool) {
 	return id, err == nil
 }
 
+// errAmbiguousKeys reports a JSON object with two keys that differ only in case.
+var errAmbiguousKeys = errors.BadInput.New("the JSON body has keys that differ only in case")
+
 // peekJSON decodes the request body into out and puts the body back, so the handler can read it again. A body that
 // is missing, too large or not JSON is an error, and the caller treats it as naming nothing.
+//
+// A body with keys that differ only in case is an error too. encoding/json takes the last of them, but the handlers
+// decode with mapstructure, which prefers the key that matches the Go field name exactly. With both keys present,
+// this guard and the handler would read different values.
 func peekJSON(c *gin.Context, out interface{}) error {
 	if c.Request.Body == nil {
 		return io.EOF
@@ -110,5 +118,71 @@ func peekJSON(c *gin.Context, out interface{}) error {
 		return err
 	}
 	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	ambiguous, err := hasKeysDifferingInCase(raw)
+	if err != nil {
+		return err
+	}
+	if ambiguous {
+		return errAmbiguousKeys
+	}
 	return json.Unmarshal(raw, out)
+}
+
+// hasKeysDifferingInCase reports whether any object in the JSON document raw, at any depth, has two keys that are
+// equal when case is ignored. Exact duplicates are not reported: every decoder keeps the last of those.
+func hasKeysDifferingInCase(raw []byte) (bool, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	// seen maps each key read so far in one object, folded to lower case, to the key as written. Arrays push nil.
+	type seen map[string]string
+	var stack []seen
+	// expectKey is true when the next string token inside the innermost object is a key.
+	var expectKey []bool
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		top := len(stack) - 1
+		switch v := tok.(type) {
+		case json.Delim:
+			switch v {
+			case '{':
+				if top >= 0 && stack[top] != nil {
+					expectKey[top] = true
+				}
+				stack = append(stack, seen{})
+				expectKey = append(expectKey, true)
+			case '[':
+				if top >= 0 && stack[top] != nil {
+					expectKey[top] = true
+				}
+				stack = append(stack, nil)
+				expectKey = append(expectKey, false)
+			default:
+				stack = stack[:top]
+				expectKey = expectKey[:top]
+				if top-1 >= 0 && stack[top-1] != nil {
+					expectKey[top-1] = true
+				}
+			}
+		default:
+			if top < 0 || stack[top] == nil {
+				continue
+			}
+			if !expectKey[top] {
+				expectKey[top] = true
+				continue
+			}
+			key, _ := v.(string)
+			folded := strings.ToLower(key)
+			if previous, ok := stack[top][folded]; ok && previous != key {
+				return true, nil
+			}
+			stack[top][folded] = key
+			expectKey[top] = false
+		}
+	}
 }
