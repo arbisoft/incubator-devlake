@@ -30,9 +30,9 @@ import (
 )
 
 // TestRenameMemberRoleToEditorOnMySQL runs the migration on MySQL. It runs only when E2E_DB_URL is set in the
-// environment; .env is not read, so a URL left there can't point it at a real database by accident. It creates the
-// two access tables when missing, never changes existing ones, and writes every row inside a transaction that is
-// always rolled back.
+// environment; .env is not read, so a URL left there can't point it at a real database by accident. AutoMigrate
+// creates the two access tables when missing and can add missing columns to existing ones, so point it only at a
+// throwaway database. Every row is written inside a transaction that is always rolled back.
 func TestRenameMemberRoleToEditorOnMySQL(t *testing.T) {
 	url := os.Getenv("E2E_DB_URL")
 	if url == "" {
