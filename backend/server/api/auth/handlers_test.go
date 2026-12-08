@@ -628,3 +628,29 @@ func TestGetMethodsIncludesIssuerHostOnly(t *testing.T) {
 		t.Fatalf("methods response leaks issuer URL or client id: %s", w.Body.String())
 	}
 }
+
+func TestCallbackAnswers503WithoutTheAccessDirectory(t *testing.T) {
+	idp := newFakeIdP(t)
+	s, _ := newTestService(t, idp)
+	s.access = nil
+	r := newTestRouter(s)
+
+	loginW := httptest.NewRecorder()
+	r.ServeHTTP(loginW, httptest.NewRequest(http.MethodGet, PathLogin+"?provider=test", nil))
+	stateCookie := extractCookie(t, loginW.Result(), oidchelper.StateCookieName)
+	nonce := stateNonceFromCookie(t, s.runtimeCfg.SessionSecret, stateCookie.Value)
+
+	callbackW := httptest.NewRecorder()
+	callbackReq := httptest.NewRequest(http.MethodGet, PathCallback+"?code=fake-code&state="+url.QueryEscape(nonce), nil)
+	callbackReq.AddCookie(stateCookie)
+	r.ServeHTTP(callbackW, callbackReq)
+
+	if callbackW.Code != http.StatusServiceUnavailable {
+		t.Fatalf("callback: expected 503 without the access directory, got %d: %s", callbackW.Code, callbackW.Body.String())
+	}
+	for _, cookie := range callbackW.Result().Cookies() {
+		if cookie.Name == oidchelper.SessionCookieName && cookie.Value != "" {
+			t.Fatal("expected no session cookie without the access directory")
+		}
+	}
+}
