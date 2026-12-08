@@ -75,8 +75,6 @@ func NewMetricRegistry(metrics ...Metric) (*MetricRegistry, errors.Error) {
 	return registry, nil
 }
 
-func (r *MetricRegistry) All() []Metric { return append([]Metric(nil), r.metrics...) }
-
 func (r *MetricRegistry) Stored() []Metric {
 	stored := make([]Metric, 0, len(r.metrics))
 	for _, metric := range r.metrics {
