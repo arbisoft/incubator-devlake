@@ -20,6 +20,7 @@ limitations under the License.
 package changenotify
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -48,9 +49,10 @@ type reader interface {
 
 var _ reader = (dal.Dal)(nil)
 
-// mailer queues an email. mail.Service satisfies it.
+// mailer queues an email and says whether mail is on. mail.Service satisfies it.
 type mailer interface {
 	Send(req mailsvc.SendRequest) (*mailsvc.SendResult, errors.Error)
+	Status() mailsvc.Status
 }
 
 var _ mailer = (*mailsvc.Service)(nil)
@@ -94,6 +96,9 @@ func New(db reader, mail mailer, projects projectLister, logger log.Logger) (*No
 // ConnectionChanged emails the Editors of the other projects that use the connection, and every admin. The email
 // names the connection, the projects and who changed it, and never carries the token.
 func (n *Notifier) ConnectionChanged(change Change, connectionID uint64) {
+	if !n.mailOn(SourceConnection) {
+		return
+	}
 	using, err := n.projectsUsingConnection(change.Plugin, connectionID)
 	if err != nil {
 		n.logger.Error(err, "change notice: look up the projects of connection %s:%d", change.Plugin, connectionID)
@@ -107,31 +112,36 @@ func (n *Notifier) ConnectionChanged(change Change, connectionID uint64) {
 	if len(others) == 0 {
 		return
 	}
+	// A failed lookup leaves out only its own people: the admins still hear when the editors can't be read, and
+	// the other way round.
 	recipients, err := n.editorRecipients(others)
 	if err != nil {
 		n.logger.Error(err, "change notice: look up the editors of connection %s:%d", change.Plugin, connectionID)
-		return
+		recipients = make(map[string][]string)
 	}
 	admins, err := n.adminEmails()
 	if err != nil {
 		n.logger.Error(err, "change notice: look up the admins")
-		return
 	}
 	for _, email := range admins {
 		recipients[email] = using
 	}
 	delete(recipients, actorEmail(change))
-	for _, email := range sortedKeys(recipients) {
-		n.send(SourceConnection, mailsvc.TemplateConnectionChanged, change.ChangedBy, email, mailsvc.ConnectionChangedData{
+	sourceID := fmt.Sprintf("%s:%d", change.Plugin, connectionID)
+	n.sendAll(SourceConnection, sourceID, recipients, func(email string) (string, interface{}) {
+		return mailsvc.TemplateConnectionChanged, mailsvc.ConnectionChangedData{
 			Title: connectionTitle, Plugin: change.Plugin, ConnectionName: change.Name,
 			ChangedBy: change.ChangedBy, Projects: recipients[email],
-		})
-	}
+		}
+	}, change.ChangedBy)
 }
 
 // ScopeConfigChanged emails the Editors of the other projects in using, which are the projects that use the scope
 // config. Admins are not told.
-func (n *Notifier) ScopeConfigChanged(change Change, using []string) {
+func (n *Notifier) ScopeConfigChanged(change Change, scopeConfigID uint64, using []string) {
+	if !n.mailOn(SourceScopeConfig) {
+		return
+	}
 	others, err := n.otherProjects(change.Actor, using)
 	if err != nil {
 		n.logger.Error(err, "change notice: look up the actor's projects")
@@ -142,25 +152,47 @@ func (n *Notifier) ScopeConfigChanged(change Change, using []string) {
 	}
 	recipients, err := n.editorRecipients(others)
 	if err != nil {
-		n.logger.Error(err, "change notice: look up the editors of scope config %q", change.Name)
+		n.logger.Error(err, "change notice: look up the editors of scope config %s:%d", change.Plugin, scopeConfigID)
 		return
 	}
 	delete(recipients, actorEmail(change))
-	for _, email := range sortedKeys(recipients) {
-		n.send(SourceScopeConfig, mailsvc.TemplateScopeConfigChanged, change.ChangedBy, email, mailsvc.ScopeConfigChangedData{
+	sourceID := fmt.Sprintf("%s:%d", change.Plugin, scopeConfigID)
+	n.sendAll(SourceScopeConfig, sourceID, recipients, func(email string) (string, interface{}) {
+		return mailsvc.TemplateScopeConfigChanged, mailsvc.ScopeConfigChangedData{
 			Title: scopeConfigTitle, Plugin: change.Plugin, ScopeConfigName: change.Name,
 			ChangedBy: change.ChangedBy, Projects: recipients[email],
-		})
-	}
+		}
+	}, change.ChangedBy)
 }
 
-func (n *Notifier) send(source, template, sentBy, email string, data interface{}) {
-	_, err := n.mail.Send(mailsvc.SendRequest{
-		Template: template, Data: data, Recipients: []string{email}, Source: source, SourceID: email, SentBy: sentBy,
-	})
-	if err != nil {
-		// Mail may be off, or the address outside the allowed domains. The edit already happened.
-		n.logger.Info("change notice: not sent source=%s reason=%s", source, err.Messages().Get())
+// mailOn reports whether mail is on, so no lookup runs for a notice that can't be sent.
+func (n *Notifier) mailOn(source string) bool {
+	if n.mail.Status().Enabled {
+		return true
+	}
+	n.logger.Debug("change notice: mail is off source=%s", source)
+	return false
+}
+
+// sendAll queues one email per recipient, each built by content, and logs one line with how many were queued and
+// how many were not. The history records each email against sourceID, the plugin and id of what changed.
+func (n *Notifier) sendAll(source, sourceID string, recipients map[string][]string, content func(email string) (string, interface{}), sentBy string) {
+	sent, skipped := 0, 0
+	for _, email := range sortedKeys(recipients) {
+		template, data := content(email)
+		_, err := n.mail.Send(mailsvc.SendRequest{
+			Template: template, Data: data, Recipients: []string{email}, Source: source, SourceID: sourceID, SentBy: sentBy,
+		})
+		if err != nil {
+			// The address may be outside the allowed domains. The edit already happened.
+			skipped++
+			n.logger.Debug("change notice: not sent source=%s source_id=%s reason=%s", source, sourceID, err.Messages().Get())
+			continue
+		}
+		sent++
+	}
+	if sent+skipped > 0 {
+		n.logger.Info("change notice: source=%s source_id=%s sent=%d skipped=%d", source, sourceID, sent, skipped)
 	}
 }
 

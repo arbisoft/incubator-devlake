@@ -72,7 +72,10 @@ func (quietLogger) Error(error, string, ...interface{}) {}
 type fakeMailer struct {
 	sent []mailsvc.SendRequest
 	err  errors.Error
+	off  bool
 }
+
+func (f *fakeMailer) Status() mailsvc.Status { return mailsvc.Status{Enabled: !f.off} }
 
 func (f *fakeMailer) Send(req mailsvc.SendRequest) (*mailsvc.SendResult, errors.Error) {
 	f.sent = append(f.sent, req)
@@ -206,7 +209,7 @@ func TestScopeConfigChangedTellsEditorsOnly(t *testing.T) {
 	mail := &fakeMailer{}
 	n := newNotifier(t, db, mail, []string{"Mine"})
 
-	n.ScopeConfigChanged(Change{Actor: editorActor, ChangedBy: "actor@example.com", Plugin: "github", Name: "Default"}, []string{"Mine", "Other"})
+	n.ScopeConfigChanged(Change{Actor: editorActor, ChangedBy: "actor@example.com", Plugin: "github", Name: "Default"}, 7, []string{"Mine", "Other"})
 
 	if got, want := recipientsOf(mail.sent), []string{"carol@example.com"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("recipients = %q, want %q: admins are not told of scope configs", got, want)
@@ -224,7 +227,7 @@ func TestScopeConfigChangedWithNoOtherProjectSendsNothing(t *testing.T) {
 			mail := &fakeMailer{}
 			n := newNotifier(t, &fakeReader{editors: []editorRow{{Email: "carol@example.com", ProjectName: "Mine"}}}, mail, []string{"Mine"})
 
-			n.ScopeConfigChanged(Change{Actor: editorActor, Name: "Default"}, using)
+			n.ScopeConfigChanged(Change{Actor: editorActor, Name: "Default"}, 7, using)
 
 			if len(mail.sent) != 0 {
 				t.Errorf("sent %d emails, want none", len(mail.sent))
@@ -252,7 +255,70 @@ func TestChangedNoticesSurviveFailures(t *testing.T) {
 			n, _ := New(db, tc.mail, tc.own, quietLogger{})
 
 			n.ConnectionChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, 1)
-			n.ScopeConfigChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, []string{"Other"})
+			n.ScopeConfigChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, 1, []string{"Other"})
 		})
 	}
 }
+
+func TestConnectionChangedStillTellsWhomItCanRead(t *testing.T) {
+	cases := []struct {
+		name   string
+		failOn string
+		want   []string
+	}{
+		{name: "the editors can't be read, the admins still hear", failOn: "editors", want: []string{"boss@example.com"}},
+		{name: "the admins can't be read, the editors still hear", failOn: "admins", want: []string{"carol@example.com"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := &fakeReader{using: []string{"Other"}, editors: []editorRow{{Email: "carol@example.com", ProjectName: "Other"}},
+				admins: []string{"boss@example.com"}, failOn: tc.failOn}
+			mail := &fakeMailer{}
+
+			newNotifier(t, db, mail, nil).ConnectionChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, 1)
+
+			if got := recipientsOf(mail.sent); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("recipients = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestChangedNoticesNameWhatChanged(t *testing.T) {
+	db := &fakeReader{using: []string{"Other"}, editors: []editorRow{{Email: "carol@example.com", ProjectName: "Other"}}}
+	mail := &fakeMailer{}
+	n := newNotifier(t, db, mail, nil)
+
+	n.ConnectionChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, 4)
+	n.ScopeConfigChanged(Change{Actor: editorActor, Plugin: "jira", Name: "y"}, 9, []string{"Other"})
+
+	var got []string
+	for _, req := range mail.sent {
+		got = append(got, req.SourceID)
+	}
+	if want := []string{"github:4", "jira:9"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("source ids = %q, want %q: the history names the connection or scope config", got, want)
+	}
+}
+
+func TestChangedNoticesLookNothingUpWhenMailIsOff(t *testing.T) {
+	db := &fakeReader{using: []string{"Other"}, editors: []editorRow{{Email: "carol@example.com", ProjectName: "Other"}}, failOn: "using"}
+	mail := &fakeMailer{off: true}
+	logger := &countingLogger{}
+	n, _ := New(db, mail, fakeProjects{}, logger)
+
+	n.ConnectionChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, 1)
+	n.ScopeConfigChanged(Change{Actor: editorActor, Plugin: "github", Name: "x"}, 1, []string{"Other"})
+
+	if len(mail.sent) != 0 || logger.errors != 0 {
+		t.Errorf("sent %d, logged %d errors; want nothing sent and no lookup run", len(mail.sent), logger.errors)
+	}
+}
+
+// countingLogger counts the error lines and drops the rest.
+type countingLogger struct {
+	quietLogger
+	errors int
+}
+
+func (l *countingLogger) Error(error, string, ...interface{}) { l.errors++ }

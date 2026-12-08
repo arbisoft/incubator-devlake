@@ -41,7 +41,7 @@ const (
 // changeNotifier sends the notices. changenotify.Notifier satisfies it.
 type changeNotifier interface {
 	ConnectionChanged(change changenotify.Change, connectionID uint64)
-	ScopeConfigChanged(change changenotify.Change, using []string)
+	ScopeConfigChanged(change changenotify.Change, scopeConfigID uint64, using []string)
 }
 
 var _ changeNotifier = (*changenotify.Notifier)(nil)
@@ -86,10 +86,14 @@ func (n *changeNotices) after(principal *access.Principal, pluginName, resourceP
 		}
 		n.notifier.ConnectionChanged(change, id)
 	case scopeConfigResource:
+		id, err := strconv.ParseUint(input.Params["scopeConfigId"], 10, 64)
+		if err != nil {
+			return
+		}
 		if change.Name == "" {
 			change.Name = "#" + input.Params["scopeConfigId"]
 		}
-		n.notifier.ScopeConfigChanged(change, n.scopeConfigProjects(pluginName, input.Params["scopeConfigId"]))
+		n.notifier.ScopeConfigChanged(change, id, n.scopeConfigProjects(pluginName, input.Params["scopeConfigId"]))
 	}
 }
 

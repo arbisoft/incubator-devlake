@@ -42,8 +42,8 @@ func (r *recordingNotifier) ConnectionChanged(change changenotify.Change, id uin
 	r.got = append(r.got, notice{kind: "connection", change: change, id: id})
 }
 
-func (r *recordingNotifier) ScopeConfigChanged(change changenotify.Change, using []string) {
-	r.got = append(r.got, notice{kind: "scope-config", change: change, using: using})
+func (r *recordingNotifier) ScopeConfigChanged(change changenotify.Change, id uint64, using []string) {
+	r.got = append(r.got, notice{kind: "scope-config", change: change, id: id, using: using})
 }
 
 var noticeActor = &access.Principal{Role: access.RoleEditor, Email: "e@example.com"}
@@ -80,9 +80,10 @@ func TestChangeNoticesAfter(t *testing.T) {
 		{name: "a connection id that is not a number sends nothing", resource: connectionResource, method: http.MethodPatch, params: map[string]string{"connectionId": "x"}, plugin: "github"},
 		{name: "a scope config edit asks the plugin for its projects", resource: scopeConfigResource, method: http.MethodPatch, params: map[string]string{"scopeConfigId": "9"},
 			output: &plugin.ApiResourceOutput{Body: map[string]interface{}{"name": "Default"}}, plugin: "github",
-			want: []notice{{kind: "scope-config", using: []string{"A", "B"}, change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "github", Name: "Default"}}}},
+			want: []notice{{kind: "scope-config", id: 9, using: []string{"A", "B"}, change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "github", Name: "Default"}}}},
 		{name: "a scope config of a plugin without the projects route", resource: scopeConfigResource, method: http.MethodPatch, params: map[string]string{"scopeConfigId": "9"}, plugin: "jira",
-			want: []notice{{kind: "scope-config", change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "jira", Name: "#9"}}}},
+			want: []notice{{kind: "scope-config", id: 9, change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "jira", Name: "#9"}}}},
+		{name: "a scope config id that is not a number sends nothing", resource: scopeConfigResource, method: http.MethodPatch, params: map[string]string{"scopeConfigId": "x"}, plugin: "github"},
 		{name: "a create sends nothing", resource: connectionResource, method: http.MethodPost, params: map[string]string{"connectionId": "4"}, plugin: "github"},
 		{name: "a delete sends nothing", resource: connectionResource, method: http.MethodDelete, params: map[string]string{"connectionId": "4"}, plugin: "github"},
 		{name: "another resource sends nothing", resource: "connections/:connectionId/test", method: http.MethodPatch, params: map[string]string{"connectionId": "4"}, plugin: "github"},
