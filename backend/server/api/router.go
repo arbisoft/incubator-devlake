@@ -115,6 +115,7 @@ func registerCoreRoutes(r gin.IRoutes, guard *projectguard.Guard) {
 	byPipeline := guard.Project(guard.ByPipeline("pipelineId"))
 	byTask := guard.Project(guard.ByTask("taskId"))
 
+	// On write routes the role check runs first, so a Viewer is refused without a project lookup.
 	// Editors and Viewers reach only the projects mapped to them: every route that names a project, blueprint, pipeline
 	// or task is checked, and every list route returns only their own projects. Viewers change nothing. Admins and API
 	// keys pass these checks.
@@ -123,21 +124,21 @@ func registerCoreRoutes(r gin.IRoutes, guard *projectguard.Guard) {
 	// Editors run their project through /blueprints/:blueprintId/trigger
 	r.POST("/pipelines", adminOrKey, pipelines.Post)
 	r.GET("/pipelines/:pipelineId", byPipeline, pipelines.Get)
-	r.DELETE("/pipelines/:pipelineId", byPipeline, writers, pipelines.Delete)
+	r.DELETE("/pipelines/:pipelineId", writers, byPipeline, pipelines.Delete)
 	r.GET("/pipelines/:pipelineId/tasks", byPipeline, task.GetTaskByPipeline)
 	r.GET("/pipelines/:pipelineId/subtasks", byPipeline, task.GetSubtaskByPipeline)
-	r.POST("/pipelines/:pipelineId/rerun", byPipeline, writers, pipelines.PostRerun)
+	r.POST("/pipelines/:pipelineId/rerun", writers, byPipeline, pipelines.PostRerun)
 	r.GET("/pipelines/:pipelineId/logging.tar.gz", byPipeline, pipelines.DownloadLogs)
 
 	r.GET("/blueprints", scope, blueprints.Index)
-	r.POST("/blueprints", guard.Project(projectguard.ByBodyProject()), writers, guard.BlueprintCreate(), blueprints.Post)
-	r.PATCH("/blueprints/:blueprintId", byBlueprint, writers, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
+	r.POST("/blueprints", writers, guard.Project(projectguard.ByBodyProject()), guard.BlueprintCreate(), blueprints.Post)
+	r.PATCH("/blueprints/:blueprintId", writers, byBlueprint, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
 	r.DELETE("/blueprints/:blueprintId", adminOrKey, blueprints.Delete)
 	r.GET("/blueprints/:blueprintId", byBlueprint, blueprints.Get)
-	r.POST("/blueprints/:blueprintId/trigger", byBlueprint, writers, blueprints.Trigger)
+	r.POST("/blueprints/:blueprintId/trigger", writers, byBlueprint, blueprints.Trigger)
 	r.GET("/blueprints/:blueprintId/pipelines", byBlueprint, blueprints.GetBlueprintPipelines)
 
-	r.POST("/tasks/:taskId/rerun", byTask, writers, task.PostRerun)
+	r.POST("/tasks/:taskId/rerun", writers, byTask, task.PostRerun)
 
 	// not tied to a project: admins only
 	r.POST("/push/:tableName", adminOrKey, push.Post)
@@ -222,8 +223,8 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *
 
 	// An Editor adds people to their own project, as Viewers. These are for signed-in users, not API keys.
 	byProject := guard.Project(projectguard.ByName(integration.ProjectNameParam))
-	r.POST("/projects/:projectName/users/role", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.LookupUserRole)
-	r.POST("/projects/:projectName/users", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.PostUser)
+	r.POST("/projects/:projectName/users/role", integration.RequireSession(), guard.Writers(), byProject, projectUserHandlers.LookupUserRole)
+	r.POST("/projects/:projectName/users", integration.RequireSession(), guard.Writers(), byProject, projectUserHandlers.PostUser)
 }
 
 // pluginGate is the role and project check in front of every plugin route. projectguard.Guard satisfies it.
