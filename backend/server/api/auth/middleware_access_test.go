@@ -159,3 +159,27 @@ func TestOIDCAuthenticationRejectsUnknownProviderSession(t *testing.T) {
 		t.Fatalf("expected no directory lookup for an unknown provider, got %d", len(authorizer.identities))
 	}
 }
+
+func TestOIDCAuthenticationRejectsSessionsWithoutTheAccessDirectory(t *testing.T) {
+	idp := newFakeIdP(t)
+	service, _ := newTestService(t, idp)
+	service.access = nil
+	router := newTestRouter(service)
+
+	session, _, err := oidchelper.IssueSession(service.runtimeCfg, "no-directory-session", "test", idp.subject, idp.email, idp.name)
+	if err != nil {
+		t.Fatalf("issue session: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, PathUserInfo, nil)
+	req.AddCookie(&http.Cookie{Name: oidchelper.SessionCookieName, Value: session})
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, req)
+
+	var body userInfoResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode userinfo: %v", err)
+	}
+	if body.Authenticated {
+		t.Fatal("expected a session to be unauthenticated when the access directory is missing")
+	}
+}
