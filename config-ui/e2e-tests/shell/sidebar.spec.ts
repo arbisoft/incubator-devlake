@@ -166,10 +166,10 @@ test.describe('sidebar', () => {
     await expect(adminShell.navItemByLabel(adminShell.nav.API_KEYS.label)).toBeVisible();
 
     const testLogin = `${E2E_USER_PREFIX}sidebar_${Date.now()}`;
-    const otpDialog = await usersPage.createLocalUser(testLogin, { role: /^Member$/ });
+    const otpDialog = await usersPage.createLocalUser(testLogin, { role: /^Editor$/ });
     const tempPass = await otpDialog.readPassword();
     await otpDialog.done();
-    expect(await findAccessUserByLogin(api, testLogin)).toMatchObject({ role: 'member', status: 'active' });
+    expect(await findAccessUserByLogin(api, testLogin)).toMatchObject({ role: 'editor', status: 'active' });
 
     const memberContext = await browser.newContext({ baseURL: APP_URL });
     const memberPage = await memberContext.newPage();

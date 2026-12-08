@@ -18,6 +18,7 @@
 
 import { EditOutlined, LinkOutlined } from '@ant-design/icons';
 
+import { useAccessPermissions } from '@/hooks';
 import { getPluginConfig } from '@/plugins/utils';
 import { MODAL_WIDTH, IconButton } from '@/ui';
 
@@ -41,9 +42,11 @@ export const ScopeConfig = ({
   scopeConfigName,
   onSuccess,
 }: ScopeConfigProps) => {
+  const { canWrite } = useAccessPermissions();
   const flow = useScopeConfigFlow({ plugin, connectionId, scopeId, scopeName, scopeConfigId, onSuccess });
   const displayName = scopeConfigId ? scopeConfigName : COPY.empty;
-  if (!getPluginConfig(plugin).scopeConfig) {
+  // Viewers see the name of the scope config but can't change or swap it.
+  if (!getPluginConfig(plugin).scopeConfig || !canWrite) {
     return (
       <Cell>
         <span>{displayName}</span>

@@ -29,8 +29,9 @@ import { findActiveKey, visibleItems } from '@/ui/sidebar-nav/utils';
 import { NAV, NAV_DIVIDER_KEY } from './constants';
 import { getNavItems } from './nav';
 
-const ADMIN: AccessCurrent = { enabled: true, role: ACCESS_ROLE.CUSTOMER_ADMIN };
-const MEMBER: AccessCurrent = { enabled: true, role: ACCESS_ROLE.MEMBER };
+const ADMIN: AccessCurrent = { role: ACCESS_ROLE.CUSTOMER_ADMIN };
+const EDITOR: AccessCurrent = { role: ACCESS_ROLE.EDITOR };
+const VIEWER: AccessCurrent = { role: ACCESS_ROLE.VIEWER };
 
 const SETTINGS_CHILD_KEYS: string[] = [NAV.USERS.key, NAV.AUTHENTICATION.key, NAV.ACTIVITY.key];
 
@@ -73,7 +74,7 @@ describe('getNavItems', () => {
 
   it('shows Settings and Users only to a customer administrator', () => {
     expect(visibleKeys(ADMIN)).toEqual(expect.arrayContaining([NAV.SETTINGS.key, NAV.USERS.key]));
-    [MEMBER, { enabled: false }, null].forEach((access) => {
+    [EDITOR, {}, null].forEach((access) => {
       const keys = visibleKeys(access);
       expect(keys).not.toContain(NAV.SETTINGS.key);
       expect(keys).not.toContain(NAV.USERS.key);
@@ -81,14 +82,14 @@ describe('getNavItems', () => {
     });
   });
 
-  it('shows API Keys to an administrator and when access is disabled, but not to a member or a failed lookup', () => {
-    [ADMIN, { enabled: false }].forEach((access) => expect(visibleKeys(access)).toContain(NAV.API_KEYS.key));
-    [MEMBER, null].forEach((access) => expect(visibleKeys(access)).not.toContain(NAV.API_KEYS.key));
+  it('shows API Keys to an administrator, but not to an editor, a viewer or a failed lookup', () => {
+    expect(visibleKeys(ADMIN)).toContain(NAV.API_KEYS.key);
+    [EDITOR, VIEWER, null].forEach((access) => expect(visibleKeys(access)).not.toContain(NAV.API_KEYS.key));
   });
 
-  it('shows Email History to an administrator and when access is disabled, but not to a member or a failed lookup', () => {
-    [ADMIN, { enabled: false }].forEach((access) => expect(visibleKeys(access)).toContain(NAV.EMAIL_HISTORY.key));
-    [MEMBER, null].forEach((access) => expect(visibleKeys(access)).not.toContain(NAV.EMAIL_HISTORY.key));
+  it('shows Email History to an administrator, but not to an editor, a viewer or a failed lookup', () => {
+    expect(visibleKeys(ADMIN)).toContain(NAV.EMAIL_HISTORY.key);
+    [EDITOR, VIEWER, null].forEach((access) => expect(visibleKeys(access)).not.toContain(NAV.EMAIL_HISTORY.key));
   });
 
   it('lists Users, Authentication and Recent Activities under Settings, in that order', () => {
@@ -109,7 +110,7 @@ describe('getNavItems', () => {
 
   it('shows Authentication and Recent Activities only to a customer administrator', () => {
     expect(visibleKeys(ADMIN)).toEqual(expect.arrayContaining([NAV.AUTHENTICATION.key, NAV.ACTIVITY.key]));
-    [MEMBER, { enabled: false }, null].forEach((access) => {
+    [EDITOR, {}, null].forEach((access) => {
       const keys = visibleKeys(access);
       expect(keys).not.toContain(NAV.AUTHENTICATION.key);
       expect(keys).not.toContain(NAV.ACTIVITY.key);
@@ -172,7 +173,7 @@ describe('active item', () => {
 
   it('highlights nothing for a path outside the sidebar, or Users when Settings is hidden', () => {
     expect(activeKey(PATHS.DB_MIGRATE())).toBeUndefined();
-    expect(activeKey(PATHS.SETTINGS_USERS(), MEMBER)).toBeUndefined();
+    expect(activeKey(PATHS.SETTINGS_USERS(), EDITOR)).toBeUndefined();
   });
 
   it('does not treat a longer sibling name as a nested path', () => {

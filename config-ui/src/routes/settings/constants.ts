@@ -69,12 +69,14 @@ export const ACCESS_STATUS_TONE = {
 } as const satisfies Record<AccessStatus, string>;
 
 export const ROLE_LABEL = {
-  [ACCESS_ROLE.MEMBER]: 'Member',
+  [ACCESS_ROLE.VIEWER]: 'Viewer',
+  [ACCESS_ROLE.EDITOR]: 'Editor',
   [ACCESS_ROLE.CUSTOMER_ADMIN]: 'Customer administrator',
 } as const satisfies Record<AccessRole, string>;
 
 export const ROLE_OPTIONS: Array<{ value: AccessRole; label: string }> = [
-  { value: ACCESS_ROLE.MEMBER, label: ROLE_LABEL[ACCESS_ROLE.MEMBER] },
+  { value: ACCESS_ROLE.VIEWER, label: ROLE_LABEL[ACCESS_ROLE.VIEWER] },
+  { value: ACCESS_ROLE.EDITOR, label: ROLE_LABEL[ACCESS_ROLE.EDITOR] },
   { value: ACCESS_ROLE.CUSTOMER_ADMIN, label: ROLE_LABEL[ACCESS_ROLE.CUSTOMER_ADMIN] },
 ];
 

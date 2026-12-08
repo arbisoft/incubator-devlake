@@ -21,6 +21,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { PageLoading } from '@/components';
 import { BLUEPRINT_VIEW } from '@/config';
+import { Unauthorized } from '@/routes/error/unauthorized';
+import { isProjectForbidden } from '@/routes/error/utils';
 import { COMMON_COPY, EMPTY_ILLUSTRATION, EMPTY_STATE_SIZE, EmptyState } from '@/ui';
 
 import { BlueprintConfiguration } from './configuration';
@@ -35,6 +37,7 @@ export const BlueprintDetail = ({ blueprintId, context, view }: BlueprintDetailP
   const { detail, error, version, refresh } = useBlueprintDetail(blueprintId);
 
   if (!detail) {
+    if (isProjectForbidden(error)) return <Unauthorized />;
     if (error !== undefined) {
       return (
         <EmptyState

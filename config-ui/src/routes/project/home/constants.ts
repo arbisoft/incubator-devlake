@@ -96,6 +96,10 @@ export const COPY = {
     title: 'No projects yet',
     description: 'Create a project to start collecting and analysing your engineering data.',
   },
+  emptyRestricted: {
+    title: 'No projects yet',
+    description: 'You do not have access to any project yet. Ask an administrator to add you to one.',
+  },
   noResults: {
     title: 'No projects match your search',
     description: 'Try a different project name.',

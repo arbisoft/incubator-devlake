@@ -41,7 +41,8 @@ vi.mock('@/features', () => ({
   setMode: (mode: string) => ({ type: 'theme/setMode', payload: mode }),
 }));
 
-vi.mock('@/hooks', () => ({
+vi.mock('@/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks')>()),
   useAppDispatch: () => mocks.dispatch,
   useAppSelector: (selector: () => unknown) => selector(),
 }));

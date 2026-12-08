@@ -70,14 +70,14 @@ describe('useLifecycleAction', () => {
     const { result, onDone } = setup();
     access.updateUser.mockResolvedValue(USER);
     await act(async () => result.current.start(LIFECYCLE_ACTION.DISABLE, USER_TARGET));
-    expect(access.updateUser).toHaveBeenCalledWith(7, { role: ACCESS_ROLE.MEMBER, status: ACCESS_STATUS.DISABLED });
+    expect(access.updateUser).toHaveBeenCalledWith(7, { role: ACCESS_ROLE.EDITOR, status: ACCESS_STATUS.DISABLED });
     await act(async () =>
       result.current.start(LIFECYCLE_ACTION.ENABLE, {
         subject: LIFECYCLE_SUBJECT.USER,
         item: { ...USER, status: ACCESS_STATUS.DISABLED },
       }),
     );
-    expect(access.updateUser).toHaveBeenLastCalledWith(7, { role: ACCESS_ROLE.MEMBER, status: ACCESS_STATUS.ACTIVE });
+    expect(access.updateUser).toHaveBeenLastCalledWith(7, { role: ACCESS_ROLE.EDITOR, status: ACCESS_STATUS.ACTIVE });
     expect(result.current.confirmProps.open).toBe(false);
     expect(onDone).toHaveBeenCalledTimes(2);
   });
@@ -168,9 +168,9 @@ describe('useLifecycleAction', () => {
       role: ACCESS_ROLE.CUSTOMER_ADMIN,
       status: ACCESS_STATUS.ACTIVE,
     });
-    await act(async () => result.current.changeRole(DOMAIN_TARGET, ACCESS_ROLE.MEMBER));
+    await act(async () => result.current.changeRole(DOMAIN_TARGET, ACCESS_ROLE.EDITOR));
     expect(access.updateDomain).toHaveBeenCalledWith(3, {
-      defaultRole: ACCESS_ROLE.MEMBER,
+      defaultRole: ACCESS_ROLE.EDITOR,
       status: ACCESS_STATUS.ACTIVE,
     });
     expect(onDone).toHaveBeenCalledTimes(2);
@@ -208,7 +208,7 @@ describe('useLifecycleAction', () => {
         const { changeRole } = result.current;
         let calls: Promise<void>[] = [];
         act(() => {
-          calls = [changeRole(target, ACCESS_ROLE.CUSTOMER_ADMIN), changeRole(target, ACCESS_ROLE.MEMBER)];
+          calls = [changeRole(target, ACCESS_ROLE.CUSTOMER_ADMIN), changeRole(target, ACCESS_ROLE.EDITOR)];
         });
         expect(writes()).toHaveBeenCalledTimes(1);
         expect(isPending(result.current)).toBe(true);
@@ -233,9 +233,9 @@ describe('useLifecycleAction', () => {
       let calls: Promise<void>[] = [];
       act(() => {
         calls = [
-          changeRole(USER_TARGET, ACCESS_ROLE.MEMBER),
-          changeRole(other, ACCESS_ROLE.MEMBER),
-          changeRole(sameId, ACCESS_ROLE.MEMBER),
+          changeRole(USER_TARGET, ACCESS_ROLE.EDITOR),
+          changeRole(other, ACCESS_ROLE.EDITOR),
+          changeRole(sameId, ACCESS_ROLE.EDITOR),
         ];
       });
       expect(access.updateUser).toHaveBeenCalledTimes(2);
@@ -274,7 +274,7 @@ describe('useLifecycleAction', () => {
     it('shows safe copy when a role change is refused', async () => {
       const { result, onDone } = setup();
       access.updateUser.mockRejectedValue(lastAdminError());
-      await act(async () => result.current.changeRole(USER_TARGET, ACCESS_ROLE.MEMBER));
+      await act(async () => result.current.changeRole(USER_TARGET, ACCESS_ROLE.EDITOR));
       expect(message.error).toHaveBeenCalledWith(ACCESS_ERROR.LAST_ADMIN);
       expect(onDone).toHaveBeenCalledOnce();
     });

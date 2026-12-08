@@ -23,7 +23,16 @@ import { formatTime } from '@/utils';
 
 import { getNextRunTime } from '../sync-policy';
 
-import { BLUEPRINT_CONTEXT, BLUEPRINT_VIEW_ORDER, COPY, NEXT_RUN_FORMAT } from './constants';
+import {
+  ADMIN_ONLY_STATUS_ACTIONS,
+  BLUEPRINT_CONTEXT,
+  BLUEPRINT_VIEW_ORDER,
+  COPY,
+  NEXT_RUN_FORMAT,
+  READ_ONLY_STATUS_ACTIONS,
+  STATUS_ACTIONS,
+  type STATUS_ACTION,
+} from './constants';
 import type { BlueprintContext, BlueprintViewPaths } from './types';
 
 const getBlueprintViews = (paths: BlueprintViewPaths) => toRouteTabs(BLUEPRINT_VIEW_ORDER, COPY.views, paths);
@@ -63,3 +72,15 @@ export const CONTEXT_ROUTES: Record<BlueprintContext, ContextRoutes> = {
     connection: ({ id }, plugin, connectionId) => PATHS.BLUEPRINT_CONNECTION(id, plugin, connectionId),
   },
 };
+
+type StatusAction = (typeof STATUS_ACTION)[keyof typeof STATUS_ACTION];
+
+// The status actions this person may use in the context. The backend refuses the rest as well.
+export const getStatusActions = (
+  context: BlueprintContext,
+  { canWrite, isAdmin }: { canWrite: boolean; isAdmin: boolean },
+): StatusAction[] =>
+  STATUS_ACTIONS[context].filter((action) => {
+    if (!canWrite) return READ_ONLY_STATUS_ACTIONS.includes(action);
+    return isAdmin || !ADMIN_ONLY_STATUS_ACTIONS.includes(action);
+  });

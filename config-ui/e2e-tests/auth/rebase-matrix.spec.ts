@@ -138,7 +138,7 @@ test.describe('Rebase Verification Matrix: Local Auth & Multi-Provider OIDC', ()
     const tempPass = await otpDialog.readPassword();
     await otpDialog.done();
     expect(await findAccessUserByLogin(api, testLogin)).toMatchObject({
-      role: 'member',
+      role: 'editor',
       status: 'active',
       hasLocalCredential: true,
     });

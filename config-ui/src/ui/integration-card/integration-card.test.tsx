@@ -106,4 +106,10 @@ describe('IntegrationCard', () => {
     setup({ connected: 2, failed: 0, onManage: vi.fn() });
     expect(screen.queryByText(COPY.failed(0))).toBeNull();
   });
+
+  it('shows no Add button when adding is not allowed', () => {
+    setup({ onAdd: undefined });
+
+    expect(screen.queryByRole('button', { name: COPY.add })).toBeNull();
+  });
 });

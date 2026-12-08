@@ -25,8 +25,7 @@ import type { LayoutUser } from './types';
 export const getAccountLabels = (user: LayoutUser | null, access: AccessCurrent | null) => {
   const signedIn = user?.authenticated === true;
   const name = (signedIn && (user.name || user.email)) || COPY.account.fallbackName;
-  const role =
-    signedIn && access?.enabled ? ROLE_OPTIONS.find((option) => option.value === access.role)?.label : undefined;
+  const role = signedIn && access ? ROLE_OPTIONS.find((option) => option.value === access.role)?.label : undefined;
   const email = signedIn && user.email !== name ? user.email : '';
 
   return { name, secondary: role ?? email };

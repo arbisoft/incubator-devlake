@@ -27,9 +27,11 @@ import type { WebhookDialogKind } from './types';
 
 type ColumnOptions = {
   onOpen: (dialog: WebhookDialogKind, webhook: IWebhook) => void;
+  canEdit: boolean;
+  canRemove: boolean;
 };
 
-export const getColumns = ({ onOpen }: ColumnOptions): TableColumnsType<IWebhook> => [
+export const getColumns = ({ onOpen, canEdit, canRemove }: ColumnOptions): TableColumnsType<IWebhook> => [
   { key: COLUMN_KEY.ID, title: COPY.columns.id, dataIndex: 'id' },
   {
     key: COLUMN_KEY.NAME,
@@ -49,17 +51,21 @@ export const getColumns = ({ onOpen }: ColumnOptions): TableColumnsType<IWebhook
           label={COPY.actions.view(webhook.name)}
           onClick={() => onOpen(WEBHOOK_DIALOG.VIEW, webhook)}
         />
-        <IconButton
-          icon={<FormOutlined />}
-          label={COPY.actions.edit(webhook.name)}
-          onClick={() => onOpen(WEBHOOK_DIALOG.EDIT, webhook)}
-        />
-        <IconButton
-          icon={<DeleteOutlined />}
-          label={COPY.actions.remove(webhook.name)}
-          tone={ICON_BUTTON_TONE.DANGER}
-          onClick={() => onOpen(WEBHOOK_DIALOG.DELETE, webhook)}
-        />
+        {canEdit && (
+          <IconButton
+            icon={<FormOutlined />}
+            label={COPY.actions.edit(webhook.name)}
+            onClick={() => onOpen(WEBHOOK_DIALOG.EDIT, webhook)}
+          />
+        )}
+        {canRemove && (
+          <IconButton
+            icon={<DeleteOutlined />}
+            label={COPY.actions.remove(webhook.name)}
+            tone={ICON_BUTTON_TONE.DANGER}
+            onClick={() => onOpen(WEBHOOK_DIALOG.DELETE, webhook)}
+          />
+        )}
       </>
     ),
   },

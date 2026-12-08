@@ -73,7 +73,7 @@ export const devlakeUser: AccessUser = {
   subject: 'dev-ann',
   email: 'dev@example.com',
   displayName: 'Dev Ann',
-  role: ACCESS_ROLE.MEMBER,
+  role: ACCESS_ROLE.EDITOR,
   status: ACCESS_STATUS.ACTIVE,
   hasLocalCredential: false,
 };

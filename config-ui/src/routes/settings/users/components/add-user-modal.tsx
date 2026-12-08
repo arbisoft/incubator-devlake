@@ -28,7 +28,7 @@ import { getCreateUserError, isValidEmail } from '../../utils';
 
 import type { AddUserModalProps } from './types';
 
-const INITIAL_FORM: { email: string; role: AccessRole } = { email: '', role: ACCESS_ROLE.MEMBER };
+const INITIAL_FORM: { email: string; role: AccessRole } = { email: '', role: ACCESS_ROLE.EDITOR };
 const copy = COPY.modals.addUser;
 
 export const AddUserModal = ({ open, onClose, onCreated }: AddUserModalProps) => (

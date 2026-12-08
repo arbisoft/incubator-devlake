@@ -20,19 +20,21 @@ import { DeleteOutlined, MoreOutlined } from '@ant-design/icons';
 import { Button, Dropdown, Switch, Tooltip } from 'antd';
 import { Fragment, type ReactNode, useRef } from 'react';
 
+import { useAccessPermissions } from '@/hooks';
 import { ConfirmModal, IconButton, ICON_BUTTON_TONE } from '@/ui';
 
-import { CONFIRM_KIND, COPY, MORE_MENU_KEY, STATUS_ACTION, STATUS_ACTIONS } from './constants';
+import { CONFIRM_KIND, COPY, MORE_MENU_KEY, STATUS_ACTION } from './constants';
 import { useBlueprintActions } from './hooks';
 import { ActionNote, EnabledSwitch } from './styled';
 import type { StatusActionsProps } from './types';
-import { getNextRunLabel } from './utils';
+import { getNextRunLabel, getStatusActions } from './utils';
 
 export const StatusActions = ({ context, blueprint, onRefresh }: StatusActionsProps) => {
   const { operating, trigger, setEnabled, requestConfirm, confirmProps } = useBlueprintActions({
     blueprint,
     onRefresh,
   });
+  const { canWrite, isAdmin } = useAccessPermissions();
   const moreButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const disabled = !blueprint.enable;
@@ -104,7 +106,7 @@ export const StatusActions = ({ context, blueprint, onRefresh }: StatusActionsPr
 
   return (
     <>
-      {STATUS_ACTIONS[context].map((action) => (
+      {getStatusActions(context, { canWrite, isAdmin }).map((action) => (
         <Fragment key={action}>{renderers[action]}</Fragment>
       ))}
       <ConfirmModal {...confirmProps} afterClose={() => opener.current?.focus()} />

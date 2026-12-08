@@ -37,7 +37,6 @@ export type AccessApiErrorResponse = {
 };
 
 export type AccessCurrent = {
-  enabled: boolean;
   role?: AccessRole;
 };
 

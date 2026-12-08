@@ -49,7 +49,7 @@ test.describe('Phase 1-3 Verification: State A (Local Auth Disabled / Default)',
     const credentialsBefore = countLocalCredentials('testadmin');
     const res = await usersPage.sessionFetch('/api/access/local-users', {
       method: 'POST',
-      body: { loginName: 'testadmin', displayName: 'Test Admin', role: 'member' },
+      body: { loginName: 'testadmin', displayName: 'Test Admin', role: 'editor' },
     });
     expect(res.status).toBe(503);
     expect(countLocalCredentials('testadmin')).toBe(credentialsBefore);

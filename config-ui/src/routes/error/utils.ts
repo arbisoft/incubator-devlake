@@ -16,8 +16,10 @@
  *
  */
 
+import { HttpStatusCode, isAxiosError } from 'axios';
 import { isRouteErrorResponse } from 'react-router-dom';
 
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 import { COPY as LAYOUT_COPY } from '@/routes/layout/constants';
 
 import { COPY } from './constants';
@@ -27,3 +29,9 @@ export const getRouteErrorTitle = (error: unknown): string => {
   if (error instanceof Error && error.message === LAYOUT_COPY.initializationFailed) return error.message;
   return COPY.unknown;
 };
+
+// The API answers 403 with this code when the signed-in person has no access to the project a page is about.
+export const isProjectForbidden = (error: unknown): boolean =>
+  isAxiosError(error) &&
+  error.response?.status === HttpStatusCode.Forbidden &&
+  error.response.data?.code === ACCESS_ERROR_CODE.PROJECT_FORBIDDEN;

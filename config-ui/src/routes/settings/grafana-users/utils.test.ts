@@ -243,7 +243,7 @@ describe('toDevlakeUserOption', () => {
       id: 1,
       issuer: 'i',
       subject: 's',
-      role: ACCESS_ROLE.MEMBER,
+      role: ACCESS_ROLE.EDITOR,
       status: ACCESS_STATUS.ACTIVE,
       hasLocalCredential: false,
       displayName: 'Ann',

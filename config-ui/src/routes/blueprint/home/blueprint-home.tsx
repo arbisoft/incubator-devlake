@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router-dom';
 
 import API from '@/api';
 import { BLUEPRINT_VIEW, PATHS } from '@/config';
-import { useRefreshData } from '@/hooks';
+import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { useConnectionFilterOptions } from '@/routes/connection/use-connection-filter-options';
 import type { IBlueprint } from '@/types';
 import {
@@ -61,6 +61,7 @@ export const BlueprintHomePage = () => {
   const list = useListState<BlueprintSortKey, BlueprintFilters>({ filters: DEFAULT_FILTERS });
   const { filters } = list;
   const { version, refresh } = useRefreshVersion();
+  const { isAdmin } = useAccessPermissions();
   const [creating, setCreating] = useState(false);
 
   const { data, ready, error } = useRefreshData(
@@ -96,11 +97,12 @@ export const BlueprintHomePage = () => {
     refresh();
   };
 
-  const newBlueprintButton = (
+  // A blueprint made here belongs to no project, so only administrators may make one.
+  const newBlueprintButton = isAdmin ? (
     <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
       {COPY.newBlueprint}
     </Button>
-  );
+  ) : undefined;
 
   const empty = buildListEmpty({
     failed: error !== undefined,

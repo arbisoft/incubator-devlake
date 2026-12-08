@@ -21,6 +21,7 @@ import { Button } from 'antd';
 import { useMemo, useRef } from 'react';
 
 import { PageLoading } from '@/components';
+import { useAccessPermissions } from '@/hooks';
 import { ConnectionModal, DataScopeSelect } from '@/plugins';
 import { ScopeTable } from '@/routes/connection/scope-table';
 import {
@@ -50,6 +51,7 @@ const ConnectionDetailView = ({
   pname,
   onChanged,
 }: ConnectionDetailViewProps) => {
+  const { canWrite } = useAccessPermissions();
   const manageButton = useRef<HTMLButtonElement>(null);
   const ref = useMemo(() => ({ plugin, connectionId }), [plugin, connectionId]);
   const scope = { pname, blueprintId: blueprint.id };
@@ -76,14 +78,16 @@ const ConnectionDetailView = ({
           </>
         }
         actions={
-          <>
-            <Button ref={manageButton} type="primary" icon={<EditOutlined />} onClick={actions.openManage}>
-              {COPY.manage.action}
-            </Button>
-            <Button danger icon={<DeleteOutlined />} onClick={actions.requestRemove}>
-              {COPY.remove.action}
-            </Button>
-          </>
+          canWrite && (
+            <>
+              <Button ref={manageButton} type="primary" icon={<EditOutlined />} onClick={actions.openManage}>
+                {COPY.manage.action}
+              </Button>
+              <Button danger icon={<DeleteOutlined />} onClick={actions.requestRemove}>
+                {COPY.remove.action}
+              </Button>
+            </>
+          )
         }
       />
       <ScopeTable

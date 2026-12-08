@@ -22,6 +22,7 @@ import { Link } from 'react-router-dom';
 
 import API from '@/api';
 import { PATHS, PROJECT_TAB } from '@/config';
+import { useAccessPermissions } from '@/hooks';
 import { WebhookSelectorDialog, WebHookConnection, type WebhookItemType } from '@/plugins/register/webhook';
 import type { IBlueprint } from '@/types';
 import { SectionCard } from '@/ui';
@@ -30,11 +31,12 @@ import { operator } from '@/utils';
 import { COPY } from './constants';
 import { NoticeBody, NoticeText, Stack } from './styled';
 import type { ProjectPanelProps } from './types';
-import { attachWebhooks, detachWebhook, getWebhookIds } from './utils';
+import { attachWebhooks, detachWebhook, getWebhookAddBlocker, getWebhookIds } from './utils';
 
 export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
   const [selecting, setSelecting] = useState(false);
   const [operating, setOperating] = useState(false);
+  const { isAdmin } = useAccessPermissions();
 
   const { blueprint } = project;
   const webhookIds = useMemo(() => getWebhookIds(blueprint), [blueprint]);
@@ -61,7 +63,11 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
     }
   };
 
-  const disabledReason = blueprint ? undefined : COPY.webhooks.noBlueprint;
+  const disabledReason = getWebhookAddBlocker({
+    hasBlueprint: blueprint !== null,
+    webhookCount: webhookIds.length,
+    isAdmin,
+  });
 
   return (
     <Stack>
@@ -79,7 +85,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
           addDisabledReason={disabledReason}
           extraActions={
             <Tooltip title={disabledReason}>
-              <Button disabled={!blueprint} onClick={() => setSelecting(true)}>
+              <Button disabled={disabledReason !== undefined} onClick={() => setSelecting(true)}>
                 {COPY.webhooks.selectExisting}
               </Button>
             </Tooltip>

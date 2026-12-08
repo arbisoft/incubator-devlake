@@ -31,7 +31,7 @@ import type { AddLocalUserModalProps } from './types';
 const INITIAL_FORM: { loginName: string; displayName: string; role: AccessRole } = {
   loginName: '',
   displayName: '',
-  role: ACCESS_ROLE.MEMBER,
+  role: ACCESS_ROLE.EDITOR,
 };
 const copy = COPY.modals.addLocalUser;
 

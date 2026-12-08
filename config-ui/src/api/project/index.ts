@@ -20,6 +20,7 @@ import { encodeName } from '@/routes';
 import type { IProject } from '@/types';
 import { request } from '@/utils';
 
+import type { AccessRole } from '../access';
 import type { KeywordParams, SortParams } from '../types';
 import { toSearchParams } from '../utils';
 
@@ -55,3 +56,27 @@ export const update = (name: string, data: Pick<IProject, 'name' | 'description'
     method: 'patch',
     data,
   });
+
+export type ProjectUserRole = {
+  email: string;
+  /** True when the person already has a DevLake sign-in entry. */
+  exists: boolean;
+  /** The person's role when they exist and are not blocked. Adding them to a project never changes it. */
+  role?: AccessRole;
+  /** True when an administrator disabled or hid the person. They cannot be added to a project. */
+  blocked: boolean;
+};
+
+export type AddProjectUserInput = { email: string; name?: string };
+
+export type AddedProjectUser = {
+  mapping: { projectName: string; email: string; role: AccessRole };
+  /** False when the person was added but no invite email could be queued. */
+  inviteQueued: boolean;
+};
+
+export const userRole = (name: string, email: string, signal?: AbortSignal): Promise<ProjectUserRole> =>
+  request(`/projects/${encodeName(name)}/users/role`, { data: { email }, signal });
+
+export const addUser = (name: string, data: AddProjectUserInput): Promise<AddedProjectUser> =>
+  request(`/projects/${encodeName(name)}/users`, { method: 'post', data });

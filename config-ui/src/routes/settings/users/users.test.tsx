@@ -56,7 +56,7 @@ const accessUser = (id: number, email: string, displayName: string): AccessUser 
   subject: `subject-${id}`,
   email,
   displayName,
-  role: ACCESS_ROLE.MEMBER,
+  role: ACCESS_ROLE.EDITOR,
   status: ACCESS_STATUS.ACTIVE,
   hasLocalCredential: false,
 });
@@ -142,7 +142,7 @@ describe('DevlakeUsers', () => {
     setup();
     await screen.findByText(ADA_NAME);
     fireEvent.mouseDown(roleSelect(ADA_EMAIL));
-    fireEvent.click(await screen.findByTitle(ROLE_OPTIONS[1].label));
+    fireEvent.click(await screen.findByTitle(ROLE_OPTIONS[0].label));
     await waitFor(() => expect(roleSelect(ADA_EMAIL).disabled).toBe(true));
     expect(roleSelect(ADA_EMAIL).closest('.ant-select')?.classList.contains('ant-select-loading')).toBe(true);
     expect(roleSelect(BOB_EMAIL).disabled).toBe(false);

@@ -57,7 +57,10 @@ vi.mock('@/features/connections', () => ({
   useHealthChecks: () => ({ check: vi.fn() }),
 }));
 
-vi.mock('@/hooks', () => ({ useAppSelector: () => mocks.connection }));
+vi.mock('@/hooks', () => ({
+  useAppSelector: () => mocks.connection,
+  useAccessPermissions: () => ({ isAdmin: true, canWrite: true, canDelete: true }),
+}));
 
 vi.mock('@/plugins', () => ({
   ConnectionStatus: () => null,

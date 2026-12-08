@@ -34,5 +34,6 @@ export type IntegrationCardProps = {
   menu?: MenuProps['items'];
   docsHref?: string;
   onManage?: () => void;
-  onAdd: () => void;
+  /** Left out when the person may not add a connection, such as a viewer. The Add button then goes away. */
+  onAdd?: () => void;
 };

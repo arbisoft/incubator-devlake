@@ -23,6 +23,7 @@ import type { IBlueprint } from '@/types';
 
 import { BLUEPRINT_CONTEXT, COPY, STATUS_ACTION, STATUS_ACTIONS } from './constants';
 import {
+  getStatusActions,
   CONTEXT_ROUTES,
   getAdvancedBlueprintViews,
   getNextRunLabel,
@@ -105,5 +106,29 @@ describe('context routes', () => {
     const routes = CONTEXT_ROUTES[BLUEPRINT_CONTEXT.ADVANCED];
     expect(routes.status(blueprint)).toBe('/advanced/blueprints/4');
     expect(routes.connection(blueprint, 'github', 2)).toBe('/advanced/blueprints/4/connections/github-2');
+  });
+});
+
+describe('getStatusActions', () => {
+  const admin = { canWrite: true, isAdmin: true };
+  const editor = { canWrite: true, isAdmin: false };
+  const viewer = { canWrite: false, isAdmin: false };
+
+  it('gives an administrator every action of the context', () => {
+    expect(getStatusActions(BLUEPRINT_CONTEXT.ADVANCED, admin)).toEqual(STATUS_ACTIONS[BLUEPRINT_CONTEXT.ADVANCED]);
+    expect(getStatusActions(BLUEPRINT_CONTEXT.PROJECT, admin)).toEqual(STATUS_ACTIONS[BLUEPRINT_CONTEXT.PROJECT]);
+  });
+
+  it('takes delete away from an editor', () => {
+    expect(getStatusActions(BLUEPRINT_CONTEXT.ADVANCED, editor)).toEqual([
+      STATUS_ACTION.ENABLED,
+      STATUS_ACTION.RUN_NOW,
+    ]);
+    expect(getStatusActions(BLUEPRINT_CONTEXT.PROJECT, editor)).toEqual(STATUS_ACTIONS[BLUEPRINT_CONTEXT.PROJECT]);
+  });
+
+  it('leaves a viewer only the next run time', () => {
+    expect(getStatusActions(BLUEPRINT_CONTEXT.PROJECT, viewer)).toEqual([STATUS_ACTION.NEXT_RUN]);
+    expect(getStatusActions(BLUEPRINT_CONTEXT.ADVANCED, viewer)).toEqual([]);
   });
 });

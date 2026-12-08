@@ -41,7 +41,7 @@ export const useAccountMenu = ({
   const lastFailedAtRef = useRef<number>(0);
 
   const loadLinkableProviders = (open: boolean) => {
-    if (!open || !user?.authenticated || !access?.enabled || linkableProviders) return;
+    if (!open || !user?.authenticated || !access || linkableProviders) return;
     const now = Date.now();
     if (linkProvidersFailed && now - lastFailedAtRef.current < FAILURE_COOLDOWN_MS) {
       return;

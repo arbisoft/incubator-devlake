@@ -28,7 +28,7 @@ import { getCreateDomainError, isValidDomain, normalizeDomain } from '../../util
 
 import type { AddDomainModalProps } from './types';
 
-const INITIAL_FORM: { domain: string; role: AccessRole } = { domain: '', role: ACCESS_ROLE.MEMBER };
+const INITIAL_FORM: { domain: string; role: AccessRole } = { domain: '', role: ACCESS_ROLE.EDITOR };
 const copy = COPY.modals.addDomain;
 
 export const AddDomainModal = ({ open, onClose, onCreated }: AddDomainModalProps) => (

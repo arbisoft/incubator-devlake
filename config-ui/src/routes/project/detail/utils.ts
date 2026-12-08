@@ -45,11 +45,32 @@ const TAB_ORDER: ProjectTab[] = [
 export const toProjectTab = (key: string | undefined): ProjectTab =>
   TAB_ORDER.find((tab) => tab === key) ?? PROJECT_TAB.BLUEPRINT;
 
-export const getProjectTabs = (pname: string): ProjectRouteTab[] =>
-  TAB_ORDER.map((key) => ({ key, label: COPY.tabs[key], path: PATHS.PROJECT_TAB(pname, key) }));
+// Settings rename and delete the project, which only administrators may do.
+export const getProjectTabs = (pname: string, isAdmin = true): ProjectRouteTab[] =>
+  TAB_ORDER.map((key) => ({
+    key,
+    label: COPY.tabs[key],
+    path: PATHS.PROJECT_TAB(pname, key),
+    visible: key !== PROJECT_TAB.SETTINGS || isAdmin,
+  }));
 
 export const getWebhookIds = (blueprint: IBlueprint | null): ID[] =>
   blueprint?.connections.filter((item) => item.pluginName === WEBHOOK_PLUGIN).map((item) => item.connectionId) ?? [];
+
+// An editor can add a webhook to a project only while it has none. Administrators have no such limit.
+export const getWebhookAddBlocker = ({
+  hasBlueprint,
+  webhookCount,
+  isAdmin,
+}: {
+  hasBlueprint: boolean;
+  webhookCount: number;
+  isAdmin: boolean;
+}): string | undefined => {
+  if (!hasBlueprint) return COPY.webhooks.noBlueprint;
+  if (!isAdmin && webhookCount > 0) return COPY.webhooks.limitReached;
+  return undefined;
+};
 
 export const attachWebhooks = (blueprint: IBlueprint, ids: ID[]): IBlueprint => {
   const attached = getWebhookIds(blueprint);

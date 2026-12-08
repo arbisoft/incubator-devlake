@@ -21,7 +21,7 @@ import { Button, Tooltip } from 'antd';
 import { useMemo, useState } from 'react';
 
 import { selectWebhooks } from '@/features/connections';
-import { useAppSelector } from '@/hooks';
+import { useAccessPermissions, useAppSelector } from '@/hooks';
 import type { IWebhook } from '@/types';
 import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 
@@ -41,6 +41,7 @@ export const WebHookConnection = ({
   const [kind, setKind] = useState<WebhookDialogKind>();
   const [target, setTarget] = useState<IWebhook>();
 
+  const { canWrite, canDelete } = useAccessPermissions();
   const webhooks = useAppSelector(selectWebhooks);
   const rows = useMemo(
     () => webhooks.filter((webhook) => (filterIds ? filterIds.includes(webhook.id) : true)),
@@ -53,8 +54,10 @@ export const WebHookConnection = ({
           setTarget(webhook);
           setKind(next);
         },
+        canEdit: canWrite,
+        canRemove: canDelete,
       }),
-    [],
+    [canWrite, canDelete],
   );
 
   const hide = () => setKind(undefined);
@@ -71,19 +74,21 @@ export const WebHookConnection = ({
         pagination={false}
         empty={{ ...COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
       />
-      <Actions>
-        <Tooltip title={addDisabledReason}>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            disabled={addDisabledReason !== undefined}
-            onClick={() => setKind(WEBHOOK_DIALOG.ADD)}
-          >
-            {COPY.add}
-          </Button>
-        </Tooltip>
-        {extraActions}
-      </Actions>
+      {canWrite && (
+        <Actions>
+          <Tooltip title={addDisabledReason}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={addDisabledReason !== undefined}
+              onClick={() => setKind(WEBHOOK_DIALOG.ADD)}
+            >
+              {COPY.add}
+            </Button>
+          </Tooltip>
+          {extraActions}
+        </Actions>
+      )}
       <CreateDialog open={kind === WEBHOOK_DIALOG.ADD} onCancel={hide} onSubmitAfter={onCreateAfter} />
       {target && (
         <>

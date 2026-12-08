@@ -34,7 +34,7 @@ const USER: LayoutUser = {
 
 describe('getAccountLabels', () => {
   it('shows the name, with the role as the secondary line when access control is on', () => {
-    expect(getAccountLabels(USER, { enabled: true, role: ACCESS_ROLE.CUSTOMER_ADMIN })).toEqual({
+    expect(getAccountLabels(USER, { role: ACCESS_ROLE.CUSTOMER_ADMIN })).toEqual({
       name: USER.name,
       secondary: ROLE_OPTIONS.find((option) => option.value === ACCESS_ROLE.CUSTOMER_ADMIN)?.label,
     });
@@ -42,7 +42,7 @@ describe('getAccountLabels', () => {
 
   it('falls back to the email as the secondary line without a role', () => {
     expect(getAccountLabels(USER, null)).toEqual({ name: USER.name, secondary: USER.email });
-    expect(getAccountLabels(USER, { enabled: false })).toEqual({ name: USER.name, secondary: USER.email });
+    expect(getAccountLabels(USER, {})).toEqual({ name: USER.name, secondary: USER.email });
   });
 
   it('uses the email as the name when there is no name, and does not repeat it', () => {
@@ -52,9 +52,7 @@ describe('getAccountLabels', () => {
   it('uses the generic account name with no secondary line when nobody is signed in', () => {
     const empty = { name: COPY.account.fallbackName, secondary: '' };
     expect(getAccountLabels(null, null)).toEqual(empty);
-    expect(getAccountLabels({ ...USER, authenticated: false }, { enabled: true, role: ACCESS_ROLE.MEMBER })).toEqual(
-      empty,
-    );
+    expect(getAccountLabels({ ...USER, authenticated: false }, { role: ACCESS_ROLE.EDITOR })).toEqual(empty);
     expect(getAccountLabels({ ...USER, name: '', email: '' }, null)).toEqual({
       name: COPY.account.fallbackName,
       secondary: '',

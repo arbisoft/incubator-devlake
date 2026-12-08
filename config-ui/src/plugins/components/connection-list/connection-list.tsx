@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { PATHS } from '@/config';
 import { selectAllConnections, selectHealth, useHealthChecks, WEBHOOK_PLUGIN } from '@/features/connections';
-import { useAppSelector } from '@/hooks';
+import { useAccessPermissions, useAppSelector } from '@/hooks';
 import { WebHookConnection } from '@/plugins/register/webhook';
 import { getPluginConfig } from '@/plugins/utils';
 import type { IConnection } from '@/types';
@@ -51,6 +51,7 @@ const PluginConnections = ({ plugin, onCreate }: ConnectionListProps) => {
   const [page, setPage] = useState(FIRST_PAGE);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [edit, setEdit] = useState<EditState>({ open: false });
+  const { canWrite } = useAccessPermissions();
 
   const allConnections = useAppSelector(selectAllConnections);
   const health = useAppSelector(selectHealth);
@@ -75,7 +76,7 @@ const PluginConnections = ({ plugin, onCreate }: ConnectionListProps) => {
     counts,
     onLoadCount: load,
     onDetails: ({ id }) => navigate(PATHS.CONNECTION(plugin, id)),
-    onEdit: ({ id }) => setEdit({ open: true, id }),
+    onEdit: canWrite ? ({ id }) => setEdit({ open: true, id }) : undefined,
   });
 
   const handleFilter = (key: string) => {
@@ -98,9 +99,11 @@ const PluginConnections = ({ plugin, onCreate }: ConnectionListProps) => {
       <Toolbar
         start={<FilterTabs variant={FILTER_TABS_VARIANT.PILL} items={tabs} value={filter} onChange={handleFilter} />}
         end={
-          <Button type="primary" icon={<PlusOutlined />} onClick={onCreate}>
-            {COPY.add}
-          </Button>
+          canWrite && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={onCreate}>
+              {COPY.add}
+            </Button>
+          )
         }
       />
       <DataTable<IConnection, ConnectionSortKey>

@@ -19,6 +19,7 @@
 import { CodeOutlined, FileZipOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
+import { useAccessPermissions } from '@/hooks';
 import { IPipelineStatus } from '@/types';
 import { IconButton } from '@/ui';
 import { formatTime } from '@/utils';
@@ -38,7 +39,8 @@ export const PipelineSummary = ({ pipeline, onChanged }: PipelineSummaryProps) =
   const { id, status, beganAt, finishedAt, stage, finishedTasks, totalTasks } = pipeline;
   const { operating, cancel, rerun } = usePipelineActions(id, onChanged);
   const { download, isDownloading } = useLogDownload();
-  const actions = getPipelineActions(status);
+  const { canWrite } = useAccessPermissions();
+  const actions = getPipelineActions(status, canWrite);
   const [configOpen, setConfigOpen] = useState(false);
 
   const cells = [

@@ -97,9 +97,11 @@ export const IntegrationCard = ({
             {COPY.manage(connected)}
           </Button>
         ) : (
-          <Button block icon={<PlusOutlined aria-hidden />} aria-describedby={nameId} onClick={onAdd}>
-            {COPY.add}
-          </Button>
+          onAdd && (
+            <Button block icon={<PlusOutlined aria-hidden />} aria-describedby={nameId} onClick={onAdd}>
+              {COPY.add}
+            </Button>
+          )
         )}
       </Actions>
     </Root>

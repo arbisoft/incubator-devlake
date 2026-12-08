@@ -23,7 +23,7 @@ import API from '@/api';
 import { PageLoading } from '@/components';
 import { COPYRIGHT_HIDE, PATHS } from '@/config';
 import { init, selectStatus, selectThemeMode, setMode } from '@/features';
-import { useAppDispatch, useAppSelector } from '@/hooks';
+import { AccessPermissionsContext, getAccessPermissions, useAppDispatch, useAppSelector } from '@/hooks';
 import { OnboardCard } from '@/routes/onboard/components';
 import { OtelAttention } from '@/routes/otel/attention';
 import {
@@ -52,6 +52,7 @@ export const Layout = () => {
   const themeMode = useAppSelector(selectThemeMode);
   const initializedRef = useRef(false);
 
+  const permissions = useMemo(() => getAccessPermissions(access), [access]);
   const navItems = useMemo(() => getNavItems({ access, copyrightHide: COPYRIGHT_HIDE }), [access]);
   const { name, secondary } = getAccountLabels(user, access);
 
@@ -126,7 +127,9 @@ export const Layout = () => {
         </>
       }
     >
-      <Outlet />
+      <AccessPermissionsContext.Provider value={permissions}>
+        <Outlet />
+      </AccessPermissionsContext.Provider>
     </AppShell>
   );
 };
