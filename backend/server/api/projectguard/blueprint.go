@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 
 	"github.com/apache/incubator-devlake/server/api/access"
 )
@@ -32,6 +33,7 @@ const (
 	CodeWebhookLimit      = "WEBHOOK_LIMIT"
 	webhookLimitMessage   = "A project can take a new webhook only while it has none."
 	projectMovedForbidden = "You cannot move a blueprint to a project you do not have access to."
+	bodyNotJSONMessage    = "The request body must be a JSON object of at most 4 MiB."
 )
 
 // BlueprintPatch limits what an Editor may change when it patches the blueprint whose id is in the URL parameter
@@ -58,9 +60,14 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 				ConnectionId uint64 `json:"connectionId"`
 			} `json:"connections"`
 		}
+		// The handler binds by Content-Type, so a YAML or TOML body would reach it unread by this check. Only JSON
+		// that this guard has read whole goes through.
+		if c.ContentType() != binding.MIMEJSON {
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
 		if err := peekJSON(c, &body); err != nil {
-			// not our body to judge; the handler rejects it
-			c.Next()
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
 			return
 		}
 		id, found := parseID(c.Param(param))

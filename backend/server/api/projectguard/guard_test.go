@@ -89,8 +89,14 @@ type result struct {
 	Reached bool
 }
 
-// serve sends one request through middleware to a handler that records whether it ran.
+// serve sends one JSON request through middleware to a handler that records whether it ran.
 func serve(t *testing.T, method, route, target, body string, apiKey bool, middleware ...gin.HandlerFunc) result {
+	t.Helper()
+	return serveAs(t, "application/json", method, route, target, body, apiKey, middleware...)
+}
+
+// serveAs is serve with the request's Content-Type set to contentType.
+func serveAs(t *testing.T, contentType, method, route, target, body string, apiKey bool, middleware ...gin.HandlerFunc) result {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -100,6 +106,7 @@ func serve(t *testing.T, method, route, target, body string, apiKey bool, middle
 		c.Status(http.StatusNoContent)
 	})...)
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req.Header.Set("Content-Type", contentType)
 	if apiKey {
 		req = shared.SetRestAuthUser(req, &common.User{Name: "key"})
 	}
@@ -353,7 +360,7 @@ func TestBlueprintPatch(t *testing.T) {
 		{name: "removing the webhook", principal: editor, existing: []Connection{hook}, body: `{"connections":[]}`, wantCode: http.StatusNoContent},
 		{name: "swapping the webhook", principal: editor, existing: []Connection{hook}, body: `{"connections":[{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantCodeStr: CodeWebhookLimit},
 		{name: "an admin adds a second webhook", principal: admin, existing: []Connection{hook}, body: `{"connections":[{"pluginName":"webhook","connectionId":1},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusNoContent},
-		{name: "a body that is not JSON is left to the handler", principal: editor, body: `nope`, wantCode: http.StatusNoContent},
+		{name: "a body that is not JSON is refused", principal: editor, body: `nope`, wantCode: http.StatusBadRequest},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -369,6 +376,38 @@ func TestBlueprintPatch(t *testing.T) {
 				t.Errorf("code = %v, want %s", got.Body["code"], tc.wantCodeStr)
 			}
 		})
+	}
+}
+
+func TestBlueprintPatchRefusesBodiesItCannotRead(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{projects: map[uint64]string{7: "Mine"}})
+	cases := []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{name: "YAML, which the handler would bind", contentType: "application/x-yaml", body: "projectName: Theirs\n"},
+		{name: "TOML, which the handler would bind", contentType: "application/toml", body: `projectName = "Theirs"`},
+		{name: "JSON over the size limit", contentType: "application/json", body: `{"name":"x","pad":"` + strings.Repeat("a", maxPeekedBody) + `"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := serveAs(t, tc.contentType, http.MethodPatch, "/b/:id", "/b/7", tc.body, false, g.BlueprintPatch("id"))
+
+			if got.Code != http.StatusBadRequest || got.Reached {
+				t.Errorf("got %d reached=%v, want 400 and the handler not run", got.Code, got.Reached)
+			}
+		})
+	}
+}
+
+func TestBlueprintPatchLetsAnAdminSendAnyBody(t *testing.T) {
+	g := newGuard(t, admin, &fakeProjects{}, fakeOwners{})
+
+	got := serveAs(t, "application/x-yaml", http.MethodPatch, "/b/:id", "/b/7", "projectName: X\n", false, g.BlueprintPatch("id"))
+
+	if got.Code != http.StatusNoContent {
+		t.Errorf("got %d, want an admin's request passed on", got.Code)
 	}
 }
 
