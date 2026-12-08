@@ -30,9 +30,16 @@ func GetRepos() ([]*code.Repo, int64, errors.Error) {
 	return repos, int64(len(repos)), err
 }
 
-// GetReposOfProjects returns the repos that belong to the named projects through project_mapping, newest id first.
-// An empty list of names returns no repos.
-func GetReposOfProjects(projectNames []string) ([]*code.Repo, int64, errors.Error) {
+// repoReader is what GetReposOfProjects reads. dal.Dal satisfies it.
+type repoReader interface {
+	All(dst interface{}, clauses ...dal.Clause) errors.Error
+}
+
+var _ repoReader = (dal.Dal)(nil)
+
+// GetReposOfProjects returns the repos that belong to the named projects through project_mapping, newest id first,
+// read from db. An empty list of names returns no repos.
+func GetReposOfProjects(db repoReader, projectNames []string) ([]*code.Repo, int64, errors.Error) {
 	repos := make([]*code.Repo, 0)
 	if len(projectNames) == 0 {
 		return repos, 0, nil

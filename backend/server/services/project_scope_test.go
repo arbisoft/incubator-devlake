@@ -20,6 +20,8 @@ package services
 import (
 	"testing"
 
+	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -90,21 +92,33 @@ func TestGetDbPipelinesRestrictedToProjects(t *testing.T) {
 	})
 }
 
+// recordingRepos is a repoReader that records the clauses of each read and finds nothing.
+type recordingRepos struct {
+	clauses []dal.Clause
+	calls   int
+}
+
+func (r *recordingRepos) All(_ interface{}, clauses ...dal.Clause) errors.Error {
+	r.calls++
+	r.clauses = clauses
+	return nil
+}
+
 func TestGetReposOfProjects(t *testing.T) {
 	t.Run("no projects return no repos without a query", func(t *testing.T) {
-		captured := useCapturingDal(t)
-		repos, count, err := GetReposOfProjects(nil)
+		db := &recordingRepos{}
+		repos, count, err := GetReposOfProjects(db, nil)
 		assert.NoError(t, err)
 		assert.Empty(t, repos)
 		assert.Zero(t, count)
-		assert.Zero(t, captured.listCalls)
+		assert.Zero(t, db.calls)
 	})
 
 	t.Run("the named projects' repos are found through project_mapping", func(t *testing.T) {
-		captured := useCapturingDal(t)
-		_, _, err := GetReposOfProjects([]string{"A", "B"})
+		db := &recordingRepos{}
+		_, _, err := GetReposOfProjects(db, []string{"A", "B"})
 		assert.NoError(t, err)
-		wheres := whereExprs(captured.list)
+		wheres := whereExprs(db.clauses)
 		if assert.Len(t, wheres, 1) {
 			assert.Equal(t, "id IN (SELECT pm.row_id FROM project_mapping pm WHERE pm.project_name IN ? AND pm.table = 'repos')", wheres[0].Expr)
 			assert.Equal(t, []interface{}{[]string{"A", "B"}}, wheres[0].Params)

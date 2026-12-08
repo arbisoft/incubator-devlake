@@ -54,7 +54,7 @@ func ReposIndex(c *gin.Context) {
 	if scope := shared.GetProjectScope(c); scope.All {
 		repos, count, err = services.GetRepos()
 	} else {
-		repos, count, err = services.GetReposOfProjects(scope.Names)
+		repos, count, err = services.GetReposOfProjects(services.GetBasicRes().GetDal(), scope.Names)
 	}
 	if err != nil {
 		shared.ApiOutputError(c, errors.Default.Wrap(err, "error getting repositories"))
