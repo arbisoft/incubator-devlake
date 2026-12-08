@@ -162,3 +162,29 @@ func TestResultMeta(t *testing.T) {
 	require.Equal(t, models.Meta{Cached: true, TookMs: 7}, changed.ResultMeta())
 	require.Equal(t, result.Rows, changed.(Result[stubRow]).Rows)
 }
+
+func TestValidateSQLOptionalNames(t *testing.T) {
+	cases := []struct {
+		name     string
+		sql      string
+		optional []string
+		wantOK   bool
+	}{
+		{"optional name used", "SELECT 1 WHERE 1 IN @projects AND NOW() < @to", []string{"from", "to"}, true},
+		{"optional name unused", "SELECT 1 WHERE 1 IN @projects", []string{"from", "to"}, true},
+		{"both optional names used", "SELECT 1 WHERE 1 IN @projects AND @from < @to", []string{"from", "to"}, true},
+		{"undeclared non-optional name", "SELECT 1 WHERE 1 IN @projects AND 2 = @other", []string{"from", "to"}, false},
+		{"optional list empty", "SELECT 1 WHERE 1 IN @projects AND NOW() < @to", nil, false},
+		{"projects still required", "SELECT 1 WHERE NOW() < @to", []string{"to"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reason := validateSQL(tc.sql, nil, tc.optional)
+			if tc.wantOK {
+				require.Empty(t, reason)
+			} else {
+				require.NotEmpty(t, reason)
+			}
+		})
+	}
+}
