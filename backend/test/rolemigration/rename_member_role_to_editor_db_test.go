@@ -24,7 +24,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/apache/incubator-devlake/core/config"
-	"github.com/apache/incubator-devlake/core/models/migrationscripts"
 	"github.com/apache/incubator-devlake/core/runner"
 	"github.com/apache/incubator-devlake/impls/logruslog"
 	"github.com/apache/incubator-devlake/server/api/access"
@@ -57,8 +56,7 @@ func TestRenameMemberRoleToEditorOnMySQL(t *testing.T) {
 		{Domain: "member.example.invalid", DefaultRole: "member"},
 		{Domain: "admin.example.invalid", DefaultRole: access.RoleCustomerAdmin},
 	}).Error)
-	all := migrationscripts.All()
-	script := all[len(all)-1]
+	script := renameScript(t)
 	res := runner.CreateBasicRes(cfg, logruslog.Global, tx)
 
 	for run := 1; run <= 2; run++ { // the second run must change nothing

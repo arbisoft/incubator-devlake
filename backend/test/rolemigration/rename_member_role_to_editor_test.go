@@ -31,10 +31,19 @@ import (
 	mockdal "github.com/apache/incubator-devlake/mocks/core/dal"
 )
 
-// renameScript is the member-to-editor migration, the last registered script.
-func renameScript() plugin.MigrationScript {
-	scripts := migrationscripts.All()
-	return scripts[len(scripts)-1]
+// renameVersion is the version of the member-to-editor migration.
+const renameVersion uint64 = 20261208120000
+
+// renameScript is the member-to-editor migration, found by its version so a later script can't take its place.
+func renameScript(t *testing.T) plugin.MigrationScript {
+	t.Helper()
+	for _, script := range migrationscripts.All() {
+		if script.Version() == renameVersion {
+			return script
+		}
+	}
+	t.Fatalf("no migration script has the version %d", renameVersion)
+	return nil
 }
 
 type renameCall struct {
@@ -64,7 +73,7 @@ func TestRenameMemberRoleToEditor(t *testing.T) {
 	var calls []renameCall
 	res := unithelper.DummyBasicRes(func(db *mockdal.Dal) { recordRenames(db, &calls, nil) })
 
-	err := renameScript().Up(res)
+	err := renameScript(t).Up(res)
 
 	assert.NoError(t, err)
 	if assert.Len(t, calls, 2) {
@@ -77,18 +86,12 @@ func TestRenameMemberRoleToEditorStopsOnFailure(t *testing.T) {
 	var calls []renameCall
 	res := unithelper.DummyBasicRes(func(db *mockdal.Dal) { recordRenames(db, &calls, errors.Default.New("boom")) })
 
-	err := renameScript().Up(res)
+	err := renameScript(t).Up(res)
 
 	assert.Error(t, err)
 	assert.Len(t, calls, 1, "the second rename must not run after the first failed")
 }
 
-func TestRenameMemberRoleToEditorIsTheLastScript(t *testing.T) {
-	scripts := migrationscripts.All()
-	last := scripts[len(scripts)-1]
-	assert.Equal(t, uint64(20261208120000), last.Version())
-	assert.Equal(t, "rename the member access role to editor", last.Name())
-	for _, earlier := range scripts[:len(scripts)-1] {
-		assert.Less(t, earlier.Version(), last.Version())
-	}
+func TestRenameMemberRoleToEditorIsRegistered(t *testing.T) {
+	assert.Equal(t, "rename the member access role to editor", renameScript(t).Name())
 }
