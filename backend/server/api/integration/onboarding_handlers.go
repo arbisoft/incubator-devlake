@@ -114,7 +114,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 
 // PostSendInviteEmail queues a project invite email, unless one was queued recently.
 // @Summary Send a project invite email
-// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email greets the name stored there, or says Hi there when it is empty. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
+// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. A user an administrator disabled or hid gets no email: the answer is 403 with the code USER_BLOCKED. The user must have access to the project and a users row from map-project-user; the email greets the name stored there, or says Hi there when it is empty. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -124,7 +124,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 // @Success 202 {object} services.InviteEmail "A new invite was queued"
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or the email is outside MAIL_ALLOWED_RECIPIENT_DOMAINS"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
+// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key), or an administrator blocked the user (code USER_BLOCKED)"
 // @Failure 404 {object} shared.ApiBody "Project, project access or user not found"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Failure 503 {object} shared.ApiBody "Mail is disabled"
@@ -141,7 +141,8 @@ func (h *OnboardingHandlers) PostSendInviteEmail(c *gin.Context) {
 		if err.GetType() == errors.Conflict {
 			err = errors.Unavailable.New(shared.SafeErrorMessage(err))
 		}
-		shared.ApiOutputError(c, err)
+		// outputError keeps the access error code, so the caller can tell a blocked user from any other refusal.
+		outputError(c, err)
 		return
 	}
 	status := http.StatusAccepted

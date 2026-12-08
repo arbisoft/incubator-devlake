@@ -218,6 +218,23 @@ func TestPostMapProjectUserRefusesABlockedUserWithItsCode(t *testing.T) {
 	}
 }
 
+func TestPostSendInviteEmailRefusesABlockedUserWithItsCode(t *testing.T) {
+	blocked := errors.Forbidden.New("This user cannot be added to the project. Contact your administrator.", errors.WithData("USER_BLOCKED"))
+
+	resp := post(newOnboardingRouter(t, &fakeAccess{}, &fakeInvites{err: blocked}, apiKeyCaller), invitePath,
+		`{"projectName":"Payments","email":"lead@arbisoft.com"}`)
+
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not JSON: %v", resp.Body.String(), err)
+	}
+	if resp.Code != http.StatusForbidden || body.Code != "USER_BLOCKED" {
+		t.Errorf("got %d %+v, want 403 with the code USER_BLOCKED", resp.Code, body)
+	}
+}
+
 func TestPostSendInviteEmail(t *testing.T) {
 	long := strings.Repeat("é", 300)
 	cases := []struct {
