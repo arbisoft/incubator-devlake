@@ -212,11 +212,11 @@ func TestScope(t *testing.T) {
 		wantCode  int
 		want      shared.ProjectScope
 	}{
-		{name: "an admin lists everything", principal: admin, projects: &fakeProjects{all: true}, wantCode: http.StatusNoContent, want: shared.AllProjects},
+		{name: "an admin lists everything", principal: admin, projects: &fakeProjects{all: true}, wantCode: http.StatusNoContent, want: shared.AllProjects()},
 		{name: "an editor lists the mapped projects", principal: editor, projects: &fakeProjects{reach: map[string]bool{"A": true}}, wantCode: http.StatusNoContent,
 			want: shared.ProjectScope{Names: []string{"A"}}},
 		{name: "a person with none lists none", principal: viewer, projects: &fakeProjects{}, wantCode: http.StatusNoContent, want: shared.ProjectScope{}},
-		{name: "an API key lists everything", principal: viewer, projects: &fakeProjects{}, apiKey: true, wantCode: http.StatusNoContent, want: shared.AllProjects},
+		{name: "an API key lists everything", principal: viewer, projects: &fakeProjects{}, apiKey: true, wantCode: http.StatusNoContent, want: shared.AllProjects()},
 		{name: "a failed lookup stops the request", principal: editor, projects: &fakeProjects{err: errors.Default.New("db")}, wantCode: http.StatusInternalServerError},
 	}
 	for _, tc := range cases {

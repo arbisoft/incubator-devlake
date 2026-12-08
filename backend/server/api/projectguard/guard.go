@@ -189,10 +189,12 @@ func (g *Roles) Admins() gin.HandlerFunc {
 	}
 }
 
-// Scope stores the projects a list route may show. Admins and API keys see every project.
+// Scope stores the projects a list route may show. Admins and API keys see every project. A list route without it
+// shows nothing (see shared.GetProjectScope).
 func (g *Guard) Scope() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
+			shared.SetProjectScope(c, shared.AllProjects())
 			c.Next()
 			return
 		}

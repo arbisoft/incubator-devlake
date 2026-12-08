@@ -32,7 +32,7 @@ func TestInScope(t *testing.T) {
 		scope shared.ProjectScope
 		want  []services.ComplianceScorecardRow
 	}{
-		{name: "all projects", scope: shared.AllProjects, want: rows},
+		{name: "all projects", scope: shared.AllProjects(), want: rows},
 		{name: "two of three", scope: shared.ProjectScope{Names: []string{"A", "C"}}, want: []services.ComplianceScorecardRow{{Project: "A"}, {Project: "C"}}},
 		{name: "none", scope: shared.ProjectScope{}, want: []services.ComplianceScorecardRow{}},
 		{name: "a name with no row", scope: shared.ProjectScope{Names: []string{"Z"}}, want: []services.ComplianceScorecardRow{}},

@@ -33,8 +33,8 @@ func TestProjectScopeRestrict(t *testing.T) {
 		want      []string
 		wantNone  bool
 	}{
-		{name: "all keeps what was asked", scope: AllProjects, requested: []string{"a", "x"}, want: []string{"a", "x"}},
-		{name: "all with no request", scope: AllProjects},
+		{name: "all keeps what was asked", scope: AllProjects(), requested: []string{"a", "x"}, want: []string{"a", "x"}},
+		{name: "all with no request", scope: AllProjects()},
 		{name: "none asked gives the allowed names", scope: ProjectScope{Names: []string{"a", "b"}}, want: []string{"a", "b"}},
 		{name: "asked names are cut to the allowed ones", scope: ProjectScope{Names: []string{"a", "b"}}, requested: []string{"b", "x"}, want: []string{"b"}},
 		{name: "nothing asked is allowed", scope: ProjectScope{Names: []string{"a"}}, requested: []string{"x"}, wantNone: true},
@@ -57,8 +57,8 @@ func TestProjectScopeAllows(t *testing.T) {
 	if !scope.Allows("a") || scope.Allows("c") || scope.Allows("") {
 		t.Error("a limited scope must allow only its names")
 	}
-	if !AllProjects.Allows("anything") {
-		t.Error("AllProjects must allow every name")
+	if !AllProjects().Allows("anything") {
+		t.Error("AllProjects() must allow every name")
 	}
 	if (ProjectScope{}).Allows("a") {
 		t.Error("an empty limited scope must allow nothing")
@@ -67,8 +67,8 @@ func TestProjectScopeAllows(t *testing.T) {
 
 func TestProjectScopeOnTheContext(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	if got := GetProjectScope(c); !got.All {
-		t.Errorf("a request with no stored scope = %+v, want AllProjects", got)
+	if got := GetProjectScope(c); got.All || len(got.Names) != 0 {
+		t.Errorf("a request with no stored scope = %+v, want an empty scope: a list route without the guard shows nothing", got)
 	}
 
 	SetProjectScope(c, ProjectScope{Names: []string{"a"}})

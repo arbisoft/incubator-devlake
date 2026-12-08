@@ -22,8 +22,8 @@ import "github.com/gin-gonic/gin"
 const projectScopeKey = "devlake_project_scope"
 
 // ProjectScope is the set of projects a request may list. The project guard stores it before a list handler runs,
-// so the handler returns only the caller's own projects. A request without one, such as an API key call, lists
-// everything.
+// so the handler returns only the caller's own projects. A request without one lists nothing: a list route must have
+// the guard's Scope middleware, which stores every project for admins and API keys.
 type ProjectScope struct {
 	// All is true when the caller may list every project.
 	All bool
@@ -31,20 +31,21 @@ type ProjectScope struct {
 	Names []string
 }
 
-// AllProjects is the scope that lists every project.
-var AllProjects = ProjectScope{All: true}
+// AllProjects returns the scope that lists every project.
+func AllProjects() ProjectScope { return ProjectScope{All: true} }
 
 // SetProjectScope records the scope of this request.
 func SetProjectScope(c *gin.Context, scope ProjectScope) { c.Set(projectScopeKey, scope) }
 
-// GetProjectScope returns the scope the project guard stored, or AllProjects when it stored none.
+// GetProjectScope returns the scope the project guard stored. When it stored none, the scope is empty, so a list
+// route that misses the guard shows no project instead of every project.
 func GetProjectScope(c *gin.Context) ProjectScope {
 	if scope, ok := c.Get(projectScopeKey); ok {
 		if typed, ok := scope.(ProjectScope); ok {
 			return typed
 		}
 	}
-	return AllProjects
+	return ProjectScope{}
 }
 
 // Restrict narrows the project names a client asked for to those the scope allows. When the client asked for none,
