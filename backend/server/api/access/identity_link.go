@@ -32,6 +32,9 @@ import (
 // password sessions. Provider selection remains server-owned: callers can
 // start linking only with one of these non-secret provider keys.
 func (s *Service) LinkableOIDCProviders(userID uint64) ([]LinkableOIDCProviderResponse, errors.Error) {
+	if s == nil {
+		return nil, errNotInitialized()
+	}
 	identities := make([]AccessIdentity, 0)
 	if err := s.db.All(&identities, dal.Where("access_user_id = ?", userID)); err != nil {
 		return nil, errors.Default.Wrap(err, "error reading linked OIDC identities")

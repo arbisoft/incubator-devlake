@@ -264,6 +264,9 @@ func (s *Service) CurrentPrincipal(c *gin.Context) (*Principal, errors.Error) {
 	if principal, ok := GetPrincipal(c); ok {
 		return principal, nil
 	}
+	if s == nil {
+		return nil, errNotInitialized()
+	}
 	identity, ok := GetIdentity(c)
 	if !ok {
 		return nil, errors.Unauthorized.New("native OIDC authentication is required")
@@ -347,6 +350,11 @@ func (s *Service) rejectExistingEmailIdentity(email string) errors.Error {
 		return errors.Default.Wrap(err, "error checking access user email")
 	}
 	return errors.Unauthorized.New("this account must link the new OIDC identity while signed in")
+}
+
+// errNotInitialized answers a call on a nil Service. access.Init has not run, so no request can be admitted.
+func errNotInitialized() errors.Error {
+	return errors.Unavailable.New("access management is not initialized")
 }
 
 func (s *Service) RequireAdmin(c *gin.Context) (*Principal, errors.Error) {
