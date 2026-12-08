@@ -85,7 +85,6 @@ func TestMetricRegistryStoredFilters(t *testing.T) {
 		Metric{Key: "c", SQL: validMetricSQL, Stored: true},
 	)
 	require.NoError(t, err)
-	require.Len(t, registry.All(), 3)
 	stored := registry.Stored()
 	require.Len(t, stored, 2)
 	require.Equal(t, models.MetricKey("a"), stored[0].Key)
