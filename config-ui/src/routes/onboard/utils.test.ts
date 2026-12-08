@@ -19,9 +19,26 @@
 import { describe, expect, it } from 'vitest';
 
 import { COPY, LOG_STATUS } from './constants';
-import { buildOnboardBlueprintUpdatePayload, getCompletionPercent, getLogStatusText, toSyncLog } from './utils';
+import {
+  buildOnboardBlueprintUpdatePayload,
+  buildOnboardProjectPayload,
+  getCompletionPercent,
+  getLogStatusText,
+  toSyncLog,
+} from './utils';
 
 describe('routes/onboard/utils', () => {
+  it('onboard project payload enables dora then insights', () => {
+    expect(buildOnboardProjectPayload('p')).toEqual({
+      name: 'p',
+      description: '',
+      metrics: [
+        { pluginName: 'dora', pluginOption: '', enable: true },
+        { pluginName: 'insights', pluginOption: {}, enable: true },
+      ],
+    });
+  });
+
   it('github onboard blueprint update payload does not set timeAfter', () => {
     const payload = buildOnboardBlueprintUpdatePayload('github', 1, [{ data: { githubId: 1001 } }]);
 

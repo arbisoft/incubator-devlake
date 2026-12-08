@@ -30,7 +30,7 @@ import { toOnboardCollectionErrorMessage, triggerOnboardPipeline } from './pipel
 import { StepActions } from './step-actions';
 import * as S from './styled';
 import { useGuide } from './use-guide';
-import { buildOnboardBlueprintUpdatePayload } from './utils';
+import { buildOnboardBlueprintUpdatePayload, buildOnboardProjectPayload } from './utils';
 
 export const Step3 = () => {
   const [operating, setOperating] = useState(false);
@@ -52,17 +52,7 @@ export const Step3 = () => {
 
     const [success] = await operator(
       async () => {
-        const { blueprint } = await API.project.create({
-          name: projectName,
-          description: '',
-          metrics: [
-            {
-              pluginName: 'dora',
-              pluginOption: '',
-              enable: true,
-            },
-          ],
-        });
+        const { blueprint } = await API.project.create(buildOnboardProjectPayload(projectName));
 
         await API.scope.batch(plugin, connectionId, { data: scopes.map((it) => it.data) });
 

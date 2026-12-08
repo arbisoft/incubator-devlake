@@ -131,7 +131,7 @@ test.describe.serial('project tabs', () => {
           ((await getProject(api, plain))?.metrics ?? []).map(({ pluginName, enable }) => [pluginName, enable]),
         ),
       )
-      .toEqual({ dora: false, linker: true, issue_trace: true });
+      .toEqual({ dora: false, linker: true, issue_trace: true, insights: true });
     const linker = (await getProject(api, plain))?.metrics?.find(({ pluginName }) => pluginName === 'linker');
     expect(linker?.pluginOption.prToIssueRegexp).toBe('(?mi)(Fixes)\\s+#\\d+');
 

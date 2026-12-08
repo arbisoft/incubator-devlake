@@ -19,6 +19,7 @@
 import dayjs from 'dayjs';
 
 import type { SubTasksRes } from '@/api/pipeline/types';
+import { INSIGHTS_METRIC } from '@/config';
 import { getPluginScopeId } from '@/plugins/scope-id';
 import type { BlueprintConnectionPayload } from '@/types/blueprint';
 import { formatTime } from '@/utils/time';
@@ -34,6 +35,12 @@ const formatTimeAfter = (now: Date) => {
 
   return formatTime(timeAfter, 'YYYY-MM-DD[T]HH:mm:ssZ', { utc: true });
 };
+
+export const buildOnboardProjectPayload = (name: string) => ({
+  name,
+  description: '',
+  metrics: [{ pluginName: 'dora', pluginOption: '' as const, enable: true }, INSIGHTS_METRIC],
+});
 
 type ScopePayloadInput = {
   data: Record<string, unknown>;
