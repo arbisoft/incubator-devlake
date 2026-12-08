@@ -86,6 +86,8 @@ type (
 		expectedStatusCode     int
 		lastReturnedStatusCode int
 		isRemote               bool
+		// authorization is the Authorization header of every request, empty when the server needs none.
+		authorization string
 	}
 	LocalClientConfig struct {
 		ServerPort      uint
@@ -164,6 +166,7 @@ func ConnectLocalServer(t *testing.T, clientConfig *LocalClientConfig) *DevlakeC
 	}
 	if clientConfig.CreateServer {
 		d.configureEncryption()
+		d.configureAuth()
 		d.initPlugins(clientConfig)
 		if clientConfig.DropDb || clientConfig.TruncateDb {
 			d.prepareDB(clientConfig)
@@ -182,6 +185,7 @@ func ConnectLocalServer(t *testing.T, clientConfig *LocalClientConfig) *DevlakeC
 			e := err.Unwrap()
 			return goerror.Is(e, syscall.ECONNREFUSED)
 		})
+		d.signInWithAPIKey()
 		logger.Info("New DevLake server initialized")
 	}
 	return d
@@ -378,6 +382,9 @@ func sendHttpRequest[Res any](t *testing.T, timeout time.Duration, ctx *testCont
 		}
 		request.Close = true
 		request.Header.Add("Content-Type", "application/json")
+		if ctx.client.authorization != "" {
+			request.Header.Set("Authorization", ctx.client.authorization)
+		}
 		for header, headerVal := range headers {
 			request.Header.Add(header, headerVal)
 		}
