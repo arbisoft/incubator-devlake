@@ -165,6 +165,37 @@ func TestMapUserRenamesAnExistingUserOnlyWhenAllowed(t *testing.T) {
 	}
 }
 
+func TestMapUserRetriesWhenAnotherCallAddsThePersonFirst(t *testing.T) {
+	db := &dalmocks.Dal{}
+	lost, won := &dalmocks.Transaction{}, &dalmocks.Transaction{}
+	db.On("Begin").Return(lost).Once()
+	db.On("Begin").Return(won).Once()
+	duplicate := errors.Default.New("duplicate entry")
+	// the first attempt sees no row, and its insert loses to the other call's
+	lost.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Return(errors.NotFound.New("not found"))
+	lost.On("IsErrorNotFound", mock.Anything).Return(true)
+	lost.On("Create", mock.AnythingOfType("*access.AccessUser")).Return(duplicate)
+	lost.On("IsDuplicationError", duplicate).Return(true)
+	lost.On("Rollback").Return(nil)
+	// the second attempt finds the row the other call added
+	won.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Run(func(args mock.Arguments) {
+		*args.Get(0).(*access.AccessUser) = access.AccessUser{Email: "lead@arbisoft.com", Role: access.RoleViewer, Status: "active"}
+	}).Return(nil)
+	won.On("All", mock.AnythingOfType("*[]crossdomain.User"), mock.Anything, mock.Anything).Return(nil)
+	won.On("CreateIfNotExist", mock.AnythingOfType("*crossdomain.User")).Return(nil)
+	won.On("Count", mock.Anything, mock.Anything).Return(int64(1), nil)
+	won.On("Commit").Return(nil)
+	repo, _ := NewOnboarding(db)
+
+	got, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments", access.RoleViewer, "editor@arbisoft.com")
+
+	if err != nil || got.Role != access.RoleViewer {
+		t.Fatalf("MapUser() = %+v, %v, want the row the other call added", got, err)
+	}
+	lost.AssertCalled(t, "Rollback")
+	won.AssertCalled(t, "Commit")
+}
+
 func TestMapUserRollsBackTheUserWhenTheAccessFails(t *testing.T) {
 	db, tx := mapUserMocks(errors.Default.New("insert failed"))
 	tx.On("Rollback").Return(nil)

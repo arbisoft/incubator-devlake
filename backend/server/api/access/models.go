@@ -49,7 +49,10 @@ const (
 	invalidPageSizeMessage = "pageSize must be 10, 25, or 50"
 	invalidStatusMessage   = "status must be active or disabled"
 
-	ErrCodeDuplicateUser            = "DUPLICATE_USER"
+	ErrCodeDuplicateUser = "DUPLICATE_USER"
+	// ErrCodeUserAddedConcurrently means another request added the same person at the same moment. Retrying the
+	// whole call in a new transaction finds that person's row.
+	ErrCodeUserAddedConcurrently    = "USER_ADDED_CONCURRENTLY"
 	ErrCodeDuplicateDomain          = "DUPLICATE_DOMAIN"
 	ErrCodeInvalidUser              = "INVALID_USER"
 	ErrCodeInvalidDomain            = "INVALID_DOMAIN"

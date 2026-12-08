@@ -51,6 +51,11 @@ type PlaceholderResult struct {
 // An existing row is never changed, so a user keeps the role they have. A row that an administrator disabled or
 // hid blocks the user: the call returns a Forbidden error with the code ErrCodeUserBlocked and changes nothing.
 // It returns a BadInput error for an invalid email or role.
+//
+// When another request adds the same person between the lookup and the insert, the call returns a Conflict error
+// with the code ErrCodeUserAddedConcurrently. The transaction can't be used after that failed insert (PostgreSQL
+// aborts it, and a MySQL read inside it still sees the snapshot without the new row), so the caller rolls it back
+// and calls again in a new one, which finds the row.
 func EnsurePlaceholderUser(db directoryDB, actor, email, role string) (*PlaceholderResult, errors.Error) {
 	email = normalizeEmail(email)
 	if _, ok := emailDomain(email); !ok || !validRole(role) {
@@ -68,15 +73,8 @@ func EnsurePlaceholderUser(db directoryDB, actor, email, role string) (*Placehol
 		if !db.IsDuplicationError(createErr) {
 			return nil, errors.Default.Wrap(createErr, "error creating access user")
 		}
-		// A call racing this one added the row first; its row wins.
-		raced, lookupErr := userByEmail(db, email)
-		if lookupErr != nil {
-			return nil, lookupErr
-		}
-		if raced == nil {
-			return nil, errors.Default.Wrap(createErr, "error creating access user")
-		}
-		return existingPlaceholderResult(raced)
+		return nil, errors.Conflict.Wrap(createErr, "another request added this person at the same moment; try again",
+			errors.WithData(ErrCodeUserAddedConcurrently))
 	}
 	if auditErr := db.Create(&AuditEvent{ActorEmail: actor, Action: "user.invited", TargetID: user.ID, TargetEmail: user.Email}); auditErr != nil {
 		return nil, errors.Default.Wrap(auditErr, "error recording access audit event")

@@ -143,13 +143,24 @@ func KeepExistingName() MapOption {
 // Concurrent calls for one email leave the right rows, but their results can overstate what each one changed: each
 // may see no row and report it created, while the inserts after the first do nothing, names included. There is no
 // lock, because SELECT ... FOR UPDATE on a row that doesn't exist yet takes a gap lock in MySQL and can deadlock.
+// When two calls insert the person's access row at once, the loser is retried once in a new transaction.
 //
 // The org plugin's users.csv upload deletes every users row, this one included. Calling MapUser again restores it.
-func (r *Onboarding) MapUser(email, name, projectName, role, actor string, opts ...MapOption) (result UserMapping, err errors.Error) {
+func (r *Onboarding) MapUser(email, name, projectName, role, actor string, opts ...MapOption) (UserMapping, errors.Error) {
 	var options mapOptions
 	for _, opt := range opts {
 		opt(&options)
 	}
+	result, err := r.mapUserOnce(email, name, projectName, role, actor, options)
+	if err != nil && err.GetData() == access.ErrCodeUserAddedConcurrently {
+		// Another request added the person's access row first. This transaction is gone; a new one finds that row.
+		return r.mapUserOnce(email, name, projectName, role, actor, options)
+	}
+	return result, err
+}
+
+// mapUserOnce is one attempt of MapUser, in one transaction.
+func (r *Onboarding) mapUserOnce(email, name, projectName, role, actor string, options mapOptions) (result UserMapping, err errors.Error) {
 	tx := r.db.Begin()
 	defer func() {
 		if err != nil {
