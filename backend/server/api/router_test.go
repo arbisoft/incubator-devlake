@@ -430,3 +430,82 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 		})
 	}
 }
+
+// ownedBy puts blueprint, pipeline and task 1 in the project "Mine" and every other id in "Theirs".
+type ownedBy struct{ noOwners }
+
+func (ownedBy) project(id uint64) string {
+	if id == 1 {
+		return "Mine"
+	}
+	return "Theirs"
+}
+func (o ownedBy) BlueprintProject(id uint64) (string, errors.Error) { return o.project(id), nil }
+func (o ownedBy) PipelineProject(id uint64) (string, errors.Error)  { return o.project(id), nil }
+func (o ownedBy) TaskProject(id uint64) (string, errors.Error)      { return o.project(id), nil }
+
+// TestCoreRoutesCarryTheirGuards checks that each core route refuses who it must before its handler runs. Only
+// refusals are checked: a request the guards let through would reach the real handler and its database.
+func TestCoreRoutesCarryTheirGuards(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, ownedBy{})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	cases := []struct {
+		role, method, target, body string
+	}{
+		// an Editor and a Viewer reach nothing of another project
+		{access.RoleEditor, http.MethodGet, "/projects/Theirs", ""},
+		{access.RoleEditor, http.MethodGet, "/projects/Theirs/check", ""},
+		{access.RoleViewer, http.MethodGet, "/blueprints/2", ""},
+		{access.RoleEditor, http.MethodGet, "/blueprints/2/pipelines", ""},
+		{access.RoleEditor, http.MethodPatch, "/blueprints/2", `{}`},
+		{access.RoleEditor, http.MethodPost, "/blueprints/2/trigger", ""},
+		{access.RoleEditor, http.MethodPost, "/blueprints", `{"projectName":"Theirs"}`},
+		{access.RoleViewer, http.MethodGet, "/pipelines/2", ""},
+		{access.RoleEditor, http.MethodGet, "/pipelines/2/tasks", ""},
+		{access.RoleEditor, http.MethodGet, "/pipelines/2/subtasks", ""},
+		{access.RoleEditor, http.MethodGet, "/pipelines/2/logging.tar.gz", ""},
+		{access.RoleEditor, http.MethodPost, "/pipelines/2/rerun", ""},
+		{access.RoleEditor, http.MethodDelete, "/pipelines/2", ""},
+		{access.RoleEditor, http.MethodPost, "/tasks/2/rerun", ""},
+		// a Viewer changes nothing of its own project
+		{access.RoleViewer, http.MethodPatch, "/blueprints/1", `{}`},
+		{access.RoleViewer, http.MethodPost, "/blueprints/1/trigger", ""},
+		{access.RoleViewer, http.MethodPost, "/blueprints", `{"projectName":"Mine"}`},
+		{access.RoleViewer, http.MethodPost, "/pipelines/1/rerun", ""},
+		{access.RoleViewer, http.MethodDelete, "/pipelines/1", ""},
+		{access.RoleViewer, http.MethodPost, "/tasks/1/rerun", ""},
+		// some routes are for admins and API keys only, whoever's project they touch
+		{access.RoleEditor, http.MethodPost, "/pipelines", `{}`},
+		{access.RoleEditor, http.MethodDelete, "/blueprints/1", ""},
+		{access.RoleEditor, http.MethodPost, "/projects", `{}`},
+		{access.RoleEditor, http.MethodPatch, "/projects/Mine", `{}`},
+		{access.RoleEditor, http.MethodDelete, "/projects/Mine", ""},
+		{access.RoleEditor, http.MethodPost, "/push/repos", `[]`},
+		{access.RoleEditor, http.MethodPut, "/store/onboard", `{}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.role+" "+tc.method+" "+tc.target, func(t *testing.T) {
+			router := gin.New()
+			role := tc.role
+			// a route that lost its guard reaches its handler, which has no database here: recover, so it fails as
+			// one case instead of stopping the test
+			router.Use(gin.Recovery(), func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			registerCoreRoutes(router, guard)
+			request := httptest.NewRequest(tc.method, tc.target, strings.NewReader(tc.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+
+			router.ServeHTTP(response, request)
+
+			if response.Code != http.StatusForbidden {
+				t.Errorf("status = %d %s, want 403", response.Code, response.Body.String())
+			}
+		})
+	}
+}

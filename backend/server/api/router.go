@@ -55,57 +55,7 @@ import (
 
 func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	guard := newProjectGuard(basicRes)
-	scope, writers, adminOrKey := guard.Scope(), guard.Writers(), guard.Admins()
-	byProject := guard.Project(projectguard.ByName("projectName"))
-	byBlueprint := guard.Project(guard.ByBlueprint("blueprintId"))
-	byPipeline := guard.Project(guard.ByPipeline("pipelineId"))
-	byTask := guard.Project(guard.ByTask("taskId"))
-
-	// Editors and Viewers reach only the projects mapped to them: every route that names a project, blueprint, pipeline
-	// or task is checked, and every list route returns only their own projects. Viewers change nothing. Admins and API
-	// keys pass these checks.
-	r.GET("/pipelines", scope, pipelines.Index)
-	// a pipeline's plan is free-form and can run any task on any connection, so only admins and API keys post one;
-	// Editors run their project through /blueprints/:blueprintId/trigger
-	r.POST("/pipelines", adminOrKey, pipelines.Post)
-	r.GET("/pipelines/:pipelineId", byPipeline, pipelines.Get)
-	r.DELETE("/pipelines/:pipelineId", byPipeline, writers, pipelines.Delete)
-	r.GET("/pipelines/:pipelineId/tasks", byPipeline, task.GetTaskByPipeline)
-	r.GET("/pipelines/:pipelineId/subtasks", byPipeline, task.GetSubtaskByPipeline)
-	r.POST("/pipelines/:pipelineId/rerun", byPipeline, writers, pipelines.PostRerun)
-	r.GET("/pipelines/:pipelineId/logging.tar.gz", byPipeline, pipelines.DownloadLogs)
-
-	r.GET("/blueprints", scope, blueprints.Index)
-	r.POST("/blueprints", guard.Project(projectguard.ByBodyProject()), writers, guard.BlueprintCreate(), blueprints.Post)
-	r.PATCH("/blueprints/:blueprintId", byBlueprint, writers, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
-	r.DELETE("/blueprints/:blueprintId", adminOrKey, blueprints.Delete)
-	r.GET("/blueprints/:blueprintId", byBlueprint, blueprints.Get)
-	r.POST("/blueprints/:blueprintId/trigger", byBlueprint, writers, blueprints.Trigger)
-	r.GET("/blueprints/:blueprintId/pipelines", byBlueprint, blueprints.GetBlueprintPipelines)
-
-	r.POST("/tasks/:taskId/rerun", byTask, writers, task.PostRerun)
-
-	// not tied to a project: admins only
-	r.POST("/push/:tableName", adminOrKey, push.Post)
-	r.GET("/domainlayer/repos", scope, domainlayer.ReposIndex)
-
-	// compliance scorecard api
-	r.GET("/compliance-scorecard", scope, compliancescorecard.Get)
-
-	// plugin api
-	r.GET("/plugininfo", plugininfo.Get)
-	r.GET("/plugins", plugininfo.GetPluginMetas)
-
-	// project api: creating, renaming and deleting a project is for admins
-	r.GET("/projects/:projectName", byProject, project.GetProject)
-	r.GET("/projects/:projectName/check", byProject, project.GetProjectCheck)
-	r.PATCH("/projects/:projectName", adminOrKey, project.PatchProject)
-	r.DELETE("/projects/:projectName", adminOrKey, project.DeleteProject)
-	r.POST("/projects", adminOrKey, project.PostProject)
-	r.GET("/projects", scope, project.GetProjects)
-	// on board api: anyone reads it, only admins write it
-	r.GET("/store/:storeKey", store.GetStore)
-	r.PUT("/store/:storeKey", adminOrKey, store.PutStore)
+	registerCoreRoutes(r, guard)
 
 	// api keys api (admin-only)
 	admin := adminonly.Require()
@@ -157,6 +107,61 @@ func newProjectGuard(basicRes context.BasicRes) *projectguard.Guard {
 
 // registerIntegrationRoutes is the composition root for the Integration Service endpoints. Project invites are
 // sent through mailService, with links that start with mailLinkBaseURL (none when it is empty).
+// registerCoreRoutes registers the framework's own routes, each behind the project guard checks it needs.
+func registerCoreRoutes(r gin.IRoutes, guard *projectguard.Guard) {
+	scope, writers, adminOrKey := guard.Scope(), guard.Writers(), guard.Admins()
+	byProject := guard.Project(projectguard.ByName("projectName"))
+	byBlueprint := guard.Project(guard.ByBlueprint("blueprintId"))
+	byPipeline := guard.Project(guard.ByPipeline("pipelineId"))
+	byTask := guard.Project(guard.ByTask("taskId"))
+
+	// Editors and Viewers reach only the projects mapped to them: every route that names a project, blueprint, pipeline
+	// or task is checked, and every list route returns only their own projects. Viewers change nothing. Admins and API
+	// keys pass these checks.
+	r.GET("/pipelines", scope, pipelines.Index)
+	// a pipeline's plan is free-form and can run any task on any connection, so only admins and API keys post one;
+	// Editors run their project through /blueprints/:blueprintId/trigger
+	r.POST("/pipelines", adminOrKey, pipelines.Post)
+	r.GET("/pipelines/:pipelineId", byPipeline, pipelines.Get)
+	r.DELETE("/pipelines/:pipelineId", byPipeline, writers, pipelines.Delete)
+	r.GET("/pipelines/:pipelineId/tasks", byPipeline, task.GetTaskByPipeline)
+	r.GET("/pipelines/:pipelineId/subtasks", byPipeline, task.GetSubtaskByPipeline)
+	r.POST("/pipelines/:pipelineId/rerun", byPipeline, writers, pipelines.PostRerun)
+	r.GET("/pipelines/:pipelineId/logging.tar.gz", byPipeline, pipelines.DownloadLogs)
+
+	r.GET("/blueprints", scope, blueprints.Index)
+	r.POST("/blueprints", guard.Project(projectguard.ByBodyProject()), writers, guard.BlueprintCreate(), blueprints.Post)
+	r.PATCH("/blueprints/:blueprintId", byBlueprint, writers, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
+	r.DELETE("/blueprints/:blueprintId", adminOrKey, blueprints.Delete)
+	r.GET("/blueprints/:blueprintId", byBlueprint, blueprints.Get)
+	r.POST("/blueprints/:blueprintId/trigger", byBlueprint, writers, blueprints.Trigger)
+	r.GET("/blueprints/:blueprintId/pipelines", byBlueprint, blueprints.GetBlueprintPipelines)
+
+	r.POST("/tasks/:taskId/rerun", byTask, writers, task.PostRerun)
+
+	// not tied to a project: admins only
+	r.POST("/push/:tableName", adminOrKey, push.Post)
+	r.GET("/domainlayer/repos", scope, domainlayer.ReposIndex)
+
+	// compliance scorecard api
+	r.GET("/compliance-scorecard", scope, compliancescorecard.Get)
+
+	// plugin api
+	r.GET("/plugininfo", plugininfo.Get)
+	r.GET("/plugins", plugininfo.GetPluginMetas)
+
+	// project api: creating, renaming and deleting a project is for admins
+	r.GET("/projects/:projectName", byProject, project.GetProject)
+	r.GET("/projects/:projectName/check", byProject, project.GetProjectCheck)
+	r.PATCH("/projects/:projectName", adminOrKey, project.PatchProject)
+	r.DELETE("/projects/:projectName", adminOrKey, project.DeleteProject)
+	r.POST("/projects", adminOrKey, project.PostProject)
+	r.GET("/projects", scope, project.GetProjects)
+	// on board api: anyone reads it, only admins write it
+	r.GET("/store/:storeKey", store.GetStore)
+	r.PUT("/store/:storeKey", adminOrKey, store.PutStore)
+}
+
 func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *projectguard.Guard, mailService *mailsvc.Service, mailLinkBaseURL string) {
 	db := basicRes.GetDal()
 	activity, err := statsrepositories.NewActivity(db)
