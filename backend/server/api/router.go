@@ -253,6 +253,18 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"GET /plugins/org/project_mapping.csv":                        true,
 	"GET /plugins/claude_otel/projects":                           true,
 	"PUT /plugins/claude_otel/connections/:connectionId/projects": true,
+	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
+	// whatever project they belong to
+	"POST /plugins/customize/:table/fields":                        true,
+	"POST /plugins/customize/csvfiles/issues.csv":                  true,
+	"POST /plugins/customize/csvfiles/issue_commits.csv":           true,
+	"POST /plugins/customize/csvfiles/issue_repo_commits.csv":      true,
+	"POST /plugins/customize/csvfiles/issue_changelogs.csv":        true,
+	"POST /plugins/customize/csvfiles/issue_worklogs.csv":          true,
+	"POST /plugins/customize/csvfiles/sprints.csv":                 true,
+	"POST /plugins/customize/csvfiles/qa_apis.csv":                 true,
+	"POST /plugins/customize/csvfiles/qa_test_cases.csv":           true,
+	"POST /plugins/customize/csvfiles/qa_test_case_executions.csv": true,
 }
 
 // projectListBodyPluginRoutes are plugin routes, as "METHOD path", whose JSON body names projects in a list field.

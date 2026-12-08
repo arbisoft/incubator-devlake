@@ -402,6 +402,11 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 		{name: "editor lists every OTel project", role: access.RoleEditor, plugin: "claude_otel", path: "projects", method: http.MethodGet, target: "/plugins/claude_otel/projects", want: http.StatusForbidden},
 		{name: "editor creates an OTel connection for their project", role: access.RoleEditor, plugin: "claude_otel", path: "connections", method: http.MethodPost, target: "/plugins/claude_otel/connections", body: `{"teamName":"t","projectNames":["Mine"]}`, want: http.StatusOK},
 		{name: "editor creates an OTel connection for another project", role: access.RoleEditor, plugin: "claude_otel", path: "connections", method: http.MethodPost, target: "/plugins/claude_otel/connections", body: `{"teamName":"t","projectNames":["Mine","Theirs"]}`, want: http.StatusForbidden},
+		{name: "editor imports a board's issues", role: access.RoleEditor, plugin: "customize", path: "csvfiles/issues.csv", method: http.MethodPost, target: "/plugins/customize/csvfiles/issues.csv", want: http.StatusForbidden},
+		{name: "editor imports sprints", role: access.RoleEditor, plugin: "customize", path: "csvfiles/sprints.csv", method: http.MethodPost, target: "/plugins/customize/csvfiles/sprints.csv", want: http.StatusForbidden},
+		{name: "editor adds a field to a domain table", role: access.RoleEditor, plugin: "customize", path: ":table/fields", method: http.MethodPost, target: "/plugins/customize/issues/fields", body: `[]`, want: http.StatusForbidden},
+		{name: "editor lists a table's fields", role: access.RoleEditor, plugin: "customize", path: ":table/fields", method: http.MethodGet, target: "/plugins/customize/issues/fields", want: http.StatusOK},
+		{name: "admin imports a board's issues", role: access.RoleCustomerAdmin, plugin: "customize", path: "csvfiles/issues.csv", method: http.MethodPost, target: "/plugins/customize/csvfiles/issues.csv", want: http.StatusOK},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
