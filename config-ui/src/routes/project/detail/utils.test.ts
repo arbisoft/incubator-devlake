@@ -166,8 +166,18 @@ describe('project settings form', () => {
         { pluginName: 'dora', pluginOption: {}, enable: true },
         { pluginName: 'linker', pluginOption: { prToIssueRegexp: '(y)' }, enable: false },
         { pluginName: 'issue_trace', pluginOption: {}, enable: true },
+        { pluginName: 'insights', pluginOption: {}, enable: true },
       ],
     });
+  });
+
+  it('keeps the insights metric enabled and last when every toggle is off', () => {
+    const { metrics } = buildProjectPayload(
+      { name: 'n', dora: false, linker: false, linkerRegexp: '', issueTrace: false },
+      '',
+    );
+
+    expect(metrics?.at(-1)).toEqual({ pluginName: 'insights', pluginOption: {}, enable: true });
   });
 
   it('preserves a non-empty project description in the update payload', () => {

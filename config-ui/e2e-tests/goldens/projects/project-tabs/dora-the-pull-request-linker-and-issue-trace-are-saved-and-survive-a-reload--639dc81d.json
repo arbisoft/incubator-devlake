@@ -23,6 +23,11 @@
             "enable": true,
             "pluginName": "issue_trace",
             "pluginOption": {}
+          },
+          {
+            "enable": true,
+            "pluginName": "insights",
+            "pluginOption": {}
           }
         ],
         "name": "e2e-*"
