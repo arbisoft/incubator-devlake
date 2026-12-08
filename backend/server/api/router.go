@@ -253,6 +253,9 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"GET /plugins/org/project_mapping.csv":                        true,
 	"GET /plugins/claude_otel/projects":                           true,
 	"PUT /plugins/claude_otel/connections/:connectionId/projects": true,
+	// revoking stops a connection's data for every project it is placed in, and hide removes the revoked connection
+	"POST /plugins/claude_otel/connections/:connectionId/revoke": true,
+	"POST /plugins/claude_otel/connections/:connectionId/hide":   true,
 	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
 	// whatever project they belong to
 	"POST /plugins/customize/:table/fields":                        true,

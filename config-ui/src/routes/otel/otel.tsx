@@ -142,6 +142,7 @@ export const Otel = () => {
               setModal(OTEL_MODAL.PROJECTS);
             }
           : undefined,
+        canRemove: isAdmin,
         onRebind: (connection) => {
           setTarget(connection);
           setModal(OTEL_MODAL.REBIND);

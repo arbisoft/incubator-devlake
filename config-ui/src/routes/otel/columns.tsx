@@ -47,12 +47,28 @@ import { CONNECTION_STATE_TONE, CREDENTIAL_TONE } from './tones';
 import type { ConnectionColumnActions } from './types';
 import { getOtelConnectionStatus, isActionAllowed } from './utils';
 
+// removes marks the actions that end a connection for every project it is placed in, which only an administrator may do
 const ACTION_BUTTONS = [
-  { action: LIFECYCLE_ACTION.ROTATE, icon: <ReloadOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DEFAULT },
-  { action: LIFECYCLE_ACTION.APPLY, icon: <SyncOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DEFAULT },
-  { action: LIFECYCLE_ACTION.FINALIZE, icon: <CheckOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DEFAULT },
-  { action: LIFECYCLE_ACTION.REVOKE, icon: <StopOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DANGER },
-  { action: LIFECYCLE_ACTION.HIDE, icon: <DeleteOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DANGER },
+  {
+    action: LIFECYCLE_ACTION.ROTATE,
+    icon: <ReloadOutlined aria-hidden />,
+    tone: ICON_BUTTON_TONE.DEFAULT,
+    removes: false,
+  },
+  {
+    action: LIFECYCLE_ACTION.APPLY,
+    icon: <SyncOutlined aria-hidden />,
+    tone: ICON_BUTTON_TONE.DEFAULT,
+    removes: false,
+  },
+  {
+    action: LIFECYCLE_ACTION.FINALIZE,
+    icon: <CheckOutlined aria-hidden />,
+    tone: ICON_BUTTON_TONE.DEFAULT,
+    removes: false,
+  },
+  { action: LIFECYCLE_ACTION.REVOKE, icon: <StopOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DANGER, removes: true },
+  { action: LIFECYCLE_ACTION.HIDE, icon: <DeleteOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DANGER, removes: true },
 ];
 
 const renderProjects = ({ projects }: OtelConnectionResponse) => {
@@ -125,6 +141,7 @@ const renderCredentials = ({ credentials }: OtelConnectionResponse) => {
 
 export const getConnectionColumns = ({
   onManageProjects,
+  canRemove = false,
   onRebind,
   onAction,
   onActionButtonRef,
@@ -197,7 +214,7 @@ export const getConnectionColumns = ({
           label={REPLAY_COPY.rebindAction(record.connection.teamName)}
           onClick={() => onRebind(record)}
         />
-        {ACTION_BUTTONS.map(({ action, icon, tone }) => (
+        {ACTION_BUTTONS.filter(({ removes }) => canRemove || !removes).map(({ action, icon, tone }) => (
           <IconButton
             key={action}
             icon={icon}
