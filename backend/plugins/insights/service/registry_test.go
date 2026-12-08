@@ -50,6 +50,10 @@ func TestNewRegistryRejects(t *testing.T) {
 		{"undeclared param", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects AND 2 = @other" })}},
 		{"declared param unused", []Spec{mutate(func(s *Spec) { s.Params = []Param{TimeParam("from")} })}},
 		{"duplicate id", []Spec{validSpec(), validSpec()}},
+		{"param named query", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 AS n WHERE 1 IN @projects AND 'x' = @query"
+			s.Params = []Param{EnumParam("query", "x")}
+		})}},
 		{"zero max rows", []Spec{mutate(func(s *Spec) { s.MaxRows = 0 })}},
 		{"param named projects", []Spec{mutate(func(s *Spec) { s.Params = []Param{TimeParam("projects")} })}},
 		{"tab after projects", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects\tAND 1 = 1" })}},

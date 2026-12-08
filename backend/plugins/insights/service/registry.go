@@ -58,6 +58,7 @@ func IntParam(name string, min, max int64) Param {
 
 const (
 	projectsParam  = "projects"
+	queryParam     = "query"
 	defaultTimeout = 10 * time.Second
 )
 
@@ -232,8 +233,8 @@ func validateSQL(sqlText string, params []Param) string {
 func declaredNames(params []Param) (map[string]struct{}, string) {
 	names := make(map[string]struct{}, len(params)+1)
 	for _, param := range params {
-		if param.Name == projectsParam {
-			return nil, "parameter name projects is reserved"
+		if param.Name == projectsParam || param.Name == queryParam {
+			return nil, fmt.Sprintf("parameter name %s is reserved", param.Name)
 		}
 		if _, dup := names[param.Name]; dup {
 			return nil, fmt.Sprintf("parameter %s is declared twice", param.Name)
