@@ -121,11 +121,11 @@ func (w *world) seedTokenFixture() {
 	}
 }
 
-func (w *world) tokensService(accessEnabled bool) *service.Insights {
+func (w *world) tokensService() *service.Insights {
 	registry, err := service.NewRegistry(service.DefaultQueries()...)
 	require.NoError(w.t, err)
 	svc, err := service.NewInsights(service.Deps{
-		Scope:    service.NewMappingScope(w.tester.Dal, accessEnabled),
+		Scope:    service.NewMappingScope(w.tester.Dal),
 		Reader:   w.reader(),
 		Registry: registry,
 		Cache:    service.NewCache(time.Now, 10),
@@ -148,7 +148,8 @@ func slicesOf(t *testing.T, resp service.Response) []tokenSlice {
 func TestTokensByModel(t *testing.T) {
 	w := newWorld(t)
 	w.seedTokenFixture()
-	open := w.tokensService(false)
+	svc := w.tokensService()
+	admin := service.Caller{Admin: true}
 
 	alphaWeek := []tokenSlice{
 		{"2026-11-02", opus, 110, 2},
@@ -177,7 +178,7 @@ func TestTokensByModel(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			resp, err := open.RunQuery(context.Background(), nil, models.QueryRequest{
+			resp, err := svc.RunQuery(context.Background(), admin, models.QueryRequest{
 				Query:    models.QueryTokensByModel,
 				Projects: tc.projects,
 				Params:   map[string]string{"from": "2026-11-02", "to": tc.to, "bucket": string(tc.bucket)},
@@ -189,8 +190,7 @@ func TestTokensByModel(t *testing.T) {
 
 	t.Run("access scope drops projects the user is not mapped to", func(t *testing.T) {
 		require.NoError(t, w.tester.Dal.Create(&coremodels.UserProjectMapping{UserLogin: "dev@example.test", ProjectName: "Beta"}))
-		scoped := w.tokensService(true)
-		resp, err := scoped.RunQuery(context.Background(), &common.User{Email: "dev@example.test"}, models.QueryRequest{
+		resp, err := svc.RunQuery(context.Background(), service.Caller{User: &common.User{Email: "dev@example.test"}}, models.QueryRequest{
 			Query:    models.QueryTokensByModel,
 			Projects: []string{"Alpha", "Beta"},
 			Params:   map[string]string{"from": "2026-11-02", "to": "2026-11-16", "bucket": "week"},

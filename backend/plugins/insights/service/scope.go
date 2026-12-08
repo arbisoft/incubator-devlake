@@ -27,28 +27,33 @@ import (
 	"github.com/apache/incubator-devlake/core/models/common"
 )
 
-// ProjectScope decides which projects a user may see.
+// Caller is who is asking, as the server's access boundary reported it.
+type Caller struct {
+	User  *common.User
+	Admin bool
+}
+
+// ProjectScope decides which projects a caller may see.
 type ProjectScope interface {
-	Allowed(ctx context.Context, user *common.User) ([]string, errors.Error)
+	Allowed(ctx context.Context, caller Caller) ([]string, errors.Error)
 }
 
 type MappingScope struct {
-	db            dal.Dal
-	accessEnabled bool
+	db dal.Dal
 }
 
-func NewMappingScope(db dal.Dal, accessEnabled bool) *MappingScope {
-	return &MappingScope{db: db, accessEnabled: accessEnabled}
+func NewMappingScope(db dal.Dal) *MappingScope {
+	return &MappingScope{db: db}
 }
 
-func (s *MappingScope) Allowed(_ context.Context, user *common.User) ([]string, errors.Error) {
+func (s *MappingScope) Allowed(_ context.Context, caller Caller) ([]string, errors.Error) {
 	names := make([]string, 0)
 	clauses := []dal.Clause{dal.From(&coremodels.Project{})}
-	if s.accessEnabled {
-		if user == nil || strings.TrimSpace(user.Email) == "" {
+	if !caller.Admin {
+		if caller.User == nil || strings.TrimSpace(caller.User.Email) == "" {
 			return names, nil
 		}
-		login := strings.ToLower(strings.TrimSpace(user.Email))
+		login := strings.ToLower(strings.TrimSpace(caller.User.Email))
 		clauses = append(clauses,
 			dal.Join("JOIN user_project_mapping ON user_project_mapping.project_name = projects.name"),
 			dal.Where("LOWER(user_project_mapping.user_login) = ?", login),

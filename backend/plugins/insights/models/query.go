@@ -33,9 +33,9 @@ type ProjectSummary struct {
 }
 
 type QueryRequest struct {
-	Query    QueryID           `json:"query" mapstructure:"query"`
-	Projects []string          `json:"projects" mapstructure:"projects"`
-	Params   map[string]string `json:"params" mapstructure:"params"`
+	Query    QueryID           `json:"query"`
+	Projects []string          `json:"projects"`
+	Params   map[string]string `json:"params"`
 }
 
 type Meta struct {

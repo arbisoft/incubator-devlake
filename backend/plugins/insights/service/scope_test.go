@@ -66,8 +66,8 @@ func TestMappingScopeWithoutIdentity(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			scope := NewMappingScope(nil, true)
-			got, err := scope.Allowed(context.Background(), tc.user)
+			scope := NewMappingScope(nil)
+			got, err := scope.Allowed(context.Background(), Caller{User: tc.user})
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			require.Empty(t, got)

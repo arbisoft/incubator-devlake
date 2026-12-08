@@ -62,20 +62,22 @@ func TestMappingScopeAllowed(t *testing.T) {
 	w.seedProjectsAndMappings()
 	var db dal.Dal = w.tester.Dal
 	cases := []struct {
-		name          string
-		accessEnabled bool
-		user          *common.User
-		want          []string
+		name   string
+		caller service.Caller
+		want   []string
 	}{
-		{"mapped projects without the deleted one", true, &common.User{Email: "dev@example.test"}, []string{"Alpha", "Beta"}},
-		{"email case is ignored", true, &common.User{Email: "DEV@Example.Test"}, []string{"Alpha", "Beta"}},
-		{"stored login case is ignored", true, &common.User{Email: "mixed.case@example.test"}, []string{"Gamma"}},
-		{"unmapped user sees nothing", true, &common.User{Email: "nobody@example.test"}, []string{}},
-		{"access disabled lists every project", false, nil, []string{"Alpha", "Beta", "Gamma"}},
+		{"mapped projects without the deleted one", service.Caller{User: &common.User{Email: "dev@example.test"}}, []string{"Alpha", "Beta"}},
+		{"email case is ignored", service.Caller{User: &common.User{Email: "DEV@Example.Test"}}, []string{"Alpha", "Beta"}},
+		{"stored login case is ignored", service.Caller{User: &common.User{Email: "mixed.case@example.test"}}, []string{"Gamma"}},
+		{"unmapped user sees nothing", service.Caller{User: &common.User{Email: "nobody@example.test"}}, []string{}},
+		{"nil user sees nothing", service.Caller{}, []string{}},
+		{"blank email sees nothing", service.Caller{User: &common.User{Email: "  "}}, []string{}},
+		{"admin without mappings sees every project", service.Caller{User: &common.User{Email: "nobody@example.test"}, Admin: true}, []string{"Alpha", "Beta", "Gamma"}},
+		{"admin without a user sees every project", service.Caller{Admin: true}, []string{"Alpha", "Beta", "Gamma"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := service.NewMappingScope(db, tc.accessEnabled).Allowed(context.Background(), tc.user)
+			got, err := service.NewMappingScope(db).Allowed(context.Background(), tc.caller)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			require.Equal(t, tc.want, got)

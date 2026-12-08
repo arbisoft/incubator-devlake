@@ -31,27 +31,27 @@ import (
 )
 
 type fakeService struct {
-	projects []models.ProjectSummary
-	err      errors.Error
-	gotUser  *common.User
-	calls    int
+	projects  []models.ProjectSummary
+	err       errors.Error
+	gotCaller service.Caller
+	calls     int
 
-	queryResp service.Response
-	gotReq    models.QueryRequest
-	queryUser *common.User
-	queryCall int
+	queryResp   service.Response
+	gotReq      models.QueryRequest
+	queryCaller service.Caller
+	queryCall   int
 }
 
-func (f *fakeService) RunQuery(_ context.Context, user *common.User, req models.QueryRequest) (service.Response, errors.Error) {
+func (f *fakeService) RunQuery(_ context.Context, caller service.Caller, req models.QueryRequest) (service.Response, errors.Error) {
 	f.queryCall++
-	f.queryUser = user
+	f.queryCaller = caller
 	f.gotReq = req
 	return f.queryResp, f.err
 }
 
-func (f *fakeService) ListProjects(_ context.Context, user *common.User) ([]models.ProjectSummary, errors.Error) {
+func (f *fakeService) ListProjects(_ context.Context, caller service.Caller) ([]models.ProjectSummary, errors.Error) {
 	f.calls++
-	f.gotUser = user
+	f.gotCaller = caller
 	return f.projects, f.err
 }
 
@@ -64,14 +64,15 @@ func useFake(t *testing.T, f *fakeService) {
 func TestListProjects(t *testing.T) {
 	user := &common.User{Name: "Dev", Email: "dev@example.test"}
 
-	t.Run("passes the user through and returns the list", func(t *testing.T) {
+	t.Run("passes the caller through and returns the list", func(t *testing.T) {
 		fake := &fakeService{projects: []models.ProjectSummary{{Name: "Alpha"}, {Name: "Beta"}}}
 		useFake(t, fake)
-		out, err := ListProjects(&plugin.ApiResourceInput{User: user})
+		out, err := ListProjects(&plugin.ApiResourceInput{User: user, IsCustomerAdmin: true})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, out.Status)
 		require.Equal(t, fake.projects, out.Body)
-		require.Same(t, user, fake.gotUser)
+		require.Same(t, user, fake.gotCaller.User)
+		require.True(t, fake.gotCaller.Admin)
 		require.Equal(t, 1, fake.calls)
 	})
 

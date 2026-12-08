@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
-	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -32,7 +31,7 @@ import (
 
 type fakeScope struct{ allowed []string }
 
-func (f fakeScope) Allowed(_ context.Context, _ *common.User) ([]string, errors.Error) {
+func (f fakeScope) Allowed(_ context.Context, _ Caller) ([]string, errors.Error) {
 	return append([]string{}, f.allowed...), nil
 }
 
@@ -88,7 +87,7 @@ func TestRunQuery(t *testing.T) {
 		svc, runner := newService(t, []string{"Alpha"})
 		req := request()
 		req.Query = "nope"
-		_, err := svc.RunQuery(ctx, nil, req)
+		_, err := svc.RunQuery(ctx, Caller{}, req)
 		require.Error(t, err)
 		require.Equal(t, 400, err.GetType().GetHttpCode())
 		require.Zero(t, runner.calls)
@@ -96,14 +95,14 @@ func TestRunQuery(t *testing.T) {
 
 	t.Run("selected project outside allowed is not bound", func(t *testing.T) {
 		svc, runner := newService(t, []string{"Alpha", "Beta"})
-		_, err := svc.RunQuery(ctx, nil, request("Alpha", "Zeta"))
+		_, err := svc.RunQuery(ctx, Caller{}, request("Alpha", "Zeta"))
 		require.NoError(t, err)
 		require.Equal(t, [][]string{{"Alpha"}}, runner.bound)
 	})
 
 	t.Run("empty allowed list returns the empty response", func(t *testing.T) {
 		svc, runner := newService(t, []string{})
-		resp, err := svc.RunQuery(ctx, nil, request())
+		resp, err := svc.RunQuery(ctx, Caller{}, request())
 		require.NoError(t, err)
 		require.Equal(t, Result[stubRow]{Rows: []stubRow{}}, resp)
 		require.Zero(t, runner.calls)
@@ -113,7 +112,7 @@ func TestRunQuery(t *testing.T) {
 		svc, runner := newService(t, []string{})
 		req := request()
 		req.Params = map[string]string{"from": "garbage"}
-		_, err := svc.RunQuery(ctx, nil, req)
+		_, err := svc.RunQuery(ctx, Caller{}, req)
 		require.Error(t, err)
 		require.Equal(t, 400, err.GetType().GetHttpCode())
 		require.Zero(t, runner.calls)
@@ -121,10 +120,10 @@ func TestRunQuery(t *testing.T) {
 
 	t.Run("identical second call is served from the cache", func(t *testing.T) {
 		svc, runner := newService(t, []string{"Alpha"})
-		first, err := svc.RunQuery(ctx, nil, request())
+		first, err := svc.RunQuery(ctx, Caller{}, request())
 		require.NoError(t, err)
 		require.False(t, first.ResultMeta().Cached)
-		second, err := svc.RunQuery(ctx, nil, request())
+		second, err := svc.RunQuery(ctx, Caller{}, request())
 		require.NoError(t, err)
 		require.Equal(t, 1, runner.calls)
 		require.True(t, second.ResultMeta().Cached)
@@ -134,9 +133,9 @@ func TestRunQuery(t *testing.T) {
 
 	t.Run("different project set runs again", func(t *testing.T) {
 		svc, runner := newService(t, []string{"Alpha", "Beta"})
-		_, err := svc.RunQuery(ctx, nil, request("Alpha"))
+		_, err := svc.RunQuery(ctx, Caller{}, request("Alpha"))
 		require.NoError(t, err)
-		_, err = svc.RunQuery(ctx, nil, request("Beta"))
+		_, err = svc.RunQuery(ctx, Caller{}, request("Beta"))
 		require.NoError(t, err)
 		require.Equal(t, 2, runner.calls)
 	})

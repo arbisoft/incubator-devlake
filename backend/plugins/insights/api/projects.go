@@ -23,10 +23,11 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
+	"github.com/apache/incubator-devlake/plugins/insights/service"
 )
 
 func ListProjects(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	projects, err := svc.ListProjects(context.Background(), input.User)
+	projects, err := svc.ListProjects(context.Background(), service.Caller{User: input.User, Admin: input.IsCustomerAdmin})
 	if err != nil {
 		return nil, err
 	}

@@ -23,22 +23,36 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
-	helperapi "github.com/apache/incubator-devlake/helpers/pluginhelper/api"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/apache/incubator-devlake/plugins/insights/service"
 )
 
 func RunQuery(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	if input.Body == nil {
-		return nil, errors.BadInput.New("a request body is required")
-	}
-	req := models.QueryRequest{}
-	if err := helperapi.Decode(input.Body, &req, nil); err != nil {
-		return nil, errors.BadInput.New("the request body is not a valid query request")
+	req := models.QueryRequest{
+		Query:    models.QueryID(input.Query.Get("query")),
+		Projects: make([]string, 0),
+		Params:   make(map[string]string),
 	}
 	if req.Query == "" {
 		return nil, errors.BadInput.New("query is required")
 	}
-	resp, err := svc.RunQuery(context.Background(), input.User, req)
+	for key, values := range input.Query {
+		switch key {
+		case "query":
+		case "projects":
+			for _, name := range values {
+				if name != "" {
+					req.Projects = append(req.Projects, name)
+				}
+			}
+		default:
+			if len(values) > 0 {
+				req.Params[key] = values[0]
+			}
+		}
+	}
+	caller := service.Caller{User: input.User, Admin: input.IsCustomerAdmin}
+	resp, err := svc.RunQuery(context.Background(), caller, req)
 	if err != nil {
 		return nil, err
 	}

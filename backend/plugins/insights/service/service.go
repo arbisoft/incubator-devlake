@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
-	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"gorm.io/gorm"
 )
@@ -69,8 +68,8 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 	}, nil
 }
 
-func (s *Insights) ListProjects(ctx context.Context, user *common.User) ([]models.ProjectSummary, errors.Error) {
-	names, err := s.scope.Allowed(ctx, user)
+func (s *Insights) ListProjects(ctx context.Context, caller Caller) ([]models.ProjectSummary, errors.Error) {
+	names, err := s.scope.Allowed(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -81,12 +80,12 @@ func (s *Insights) ListProjects(ctx context.Context, user *common.User) ([]model
 	return projects, nil
 }
 
-func (s *Insights) RunQuery(ctx context.Context, user *common.User, req models.QueryRequest) (Response, errors.Error) {
+func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.QueryRequest) (Response, errors.Error) {
 	runner, ok := s.registry.Get(req.Query)
 	if !ok {
 		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
 	}
-	allowed, err := s.scope.Allowed(ctx, user)
+	allowed, err := s.scope.Allowed(ctx, caller)
 	if err != nil {
 		return nil, err
 	}

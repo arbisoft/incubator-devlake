@@ -57,7 +57,7 @@ func (p Insights) ApiResources() map[string]map[string]plugin.ApiResourceHandler
 			"GET": api.ListProjects,
 		},
 		"query": {
-			"POST": api.RunQuery,
+			"GET": api.RunQuery,
 		},
 	}
 }
