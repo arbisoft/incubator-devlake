@@ -37,7 +37,6 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	tester := e2ehelper.NewDataFlowTester(t, "insights", impl.Insights{})
-	tester.Cfg.Set("INSIGHTS_DB_URL", "")
 	tester.FlushTabler(&coremodels.Project{})
 	tester.FlushTabler(&coremodels.UserProjectMapping{})
 	return &world{t: t, tester: tester}

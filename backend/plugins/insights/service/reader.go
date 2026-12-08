@@ -42,7 +42,6 @@ const (
 	mysqlDialect          = "mysql"
 	mysqlMaxExecTimeError = 3024
 	statementSlack        = 2 * time.Second
-	insightsDbUrlKey      = "INSIGHTS_DB_URL"
 	lakeDbUrlKey          = "DB_URL"
 )
 
@@ -60,10 +59,7 @@ func readerLogLevel(cfg config.ConfigReader) gormLogger.LogLevel {
 
 // OpenReader opens the pool registered queries run on.
 func OpenReader(cfg config.ConfigReader, logger log.Logger) (*gorm.DB, errors.Error) {
-	url := cfg.GetString(insightsDbUrlKey)
-	if url == "" {
-		url = cfg.GetString(lakeDbUrlKey)
-	}
+	url := cfg.GetString(lakeDbUrlKey)
 	if url == "" {
 		return nil, errors.Default.New("no database URL for insights queries")
 	}
