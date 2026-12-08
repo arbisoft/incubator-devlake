@@ -54,14 +54,40 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// testRoles builds the role middleware over the package's access service.
-func testRoles(t *testing.T) *projectguard.Roles {
-	t.Helper()
-	roles, err := projectguard.NewRoles(access.Default())
-	if err != nil {
-		t.Fatalf("NewRoles() error = %v", err)
+// reachOnly lets Editors and Viewers reach only the projects in it.
+type reachOnly map[string]bool
+
+func (r reachOnly) CanAccessProject(_ *access.Principal, name string) (bool, errors.Error) {
+	return r[name], nil
+}
+
+func (r reachOnly) AllowedProjects(*access.Principal) ([]string, bool, errors.Error) {
+	names := make([]string, 0, len(r))
+	for name := range r {
+		names = append(names, name)
 	}
-	return roles
+	return names, false, nil
+}
+
+// noOwners finds no project for any blueprint, pipeline or task.
+type noOwners struct{}
+
+func (noOwners) BlueprintProject(uint64) (string, errors.Error) { return "", nil }
+func (noOwners) PipelineProject(uint64) (string, errors.Error)  { return "", nil }
+func (noOwners) TaskProject(uint64) (string, errors.Error)      { return "", nil }
+func (noOwners) BlueprintConnections(uint64) ([]projectguard.Connection, errors.Error) {
+	return nil, nil
+}
+func (noOwners) BlueprintPlans(uint64) (*projectguard.BlueprintPlans, errors.Error) { return nil, nil }
+
+// testRoles builds the guard over the package's access service. Editors and Viewers reach only the project "Mine".
+func testRoles(t *testing.T) *projectguard.Guard {
+	t.Helper()
+	guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, noOwners{})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	return guard
 }
 
 // asEditor signs the request in as an Editor, who may call every plugin route except the ones that delete.
@@ -348,5 +374,59 @@ func TestPluginEndpointWithoutASessionIsRefusedOnWrites(t *testing.T) {
 
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", response.Code)
+	}
+}
+
+func TestPluginEndpointProjectChecks(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	testCases := []struct {
+		name   string
+		role   string
+		plugin string
+		path   string
+		method string
+		target string
+		body   string
+		want   int
+	}{
+		{name: "editor posts to their project", role: access.RoleEditor, plugin: "webhook", path: "projects/:projectName/deployments", method: http.MethodPost, target: "/plugins/webhook/projects/Mine/deployments", want: http.StatusOK},
+		{name: "editor posts to another project", role: access.RoleEditor, plugin: "webhook", path: "projects/:projectName/deployments", method: http.MethodPost, target: "/plugins/webhook/projects/Theirs/deployments", want: http.StatusForbidden},
+		{name: "viewer reads another project", role: access.RoleViewer, plugin: "claude_otel", path: "projects/:projectName/connections", method: http.MethodGet, target: "/plugins/claude_otel/projects/Theirs/connections", want: http.StatusForbidden},
+		{name: "viewer reads their project", role: access.RoleViewer, plugin: "claude_otel", path: "projects/:projectName/connections", method: http.MethodGet, target: "/plugins/claude_otel/projects/Mine/connections", want: http.StatusOK},
+		{name: "admin posts to any project", role: access.RoleCustomerAdmin, plugin: "webhook", path: "projects/:projectName/deployments", method: http.MethodPost, target: "/plugins/webhook/projects/Theirs/deployments", want: http.StatusOK},
+		{name: "editor writes the project mapping", role: access.RoleEditor, plugin: "org", path: "project_mapping.csv", method: http.MethodPut, target: "/plugins/org/project_mapping.csv", want: http.StatusForbidden},
+		{name: "viewer reads the project mapping", role: access.RoleViewer, plugin: "org", path: "project_mapping.csv", method: http.MethodGet, target: "/plugins/org/project_mapping.csv", want: http.StatusForbidden},
+		{name: "editor writes the users", role: access.RoleEditor, plugin: "org", path: "users.csv", method: http.MethodPut, target: "/plugins/org/users.csv", want: http.StatusForbidden},
+		{name: "admin writes the project mapping", role: access.RoleCustomerAdmin, plugin: "org", path: "project_mapping.csv", method: http.MethodPut, target: "/plugins/org/project_mapping.csv", want: http.StatusOK},
+		{name: "editor relinks an OTel connection", role: access.RoleEditor, plugin: "claude_otel", path: "connections/:connectionId/projects", method: http.MethodPut, target: "/plugins/claude_otel/connections/1/projects", want: http.StatusForbidden},
+		{name: "editor lists every OTel project", role: access.RoleEditor, plugin: "claude_otel", path: "projects", method: http.MethodGet, target: "/plugins/claude_otel/projects", want: http.StatusForbidden},
+		{name: "editor creates an OTel connection for their project", role: access.RoleEditor, plugin: "claude_otel", path: "connections", method: http.MethodPost, target: "/plugins/claude_otel/connections", body: `{"teamName":"t","projectNames":["Mine"]}`, want: http.StatusOK},
+		{name: "editor creates an OTel connection for another project", role: access.RoleEditor, plugin: "claude_otel", path: "connections", method: http.MethodPost, target: "/plugins/claude_otel/connections", body: `{"teamName":"t","projectNames":["Mine","Theirs"]}`, want: http.StatusForbidden},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			router := gin.New()
+			role := testCase.role
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
+				testCase.path: {testCase.method: ok},
+			})
+
+			request := httptest.NewRequest(testCase.method, testCase.target, strings.NewReader(testCase.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
+			}
+		})
 	}
 }

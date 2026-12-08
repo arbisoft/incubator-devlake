@@ -221,36 +221,70 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *
 	r.POST("/projects/:projectName/users", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.PostUser)
 }
 
-// pluginGate is the role check in front of every plugin route. projectguard.Roles satisfies it.
+// pluginGate is the role and project check in front of every plugin route. projectguard.Guard satisfies it.
 type pluginGate interface {
 	// Writers admits admins and editors.
 	Writers() gin.HandlerFunc
 	// Admins admits admins and API keys.
 	Admins() gin.HandlerFunc
+	// ProjectByName admits callers who reach the project named by the URL parameter param.
+	ProjectByName(param string) gin.HandlerFunc
+	// ProjectsInBody admits callers who reach every project named in the list field of the JSON body.
+	ProjectsInBody(field string) gin.HandlerFunc
 }
 
-var _ pluginGate = (*projectguard.Roles)(nil)
+var _ pluginGate = (*projectguard.Guard)(nil)
 
-// registerPluginEndpoints mounts the plugin's routes. The role check lives here, once, so every plugin is covered:
-// reading is open to everyone signed in, creating and editing needs an Editor or an admin, and deleting needs an
-// admin. That keeps Viewers read-only, and Editors from deleting connections, scopes, scope configs and webhooks.
+// projectNameParam is the URL parameter by which plugin routes name a project.
+const projectNameParam = "projectName"
+
+// adminOnlyPluginRoutes are plugin routes, as "METHOD path", that change or list data across every project. The role
+// gate alone would let Editors call them.
+var adminOnlyPluginRoutes = map[string]bool{
+	"PUT /plugins/org/users.csv":                                  true,
+	"PUT /plugins/org/user_account_mapping.csv":                   true,
+	"PUT /plugins/org/project_mapping.csv":                        true,
+	"GET /plugins/org/project_mapping.csv":                        true,
+	"GET /plugins/claude_otel/projects":                           true,
+	"PUT /plugins/claude_otel/connections/:connectionId/projects": true,
+}
+
+// projectListBodyPluginRoutes are plugin routes, as "METHOD path", whose JSON body names projects in a list field.
+var projectListBodyPluginRoutes = map[string]string{
+	"POST /plugins/claude_otel/connections": "projectNames",
+}
+
 func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate pluginGate, notices *changeNotices, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
 	for resourcePath, resourceHandlers := range apiResources {
 		for method, h := range resourceHandlers {
 			fullPath := fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath)
-			handlers := []gin.HandlerFunc{handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h)}
-			// The OTLP ingest paths are public: the collector signs in with its own credential, not a session.
-			if !auth.IsClaudeOtelIngestPath(fullPath) {
-				switch method {
-				case http.MethodPost, http.MethodPut, http.MethodPatch:
-					handlers = append([]gin.HandlerFunc{gate.Writers()}, handlers...)
-				case http.MethodDelete:
-					handlers = append([]gin.HandlerFunc{gate.Admins()}, handlers...)
-				}
-			}
-			r.Handle(method, fullPath, handlers...)
+			r.Handle(method, fullPath, append(pluginChecks(gate, method, fullPath, resourcePath),
+				handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h))...)
 		}
 	}
+}
+
+// pluginChecks returns the middleware in front of one plugin route: the role check first, then the project checks.
+func pluginChecks(gate pluginGate, method, fullPath, resourcePath string) []gin.HandlerFunc {
+	// The OTLP ingest paths are public: the collector signs in with its own credential, not a session.
+	if auth.IsClaudeOtelIngestPath(fullPath) {
+		return nil
+	}
+	var checks []gin.HandlerFunc
+	route := method + " " + fullPath
+	switch {
+	case adminOnlyPluginRoutes[route], method == http.MethodDelete:
+		checks = append(checks, gate.Admins())
+	case method == http.MethodPost, method == http.MethodPut, method == http.MethodPatch:
+		checks = append(checks, gate.Writers())
+	}
+	if strings.Contains(resourcePath, ":"+projectNameParam) {
+		checks = append(checks, gate.ProjectByName(projectNameParam))
+	}
+	if field, ok := projectListBodyPluginRoutes[route]; ok {
+		checks = append(checks, gate.ProjectsInBody(field))
+	}
+	return checks
 }
 
 func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler) func(c *gin.Context) {

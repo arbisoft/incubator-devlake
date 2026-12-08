@@ -185,11 +185,13 @@ export const getConnectionColumns = ({
     align: 'center',
     render: (_, record) => (
       <ActionRow>
-        <IconButton
-          icon={<ApartmentOutlined aria-hidden />}
-          label={COPY.actions.projects(record.connection.teamName)}
-          onClick={() => onManageProjects(record)}
-        />
+        {onManageProjects && (
+          <IconButton
+            icon={<ApartmentOutlined aria-hidden />}
+            label={COPY.actions.projects(record.connection.teamName)}
+            onClick={() => onManageProjects(record)}
+          />
+        )}
         <IconButton
           icon={<SwapOutlined aria-hidden />}
           label={REPLAY_COPY.rebindAction(record.connection.teamName)}

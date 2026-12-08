@@ -19,12 +19,14 @@
 import { HttpStatusCode } from 'axios';
 import dayjs from 'dayjs';
 
+import API from '@/api';
 import {
   OTEL_REPLAY_STATE,
   OTEL_STATUS,
   type OtelConnection,
   type OtelConnectionResponse,
   type OtelIngestionStatus,
+  type OtelProject,
   type OtelReplay,
   type OtelReplayQueue,
   type OtelReplayRange,
@@ -36,6 +38,7 @@ import { formatPlural } from '@/utils/text';
 import {
   CONNECTION_STATE,
   APPLY_ERROR_MAP,
+  OWN_PROJECTS_LIMIT,
   COPY,
   CREATE_ERROR_MAP,
   CREATE_INTENT_PARAM,
@@ -251,3 +254,9 @@ export const formatReplayName = ({
   rangeEnd,
 }: Pick<OtelReplay, 'kind' | 'rangeStart' | 'rangeEnd'>) =>
   REPLAY_COPY.replayName(kind, formatReplayDays(rangeStart, rangeEnd));
+
+/** Lists the caller's own projects as picker options. /projects returns only the projects mapped to an Editor. */
+export const listOwnProjects = async (signal?: AbortSignal): Promise<OtelProject[]> => {
+  const { projects } = await API.project.list({ page: 1, pageSize: OWN_PROJECTS_LIMIT, namesOnly: true }, signal);
+  return projects.map(({ name }) => ({ name }));
+};

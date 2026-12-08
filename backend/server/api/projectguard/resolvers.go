@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 
 	"github.com/apache/incubator-devlake/core/errors"
 )
@@ -81,10 +82,35 @@ func ByBodyProject() Resolver {
 	}
 }
 
+// projectNamesIn reads the list of project names in field of the JSON body.
+func projectNamesIn(c *gin.Context, field string) ([]string, error) {
+	if c.ContentType() != binding.MIMEJSON {
+		return nil, errNotJSON
+	}
+	var body map[string]json.RawMessage
+	if err := peekJSON(c, &body); err != nil {
+		return nil, err
+	}
+	for key, raw := range body {
+		if !strings.EqualFold(key, field) {
+			continue
+		}
+		var names []string
+		if err := json.Unmarshal(raw, &names); err != nil {
+			return nil, err
+		}
+		return names, nil
+	}
+	return nil, nil
+}
+
 func parseID(raw string) (uint64, bool) {
 	id, err := strconv.ParseUint(raw, 10, 64)
 	return id, err == nil
 }
+
+// errNotJSON reports a request body sent with a Content-Type other than JSON.
+var errNotJSON = errors.BadInput.New("the request body is not JSON")
 
 // errAmbiguousKeys reports a JSON object with two keys that differ only in case.
 var errAmbiguousKeys = errors.BadInput.New("the JSON body has keys that differ only in case")

@@ -24,7 +24,7 @@ import { useSearchParams } from 'react-router-dom';
 import API from '@/api';
 import type { OtelConnectionResponse } from '@/api/otel';
 import { PATHS } from '@/config';
-import { useAutoRefresh, useRefreshData } from '@/hooks';
+import { useAccessPermissions, useAutoRefresh, useRefreshData } from '@/hooks';
 import {
   ConfirmModal,
   DataTable,
@@ -52,6 +52,7 @@ import {
   hasRecoveryRequired,
   hasStorageNeedsApplying,
   isRotation,
+  listOwnProjects,
   notifyOtelAttentionChanged,
 } from './utils';
 
@@ -73,7 +74,12 @@ export const Otel = () => {
   const connections = useAutoRefresh((signal) => API.otel.list(signal), [version], OTEL_POLL);
   const ingestion = useAutoRefresh((signal) => API.otel.ingestionStatus(signal), [version], OTEL_POLL);
   const preferences = useAutoRefresh((signal) => API.otel.listSourcePreferences(signal), [version], OTEL_POLL);
-  const projectOptionsQuery = useRefreshData((signal) => API.otel.listProjects(signal), [version]);
+  const { isAdmin } = useAccessPermissions();
+  // Every project is listed for admins only. Editors pick from their own projects, which /projects already limits.
+  const projectOptionsQuery = useRefreshData(
+    (signal) => (isAdmin ? API.otel.listProjects(signal) : listOwnProjects(signal)),
+    [version, isAdmin],
+  );
   const projectOptions = projectOptionsQuery.data;
 
   const rows = useMemo(() => connections.data ?? [], [connections.data]);
@@ -130,10 +136,12 @@ export const Otel = () => {
   const columns = useMemo(
     () =>
       getConnectionColumns({
-        onManageProjects: (connection) => {
-          setTarget(connection);
-          setModal(OTEL_MODAL.PROJECTS);
-        },
+        onManageProjects: isAdmin
+          ? (connection) => {
+              setTarget(connection);
+              setModal(OTEL_MODAL.PROJECTS);
+            }
+          : undefined,
         onRebind: (connection) => {
           setTarget(connection);
           setModal(OTEL_MODAL.REBIND);
@@ -141,7 +149,7 @@ export const Otel = () => {
         onAction: start,
         onActionButtonRef: registerActionButton,
       }),
-    [registerActionButton, start],
+    [isAdmin, registerActionButton, start],
   );
 
   const empty = buildListEmpty({

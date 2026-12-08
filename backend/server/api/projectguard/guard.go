@@ -247,3 +247,45 @@ func (g *Guard) Project(find Resolver) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// ProjectByName is Project(ByName(param)), for routes whose URL parameter param names the project.
+func (g *Guard) ProjectByName(param string) gin.HandlerFunc {
+	return g.Project(ByName(param))
+}
+
+// ProjectsInBody admits a request when the caller reaches every project named in field, a list of project names in
+// the JSON body. The field is matched ignoring case, as the handlers' decoder does. An empty or missing list names no
+// project and passes. A body that is not JSON gets 400. Admins and API keys are not checked.
+func (g *Guard) ProjectsInBody(field string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if viaAPIKey(c) {
+			c.Next()
+			return
+		}
+		principal, ok := g.principal(c)
+		if !ok {
+			return
+		}
+		if principal.IsAdmin() {
+			c.Next()
+			return
+		}
+		names, readErr := projectNamesIn(c, field)
+		if readErr != nil {
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
+		for _, name := range names {
+			allowed, err := g.projects.CanAccessProject(principal, name)
+			if err != nil {
+				unavailable(c, err)
+				return
+			}
+			if !allowed {
+				forbidProject(c)
+				return
+			}
+		}
+		c.Next()
+	}
+}

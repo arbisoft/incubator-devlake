@@ -552,3 +552,36 @@ func TestBlueprintCreate(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectsInBody(t *testing.T) {
+	cases := []struct {
+		name        string
+		principal   *access.Principal
+		contentType string
+		body        string
+		wantCode    int
+	}{
+		{name: "only my projects", principal: editor, body: `{"projectNames":["Mine"]}`, wantCode: http.StatusNoContent},
+		{name: "the field in another case", principal: editor, body: `{"ProjectNames":["Theirs"]}`, wantCode: http.StatusForbidden},
+		{name: "one project I cannot reach", principal: editor, body: `{"projectNames":["Mine","Theirs"]}`, wantCode: http.StatusForbidden},
+		{name: "no projects", principal: editor, body: `{"teamName":"t"}`, wantCode: http.StatusNoContent},
+		{name: "a list that is not names", principal: editor, body: `{"projectNames":"Mine"}`, wantCode: http.StatusBadRequest},
+		{name: "a body that is not JSON", principal: editor, contentType: "application/x-yaml", body: "projectNames: [Theirs]\n", wantCode: http.StatusBadRequest},
+		{name: "an admin", principal: admin, body: `{"projectNames":["Theirs"]}`, wantCode: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{})
+			contentType := tc.contentType
+			if contentType == "" {
+				contentType = "application/json"
+			}
+
+			got := serveAs(t, contentType, http.MethodPost, "/c", "/c", tc.body, false, g.ProjectsInBody("projectNames"))
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) {
+				t.Errorf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.wantCode)
+			}
+		})
+	}
+}

@@ -26,6 +26,9 @@ import { HEALTH_COPY } from './health-copy';
 
 export const OTEL_ATTENTION_CHANGED_EVENT = 'devlake:otel-attention-changed';
 export const OTEL_REFRESH_INTERVAL_MS = 30_000;
+/** The most projects an Editor's project picker lists: an Editor is mapped to a handful of projects. */
+export const OWN_PROJECTS_LIMIT = 100;
+
 export const OTEL_POLL = { interval: OTEL_REFRESH_INTERVAL_MS } as const;
 export const OTEL_VISIBILITY_THROTTLE_MS = 10_000;
 export const PROJECT_CHIP_LIMIT = 3;

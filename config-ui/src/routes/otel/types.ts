@@ -68,7 +68,8 @@ export type OtelAttentionState = {
 };
 
 export type ConnectionColumnActions = {
-  onManageProjects: (connection: OtelConnectionResponse) => void;
+  /** Left out for non-admins: only an administrator links a connection to projects after it is created. */
+  onManageProjects?: (connection: OtelConnectionResponse) => void;
   onRebind: (connection: OtelConnectionResponse) => void;
   onAction: (action: LifecycleAction, connection: OtelConnectionResponse) => void;
   onActionButtonRef: (connectionId: string | number, action: LifecycleAction, button: HTMLButtonElement | null) => void;
