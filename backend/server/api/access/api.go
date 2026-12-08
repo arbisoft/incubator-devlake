@@ -68,6 +68,16 @@ func safeAccessError(status int, code string) bool {
 	return status == http.StatusServiceUnavailable && code == ErrCodeProviderBlocked
 }
 
+// GetCurrent returns the role of the signed-in user.
+// @Summary Get the signed-in user's role
+// @Description Returns the role of the user who calls it: customer_admin, editor or viewer. The UI uses it to show or hide what the role may do.
+// @Tags framework/access
+// @Produce json
+// @Success 200 {object} currentResponse
+// @Failure 401 {object} ApiErrorResponse "Not signed in, or the account is disabled or not allowed"
+// @Failure 500 {object} ApiErrorResponse "Internal Error"
+// @Failure 503 {object} ApiErrorResponse "Access management is not initialized"
+// @Router /access/me [get]
 func GetCurrent(c *gin.Context) {
 	principal, err := Default().CurrentPrincipal(c)
 	if err != nil {

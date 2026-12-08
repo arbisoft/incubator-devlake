@@ -99,8 +99,10 @@ func NewProjectUserHandlers(users projectAccessGranter, invites inviteQueuer, ro
 // @Param projectName path string true "project name"
 // @Param body body LookupUserRoleRequest true "The person's email"
 // @Success 200 {object} ProjectUserRole
-// @Failure 400 {object} shared.ApiBody "Missing or invalid email"
-// @Failure 403 {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN) or role not allowed"
+// @Failure 400 {object} access.ApiErrorResponse "The body is not valid JSON, or the email is missing or invalid"
+// @Failure 401 {object} access.ApiErrorResponse "Not signed in"
+// @Failure 403 {object} access.ApiErrorResponse "Called with an API key, no access to the project (code PROJECT_FORBIDDEN) or role not allowed (code ROLE_FORBIDDEN)"
+// @Failure 500 {object} access.ApiErrorResponse "Internal Error"
 // @Router /projects/{projectName}/users/role [post]
 func (h *ProjectUserHandlers) LookupUserRole(c *gin.Context) {
 	principal, ok := access.GetPrincipal(c)
@@ -138,9 +140,12 @@ func (h *ProjectUserHandlers) LookupUserRole(c *gin.Context) {
 // @Param projectName path string true "project name"
 // @Param body body AddProjectUserRequest true "The person's email and, optionally, full name"
 // @Success 201 {object} AddedProjectUser
-// @Failure 400 {object} shared.ApiBody "Missing or invalid email"
-// @Failure 403 {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), role not allowed, or the person is blocked (code USER_BLOCKED)"
-// @Failure 404 {object} shared.ApiBody "Project not found"
+// @Failure 400 {object} access.ApiErrorResponse "The body is not valid JSON, or the email is missing or invalid"
+// @Failure 401 {object} access.ApiErrorResponse "Not signed in"
+// @Failure 403 {object} access.ApiErrorResponse "Called with an API key, no access to the project (code PROJECT_FORBIDDEN), role not allowed (code ROLE_FORBIDDEN), or the person is blocked (code USER_BLOCKED)"
+// @Failure 404 {object} access.ApiErrorResponse "Project not found"
+// @Failure 409 {object} access.ApiErrorResponse "Another request added the person at the same moment; try again (code USER_ADDED_CONCURRENTLY)"
+// @Failure 500 {object} access.ApiErrorResponse "Internal Error"
 // @Router /projects/{projectName}/users [post]
 func (h *ProjectUserHandlers) PostUser(c *gin.Context) {
 	principal, ok := access.GetPrincipal(c)

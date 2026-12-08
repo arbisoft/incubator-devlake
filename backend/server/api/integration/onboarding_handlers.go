@@ -96,9 +96,9 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer, lo
 // @Success 201 {object} services.ProjectUserMapping
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
+// @Failure 403 {object} access.ApiErrorResponse "API key invalid or out of scope, its allowed path does not name this route (a catch-all key), or the user is blocked (code USER_BLOCKED)"
 // @Failure 404 {object} shared.ApiBody "Project not found"
-// @Failure 403 {object} shared.ApiBody "The user is blocked (code USER_BLOCKED)"
+// @Failure 409 {object} access.ApiErrorResponse "Another request added the user at the same moment; try again (code USER_ADDED_CONCURRENTLY)"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Router /integration/map-project-user [post]
 func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
@@ -126,7 +126,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 // @Success 202 {object} services.InviteEmail "A new invite was queued"
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or the email is outside MAIL_ALLOWED_RECIPIENT_DOMAINS"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key), or an administrator blocked the user (code USER_BLOCKED)"
+// @Failure 403 {object} access.ApiErrorResponse "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key), or an administrator blocked the user (code USER_BLOCKED)"
 // @Failure 404 {object} shared.ApiBody "Project, project access or user not found"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Failure 503 {object} shared.ApiBody "Mail is disabled"
