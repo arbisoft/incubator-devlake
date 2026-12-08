@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package migrationscripts
+package rolemigration
 
 import (
 	"testing"
@@ -25,9 +25,17 @@ import (
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/migrationscripts"
+	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/unithelper"
 	mockdal "github.com/apache/incubator-devlake/mocks/core/dal"
 )
+
+// renameScript is the member-to-editor migration, the last registered script.
+func renameScript() plugin.MigrationScript {
+	scripts := migrationscripts.All()
+	return scripts[len(scripts)-1]
+}
 
 type renameCall struct {
 	table, column string
@@ -56,7 +64,7 @@ func TestRenameMemberRoleToEditor(t *testing.T) {
 	var calls []renameCall
 	res := unithelper.DummyBasicRes(func(db *mockdal.Dal) { recordRenames(db, &calls, nil) })
 
-	err := new(renameMemberRoleToEditor).Up(res)
+	err := renameScript().Up(res)
 
 	assert.NoError(t, err)
 	if assert.Len(t, calls, 2) {
@@ -69,17 +77,17 @@ func TestRenameMemberRoleToEditorStopsOnFailure(t *testing.T) {
 	var calls []renameCall
 	res := unithelper.DummyBasicRes(func(db *mockdal.Dal) { recordRenames(db, &calls, errors.Default.New("boom")) })
 
-	err := new(renameMemberRoleToEditor).Up(res)
+	err := renameScript().Up(res)
 
 	assert.Error(t, err)
 	assert.Len(t, calls, 1, "the second rename must not run after the first failed")
 }
 
 func TestRenameMemberRoleToEditorIsTheLastScript(t *testing.T) {
-	scripts := All()
+	scripts := migrationscripts.All()
 	last := scripts[len(scripts)-1]
 	assert.Equal(t, uint64(20261208120000), last.Version())
-	assert.IsType(t, new(renameMemberRoleToEditor), last)
+	assert.Equal(t, "rename the member access role to editor", last.Name())
 	for _, earlier := range scripts[:len(scripts)-1] {
 		assert.Less(t, earlier.Version(), last.Version())
 	}
