@@ -81,20 +81,6 @@ func ByBodyProject() Resolver {
 	}
 }
 
-// ByBodyBlueprint finds the project of the blueprint named by the blueprintId field of a JSON body. A body without
-// one names no project.
-func (g *Guard) ByBodyBlueprint() Resolver {
-	return func(c *gin.Context) (string, errors.Error) {
-		var body struct {
-			BlueprintId uint64 `json:"blueprintId"`
-		}
-		if err := peekJSON(c, &body); err != nil || body.BlueprintId == 0 {
-			return "", nil
-		}
-		return g.owners.BlueprintProject(body.BlueprintId)
-	}
-}
-
 func parseID(raw string) (uint64, bool) {
 	id, err := strconv.ParseUint(raw, 10, 64)
 	return id, err == nil

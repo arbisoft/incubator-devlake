@@ -18,11 +18,14 @@ limitations under the License.
 package projectguard
 
 import (
+	"encoding/json"
 	"net/http"
+	"reflect"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 
+	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/server/api/access"
 )
 
@@ -34,11 +37,105 @@ const (
 	webhookLimitMessage   = "A project can take a new webhook only while it has none."
 	projectMovedForbidden = "You cannot move a blueprint to a project you do not have access to."
 	bodyNotJSONMessage    = "The request body must be a JSON object of at most 4 MiB."
+	// CodeAdvancedBlueprint is the error code of an Editor creating or changing an ADVANCED blueprint, whose plan can
+	// run any task on any connection.
+	CodeAdvancedBlueprint = "ADVANCED_BLUEPRINT_ADMIN_ONLY"
+	advancedMessage       = "Only an administrator can create or change an advanced-mode blueprint."
+	// CodePlanAdminOnly is the error code of an Editor setting a blueprint's beforePlan or afterPlan.
+	CodePlanAdminOnly = "PLAN_ADMIN_ONLY"
+	planMessage       = "Only an administrator can change the plans run before and after a blueprint."
 )
+
+// handWrittenPlans is the part of a blueprint body that can name any task on any connection.
+type handWrittenPlans struct {
+	Mode       *string          `json:"mode"`
+	BeforePlan *json.RawMessage `json:"beforePlan"`
+	AfterPlan  *json.RawMessage `json:"afterPlan"`
+}
+
+// BlueprintCreate keeps Editors to NORMAL blueprints, whose plan is made from the project's own connections: no
+// ADVANCED mode and no beforePlan or afterPlan. Admins and API keys are not limited. Put it after the project check.
+func (g *Guard) BlueprintCreate() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if viaAPIKey(c) {
+			c.Next()
+			return
+		}
+		principal, ok := g.principal(c)
+		if !ok {
+			return
+		}
+		if principal.IsAdmin() {
+			c.Next()
+			return
+		}
+		var body handWrittenPlans
+		if c.ContentType() != binding.MIMEJSON || peekJSON(c, &body) != nil {
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
+		if body.Mode != nil && *body.Mode == models.BLUEPRINT_MODE_ADVANCED {
+			abort(c, http.StatusForbidden, advancedMessage, CodeAdvancedBlueprint)
+			return
+		}
+		if changesPlan(body.BeforePlan, nil) || changesPlan(body.AfterPlan, nil) {
+			abort(c, http.StatusForbidden, planMessage, CodePlanAdminOnly)
+			return
+		}
+		c.Next()
+	}
+}
+
+// changesPlan reports whether sent, a plan from a request body, differs from stored. A missing field changes
+// nothing, and every empty form (null, [], [[]]) is the same plan. A plan that can't be compared counts as a change.
+func changesPlan(sent *json.RawMessage, stored models.PipelinePlan) bool {
+	if sent == nil {
+		return false
+	}
+	var got interface{}
+	if err := json.Unmarshal(*sent, &got); err != nil {
+		return true
+	}
+	storedJSON, err := json.Marshal(stored)
+	if err != nil {
+		return true
+	}
+	var want interface{}
+	if err := json.Unmarshal(storedJSON, &want); err != nil {
+		return true
+	}
+	if planIsEmpty(got) && planIsEmpty(want) {
+		return false
+	}
+	return !reflect.DeepEqual(got, want)
+}
+
+// planIsEmpty reports whether a decoded plan has no task: null, or a list of stages that are all null or empty.
+func planIsEmpty(plan interface{}) bool {
+	if plan == nil {
+		return true
+	}
+	stages, ok := plan.([]interface{})
+	if !ok {
+		return false
+	}
+	for _, stage := range stages {
+		if stage == nil {
+			continue
+		}
+		tasks, ok := stage.([]interface{})
+		if !ok || len(tasks) > 0 {
+			return false
+		}
+	}
+	return true
+}
 
 // BlueprintPatch limits what an Editor may change when it patches the blueprint whose id is in the URL parameter
 // param. The blueprint can't be moved to a project the Editor can't reach, and a webhook can be added only while the
-// blueprint has none. Admins and API keys are not limited.
+// blueprint has none. An ADVANCED blueprint can't be changed at all, and the beforePlan and afterPlan of any
+// blueprint stay as they are, because those plans can run any task on any connection. Admins and API keys are not
+// limited.
 func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -54,6 +151,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 			return
 		}
 		var body struct {
+			handWrittenPlans
 			ProjectName *string `json:"projectName"`
 			Connections *[]struct {
 				PluginName   string `json:"pluginName"`
@@ -74,6 +172,21 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 		if !found {
 			c.Next()
 			return
+		}
+		plans, err := g.owners.BlueprintPlans(id)
+		if err != nil {
+			unavailable(c, err)
+			return
+		}
+		if plans != nil {
+			if plans.Mode == models.BLUEPRINT_MODE_ADVANCED {
+				abort(c, http.StatusForbidden, advancedMessage, CodeAdvancedBlueprint)
+				return
+			}
+			if changesPlan(body.BeforePlan, plans.BeforePlan) || changesPlan(body.AfterPlan, plans.AfterPlan) {
+				abort(c, http.StatusForbidden, planMessage, CodePlanAdminOnly)
+				return
+			}
 		}
 		if body.ProjectName != nil {
 			current, err := g.owners.BlueprintProject(id)

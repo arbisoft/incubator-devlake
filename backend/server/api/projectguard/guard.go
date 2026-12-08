@@ -26,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
@@ -56,6 +57,8 @@ type owners interface {
 	PipelineProject(id uint64) (string, errors.Error)
 	TaskProject(id uint64) (string, errors.Error)
 	BlueprintConnections(id uint64) ([]Connection, errors.Error)
+	// BlueprintPlans returns nil when the blueprint does not exist.
+	BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error)
 }
 
 var (
@@ -67,6 +70,14 @@ var (
 type Connection struct {
 	PluginName   string
 	ConnectionId uint64
+}
+
+// BlueprintPlans holds what decides which tasks a blueprint runs besides those made from its connections: its mode,
+// and the plans run before and after them. An ADVANCED blueprint runs only its hand-written plan.
+type BlueprintPlans struct {
+	Mode       string
+	BeforePlan models.PipelinePlan
+	AfterPlan  models.PipelinePlan
 }
 
 // Roles builds the middleware that depends on the caller's role only. It holds no state besides its collaborator and

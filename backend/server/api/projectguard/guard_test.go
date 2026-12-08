@@ -28,6 +28,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/shared"
@@ -67,6 +68,7 @@ func (f *fakeProjects) AllowedProjects(*access.Principal) ([]string, bool, error
 type fakeOwners struct {
 	projects    map[uint64]string
 	connections []Connection
+	plans       *BlueprintPlans
 	err         errors.Error
 }
 
@@ -76,6 +78,7 @@ func (f fakeOwners) TaskProject(id uint64) (string, errors.Error)      { return 
 func (f fakeOwners) BlueprintConnections(uint64) ([]Connection, errors.Error) {
 	return f.connections, f.err
 }
+func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error) { return f.plans, f.err }
 
 var (
 	editor = &access.Principal{UserID: 2, Role: access.RoleEditor, Email: "e@example.com"}
@@ -294,9 +297,6 @@ func TestProjectResolvers(t *testing.T) {
 		{name: "body project of theirs", method: http.MethodPost, route: "/x", target: "/x", body: `{"projectName":"Theirs"}`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusForbidden},
 		{name: "body without a project", method: http.MethodPost, route: "/x", target: "/x", body: `{}`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusForbidden},
 		{name: "body that is not JSON", method: http.MethodPost, route: "/x", target: "/x", body: `nope`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusForbidden},
-		{name: "body blueprint of mine", method: http.MethodPost, route: "/x", target: "/x", body: `{"blueprintId":7}`, resolver: func(g *Guard) Resolver { return g.ByBodyBlueprint() }, wantCode: http.StatusNoContent},
-		{name: "body blueprint of theirs", method: http.MethodPost, route: "/x", target: "/x", body: `{"blueprintId":8}`, resolver: func(g *Guard) Resolver { return g.ByBodyBlueprint() }, wantCode: http.StatusForbidden},
-		{name: "body without a blueprint", method: http.MethodPost, route: "/x", target: "/x", body: `{"name":"adhoc"}`, resolver: func(g *Guard) Resolver { return g.ByBodyBlueprint() }, wantCode: http.StatusForbidden},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -474,6 +474,80 @@ func TestGuardsRefuseKeysDifferingInCase(t *testing.T) {
 
 			if got.Code != tc.wantCode || got.Reached {
 				t.Errorf("got %d reached=%v, want %d and the handler not run", got.Code, got.Reached, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestBlueprintPatchKeepsHandWrittenPlans(t *testing.T) {
+	stored := models.PipelinePlan{{{Plugin: "gitextractor", Options: map[string]interface{}{"url": "https://x"}}}}
+	storedJSON, _ := json.Marshal(stored)
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		plans     *BlueprintPlans
+		body      string
+		wantCode  int
+		wantErr   string
+	}{
+		{name: "the stored plans sent back unchanged", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL", BeforePlan: stored}, body: `{"name":"x","beforePlan":` + string(storedJSON) + `,"afterPlan":[[]]}`, wantCode: http.StatusNoContent},
+		{name: "empty plans in any form", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL"}, body: `{"beforePlan":null,"afterPlan":[[]]}`, wantCode: http.StatusNoContent},
+		{name: "a new beforePlan", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL"}, body: `{"beforePlan":[[{"plugin":"org","options":{"projectName":"Theirs"}}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
+		{name: "a changed afterPlan", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL", AfterPlan: stored}, body: `{"afterPlan":[[{"plugin":"dora"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
+		{name: "an advanced blueprint", principal: editor, plans: &BlueprintPlans{Mode: "ADVANCED"}, body: `{"name":"x"}`, wantCode: http.StatusForbidden, wantErr: CodeAdvancedBlueprint},
+		{name: "an admin changes the plans", principal: admin, plans: &BlueprintPlans{Mode: "ADVANCED"}, body: `{"beforePlan":[[{"plugin":"dora"}]]}`, wantCode: http.StatusNoContent},
+		{name: "a missing blueprint is left to the handler", principal: editor, body: `{"beforePlan":[[{"plugin":"dora"}]]}`, wantCode: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}},
+				fakeOwners{projects: map[uint64]string{7: "Mine"}, plans: tc.plans})
+
+			got := serve(t, http.MethodPatch, "/b/:id", "/b/7", tc.body, false, g.BlueprintPatch("id"))
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) {
+				t.Fatalf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.wantCode)
+			}
+			if tc.wantErr != "" && got.Body["code"] != tc.wantErr {
+				t.Errorf("code = %v, want %s", got.Body["code"], tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestBlueprintCreate(t *testing.T) {
+	cases := []struct {
+		name        string
+		principal   *access.Principal
+		apiKey      bool
+		contentType string
+		body        string
+		wantCode    int
+		wantErr     string
+	}{
+		{name: "a normal blueprint", principal: editor, body: `{"name":"x","mode":"NORMAL","beforePlan":[[]]}`, wantCode: http.StatusNoContent},
+		{name: "an advanced blueprint", principal: editor, body: `{"name":"x","mode":"ADVANCED","plan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodeAdvancedBlueprint},
+		{name: "a beforePlan", principal: editor, body: `{"mode":"NORMAL","beforePlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
+		{name: "an afterPlan", principal: editor, body: `{"mode":"NORMAL","afterPlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
+		{name: "a body that is not JSON", principal: editor, contentType: "application/x-yaml", body: "mode: ADVANCED\n", wantCode: http.StatusBadRequest},
+		{name: "an admin", principal: admin, body: `{"mode":"ADVANCED","beforePlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusNoContent},
+		{name: "an API key", principal: editor, apiKey: true, body: `{"mode":"ADVANCED"}`, wantCode: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{}, fakeOwners{})
+			contentType := tc.contentType
+			if contentType == "" {
+				contentType = "application/json"
+			}
+
+			got := serveAs(t, contentType, http.MethodPost, "/b", "/b", tc.body, tc.apiKey, g.BlueprintCreate())
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) {
+				t.Fatalf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.wantCode)
+			}
+			if tc.wantErr != "" && got.Body["code"] != tc.wantErr {
+				t.Errorf("code = %v, want %s", got.Body["code"], tc.wantErr)
 			}
 		})
 	}

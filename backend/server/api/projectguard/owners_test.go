@@ -85,3 +85,41 @@ func TestDBOwnersBlueprintConnections(t *testing.T) {
 		t.Error("error = nil on a database failure")
 	}
 }
+
+func TestDBOwnersBlueprintPlans(t *testing.T) {
+	before := models.PipelinePlan{{{Plugin: "org"}}}
+	notFound := errors.NotFound.New("no blueprint")
+	cases := []struct {
+		name    string
+		findErr errors.Error
+		want    *BlueprintPlans
+		wantErr bool
+	}{
+		{name: "found", want: &BlueprintPlans{Mode: "NORMAL", BeforePlan: before}},
+		{name: "missing", findErr: notFound},
+		{name: "database failure", findErr: errors.Default.New("db"), wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := &mockdal.Dal{}
+			db.On("First", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+				bp := args.Get(0).(*models.Blueprint)
+				bp.Mode, bp.BeforePlan = "NORMAL", before
+			}).Return(tc.findErr)
+			db.On("IsErrorNotFound", mock.Anything).Return(func(err error) bool { return err == notFound })
+			owners, _ := NewDBOwners(db)
+
+			got, err := owners.BlueprintPlans(7)
+
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error = %v, want error %v", err, tc.wantErr)
+			}
+			if tc.want == nil && got != nil {
+				t.Errorf("got %+v, want nil", got)
+			}
+			if tc.want != nil && (got == nil || got.Mode != tc.want.Mode || len(got.BeforePlan) != 1) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

@@ -27,6 +27,8 @@ import (
 type ownerDB interface {
 	Pluck(column string, dest interface{}, clauses ...dal.Clause) errors.Error
 	All(dst interface{}, clauses ...dal.Clause) errors.Error
+	First(dst interface{}, clauses ...dal.Clause) errors.Error
+	IsErrorNotFound(err error) bool
 }
 
 var _ ownerDB = (dal.Dal)(nil)
@@ -81,6 +83,18 @@ func (o *DBOwners) BlueprintConnections(id uint64) ([]Connection, errors.Error) 
 		connections = append(connections, Connection{PluginName: row.PluginName, ConnectionId: row.ConnectionId})
 	}
 	return connections, nil
+}
+
+// BlueprintPlans returns the mode and the hand-written plans of blueprint id, or nil when there is no such blueprint.
+func (o *DBOwners) BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error) {
+	var blueprint models.Blueprint
+	if err := o.db.First(&blueprint, dal.Where("id = ?", id)); err != nil {
+		if o.db.IsErrorNotFound(err) {
+			return nil, nil
+		}
+		return nil, errors.Default.Wrap(err, "look up the blueprint's plans")
+	}
+	return &BlueprintPlans{Mode: blueprint.Mode, BeforePlan: blueprint.BeforePlan, AfterPlan: blueprint.AfterPlan}, nil
 }
 
 func (o *DBOwners) firstName(column string, clauses ...dal.Clause) (string, errors.Error) {

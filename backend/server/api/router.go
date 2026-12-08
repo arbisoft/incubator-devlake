@@ -65,7 +65,9 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	// or task is checked, and every list route returns only their own projects. Viewers change nothing. Admins and API
 	// keys pass these checks.
 	r.GET("/pipelines", scope, pipelines.Index)
-	r.POST("/pipelines", guard.Project(guard.ByBodyBlueprint()), writers, pipelines.Post)
+	// a pipeline's plan is free-form and can run any task on any connection, so only admins and API keys post one;
+	// Editors run their project through /blueprints/:blueprintId/trigger
+	r.POST("/pipelines", adminOrKey, pipelines.Post)
 	r.GET("/pipelines/:pipelineId", byPipeline, pipelines.Get)
 	r.DELETE("/pipelines/:pipelineId", byPipeline, writers, pipelines.Delete)
 	r.GET("/pipelines/:pipelineId/tasks", byPipeline, task.GetTaskByPipeline)
@@ -74,7 +76,7 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	r.GET("/pipelines/:pipelineId/logging.tar.gz", byPipeline, pipelines.DownloadLogs)
 
 	r.GET("/blueprints", scope, blueprints.Index)
-	r.POST("/blueprints", guard.Project(projectguard.ByBodyProject()), writers, blueprints.Post)
+	r.POST("/blueprints", guard.Project(projectguard.ByBodyProject()), writers, guard.BlueprintCreate(), blueprints.Post)
 	r.PATCH("/blueprints/:blueprintId", byBlueprint, writers, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
 	r.DELETE("/blueprints/:blueprintId", adminOrKey, blueprints.Delete)
 	r.GET("/blueprints/:blueprintId", byBlueprint, blueprints.Get)
