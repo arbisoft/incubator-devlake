@@ -110,6 +110,8 @@ func TestLookupUserRole(t *testing.T) {
 			want: ProjectUserRole{Email: "off@arbisoft.com", Exists: true, Blocked: true}, wantIn: http.StatusOK},
 		{name: "no email", body: `{}`, wantIn: http.StatusBadRequest},
 		{name: "not an email", body: `{"email":"nobody"}`, wantIn: http.StatusBadRequest},
+		{name: "no domain", body: `{"email":"a@"}`, wantIn: http.StatusBadRequest},
+		{name: "a name and an address", body: `{"email":"Ali <ali@arbisoft.com>"}`, wantIn: http.StatusBadRequest},
 		{name: "not JSON", body: `nope`, wantIn: http.StatusBadRequest},
 		{name: "a lookup failure", body: `{"email":"a@arbisoft.com"}`, roles: fakeRoles{err: errors.Default.New("db")}, wantIn: http.StatusInternalServerError},
 	}

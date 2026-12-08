@@ -19,7 +19,6 @@ package integration
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -112,14 +111,15 @@ func (h *ProjectUserHandlers) LookupUserRole(c *gin.Context) {
 	if !bindBody(c, &req) {
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if email == "" || !strings.Contains(email, "@") {
-		shared.ApiOutputError(c, errors.BadInput.New("email is required"))
+	// the same check as adding the person, so an address the lookup accepts can be added
+	email, err := services.NormalizeEmail(req.Email)
+	if err != nil {
+		shared.ApiOutputError(c, err)
 		return
 	}
-	role, found, blocked, err := h.roles.AccessRole(email)
-	if err != nil {
-		outputError(c, err)
+	role, found, blocked, lookupErr := h.roles.AccessRole(email)
+	if lookupErr != nil {
+		outputError(c, lookupErr)
 		return
 	}
 	if role == access.RoleCustomerAdmin && !principal.IsAdmin() {
