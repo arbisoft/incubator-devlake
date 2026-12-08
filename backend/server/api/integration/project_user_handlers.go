@@ -48,12 +48,18 @@ type AddProjectUserRequest struct {
 	Name string `json:"name" example:"Sara Ahmed"`
 }
 
-// ProjectUserRole is the answer of GET /projects/{projectName}/users/role.
+// LookupUserRoleRequest is the body of POST /projects/{projectName}/users/role.
+type LookupUserRoleRequest struct {
+	Email string `json:"email" example:"viewer@arbisoft.com"`
+}
+
+// ProjectUserRole is the answer of POST /projects/{projectName}/users/role.
 type ProjectUserRole struct {
 	Email string `json:"email" example:"viewer@arbisoft.com"`
 	// Exists is true when the person already has a DevLake sign-in entry.
 	Exists bool `json:"exists"`
-	// Role is the person's role when they exist and are not blocked. Adding them to a project does not change it.
+	// Role is the person's role when they exist and are not blocked. Adding them to a project does not change it. It
+	// is empty for an administrator unless the caller is one too.
 	Role string `json:"role,omitempty" example:"editor"`
 	// Blocked is true when an administrator disabled or hid the person. They cannot be added to a project.
 	Blocked bool `json:"blocked"`
@@ -82,19 +88,31 @@ func NewProjectUserHandlers(users projectAccessGranter, invites inviteQueuer, ro
 	return &ProjectUserHandlers{users: users, invites: invites, roles: roles}, nil
 }
 
-// GetUserRole says what role a person has, so the add-user screen can show it before the person is added.
+// LookupUserRole says what role a person has, so the add-user screen can show it before the person is added. The
+// email comes in the body, not the URL, so it stays out of access logs. Only an administrator is told that a person is
+// an administrator: anyone else sees that the person exists, without the role.
 // @Summary Look up the role of a person before adding them to a project
-// @Description Tells whether the person already has a DevLake sign-in entry, and what role it gives them. Adding someone to a project never changes their role: a new person becomes a Viewer, an existing person keeps their role. Needs an Editor or an administrator who can reach the project.
+// @Description Tells whether the person already has a DevLake sign-in entry, and what role it gives them. Adding someone to a project never changes their role: a new person becomes a Viewer, an existing person keeps their role. The role of an administrator is shown to administrators only. Needs an Editor or an administrator who can reach the project.
 // @Tags framework/projects
+// @Accept json
 // @Produce json
 // @Param projectName path string true "project name"
-// @Param email query string true "the person's email"
+// @Param body body LookupUserRoleRequest true "The person's email"
 // @Success 200 {object} ProjectUserRole
 // @Failure 400 {object} shared.ApiBody "Missing or invalid email"
 // @Failure 403 {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN) or role not allowed"
-// @Router /projects/{projectName}/users/role [get]
-func (h *ProjectUserHandlers) GetUserRole(c *gin.Context) {
-	email := strings.ToLower(strings.TrimSpace(c.Query("email")))
+// @Router /projects/{projectName}/users/role [post]
+func (h *ProjectUserHandlers) LookupUserRole(c *gin.Context) {
+	principal, ok := access.GetPrincipal(c)
+	if !ok {
+		shared.ApiOutputError(c, errors.Forbidden.New("only a signed-in user can look up a person's role"))
+		return
+	}
+	var req LookupUserRoleRequest
+	if !bindBody(c, &req) {
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(req.Email))
 	if email == "" || !strings.Contains(email, "@") {
 		shared.ApiOutputError(c, errors.BadInput.New("email is required"))
 		return
@@ -103,6 +121,9 @@ func (h *ProjectUserHandlers) GetUserRole(c *gin.Context) {
 	if err != nil {
 		outputError(c, err)
 		return
+	}
+	if role == access.RoleCustomerAdmin && !principal.IsAdmin() {
+		role = ""
 	}
 	shared.ApiOutputSuccess(c, ProjectUserRole{Email: email, Exists: found, Role: role, Blocked: blocked}, http.StatusOK)
 }

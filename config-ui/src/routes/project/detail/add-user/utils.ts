@@ -28,6 +28,8 @@ export type RoleNotice = { kind: 'info' | 'error'; text: string };
 export const getRoleNotice = (lookup: ProjectUserRole | undefined): RoleNotice | undefined => {
   if (!lookup) return undefined;
   if (lookup.blocked) return { kind: 'error', text: COPY.addUser.blocked };
-  if (!lookup.exists || !lookup.role) return { kind: 'info', text: COPY.addUser.newPerson };
+  if (!lookup.exists) return { kind: 'info', text: COPY.addUser.newPerson };
+  // The role of an administrator is told to administrators only.
+  if (!lookup.role) return { kind: 'info', text: COPY.addUser.existingRoleHidden };
   return { kind: 'info', text: COPY.addUser.existing(ROLE_LABEL[lookup.role]) };
 };

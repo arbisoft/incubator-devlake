@@ -62,7 +62,7 @@ func newProjectUserRouter(t *testing.T, users projectAccessGranter, invites invi
 		}
 		c.Next()
 	})
-	r.GET(rolePath, h.GetUserRole)
+	r.POST(rolePath, h.LookupUserRole)
 	r.POST(usersPath, h.PostUser)
 	return r
 }
@@ -89,29 +89,40 @@ func TestNewProjectUserHandlersRejectsNil(t *testing.T) {
 	}
 }
 
-func TestGetUserRole(t *testing.T) {
+func TestLookupUserRole(t *testing.T) {
+	admin := &access.Principal{UserID: 1, Role: access.RoleCustomerAdmin, Email: "admin@arbisoft.com"}
 	cases := []struct {
-		name   string
-		query  string
-		roles  fakeRoles
-		want   ProjectUserRole
-		wantIn int
+		name      string
+		principal *access.Principal
+		body      string
+		roles     fakeRoles
+		want      ProjectUserRole
+		wantIn    int
 	}{
-		{name: "an existing editor", query: "?email=Ed@Arbisoft.com", roles: fakeRoles{role: access.RoleEditor, found: true},
+		{name: "an existing editor", body: `{"email":"Ed@Arbisoft.com"}`, roles: fakeRoles{role: access.RoleEditor, found: true},
 			want: ProjectUserRole{Email: "ed@arbisoft.com", Exists: true, Role: access.RoleEditor}, wantIn: http.StatusOK},
-		{name: "a person with no entry", query: "?email=new@arbisoft.com", want: ProjectUserRole{Email: "new@arbisoft.com"}, wantIn: http.StatusOK},
-		{name: "a blocked person", query: "?email=off@arbisoft.com", roles: fakeRoles{found: true, blocked: true},
+		{name: "an administrator, asked by an editor", body: `{"email":"boss@arbisoft.com"}`, roles: fakeRoles{role: access.RoleCustomerAdmin, found: true},
+			want: ProjectUserRole{Email: "boss@arbisoft.com", Exists: true}, wantIn: http.StatusOK},
+		{name: "an administrator, asked by an administrator", principal: admin, body: `{"email":"boss@arbisoft.com"}`, roles: fakeRoles{role: access.RoleCustomerAdmin, found: true},
+			want: ProjectUserRole{Email: "boss@arbisoft.com", Exists: true, Role: access.RoleCustomerAdmin}, wantIn: http.StatusOK},
+		{name: "a person with no entry", body: `{"email":"new@arbisoft.com"}`, want: ProjectUserRole{Email: "new@arbisoft.com"}, wantIn: http.StatusOK},
+		{name: "a blocked person", body: `{"email":"off@arbisoft.com"}`, roles: fakeRoles{found: true, blocked: true},
 			want: ProjectUserRole{Email: "off@arbisoft.com", Exists: true, Blocked: true}, wantIn: http.StatusOK},
-		{name: "no email", query: "", wantIn: http.StatusBadRequest},
-		{name: "not an email", query: "?email=nobody", wantIn: http.StatusBadRequest},
-		{name: "a lookup failure", query: "?email=a@arbisoft.com", roles: fakeRoles{err: errors.Default.New("db")}, wantIn: http.StatusInternalServerError},
+		{name: "no email", body: `{}`, wantIn: http.StatusBadRequest},
+		{name: "not an email", body: `{"email":"nobody"}`, wantIn: http.StatusBadRequest},
+		{name: "not JSON", body: `nope`, wantIn: http.StatusBadRequest},
+		{name: "a lookup failure", body: `{"email":"a@arbisoft.com"}`, roles: fakeRoles{err: errors.Default.New("db")}, wantIn: http.StatusInternalServerError},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			roles := tc.roles
-			r := newProjectUserRouter(t, &fakeAccess{}, &fakeInvites{}, &roles, projectEditor)
+			principal := tc.principal
+			if principal == nil {
+				principal = projectEditor
+			}
+			r := newProjectUserRouter(t, &fakeAccess{}, &fakeInvites{}, &roles, principal)
 
-			resp := do(r, http.MethodGet, "/projects/Payments/users/role"+tc.query, "")
+			resp := do(r, http.MethodPost, "/projects/Payments/users/role", tc.body)
 
 			if resp.Code != tc.wantIn {
 				t.Fatalf("status = %d %s, want %d", resp.Code, resp.Body.String(), tc.wantIn)
@@ -124,6 +135,16 @@ func TestGetUserRole(t *testing.T) {
 				t.Errorf("body = %s (%v), want %+v", resp.Body.String(), err, tc.want)
 			}
 		})
+	}
+}
+
+func TestLookupUserRoleNeedsASignedInUser(t *testing.T) {
+	r := newProjectUserRouter(t, &fakeAccess{}, &fakeInvites{}, &fakeRoles{}, nil)
+
+	resp := do(r, http.MethodPost, "/projects/Payments/users/role", `{"email":"a@arbisoft.com"}`)
+
+	if resp.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", resp.Code)
 	}
 }
 

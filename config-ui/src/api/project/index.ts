@@ -76,7 +76,7 @@ export type AddedProjectUser = {
 };
 
 export const userRole = (name: string, email: string, signal?: AbortSignal): Promise<ProjectUserRole> =>
-  request(`/projects/${encodeName(name)}/users/role`, { data: { email }, signal });
+  request(`/projects/${encodeName(name)}/users/role`, { method: 'post', data: { email }, signal });
 
 export const addUser = (name: string, data: AddProjectUserInput): Promise<AddedProjectUser> =>
   request(`/projects/${encodeName(name)}/users`, { method: 'post', data });

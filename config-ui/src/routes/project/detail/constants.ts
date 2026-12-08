@@ -32,6 +32,8 @@ export const COPY = {
     lookupFailed: 'The role of this person could not be checked. You can still add them.',
     blocked: 'This user cannot be added to the project. Contact your administrator.',
     newPerson: 'This person has no DevLake access yet. They will join as a Viewer and get an invite email.',
+    existingRoleHidden:
+      'This person already has DevLake access. Adding them keeps their role, and gives them access to this project.',
     existing: (role: string) =>
       `This person is already ${role}. Adding them keeps that role, and gives them access to this project.`,
     added: 'The user was added to the project.',

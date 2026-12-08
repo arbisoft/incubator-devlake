@@ -47,6 +47,13 @@ describe('getRoleNotice', () => {
     });
   });
 
+  it('says an existing person keeps their role when the role is not shown', () => {
+    expect(getRoleNotice({ email: 'a@b.com', exists: true, blocked: false })).toEqual({
+      kind: 'info',
+      text: COPY.addUser.existingRoleHidden,
+    });
+  });
+
   it('refuses a blocked person with the message to contact an administrator', () => {
     expect(getRoleNotice({ email: 'a@b.com', exists: true, blocked: true })).toEqual({
       kind: 'error',

@@ -217,7 +217,7 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *
 
 	// An Editor adds people to their own project, as Viewers. These are for signed-in users, not API keys.
 	byProject := guard.Project(projectguard.ByName(integration.ProjectNameParam))
-	r.GET("/projects/:projectName/users/role", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.GetUserRole)
+	r.POST("/projects/:projectName/users/role", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.LookupUserRole)
 	r.POST("/projects/:projectName/users", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.PostUser)
 }
 
