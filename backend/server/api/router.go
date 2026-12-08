@@ -202,11 +202,11 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *
 	if err != nil {
 		panic(err)
 	}
-	onboardingHandlers, err := integration.NewOnboardingHandlers(projectAccess, invites)
+	onboardingHandlers, err := integration.NewOnboardingHandlers(projectAccess, invites, basicRes.GetLogger())
 	if err != nil {
 		panic(err)
 	}
-	projectUserHandlers, err := integration.NewProjectUserHandlers(projectAccess, invites, onboarding)
+	projectUserHandlers, err := integration.NewProjectUserHandlers(projectAccess, invites, onboarding, basicRes.GetLogger())
 	if err != nil {
 		panic(err)
 	}

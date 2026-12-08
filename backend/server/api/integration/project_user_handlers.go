@@ -23,7 +23,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
-	"github.com/apache/incubator-devlake/impls/logruslog"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
@@ -77,14 +77,15 @@ type ProjectUserHandlers struct {
 	users   projectAccessGranter
 	invites inviteQueuer
 	roles   roleLookup
+	logger  log.Logger
 }
 
 // NewProjectUserHandlers returns the handlers. No dependency may be nil.
-func NewProjectUserHandlers(users projectAccessGranter, invites inviteQueuer, roles roleLookup) (*ProjectUserHandlers, errors.Error) {
-	if users == nil || invites == nil || roles == nil {
+func NewProjectUserHandlers(users projectAccessGranter, invites inviteQueuer, roles roleLookup, logger log.Logger) (*ProjectUserHandlers, errors.Error) {
+	if users == nil || invites == nil || roles == nil || logger == nil {
 		return nil, errors.Default.New("project user handlers: nil dependency")
 	}
-	return &ProjectUserHandlers{users: users, invites: invites, roles: roles}, nil
+	return &ProjectUserHandlers{users: users, invites: invites, roles: roles, logger: logger}, nil
 }
 
 // LookupUserRole says what role a person has, so the add-user screen can show it before the person is added. The
@@ -119,7 +120,7 @@ func (h *ProjectUserHandlers) LookupUserRole(c *gin.Context) {
 	}
 	role, found, blocked, lookupErr := h.roles.AccessRole(email)
 	if lookupErr != nil {
-		outputError(c, lookupErr)
+		outputError(c, h.logger, lookupErr)
 		return
 	}
 	if role == access.RoleCustomerAdmin && !principal.IsAdmin() {
@@ -155,13 +156,13 @@ func (h *ProjectUserHandlers) PostUser(c *gin.Context) {
 	// The users row is shared by every project, so an Editor names only a person who is new.
 	mapping, err := h.users.Map(projectName, req.Email, req.Name, access.RoleViewer, principal.Email, repositories.KeepExistingName())
 	if err != nil {
-		outputError(c, err)
+		outputError(c, h.logger, err)
 		return
 	}
 	added := AddedProjectUser{Mapping: mapping}
 	if _, inviteErr := h.invites.Send(mapping.ProjectName, mapping.Email, principal.Email); inviteErr != nil {
 		// The person has access already; a failed email must not undo that.
-		logruslog.Global.Warn(inviteErr, "project user invite was not queued")
+		h.logger.Warn(inviteErr, "project user invite was not queued project=%s", mapping.ProjectName)
 	} else {
 		added.InviteQueued = true
 	}
@@ -170,12 +171,12 @@ func (h *ProjectUserHandlers) PostUser(c *gin.Context) {
 
 // outputError writes err as shared.ApiOutputError does, and adds the access error code, when the error has one, so a
 // client can tell a blocked user from any other refusal.
-func outputError(c *gin.Context, err errors.Error) {
+func outputError(c *gin.Context, logger log.Logger, err errors.Error) {
 	code, _ := err.GetData().(string)
 	if code == "" {
 		shared.ApiOutputError(c, err)
 		return
 	}
-	logruslog.Global.Error(err, "HTTP %d error", err.GetType().GetHttpCode())
+	logger.Error(err, "HTTP %d error code=%s", err.GetType().GetHttpCode(), code)
 	c.JSON(err.GetType().GetHttpCode(), gin.H{"success": false, "message": shared.SafeErrorMessage(err), "code": code})
 }

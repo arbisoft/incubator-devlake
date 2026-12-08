@@ -26,8 +26,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
+	"github.com/apache/incubator-devlake/impls/logruslog"
+	mocklog "github.com/apache/incubator-devlake/mocks/core/log"
 	"github.com/apache/incubator-devlake/server/api/access"
 )
 
@@ -50,8 +54,14 @@ const (
 
 func newProjectUserRouter(t *testing.T, users projectAccessGranter, invites inviteQueuer, roles roleLookup, principal *access.Principal) *gin.Engine {
 	t.Helper()
+	return newProjectUserRouterLogging(t, logruslog.Global, users, invites, roles, principal)
+}
+
+// newProjectUserRouterLogging is newProjectUserRouter with the handlers logging to logger.
+func newProjectUserRouterLogging(t *testing.T, logger log.Logger, users projectAccessGranter, invites inviteQueuer, roles roleLookup, principal *access.Principal) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
-	h, err := NewProjectUserHandlers(users, invites, roles)
+	h, err := NewProjectUserHandlers(users, invites, roles, logger)
 	if err != nil {
 		t.Fatalf("NewProjectUserHandlers() error = %v", err)
 	}
@@ -78,13 +88,16 @@ func do(r *gin.Engine, method, target, body string) *httptest.ResponseRecorder {
 var projectEditor = &access.Principal{UserID: 2, Role: access.RoleEditor, Email: "editor@arbisoft.com"}
 
 func TestNewProjectUserHandlersRejectsNil(t *testing.T) {
-	if _, err := NewProjectUserHandlers(nil, &fakeInvites{}, &fakeRoles{}); err == nil {
+	if _, err := NewProjectUserHandlers(&fakeAccess{}, &fakeInvites{}, &fakeRoles{}, nil); err == nil {
+		t.Error("NewProjectUserHandlers(nil logger) error = nil")
+	}
+	if _, err := NewProjectUserHandlers(nil, &fakeInvites{}, &fakeRoles{}, logruslog.Global); err == nil {
 		t.Error("nil users: error = nil")
 	}
-	if _, err := NewProjectUserHandlers(&fakeAccess{}, nil, &fakeRoles{}); err == nil {
+	if _, err := NewProjectUserHandlers(&fakeAccess{}, nil, &fakeRoles{}, logruslog.Global); err == nil {
 		t.Error("nil invites: error = nil")
 	}
-	if _, err := NewProjectUserHandlers(&fakeAccess{}, &fakeInvites{}, nil); err == nil {
+	if _, err := NewProjectUserHandlers(&fakeAccess{}, &fakeInvites{}, nil, logruslog.Global); err == nil {
 		t.Error("nil roles: error = nil")
 	}
 }
@@ -175,7 +188,9 @@ func TestPostUserAddsANewPersonAsAViewerAndQueuesTheInvite(t *testing.T) {
 }
 
 func TestPostUserKeepsTheAddedPersonWhenTheInviteFails(t *testing.T) {
-	r := newProjectUserRouter(t, &fakeAccess{}, &fakeInvites{err: errors.Conflict.New("mail is disabled")}, &fakeRoles{}, projectEditor)
+	logger := &mocklog.Logger{}
+	logger.On("Warn", mock.Anything, mock.Anything, mock.Anything).Return()
+	r := newProjectUserRouterLogging(t, logger, &fakeAccess{}, &fakeInvites{err: errors.Conflict.New("mail is disabled")}, &fakeRoles{}, projectEditor)
 
 	resp := do(r, http.MethodPost, "/projects/Payments/users", `{"email":"sara@arbisoft.com"}`)
 
@@ -183,6 +198,7 @@ func TestPostUserKeepsTheAddedPersonWhenTheInviteFails(t *testing.T) {
 	if resp.Code != http.StatusCreated || json.Unmarshal(resp.Body.Bytes(), &body) != nil || body.InviteQueued || body.Mapping == nil {
 		t.Errorf("got %d %s, want 201, the mapping kept and inviteQueued false", resp.Code, resp.Body.String())
 	}
+	logger.AssertCalled(t, "Warn", mock.Anything, "project user invite was not queued project=%s", "Payments")
 }
 
 func TestPostUserRefusesABlockedPersonWithItsCode(t *testing.T) {

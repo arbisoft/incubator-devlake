@@ -29,6 +29,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/impls/logruslog"
 	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
 	"github.com/apache/incubator-devlake/server/api/shared"
@@ -78,7 +79,7 @@ var scopedKey = shared.RestAPIKey{Name: "integration-service", AllowedPath: "^/i
 func newOnboardingRouter(t *testing.T, access projectAccessGranter, invites inviteQueuer, caller *common.User, key ...shared.RestAPIKey) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	h, err := NewOnboardingHandlers(access, invites)
+	h, err := NewOnboardingHandlers(access, invites, logruslog.Global)
 	if err != nil {
 		t.Fatalf("NewOnboardingHandlers() error = %v", err)
 	}
@@ -110,11 +111,14 @@ func post(r *gin.Engine, path, body string) *httptest.ResponseRecorder {
 var apiKeyCaller = &common.User{Name: "Integration Bot", Email: "bot@arbisoft.com"}
 
 func TestNewOnboardingHandlersRejectsNil(t *testing.T) {
-	if _, err := NewOnboardingHandlers(nil, &fakeInvites{}); err == nil {
+	if _, err := NewOnboardingHandlers(nil, &fakeInvites{}, logruslog.Global); err == nil {
 		t.Error("NewOnboardingHandlers(nil access) error = nil, want an error")
 	}
-	if _, err := NewOnboardingHandlers(&fakeAccess{}, nil); err == nil {
+	if _, err := NewOnboardingHandlers(&fakeAccess{}, nil, logruslog.Global); err == nil {
 		t.Error("NewOnboardingHandlers(nil invites) error = nil, want an error")
+	}
+	if _, err := NewOnboardingHandlers(&fakeAccess{}, &fakeInvites{}, nil); err == nil {
+		t.Error("NewOnboardingHandlers(nil logger) error = nil, want an error")
 	}
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
@@ -73,14 +74,15 @@ type SendInviteEmailRequest struct {
 type OnboardingHandlers struct {
 	access  projectAccessGranter
 	invites inviteQueuer
+	logger  log.Logger
 }
 
-// NewOnboardingHandlers returns the handlers. Neither dependency may be nil.
-func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*OnboardingHandlers, errors.Error) {
-	if access == nil || invites == nil {
+// NewOnboardingHandlers returns the handlers. No dependency may be nil.
+func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer, logger log.Logger) (*OnboardingHandlers, errors.Error) {
+	if access == nil || invites == nil || logger == nil {
 		return nil, errors.Default.New("onboarding handlers: nil dependency")
 	}
-	return &OnboardingHandlers{access: access, invites: invites}, nil
+	return &OnboardingHandlers{access: access, invites: invites, logger: logger}, nil
 }
 
 // PostMapProjectUser gives a user access to a project.
@@ -106,7 +108,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 	}
 	result, err := h.access.Map(req.ProjectName, req.Email, req.Name, access.RoleEditor, callerName(c))
 	if err != nil {
-		outputError(c, err)
+		outputError(c, h.logger, err)
 		return
 	}
 	shared.ApiOutputSuccess(c, result, http.StatusCreated)
@@ -142,7 +144,7 @@ func (h *OnboardingHandlers) PostSendInviteEmail(c *gin.Context) {
 			err = errors.Unavailable.New(shared.SafeErrorMessage(err))
 		}
 		// outputError keeps the access error code, so the caller can tell a blocked user from any other refusal.
-		outputError(c, err)
+		outputError(c, h.logger, err)
 		return
 	}
 	status := http.StatusAccepted
