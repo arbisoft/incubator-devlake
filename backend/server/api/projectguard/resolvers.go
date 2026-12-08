@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -141,7 +142,9 @@ func peekJSON(c *gin.Context, out interface{}) error {
 }
 
 // hasKeysDifferingInCase reports whether any object in the JSON document raw, at any depth, has two keys that are
-// equal when case is ignored. Exact duplicates are not reported: every decoder keeps the last of those.
+// equal when case is ignored. Exact duplicates are not reported: every decoder keeps the last of those. Case is
+// ignored as encoding/json and mapstructure ignore it, through Unicode simple folding, so "projectNameſ" (long s)
+// and "sKip" (Kelvin sign) count as "projectNames" and "skip".
 func hasKeysDifferingInCase(raw []byte) (bool, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	// seen maps each key read so far in one object, folded to lower case, to the key as written. Arrays push nil.
@@ -189,7 +192,7 @@ func hasKeysDifferingInCase(raw []byte) (bool, error) {
 				continue
 			}
 			key, _ := v.(string)
-			folded := strings.ToLower(key)
+			folded := foldKey(key)
 			if previous, ok := stack[top][folded]; ok && previous != key {
 				return true, nil
 			}
@@ -197,4 +200,22 @@ func hasKeysDifferingInCase(raw []byte) (bool, error) {
 			expectKey[top] = false
 		}
 	}
+}
+
+// foldKey returns key with each rune replaced by the smallest rune of its Unicode simple-folding orbit. Two keys fold
+// to the same string exactly when strings.EqualFold reports them equal, which is how the decoders match keys to
+// fields. strings.ToLower is not enough: it leaves "ſ" (U+017F) and "K" (U+212A) apart from "s" and "k".
+func foldKey(key string) string {
+	var folded strings.Builder
+	folded.Grow(len(key))
+	for _, r := range key {
+		smallest := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			if next < smallest {
+				smallest = next
+			}
+		}
+		folded.WriteRune(smallest)
+	}
+	return folded.String()
 }

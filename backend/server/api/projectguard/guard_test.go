@@ -435,6 +435,12 @@ func TestHasKeysDifferingInCase(t *testing.T) {
 		{name: "key equal to a value", json: `{"name":"Name","Name2":"name"}`},
 		{name: "nested after a nested object", json: `{"a":{"x":1},"A":2}`, want: true},
 		{name: "array of scalars", json: `["a","A"]`},
+		{name: "long s", json: `{"projectNames":["Theirs"],"projectName\u017f":["Mine"]}`, want: true},
+		{name: "long s written raw", json: "{\"projectNames\":[\"Theirs\"],\"projectName\u017f\":[\"Mine\"]}", want: true},
+		{name: "Kelvin sign", json: `{"skip":1,"s\u212aip":2}`, want: true},
+		{name: "a long s that spells another key", json: `{"connections":[{"pluginName":"jira","pluginName\u017f":"x"}]}`, want: false},
+		{name: "long s nested key", json: `{"a":{"connections":[],"connection\u017f":[]}}`, want: true},
+		{name: "different keys", json: `{"a":1,"b":2}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -449,11 +455,35 @@ func TestHasKeysDifferingInCase(t *testing.T) {
 	}
 }
 
+// TestFoldKeyMatchesEqualFold checks that foldKey treats two keys as one exactly when strings.EqualFold does, which
+// is how encoding/json and mapstructure match keys to fields.
+func TestFoldKeyMatchesEqualFold(t *testing.T) {
+	pairs := [][2]string{
+		{"projectNames", "projectNames"},
+		{"projectNames", "PROJECTNAMES"},
+		{"projectNames", "projectName\u017f"},
+		{"skip", "s\u212aip"},
+		{"\u00e5ngstr\u00f6m", "\u212bngstr\u00d6m"},
+		{"\u03c3", "\u03c2"},
+		{"connections", "connection"},
+		{"a", "b"},
+		{"", ""},
+	}
+	for _, pair := range pairs {
+		a, b := pair[0], pair[1]
+		if got, want := foldKey(a) == foldKey(b), strings.EqualFold(a, b); got != want {
+			t.Errorf("foldKey(%q) == foldKey(%q) is %v, strings.EqualFold says %v", a, b, got, want)
+		}
+	}
+}
+
 func TestGuardsRefuseKeysDifferingInCase(t *testing.T) {
 	g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true}},
 		fakeOwners{projects: map[uint64]string{7: "Mine"}})
 	moved := `{"ProjectName":"Theirs","projectName":"Mine"}`
 	webhooks := `{"Connections":[{"pluginName":"webhook","connectionId":5}],"connections":[]}`
+	webhooksLongS := `{"connection\u017f":[{"pluginName":"webhook","connectionId":5}],"connections":[]}`
+	otherProjectsLongS := `{"teamName":"t","projectNames":["Theirs"],"projectName\u017f":["Mine"]}`
 
 	cases := []struct {
 		name     string
@@ -467,6 +497,8 @@ func TestGuardsRefuseKeysDifferingInCase(t *testing.T) {
 		{name: "patch moving the blueprint", method: http.MethodPatch, route: "/b/:id", target: "/b/7", body: moved, guard: g.BlueprintPatch("id"), wantCode: http.StatusBadRequest},
 		{name: "patch adding a webhook", method: http.MethodPatch, route: "/b/:id", target: "/b/7", body: webhooks, guard: g.BlueprintPatch("id"), wantCode: http.StatusBadRequest},
 		{name: "create in another project", method: http.MethodPost, route: "/x", target: "/x", body: moved, guard: g.Project(ByBodyProject()), wantCode: http.StatusForbidden},
+		{name: "patch adding a webhook through a long s", method: http.MethodPatch, route: "/b/:id", target: "/b/7", body: webhooksLongS, guard: g.BlueprintPatch("id"), wantCode: http.StatusBadRequest},
+		{name: "projects listed twice through a long s", method: http.MethodPost, route: "/x", target: "/x", body: otherProjectsLongS, guard: g.ProjectsInBody("projectNames"), wantCode: http.StatusBadRequest},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
