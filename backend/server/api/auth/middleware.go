@@ -69,7 +69,7 @@ func RequirePasswordChange() gin.HandlerFunc { return defaultService.RequirePass
 func (s *Service) OIDCAuthentication() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg, _ := s.providerState()
-		if cfg == nil || !cfg.AuthEnabled {
+		if cfg == nil {
 			c.Next()
 			return
 		}
@@ -272,7 +272,7 @@ func (s *Service) CacheRevokedSessions(ids []string) {
 func (s *Service) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg, _ := s.providerState()
-		if cfg == nil || !cfg.AuthEnabled {
+		if cfg == nil {
 			c.Next()
 			return
 		}
@@ -329,7 +329,7 @@ func isPublicPath(path string) bool {
 func (s *Service) CSRFProtect() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg, _ := s.providerState()
-		if cfg == nil || !cfg.AuthEnabled {
+		if cfg == nil {
 			c.Next()
 			return
 		}

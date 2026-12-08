@@ -122,7 +122,8 @@ var (
 )
 
 // Init builds the default Service from env config and starts the background
-// loops. Panics if AUTH_ENABLED=true but the config is incomplete.
+// loops. Panics when the config is incomplete: DevLake needs AUTH_ENABLED=true
+// and at least one sign-in method, OIDC or local passwords.
 func Init(basicRes corectx.BasicRes) {
 	initOnce.Do(func() {
 		s, err := NewService(stdctx.Background(), basicRes)
@@ -177,12 +178,11 @@ func NewService(ctx stdctx.Context, basicRes corectx.BasicRes) (*Service, error)
 	for _, warning := range providerWarnings {
 		s.logger.Warn(warning, "auth: database OIDC provider omitted from runtime")
 	}
-	if cfg.AuthEnabled {
-		startRefresher(ctx, s.revoked, s.db, s.logger)
-		startSessionCleanup(ctx, s.db, s.logger)
-		access.SetSessionRevoker(s)
-		access.SetOIDCMethodChecker(s)
-	}
+	// access.ValidateConfiguration above refused AUTH_ENABLED=false, so sign-in is always on here
+	startRefresher(ctx, s.revoked, s.db, s.logger)
+	startSessionCleanup(ctx, s.db, s.logger)
+	access.SetSessionRevoker(s)
+	access.SetOIDCMethodChecker(s)
 	if localRuntime != nil {
 		access.SetLocalCredentialGenerator(s)
 		access.SetLocalMethodChecker(s)
@@ -195,8 +195,6 @@ func NewService(ctx stdctx.Context, basicRes corectx.BasicRes) (*Service, error)
 		for name, pc := range cfg.Providers {
 			s.logger.Info("OIDC provider %q enabled (issuer=%s, client=%s)", name, pc.IssuerURL, pc.ClientID)
 		}
-	} else if cfg.AuthEnabled && localRuntime == nil {
-		s.logger.Info("AUTH_ENABLED but OIDC_ENABLED=false: only API-key/proxy auth will work")
 	}
 	access.SetOIDCProviderRuntime(s)
 	return s, nil
@@ -534,12 +532,8 @@ func Logout(c *gin.Context) { defaultService.Logout(c) }
 // @Router /auth/logout [post]
 func (s *Service) Logout(c *gin.Context) {
 	cfg, providers := s.providerState()
-	if cfg == nil || !cfg.AuthEnabled {
-		out := logoutResponse{OK: true}
-		if cfg != nil {
-			out.LogoutURL = cfg.AuthProxyLogoutURL
-		}
-		shared.ApiOutputSuccess(c, out, http.StatusOK)
+	if cfg == nil {
+		shared.ApiOutputSuccess(c, logoutResponse{OK: true}, http.StatusOK)
 		return
 	}
 
