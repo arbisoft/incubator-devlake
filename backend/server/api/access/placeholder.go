@@ -1,0 +1,117 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package access
+
+import (
+	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/errors"
+)
+
+// BlockedUserMessage is what a person sees when an administrator has blocked the user they tried to add.
+const BlockedUserMessage = "This user cannot be added to the project. Contact your administrator."
+
+// directoryDB is what EnsurePlaceholderUser needs from the DAL. dal.Dal and dal.Transaction satisfy it.
+type directoryDB interface {
+	First(dst interface{}, clauses ...dal.Clause) errors.Error
+	Create(entity interface{}, clauses ...dal.Clause) errors.Error
+	IsErrorNotFound(err error) bool
+	IsDuplicationError(err error) bool
+}
+
+var _ directoryDB = (dal.Dal)(nil)
+
+// PlaceholderResult says what EnsurePlaceholderUser found or did.
+type PlaceholderResult struct {
+	// Role is the role the user has now: the given one for a new row, the stored one for an existing row.
+	Role string
+	// Created is true when this call added the invitation row.
+	Created bool
+}
+
+// EnsurePlaceholderUser makes sure an access-directory row exists for email, through db (a transaction when the
+// caller needs the row and its own writes to stand or fall together). When there is no row, it adds an invitation
+// row: issuer empty, subject "email:<email>", status active, with the given role. The person claims it at the
+// first sign-in, as with an invitation an administrator created. It records a user.invited audit event for actor.
+//
+// An existing row is never changed, so a user keeps the role they have. A row that an administrator disabled or
+// hid blocks the user: the call returns a Forbidden error with the code ErrCodeUserBlocked and changes nothing.
+// It returns a BadInput error for an invalid email or role.
+func EnsurePlaceholderUser(db directoryDB, actor, email, role string) (*PlaceholderResult, errors.Error) {
+	email = normalizeEmail(email)
+	if _, ok := emailDomain(email); !ok || !validRole(role) {
+		return nil, errors.BadInput.New("provide a valid email and role", errors.WithData(ErrCodeInvalidUser))
+	}
+	existing, err := userByEmail(db, email)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return existingPlaceholderResult(existing)
+	}
+	user := &AccessUser{Email: email, Role: role, Status: StatusActive, Subject: invitationSubject(email)}
+	if createErr := db.Create(user); createErr != nil {
+		if !db.IsDuplicationError(createErr) {
+			return nil, errors.Default.Wrap(createErr, "error creating access user")
+		}
+		// A call racing this one added the row first; its row wins.
+		raced, lookupErr := userByEmail(db, email)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		if raced == nil {
+			return nil, errors.Default.Wrap(createErr, "error creating access user")
+		}
+		return existingPlaceholderResult(raced)
+	}
+	if auditErr := db.Create(&AuditEvent{ActorEmail: actor, Action: "user.invited", TargetID: user.ID, TargetEmail: user.Email}); auditErr != nil {
+		return nil, errors.Default.Wrap(auditErr, "error recording access audit event")
+	}
+	return &PlaceholderResult{Role: role, Created: true}, nil
+}
+
+func existingPlaceholderResult(user *AccessUser) (*PlaceholderResult, errors.Error) {
+	if user.HiddenAt != nil || user.Status != StatusActive {
+		return nil, errors.Forbidden.New(BlockedUserMessage, errors.WithData(ErrCodeUserBlocked))
+	}
+	return &PlaceholderResult{Role: user.Role}, nil
+}
+
+// userByEmail returns the row for email, hidden or not, and nil when there is none.
+func userByEmail(db directoryDB, email string) (*AccessUser, errors.Error) {
+	user := &AccessUser{}
+	if err := db.First(user, dal.Where("email = ?", email)); err != nil {
+		if db.IsErrorNotFound(err) {
+			return nil, nil
+		}
+		return nil, errors.Default.Wrap(err, "error looking up access user")
+	}
+	return user, nil
+}
+
+// LookupAccessRole returns the role of the active directory user with email, and false when there is no such user
+// or an administrator blocked them.
+func LookupAccessRole(db directoryDB, email string) (role string, blocked, found bool, err errors.Error) {
+	user, err := userByEmail(db, normalizeEmail(email))
+	if err != nil || user == nil {
+		return "", false, false, err
+	}
+	if user.HiddenAt != nil || user.Status != StatusActive {
+		return "", true, true, nil
+	}
+	return user.Role, false, true, nil
+}

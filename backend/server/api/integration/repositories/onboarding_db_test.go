@@ -28,6 +28,7 @@ import (
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
+	"github.com/apache/incubator-devlake/server/api/access"
 )
 
 // scorecardDDL creates the tables the scorecard reads that can't come from a model here: the claude_otel table,
@@ -48,6 +49,7 @@ func onboardingTx(t *testing.T) dal.Transaction {
 	for _, table := range []interface{}{
 		&models.Project{}, &crossdomain.User{}, &models.UserProjectMapping{}, &crossdomain.ProjectMapping{},
 		&ticket.BoardIssue{}, &code.PullRequest{}, &ai.AiActivity{}, &models.BlueprintScope{}, &models.EmailHistory{},
+		&access.AccessUser{}, &access.AuditEvent{},
 	} {
 		if !db.HasTable(table) {
 			if err := db.AutoMigrate(table); err != nil {
@@ -105,12 +107,12 @@ func TestOnboardingOnMySQL(t *testing.T) {
 			name string
 			want UserMapping
 		}{
-			{"Ali Khan", UserMapping{UserCreated: true, AccessCreated: true}},
-			{"Ali Khan", UserMapping{}},
-			{"Ali Raza Khan", UserMapping{NameUpdated: true}},
+			{"Ali Khan", UserMapping{UserCreated: true, AccessCreated: true, Role: "editor"}},
+			{"Ali Khan", UserMapping{Role: "editor"}},
+			{"Ali Raza Khan", UserMapping{NameUpdated: true, Role: "editor"}},
 		}
 		for _, step := range steps {
-			got, err := repo.MapUser(dbTestUser, step.name, onboardingProject)
+			got, err := repo.MapUser(dbTestUser, step.name, onboardingProject, "editor", "test")
 			if err != nil || got != step.want {
 				t.Fatalf("MapUser(%q) = %+v, %v, want %+v", step.name, got, err, step.want)
 			}
@@ -130,12 +132,12 @@ func TestOnboardingOnMySQL(t *testing.T) {
 			name, stored string
 			want         UserMapping
 		}{
-			{"", "", UserMapping{UserCreated: true, AccessCreated: true}},
-			{"Ali Khan", "Ali Khan", UserMapping{NameUpdated: true}},
-			{"", "Ali Khan", UserMapping{}},
+			{"", "", UserMapping{UserCreated: true, AccessCreated: true, Role: "editor"}},
+			{"Ali Khan", "Ali Khan", UserMapping{NameUpdated: true, Role: "editor"}},
+			{"", "Ali Khan", UserMapping{Role: "editor"}},
 		}
 		for _, step := range steps {
-			got, err := repo.MapUser(email, step.name, onboardingProject)
+			got, err := repo.MapUser(email, step.name, onboardingProject, "editor", "test")
 			if err != nil || got != step.want {
 				t.Fatalf("MapUser(%q) = %+v, %v, want %+v", step.name, got, err, step.want)
 			}
@@ -148,7 +150,7 @@ func TestOnboardingOnMySQL(t *testing.T) {
 	t.Run("MapUser leaves other sources' rows alone", func(t *testing.T) {
 		insert(t, tx, &crossdomain.User{DomainEntity: entity("opsgenie:User:1:x"), Email: dbTestOther, Name: "Old Name"})
 
-		if _, err := repo.MapUser(dbTestOther, "ERP Name", onboardingProject); err != nil {
+		if _, err := repo.MapUser(dbTestOther, "ERP Name", onboardingProject, "editor", "test"); err != nil {
 			t.Fatalf("MapUser() error = %v", err)
 		}
 		var other crossdomain.User
@@ -161,7 +163,7 @@ func TestOnboardingOnMySQL(t *testing.T) {
 	})
 
 	t.Run("MapUser keeps an admin's capitalized mapping instead of adding a second", func(t *testing.T) {
-		got, err := repo.MapUser("admin.made@example.invalid", "Admin Made", onboardingProject)
+		got, err := repo.MapUser("admin.made@example.invalid", "Admin Made", onboardingProject, "editor", "test")
 		if err != nil || got.AccessCreated {
 			t.Fatalf("MapUser() = %+v, %v, want no new access", got, err)
 		}
@@ -185,7 +187,7 @@ func TestOnboardingOnMySQL(t *testing.T) {
 			{"fresh@example.invalid", "fresh@example.invalid"},
 		}
 		for _, tc := range cases {
-			got, err := repo.MapUser(tc.email, "Some Name", onboardingProject)
+			got, err := repo.MapUser(tc.email, "Some Name", onboardingProject, "editor", "test")
 			if err != nil || !got.AccessCreated {
 				t.Fatalf("MapUser(%q) = %+v, %v, want new access", tc.email, got, err)
 			}
@@ -194,6 +196,55 @@ func TestOnboardingOnMySQL(t *testing.T) {
 				dal.Where("LOWER(user_login) = ? AND project_name = ?", tc.email, onboardingProject))
 			if err != nil || len(logins) != 1 || logins[0] != tc.want {
 				t.Errorf("login stored for %q = %q, %v, want %q", tc.email, logins, err, tc.want)
+			}
+		}
+	})
+
+	t.Run("MapUser adds one invitation row, keeps a stored role and refuses a blocked user", func(t *testing.T) {
+		disabled := time.Now()
+		insert(t, tx,
+			&access.AccessUser{Email: "kept@example.invalid", Role: access.RoleCustomerAdmin, Status: access.StatusActive, Subject: "sub-kept", Issuer: "https://issuer.example.invalid"},
+			&access.AccessUser{Email: "off@example.invalid", Role: access.RoleEditor, Status: access.StatusDisabled, DisabledAt: &disabled, Subject: "sub-off", Issuer: "https://issuer.example.invalid"},
+		)
+
+		fresh, err := repo.MapUser("fresh.viewer@example.invalid", "Fresh Viewer", onboardingProject, access.RoleViewer, "editor@example.invalid")
+		if err != nil || fresh.Role != access.RoleViewer {
+			t.Fatalf("MapUser(new) = %+v, %v, want the viewer role", fresh, err)
+		}
+		kept, err := repo.MapUser("kept@example.invalid", "Kept", onboardingProject, access.RoleViewer, "editor@example.invalid")
+		if err != nil || kept.Role != access.RoleCustomerAdmin {
+			t.Fatalf("MapUser(existing) = %+v, %v, want the stored role customer_admin", kept, err)
+		}
+		if _, err = repo.MapUser("off@example.invalid", "Off", onboardingProject, access.RoleViewer, "editor@example.invalid"); err == nil || err.GetData() != access.ErrCodeUserBlocked {
+			t.Fatalf("MapUser(disabled) error = %v, want USER_BLOCKED", err)
+		}
+
+		var row access.AccessUser
+		if err := tx.First(&row, dal.Where("email = ?", "fresh.viewer@example.invalid")); err != nil ||
+			row.Issuer != "" || row.Subject != "email:fresh.viewer@example.invalid" || row.Status != access.StatusActive {
+			t.Errorf("invitation row = %+v, %v, want an unclaimed active row", row, err)
+		}
+		invited, err := tx.Count(dal.From(&access.AuditEvent{}), dal.Where("action = ? AND target_email = ? AND actor_email = ?", "user.invited", "fresh.viewer@example.invalid", "editor@example.invalid"))
+		if err != nil || invited != 1 {
+			t.Errorf("user.invited audit events = %d, %v, want 1", invited, err)
+		}
+		if count, _ := tx.Count(dal.From(&access.AccessUser{}), dal.Where("email = ?", "kept@example.invalid")); count != 1 {
+			t.Errorf("rows for the existing user = %d, want 1", count)
+		}
+		if has, _ := repo.HasAccess("off@example.invalid", onboardingProject); has {
+			t.Error("the blocked user was given access")
+		}
+		for email, want := range map[string]struct {
+			role           string
+			found, blocked bool
+		}{
+			"fresh.viewer@example.invalid": {access.RoleViewer, true, false},
+			"off@example.invalid":          {"", true, true},
+			"nobody@example.invalid":       {"", false, false},
+		} {
+			role, found, blocked, err := repo.AccessRole(email)
+			if err != nil || role != want.role || found != want.found || blocked != want.blocked {
+				t.Errorf("AccessRole(%q) = %q, %v, %v, %v, want %+v", email, role, found, blocked, err, want)
 			}
 		}
 	})

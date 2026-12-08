@@ -39,8 +39,6 @@ type testAccessAuthorizer struct {
 	linkedIdentity access.Identity
 }
 
-func (a *testAccessAuthorizer) Enabled() bool { return true }
-
 func (a *testAccessAuthorizer) Authorize(identity access.Identity) (*access.Principal, errors.Error) {
 	return a.AuthorizeSession(identity)
 }

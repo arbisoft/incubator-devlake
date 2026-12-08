@@ -24,6 +24,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
@@ -39,7 +40,7 @@ const (
 
 // projectAccessGranter is what the handlers need from services.ProjectAccess.
 type projectAccessGranter interface {
-	Map(projectName, email, name string) (*services.ProjectUserMapping, errors.Error)
+	Map(projectName, email, name, role, actor string) (*services.ProjectUserMapping, errors.Error)
 }
 
 // inviteQueuer is what the handlers need from services.InviteSender.
@@ -83,7 +84,7 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 
 // PostMapProjectUser gives a user access to a project.
 // @Summary Give a user access to a project
-// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. A name that is too long or has characters a name can't have (only letters, spaces and . ' ’ - are allowed) is ignored: access is still granted, a stored name is kept, and nameIgnored is true. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
+// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. A user who has no DevLake sign-in entry yet gets one with the editor role, which they claim at their first sign-in; a user who already has a role keeps it. A user an administrator disabled or hid cannot be added: the call changes nothing and returns 403 with the code USER_BLOCKED. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. A name that is too long or has characters a name can't have (only letters, spaces and . ' ’ - are allowed) is ignored: access is still granted, a stored name is kept, and nameIgnored is true. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -94,6 +95,7 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
 // @Failure 404 {object} shared.ApiBody "Project not found"
+// @Failure 403 {object} shared.ApiBody "The user is blocked (code USER_BLOCKED)"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Router /integration/map-project-user [post]
 func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
@@ -101,9 +103,9 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 	if !bindBody(c, &req) {
 		return
 	}
-	result, err := h.access.Map(req.ProjectName, req.Email, req.Name)
+	result, err := h.access.Map(req.ProjectName, req.Email, req.Name, access.RoleEditor, callerName(c))
 	if err != nil {
-		shared.ApiOutputError(c, err)
+		outputError(c, err)
 		return
 	}
 	shared.ApiOutputSuccess(c, result, http.StatusCreated)

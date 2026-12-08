@@ -18,6 +18,7 @@ limitations under the License.
 package blueprints
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/apache/incubator-devlake/server/services"
 )
 
@@ -38,4 +40,29 @@ func TestBlueprintQueryBindsRepeatedParams(t *testing.T) {
 	assert.Equal(t, []string{"github:1", "gitlab:2"}, query.Connection)
 	assert.Equal(t, []string{"a", "b"}, query.ProjectName)
 	assert.Equal(t, []string{"DAILY", "MANUAL"}, query.Type)
+}
+
+func TestIndexListsNothingForAPersonWithNoProjects(t *testing.T) {
+	for _, target := range []string{"/blueprints", "/blueprints?projectName=Someone+Elses"} {
+		t.Run(target, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			resp := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(resp)
+			c.Request = httptest.NewRequest(http.MethodGet, target, nil)
+			shared.SetProjectScope(c, shared.ProjectScope{Names: []string{"Mine"}})
+			if target == "/blueprints" {
+				shared.SetProjectScope(c, shared.ProjectScope{})
+			}
+
+			Index(c)
+
+			var body struct {
+				Blueprints []interface{} `json:"blueprints"`
+				Count      int64         `json:"count"`
+			}
+			if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || resp.Code != http.StatusOK || body.Blueprints == nil || len(body.Blueprints) != 0 || body.Count != 0 {
+				t.Errorf("got %d %s, want 200 and an empty list, with no database read", resp.Code, resp.Body.String())
+			}
+		})
+	}
 }

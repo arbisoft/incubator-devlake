@@ -30,10 +30,12 @@ import (
 
 	"github.com/apache/incubator-devlake/core/config"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/plugin"
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
 	"github.com/apache/incubator-devlake/impls/logruslog"
 	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/projectguard"
 	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
@@ -48,11 +50,26 @@ import (
 // with later tests' t.Setenv restoring the environment variable but not that already-set
 // state. Doing it once, here, makes the ordering explicit instead of convention-dependent.
 func TestMain(m *testing.M) {
-	if err := os.Setenv("AUTH_ACCESS_ENABLED", "true"); err != nil {
-		panic(err)
-	}
 	access.Init(contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil))
 	os.Exit(m.Run())
+}
+
+// testRoles builds the role middleware over the package's access service.
+func testRoles(t *testing.T) *projectguard.Roles {
+	t.Helper()
+	roles, err := projectguard.NewRoles(access.Default())
+	if err != nil {
+		t.Fatalf("NewRoles() error = %v", err)
+	}
+	return roles
+}
+
+// asEditor signs the request in as an Editor, who may call every plugin route except the ones that delete.
+func asEditor() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		access.SetPrincipal(c, &access.Principal{UserID: 2, Role: access.RoleEditor, Email: "editor@example.com"})
+		c.Next()
+	}
 }
 
 // TestPluginEndpointPassesProtobufRequestBodyThrough guards the OTLP ingest contract: a
@@ -72,9 +89,10 @@ func TestPluginEndpointPassesProtobufRequestBodyThrough(t *testing.T) {
 		received = body
 		return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 	}
+	// no session: the OTLP ingest path is public, so the role check must not stand in front of it
 	router := gin.New()
 	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-	registerPluginEndpoints(router, basicRes, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
+	registerPluginEndpoints(router, basicRes, testRoles(t), nil, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
 		"otlp/v1/metrics": {http.MethodPost: handler},
 	})
 
@@ -110,11 +128,11 @@ func TestOtlpMigrationUnavailableUsesProtobufStatus(t *testing.T) {
 // principal reaches input.IsCustomerAdmin in the first place.
 func TestPluginEndpointComputesIsCustomerAdminFromAccessPrincipal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	// TestMain, above, initializes access.Default() with AUTH_ACCESS_ENABLED=true once
-	// for the whole package; this guard fails loudly if that premise is ever broken,
-	// instead of silently asserting nothing below.
-	if !access.Default().Enabled() {
-		t.Fatal("access.Default().Enabled() = false; want true (TestMain sets AUTH_ACCESS_ENABLED=true)")
+	// TestMain, above, initializes access.Default() once for the whole package; this
+	// guard fails loudly if that premise is ever broken, instead of silently asserting
+	// nothing below.
+	if access.Default() == nil {
+		t.Fatal("access.Default() = nil; want TestMain to have initialized it")
 	}
 	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
 
@@ -124,7 +142,8 @@ func TestPluginEndpointComputesIsCustomerAdminFromAccessPrincipal(t *testing.T) 
 		want      bool
 	}{
 		{name: "no principal is not customer admin", principal: nil, want: false},
-		{name: "member is not customer admin", principal: &access.Principal{Role: access.RoleMember}, want: false},
+		{name: "editor is not customer admin", principal: &access.Principal{Role: access.RoleEditor}, want: false},
+		{name: "viewer is not customer admin", principal: &access.Principal{Role: access.RoleViewer}, want: false},
 		{name: "customer admin is customer admin", principal: &access.Principal{Role: access.RoleCustomerAdmin}, want: true},
 	}
 
@@ -146,7 +165,7 @@ func TestPluginEndpointComputesIsCustomerAdminFromAccessPrincipal(t *testing.T) 
 					c.Next()
 				})
 			}
-			registerPluginEndpoints(router, basicRes, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
 				"probe": {http.MethodGet: handler},
 			})
 
@@ -232,8 +251,9 @@ func TestPluginEndpointErrorBodyIsClientSafe(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			router := gin.New()
+			router.Use(asEditor())
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, "github", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 				"probe": {http.MethodPost: testCase.handler},
 			})
 			request := httptest.NewRequest(http.MethodPost, "/plugins/github/probe", strings.NewReader(testCase.body))
@@ -251,5 +271,82 @@ func TestPluginEndpointErrorBodyIsClientSafe(t *testing.T) {
 					response.Code, response.Body.String(), testCase.wantStatus, testCase.wantMessage, testCase.wantData)
 			}
 		})
+	}
+}
+
+// TestPluginEndpointRoleGate guards the one place that keeps the ~30 plugins' routes read-only for Viewers and
+// delete-free for Editors.
+func TestPluginEndpointRoleGate(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	testCases := []struct {
+		name      string
+		role      string
+		viaAPIKey bool
+		method    string
+		want      int
+	}{
+		{name: "viewer reads", role: access.RoleViewer, method: http.MethodGet, want: http.StatusOK},
+		{name: "viewer cannot create", role: access.RoleViewer, method: http.MethodPost, want: http.StatusForbidden},
+		{name: "viewer cannot edit", role: access.RoleViewer, method: http.MethodPatch, want: http.StatusForbidden},
+		{name: "viewer cannot replace", role: access.RoleViewer, method: http.MethodPut, want: http.StatusForbidden},
+		{name: "viewer cannot delete", role: access.RoleViewer, method: http.MethodDelete, want: http.StatusForbidden},
+		{name: "editor reads", role: access.RoleEditor, method: http.MethodGet, want: http.StatusOK},
+		{name: "editor creates", role: access.RoleEditor, method: http.MethodPost, want: http.StatusOK},
+		{name: "editor edits", role: access.RoleEditor, method: http.MethodPatch, want: http.StatusOK},
+		{name: "editor replaces", role: access.RoleEditor, method: http.MethodPut, want: http.StatusOK},
+		{name: "editor cannot delete", role: access.RoleEditor, method: http.MethodDelete, want: http.StatusForbidden},
+		{name: "admin deletes", role: access.RoleCustomerAdmin, method: http.MethodDelete, want: http.StatusOK},
+		{name: "api key deletes as today", viaAPIKey: true, method: http.MethodDelete, want: http.StatusOK},
+		{name: "api key creates as today", viaAPIKey: true, method: http.MethodPost, want: http.StatusOK},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			router := gin.New()
+			if testCase.viaAPIKey {
+				router.Use(func(c *gin.Context) {
+					c.Request = shared.SetRestAuthUser(c.Request, &common.User{Name: "key"})
+					c.Next()
+				})
+			} else if testCase.role != "" {
+				role := testCase.role
+				router.Use(func(c *gin.Context) {
+					access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+					c.Next()
+				})
+			}
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/:connectionId": {testCase.method: ok},
+			})
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(testCase.method, "/plugins/github/connections/1", nil))
+
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
+			}
+		})
+	}
+}
+
+func TestPluginEndpointWithoutASessionIsRefusedOnWrites(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+	registerPluginEndpoints(router, basicRes, testRoles(t), nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+		"connections": {http.MethodPost: func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+			t.Error("handler reached without a session")
+			return nil, nil
+		}},
+	})
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/plugins/github/connections", nil))
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", response.Code)
 	}
 }

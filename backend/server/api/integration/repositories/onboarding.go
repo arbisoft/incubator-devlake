@@ -28,6 +28,7 @@ import (
 	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/models/domainlayer"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/services"
 )
 
@@ -46,6 +47,10 @@ const visibleMark = "✅ "
 type onboardingDB interface {
 	All(dst interface{}, clauses ...dal.Clause) errors.Error
 	Count(clauses ...dal.Clause) (int64, errors.Error)
+	First(dst interface{}, clauses ...dal.Clause) errors.Error
+	IsErrorNotFound(err error) bool
+	IsDuplicationError(err error) bool
+	Create(entity interface{}, clauses ...dal.Clause) errors.Error
 	Begin() dal.Transaction
 }
 
@@ -56,6 +61,9 @@ type UserMapping struct {
 	UserCreated   bool
 	NameUpdated   bool
 	AccessCreated bool
+	// Role is the access role the user has now: the role MapUser was given for a new access-directory row, or the
+	// role the user already had.
+	Role string
 }
 
 // Visibility is one compliance scorecard check of a project.
@@ -113,15 +121,18 @@ func (r *Onboarding) ProjectName(name string) (string, bool, errors.Error) {
 	return names[0], true, nil
 }
 
-// MapUser creates or renames the users row the Integration Service owns for email, and gives email access to
-// projectName, in one transaction: either both are saved or neither is. projectName must be a stored name.
+// MapUser makes sure email has an access-directory row (an invitation row with the given role when it has none, see
+// access.EnsurePlaceholderUser; actor goes in its audit event), creates or renames the users row the Integration
+// Service owns for email, and gives email access to projectName, in one transaction: either all are saved or none is.
+// A user an administrator blocked is refused with a Forbidden error and nothing is saved. An existing user keeps
+// their role. projectName must be a stored name.
 //
 // Concurrent calls for one email leave the right rows, but their results can overstate what each one changed: each
 // may see no row and report it created, while the inserts after the first do nothing, names included. There is no
 // lock, because SELECT ... FOR UPDATE on a row that doesn't exist yet takes a gap lock in MySQL and can deadlock.
 //
 // The org plugin's users.csv upload deletes every users row, this one included. Calling MapUser again restores it.
-func (r *Onboarding) MapUser(email, name, projectName string) (result UserMapping, err errors.Error) {
+func (r *Onboarding) MapUser(email, name, projectName, role, actor string) (result UserMapping, err errors.Error) {
 	tx := r.db.Begin()
 	defer func() {
 		if err != nil {
@@ -129,6 +140,11 @@ func (r *Onboarding) MapUser(email, name, projectName string) (result UserMappin
 			_ = tx.Rollback()
 		}
 	}()
+	placeholder, err := access.EnsurePlaceholderUser(tx, actor, email, role)
+	if err != nil {
+		return UserMapping{}, err
+	}
+	result.Role = placeholder.Role
 	if result.UserCreated, result.NameUpdated, err = saveUser(tx, email, name); err != nil {
 		return UserMapping{}, err
 	}
@@ -139,6 +155,13 @@ func (r *Onboarding) MapUser(email, name, projectName string) (result UserMappin
 		return UserMapping{}, errors.Default.Wrap(err, "commit the user and project access")
 	}
 	return result, nil
+}
+
+// AccessRole returns the access role of the active directory user with email. found is false when there is no such
+// user, and blocked is true when an administrator disabled or hid them.
+func (r *Onboarding) AccessRole(email string) (role string, found, blocked bool, err errors.Error) {
+	role, blocked, found, err = access.LookupAccessRole(r.db, email)
+	return role, found, blocked, err
 }
 
 // saveUser creates the user row, or updates its name when a different one is given. An empty name never replaces a

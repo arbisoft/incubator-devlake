@@ -83,6 +83,12 @@ func Index(c *gin.Context) {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
 	}
+	names, none := shared.GetProjectScope(c).Restrict(query.ProjectName)
+	if none {
+		shared.ApiOutputSuccess(c, PaginatedBlueprint{Blueprints: []*models.Blueprint{}}, http.StatusOK)
+		return
+	}
+	query.ProjectName = names
 	blueprints, count, err := services.GetBlueprints(&query, true)
 	if err != nil {
 		if e, ok := err.(errors.Error); ok && e.GetType() == errors.BadInput {

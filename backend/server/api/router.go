@@ -29,6 +29,7 @@ import (
 	"github.com/apache/incubator-devlake/server/api/adminonly"
 	"github.com/apache/incubator-devlake/server/api/apikeys"
 	"github.com/apache/incubator-devlake/server/api/auth"
+	"github.com/apache/incubator-devlake/server/api/projectguard"
 	"github.com/apache/incubator-devlake/server/api/store"
 
 	"github.com/apache/incubator-devlake/core/plugin"
@@ -53,45 +54,56 @@ import (
 )
 
 func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
-	r.GET("/pipelines", pipelines.Index)
-	r.POST("/pipelines", pipelines.Post)
-	r.GET("/pipelines/:pipelineId", pipelines.Get)
-	r.DELETE("/pipelines/:pipelineId", pipelines.Delete)
-	r.GET("/pipelines/:pipelineId/tasks", task.GetTaskByPipeline)
-	r.GET("/pipelines/:pipelineId/subtasks", task.GetSubtaskByPipeline)
-	r.POST("/pipelines/:pipelineId/rerun", pipelines.PostRerun)
-	r.GET("/pipelines/:pipelineId/logging.tar.gz", pipelines.DownloadLogs)
+	guard := newProjectGuard(basicRes)
+	scope, writers, adminOrKey := guard.Scope(), guard.Writers(), guard.Admins()
+	byProject := guard.Project(projectguard.ByName("projectName"))
+	byBlueprint := guard.Project(guard.ByBlueprint("blueprintId"))
+	byPipeline := guard.Project(guard.ByPipeline("pipelineId"))
+	byTask := guard.Project(guard.ByTask("taskId"))
 
-	r.GET("/blueprints", blueprints.Index)
-	r.POST("/blueprints", blueprints.Post)
-	r.PATCH("/blueprints/:blueprintId", blueprints.Patch)
-	r.DELETE("/blueprints/:blueprintId", blueprints.Delete)
-	r.GET("/blueprints/:blueprintId", blueprints.Get)
-	r.POST("/blueprints/:blueprintId/trigger", blueprints.Trigger)
-	r.GET("/blueprints/:blueprintId/pipelines", blueprints.GetBlueprintPipelines)
+	// Editors and Viewers reach only the projects mapped to them: every route that names a project, blueprint, pipeline
+	// or task is checked, and every list route returns only their own projects. Viewers change nothing. Admins and API
+	// keys pass these checks.
+	r.GET("/pipelines", scope, pipelines.Index)
+	r.POST("/pipelines", guard.Project(guard.ByBodyBlueprint()), writers, pipelines.Post)
+	r.GET("/pipelines/:pipelineId", byPipeline, pipelines.Get)
+	r.DELETE("/pipelines/:pipelineId", byPipeline, writers, pipelines.Delete)
+	r.GET("/pipelines/:pipelineId/tasks", byPipeline, task.GetTaskByPipeline)
+	r.GET("/pipelines/:pipelineId/subtasks", byPipeline, task.GetSubtaskByPipeline)
+	r.POST("/pipelines/:pipelineId/rerun", byPipeline, writers, pipelines.PostRerun)
+	r.GET("/pipelines/:pipelineId/logging.tar.gz", byPipeline, pipelines.DownloadLogs)
 
-	r.POST("/tasks/:taskId/rerun", task.PostRerun)
+	r.GET("/blueprints", scope, blueprints.Index)
+	r.POST("/blueprints", guard.Project(projectguard.ByBodyProject()), writers, blueprints.Post)
+	r.PATCH("/blueprints/:blueprintId", byBlueprint, writers, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
+	r.DELETE("/blueprints/:blueprintId", adminOrKey, blueprints.Delete)
+	r.GET("/blueprints/:blueprintId", byBlueprint, blueprints.Get)
+	r.POST("/blueprints/:blueprintId/trigger", byBlueprint, writers, blueprints.Trigger)
+	r.GET("/blueprints/:blueprintId/pipelines", byBlueprint, blueprints.GetBlueprintPipelines)
 
-	r.POST("/push/:tableName", push.Post)
-	r.GET("/domainlayer/repos", domainlayer.ReposIndex)
+	r.POST("/tasks/:taskId/rerun", byTask, writers, task.PostRerun)
+
+	// not tied to a project: admins only
+	r.POST("/push/:tableName", adminOrKey, push.Post)
+	r.GET("/domainlayer/repos", scope, domainlayer.ReposIndex)
 
 	// compliance scorecard api
-	r.GET("/compliance-scorecard", compliancescorecard.Get)
+	r.GET("/compliance-scorecard", scope, compliancescorecard.Get)
 
 	// plugin api
 	r.GET("/plugininfo", plugininfo.Get)
 	r.GET("/plugins", plugininfo.GetPluginMetas)
 
-	// project api
-	r.GET("/projects/:projectName", project.GetProject)
-	r.GET("/projects/:projectName/check", project.GetProjectCheck)
-	r.PATCH("/projects/:projectName", project.PatchProject)
-	r.DELETE("/projects/:projectName", project.DeleteProject)
-	r.POST("/projects", project.PostProject)
-	r.GET("/projects", project.GetProjects)
-	// on board api
+	// project api: creating, renaming and deleting a project is for admins
+	r.GET("/projects/:projectName", byProject, project.GetProject)
+	r.GET("/projects/:projectName/check", byProject, project.GetProjectCheck)
+	r.PATCH("/projects/:projectName", adminOrKey, project.PatchProject)
+	r.DELETE("/projects/:projectName", adminOrKey, project.DeleteProject)
+	r.POST("/projects", adminOrKey, project.PostProject)
+	r.GET("/projects", scope, project.GetProjects)
+	// on board api: anyone reads it, only admins write it
 	r.GET("/store/:storeKey", store.GetStore)
-	r.PUT("/store/:storeKey", store.PutStore)
+	r.PUT("/store/:storeKey", adminOrKey, store.PutStore)
 
 	// api keys api (admin-only)
 	admin := adminonly.Require()
@@ -111,7 +123,7 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	grafanausers.RegisterRoutes(r)
 
 	// Integration Service endpoints, reachable only through /rest/... with a DevLake API key.
-	registerIntegrationRoutes(r, basicRes, mailService, mailLinkBaseURL)
+	registerIntegrationRoutes(r, basicRes, guard, mailService, mailLinkBaseURL)
 
 	// user project mapping api
 	// admin-only: customer-admin sessions. API keys can't manage keys, or project access through these routes. The
@@ -126,15 +138,24 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	if err != nil {
 		panic(err)
 	}
+	notices := newChangeNotices(basicRes, resources, mailService)
 	// mount all api resources for all plugins
 	for pluginName, apiResources := range resources {
-		registerPluginEndpoints(r, basicRes, pluginName, apiResources)
+		registerPluginEndpoints(r, basicRes, guard, notices, pluginName, apiResources)
 	}
+}
+
+// newProjectGuard is the composition root of the project access checks.
+func newProjectGuard(basicRes context.BasicRes) *projectguard.Guard {
+	db := basicRes.GetDal()
+	projects := errors.Must1(access.NewProjectAccess(db))
+	owners := errors.Must1(projectguard.NewDBOwners(db))
+	return errors.Must1(projectguard.New(access.Default(), projects, owners))
 }
 
 // registerIntegrationRoutes is the composition root for the Integration Service endpoints. Project invites are
 // sent through mailService, with links that start with mailLinkBaseURL (none when it is empty).
-func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailService *mailsvc.Service, mailLinkBaseURL string) {
+func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *projectguard.Guard, mailService *mailsvc.Service, mailLinkBaseURL string) {
 	db := basicRes.GetDal()
 	activity, err := statsrepositories.NewActivity(db)
 	if err != nil {
@@ -171,7 +192,7 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	access, err := statsservices.NewProjectAccess(onboarding)
+	projectAccess, err := statsservices.NewProjectAccess(onboarding)
 	if err != nil {
 		panic(err)
 	}
@@ -179,7 +200,11 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	onboardingHandlers, err := integration.NewOnboardingHandlers(access, invites)
+	onboardingHandlers, err := integration.NewOnboardingHandlers(projectAccess, invites)
+	if err != nil {
+		panic(err)
+	}
+	projectUserHandlers, err := integration.NewProjectUserHandlers(projectAccess, invites, onboarding)
 	if err != nil {
 		panic(err)
 	}
@@ -187,21 +212,46 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	scopedKeyOnly := integration.RequireScopedAPIKey()
 	r.POST("/integration/map-project-user", scopedKeyOnly, onboardingHandlers.PostMapProjectUser)
 	r.POST("/integration/send-invite-email", scopedKeyOnly, onboardingHandlers.PostSendInviteEmail)
+
+	// An Editor adds people to their own project, as Viewers. These are for signed-in users, not API keys.
+	byProject := guard.Project(projectguard.ByName(integration.ProjectNameParam))
+	r.GET("/projects/:projectName/users/role", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.GetUserRole)
+	r.POST("/projects/:projectName/users", integration.RequireSession(), byProject, guard.Writers(), projectUserHandlers.PostUser)
 }
 
-func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
+// pluginGate is the role check in front of every plugin route. projectguard.Roles satisfies it.
+type pluginGate interface {
+	// Writers admits admins and editors.
+	Writers() gin.HandlerFunc
+	// Admins admits admins and API keys.
+	Admins() gin.HandlerFunc
+}
+
+var _ pluginGate = (*projectguard.Roles)(nil)
+
+// registerPluginEndpoints mounts the plugin's routes. The role check lives here, once, so every plugin is covered:
+// reading is open to everyone signed in, creating and editing needs an Editor or an admin, and deleting needs an
+// admin. That keeps Viewers read-only, and Editors from deleting connections, scopes, scope configs and webhooks.
+func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate pluginGate, notices *changeNotices, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
 	for resourcePath, resourceHandlers := range apiResources {
 		for method, h := range resourceHandlers {
-			r.Handle(
-				method,
-				fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath),
-				handlePluginCall(basicRes, pluginName, h),
-			)
+			fullPath := fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath)
+			handlers := []gin.HandlerFunc{handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h)}
+			// The OTLP ingest paths are public: the collector signs in with its own credential, not a session.
+			if !auth.IsClaudeOtelIngestPath(fullPath) {
+				switch method {
+				case http.MethodPost, http.MethodPut, http.MethodPatch:
+					handlers = append([]gin.HandlerFunc{gate.Writers()}, handlers...)
+				case http.MethodDelete:
+					handlers = append([]gin.HandlerFunc{gate.Admins()}, handlers...)
+				}
+			}
+			r.Handle(method, fullPath, handlers...)
 		}
 	}
 }
 
-func handlePluginCall(basicRes context.BasicRes, pluginName string, handler plugin.ApiResourceHandler) func(c *gin.Context) {
+func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler) func(c *gin.Context) {
 	return func(c *gin.Context) {
 		var err errors.Error
 		input := &plugin.ApiResourceInput{}
@@ -219,15 +269,14 @@ func handlePluginCall(basicRes context.BasicRes, pluginName string, handler plug
 		} else {
 			input.User = user
 		}
-		// When access management is disabled, IsCustomerAdmin stays false for every
-		// request, so every plugin endpoint gated on it is permanently forbidden rather
-		// than left unrestricted. This is deliberate: there is no role source of truth
-		// to consult otherwise, and failing closed on a data-access boundary is correct
-		// even though it makes such an endpoint unreachable.
-		if accessService := access.Default(); accessService != nil && accessService.Enabled() {
-			principal, principalErr := accessService.CurrentPrincipal(c)
-			input.IsCustomerAdmin = principalErr == nil && principal.Role == access.RoleCustomerAdmin
+		// An API key has no principal, so IsCustomerAdmin stays false for it and every plugin endpoint gated on it
+		// stays forbidden. This is deliberate: failing closed on a data-access boundary is correct, even though it
+		// makes such an endpoint unreachable by key.
+		principal, principalErr := access.Default().CurrentPrincipal(c)
+		if principalErr != nil {
+			principal = nil
 		}
+		input.IsCustomerAdmin = principal.IsAdmin()
 		if c.Request.Body != nil {
 			contentType := c.Request.Header.Get("Content-Type")
 			if strings.HasPrefix(contentType, "multipart/form-data;") || strings.HasPrefix(contentType, "application/x-protobuf") {
@@ -241,6 +290,9 @@ func handlePluginCall(basicRes context.BasicRes, pluginName string, handler plug
 			}
 		}
 		output, err := handler(input)
+		if err == nil && principal != nil {
+			notices.after(principal, pluginName, resourcePath, method, input, output)
+		}
 		if err != nil {
 			err = shared.NormalizeError(err)
 			if output != nil && output.Body != nil {

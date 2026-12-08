@@ -31,6 +31,7 @@ import (
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/adminonly"
 	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/apache/incubator-devlake/server/services"
@@ -92,8 +93,10 @@ func newRouter(t *testing.T, m mailService, h historyReader, who caller) *gin.En
 		switch who {
 		case adminSession:
 			c.Set(common.USER, &common.User{Name: "Admin", Email: "admin@arbisoft.com"})
+			access.SetPrincipal(c, &access.Principal{UserID: 1, Role: access.RoleCustomerAdmin, Email: "admin@arbisoft.com"})
 		case sessionWithoutEmail:
 			c.Set(common.USER, &common.User{Name: "admin"})
+			access.SetPrincipal(c, &access.Principal{UserID: 1, Role: access.RoleCustomerAdmin})
 		case apiKey:
 			c.Request = shared.SetRestAuthUser(c.Request, &common.User{Name: "integration-service"})
 		}

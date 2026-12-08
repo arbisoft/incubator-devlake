@@ -1,0 +1,383 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package projectguard
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/shared"
+)
+
+type fakePrincipals struct {
+	principal *access.Principal
+	err       errors.Error
+}
+
+func (f fakePrincipals) CurrentPrincipal(*gin.Context) (*access.Principal, errors.Error) {
+	return f.principal, f.err
+}
+
+// fakeProjects reaches the projects named in reach, for every principal.
+type fakeProjects struct {
+	reach   map[string]bool
+	all     bool
+	err     errors.Error
+	checked []string
+}
+
+func (f *fakeProjects) CanAccessProject(_ *access.Principal, name string) (bool, errors.Error) {
+	f.checked = append(f.checked, name)
+	return f.reach[name], f.err
+}
+
+func (f *fakeProjects) AllowedProjects(*access.Principal) ([]string, bool, errors.Error) {
+	var names []string
+	for name := range f.reach {
+		names = append(names, name)
+	}
+	return names, f.all, f.err
+}
+
+// fakeOwners maps ids to project names; the same maps serve blueprints, pipelines and tasks.
+type fakeOwners struct {
+	projects    map[uint64]string
+	connections []Connection
+	err         errors.Error
+}
+
+func (f fakeOwners) BlueprintProject(id uint64) (string, errors.Error) { return f.projects[id], f.err }
+func (f fakeOwners) PipelineProject(id uint64) (string, errors.Error)  { return f.projects[id], f.err }
+func (f fakeOwners) TaskProject(id uint64) (string, errors.Error)      { return f.projects[id], f.err }
+func (f fakeOwners) BlueprintConnections(uint64) ([]Connection, errors.Error) {
+	return f.connections, f.err
+}
+
+var (
+	editor = &access.Principal{UserID: 2, Role: access.RoleEditor, Email: "e@example.com"}
+	viewer = &access.Principal{UserID: 3, Role: access.RoleViewer, Email: "v@example.com"}
+	admin  = &access.Principal{UserID: 1, Role: access.RoleCustomerAdmin, Email: "a@example.com"}
+)
+
+type result struct {
+	Code    int
+	Body    map[string]interface{}
+	Reached bool
+}
+
+// serve sends one request through middleware to a handler that records whether it ran.
+func serve(t *testing.T, method, route, target, body string, apiKey bool, middleware ...gin.HandlerFunc) result {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	reached := false
+	r.Handle(method, route, append(middleware, func(c *gin.Context) {
+		reached = true
+		c.Status(http.StatusNoContent)
+	})...)
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if apiKey {
+		req = shared.SetRestAuthUser(req, &common.User{Name: "key"})
+	}
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	out := result{Code: resp.Code, Reached: reached}
+	_ = json.Unmarshal(resp.Body.Bytes(), &out.Body)
+	return out
+}
+
+func newGuard(t *testing.T, p *access.Principal, projects *fakeProjects, o fakeOwners) *Guard {
+	t.Helper()
+	g, err := New(fakePrincipals{principal: p}, projects, o)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	return g
+}
+
+func TestNewRejectsNil(t *testing.T) {
+	if _, err := NewRoles(nil); err == nil {
+		t.Error("NewRoles(nil) error = nil")
+	}
+	if _, err := New(nil, &fakeProjects{}, fakeOwners{}); err == nil {
+		t.Error("New(nil principals) error = nil")
+	}
+	if _, err := New(fakePrincipals{}, nil, fakeOwners{}); err == nil {
+		t.Error("New(nil projects) error = nil")
+	}
+	if _, err := New(fakePrincipals{}, &fakeProjects{}, nil); err == nil {
+		t.Error("New(nil owners) error = nil")
+	}
+	if _, err := NewDBOwners(nil); err == nil {
+		t.Error("NewDBOwners(nil) error = nil")
+	}
+}
+
+func TestWriters(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		err       errors.Error
+		wantCode  int
+		wantBody  string
+	}{
+		{name: "an admin writes", principal: admin, wantCode: http.StatusNoContent},
+		{name: "an editor writes", principal: editor, wantCode: http.StatusNoContent},
+		{name: "a viewer is refused", principal: viewer, wantCode: http.StatusForbidden, wantBody: access.ErrCodeRoleForbidden},
+		{name: "an API key skips the role check", principal: viewer, apiKey: true, wantCode: http.StatusNoContent},
+		{name: "no session", err: errors.Unauthorized.New("sign in"), wantCode: http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			roles, _ := NewRoles(fakePrincipals{principal: tc.principal, err: tc.err})
+
+			got := serve(t, http.MethodPost, "/x", "/x", "", tc.apiKey, roles.Writers())
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) || tc.wantBody != "" && got.Body["code"] != tc.wantBody {
+				t.Errorf("got %d %v reached=%v, want %d %s", got.Code, got.Body, got.Reached, tc.wantCode, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestAdmins(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		wantCode  int
+	}{
+		{name: "an admin", principal: admin, wantCode: http.StatusNoContent},
+		{name: "an editor is refused", principal: editor, wantCode: http.StatusForbidden},
+		{name: "a viewer is refused", principal: viewer, wantCode: http.StatusForbidden},
+		{name: "an API key passes", principal: viewer, apiKey: true, wantCode: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			roles, _ := NewRoles(fakePrincipals{principal: tc.principal})
+
+			got := serve(t, http.MethodDelete, "/x", "/x", "", tc.apiKey, roles.Admins())
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) {
+				t.Errorf("got %d reached=%v, want %d", got.Code, got.Reached, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestScope(t *testing.T) {
+	var seen shared.ProjectScope
+	record := func(c *gin.Context) { seen = shared.GetProjectScope(c); c.Next() }
+
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		projects  *fakeProjects
+		apiKey    bool
+		wantCode  int
+		want      shared.ProjectScope
+	}{
+		{name: "an admin lists everything", principal: admin, projects: &fakeProjects{all: true}, wantCode: http.StatusNoContent, want: shared.AllProjects},
+		{name: "an editor lists the mapped projects", principal: editor, projects: &fakeProjects{reach: map[string]bool{"A": true}}, wantCode: http.StatusNoContent,
+			want: shared.ProjectScope{Names: []string{"A"}}},
+		{name: "a person with none lists none", principal: viewer, projects: &fakeProjects{}, wantCode: http.StatusNoContent, want: shared.ProjectScope{}},
+		{name: "an API key lists everything", principal: viewer, projects: &fakeProjects{}, apiKey: true, wantCode: http.StatusNoContent, want: shared.AllProjects},
+		{name: "a failed lookup stops the request", principal: editor, projects: &fakeProjects{err: errors.Default.New("db")}, wantCode: http.StatusInternalServerError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			seen = shared.ProjectScope{}
+			g := newGuard(t, tc.principal, tc.projects, fakeOwners{})
+
+			got := serve(t, http.MethodGet, "/x", "/x", "", tc.apiKey, g.Scope(), record)
+
+			if got.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d", got.Code, tc.wantCode)
+			}
+			if tc.wantCode == http.StatusNoContent && (seen.All != tc.want.All || len(seen.Names) != len(tc.want.Names)) {
+				t.Errorf("scope = %+v, want %+v", seen, tc.want)
+			}
+		})
+	}
+}
+
+func TestProjectByName(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		reach     map[string]bool
+		apiKey    bool
+		target    string
+		wantCode  int
+	}{
+		{name: "an editor on their project", principal: editor, reach: map[string]bool{"Mine": true}, target: "/p/Mine", wantCode: http.StatusNoContent},
+		{name: "an editor on someone else's project", principal: editor, reach: map[string]bool{"Mine": true}, target: "/p/Theirs", wantCode: http.StatusForbidden},
+		{name: "a viewer on their project", principal: viewer, reach: map[string]bool{"Mine": true}, target: "/p/Mine", wantCode: http.StatusNoContent},
+		{name: "a project that does not exist reads as forbidden", principal: viewer, target: "/p/Ghost", wantCode: http.StatusForbidden},
+		{name: "an admin on any project", principal: admin, target: "/p/Ghost", wantCode: http.StatusNoContent},
+		{name: "an API key on any project", principal: viewer, apiKey: true, target: "/p/Ghost", wantCode: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: tc.reach}, fakeOwners{})
+
+			got := serve(t, http.MethodGet, "/p/:projectName", tc.target, "", tc.apiKey, g.Project(ByName("projectName")))
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) {
+				t.Fatalf("got %d reached=%v, want %d", got.Code, got.Reached, tc.wantCode)
+			}
+			if tc.wantCode == http.StatusForbidden && (got.Body["code"] != access.ErrCodeProjectForbidden || got.Body["success"] != false) {
+				t.Errorf("body = %v, want success false and the code PROJECT_FORBIDDEN", got.Body)
+			}
+		})
+	}
+}
+
+func TestProjectStopsOnALookupFailure(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{err: errors.Default.New("db")}, fakeOwners{})
+
+	got := serve(t, http.MethodGet, "/p/:projectName", "/p/Mine", "", false, g.Project(ByName("projectName")))
+
+	if got.Code != http.StatusInternalServerError || got.Reached {
+		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
+	}
+}
+
+func TestProjectResolvers(t *testing.T) {
+	owners := fakeOwners{projects: map[uint64]string{7: "Mine", 8: "Theirs"}}
+	cases := []struct {
+		name, method, route, target, body string
+		resolver                          func(g *Guard) Resolver
+		wantCode                          int
+	}{
+		{name: "blueprint of mine", method: http.MethodGet, route: "/b/:id", target: "/b/7", resolver: func(g *Guard) Resolver { return g.ByBlueprint("id") }, wantCode: http.StatusNoContent},
+		{name: "blueprint of theirs", method: http.MethodGet, route: "/b/:id", target: "/b/8", resolver: func(g *Guard) Resolver { return g.ByBlueprint("id") }, wantCode: http.StatusForbidden},
+		{name: "blueprint without a project", method: http.MethodGet, route: "/b/:id", target: "/b/99", resolver: func(g *Guard) Resolver { return g.ByBlueprint("id") }, wantCode: http.StatusForbidden},
+		{name: "blueprint id that is not a number", method: http.MethodGet, route: "/b/:id", target: "/b/abc", resolver: func(g *Guard) Resolver { return g.ByBlueprint("id") }, wantCode: http.StatusForbidden},
+		{name: "pipeline of mine", method: http.MethodGet, route: "/p/:id", target: "/p/7", resolver: func(g *Guard) Resolver { return g.ByPipeline("id") }, wantCode: http.StatusNoContent},
+		{name: "pipeline of theirs", method: http.MethodGet, route: "/p/:id", target: "/p/8", resolver: func(g *Guard) Resolver { return g.ByPipeline("id") }, wantCode: http.StatusForbidden},
+		{name: "task of mine", method: http.MethodPost, route: "/t/:id", target: "/t/7", resolver: func(g *Guard) Resolver { return g.ByTask("id") }, wantCode: http.StatusNoContent},
+		{name: "task of theirs", method: http.MethodPost, route: "/t/:id", target: "/t/8", resolver: func(g *Guard) Resolver { return g.ByTask("id") }, wantCode: http.StatusForbidden},
+		{name: "body project of mine", method: http.MethodPost, route: "/x", target: "/x", body: `{"projectName":"Mine"}`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusNoContent},
+		{name: "body project of theirs", method: http.MethodPost, route: "/x", target: "/x", body: `{"projectName":"Theirs"}`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusForbidden},
+		{name: "body without a project", method: http.MethodPost, route: "/x", target: "/x", body: `{}`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusForbidden},
+		{name: "body that is not JSON", method: http.MethodPost, route: "/x", target: "/x", body: `nope`, resolver: func(*Guard) Resolver { return ByBodyProject() }, wantCode: http.StatusForbidden},
+		{name: "body blueprint of mine", method: http.MethodPost, route: "/x", target: "/x", body: `{"blueprintId":7}`, resolver: func(g *Guard) Resolver { return g.ByBodyBlueprint() }, wantCode: http.StatusNoContent},
+		{name: "body blueprint of theirs", method: http.MethodPost, route: "/x", target: "/x", body: `{"blueprintId":8}`, resolver: func(g *Guard) Resolver { return g.ByBodyBlueprint() }, wantCode: http.StatusForbidden},
+		{name: "body without a blueprint", method: http.MethodPost, route: "/x", target: "/x", body: `{"name":"adhoc"}`, resolver: func(g *Guard) Resolver { return g.ByBodyBlueprint() }, wantCode: http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true}}, owners)
+
+			got := serve(t, tc.method, tc.route, tc.target, tc.body, false, g.Project(tc.resolver(g)))
+
+			if got.Code != tc.wantCode {
+				t.Errorf("got %d %v, want %d", got.Code, got.Body, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestPeekedBodyReachesTheHandlerIntact(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{})
+	var seen string
+	read := func(c *gin.Context) { b, _ := io.ReadAll(c.Request.Body); seen = string(b); c.Next() }
+
+	got := serve(t, http.MethodPost, "/x", "/x", `{"projectName":"Mine","extra":1}`, false, g.Project(ByBodyProject()), read)
+
+	if got.Code != http.StatusNoContent || seen != `{"projectName":"Mine","extra":1}` {
+		t.Errorf("got %d and body %q, want the whole body kept for the handler", got.Code, seen)
+	}
+}
+
+func TestPeekedBodyOverTheLimitNamesNoProject(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{})
+	body := `{"projectName":"Mine","pad":"` + strings.Repeat("a", maxPeekedBody) + `"}`
+
+	got := serve(t, http.MethodPost, "/x", "/x", body, false, g.Project(ByBodyProject()))
+
+	if got.Code != http.StatusForbidden {
+		t.Errorf("got %d, want 403 for a body too large to read", got.Code)
+	}
+}
+
+func TestBlueprintPatch(t *testing.T) {
+	hook := Connection{PluginName: "webhook", ConnectionId: 1}
+	jira := Connection{PluginName: "jira", ConnectionId: 2}
+	cases := []struct {
+		name        string
+		principal   *access.Principal
+		apiKey      bool
+		body        string
+		existing    []Connection
+		wantCode    int
+		wantCodeStr string
+	}{
+		{name: "rename inside my project", principal: editor, body: `{"name":"x"}`, wantCode: http.StatusNoContent},
+		{name: "same project", principal: editor, body: `{"projectName":"Mine"}`, wantCode: http.StatusNoContent},
+		{name: "move to another of mine", principal: editor, body: `{"projectName":"Mine2"}`, wantCode: http.StatusNoContent},
+		{name: "move to a project I cannot reach", principal: editor, body: `{"projectName":"Theirs"}`, wantCode: http.StatusForbidden, wantCodeStr: access.ErrCodeProjectForbidden},
+		{name: "an admin moves anywhere", principal: admin, body: `{"projectName":"Theirs"}`, wantCode: http.StatusNoContent},
+		{name: "an API key moves anywhere", principal: editor, apiKey: true, body: `{"projectName":"Theirs"}`, wantCode: http.StatusNoContent},
+		{name: "first webhook", principal: editor, existing: []Connection{jira}, body: `{"connections":[{"pluginName":"jira","connectionId":2},{"pluginName":"webhook","connectionId":1}]}`, wantCode: http.StatusNoContent},
+		{name: "second webhook", principal: editor, existing: []Connection{hook}, body: `{"connections":[{"pluginName":"webhook","connectionId":1},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantCodeStr: CodeWebhookLimit},
+		{name: "two new webhooks at once", principal: editor, body: `{"connections":[{"pluginName":"webhook","connectionId":1},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantCodeStr: CodeWebhookLimit},
+		{name: "the same webhook listed twice", principal: editor, body: `{"connections":[{"pluginName":"webhook","connectionId":1},{"pluginName":"webhook","connectionId":1}]}`, wantCode: http.StatusNoContent},
+		{name: "keeping the one webhook", principal: editor, existing: []Connection{hook}, body: `{"connections":[{"pluginName":"webhook","connectionId":1}]}`, wantCode: http.StatusNoContent},
+		{name: "removing the webhook", principal: editor, existing: []Connection{hook}, body: `{"connections":[]}`, wantCode: http.StatusNoContent},
+		{name: "swapping the webhook", principal: editor, existing: []Connection{hook}, body: `{"connections":[{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantCodeStr: CodeWebhookLimit},
+		{name: "an admin adds a second webhook", principal: admin, existing: []Connection{hook}, body: `{"connections":[{"pluginName":"webhook","connectionId":1},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusNoContent},
+		{name: "a body that is not JSON is left to the handler", principal: editor, body: `nope`, wantCode: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true, "Mine2": true}},
+				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing})
+
+			got := serve(t, http.MethodPatch, "/b/:id", "/b/7", tc.body, tc.apiKey, g.BlueprintPatch("id"))
+
+			if got.Code != tc.wantCode || got.Reached != (tc.wantCode == http.StatusNoContent) {
+				t.Fatalf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.wantCode)
+			}
+			if tc.wantCodeStr != "" && got.Body["code"] != tc.wantCodeStr {
+				t.Errorf("code = %v, want %s", got.Body["code"], tc.wantCodeStr)
+			}
+		})
+	}
+}
+
+func TestBlueprintPatchStopsOnALookupFailure(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{}, fakeOwners{err: errors.Default.New("db")})
+
+	got := serve(t, http.MethodPatch, "/b/:id", "/b/7", `{"projectName":"X"}`, false, g.BlueprintPatch("id"))
+
+	if got.Code != http.StatusInternalServerError || got.Reached {
+		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
+	}
+}

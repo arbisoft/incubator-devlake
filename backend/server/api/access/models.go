@@ -30,8 +30,12 @@ import (
 )
 
 const (
+	// RoleCustomerAdmin sees and edits every project and manages access.
 	RoleCustomerAdmin = "customer_admin"
-	RoleMember        = "member"
+	// RoleEditor configures the projects mapped to the user. It cannot delete anything.
+	RoleEditor = "editor"
+	// RoleViewer reads the projects mapped to the user and changes nothing.
+	RoleViewer = "viewer"
 
 	StatusActive   = "active"
 	StatusDisabled = "disabled"
@@ -57,6 +61,9 @@ const (
 	ErrCodeIdentityLinked           = "OIDC_IDENTITY_LINKED"
 	ErrCodeLocalCredentialMissing   = "LOCAL_CREDENTIAL_MISSING"
 	ErrCodeLastLoginMethod          = "LAST_LOGIN_METHOD"
+	ErrCodeProjectForbidden         = "PROJECT_FORBIDDEN"
+	ErrCodeRoleForbidden            = "ROLE_FORBIDDEN"
+	ErrCodeUserBlocked              = "USER_BLOCKED"
 
 	OIDCProviderSourceKey                = "default"
 	OIDCProviderStatusPending            = "pending"
@@ -308,9 +315,11 @@ type Identity struct {
 	DisplayName string
 }
 
+// Principal is an admitted session user. Email is lowercase and matches user_project_mapping.user_login.
 type Principal struct {
 	UserID uint64
 	Role   string
+	Email  string
 }
 
 // PageQuery is the bounded, page-number query accepted by access-directory

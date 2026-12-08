@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	mailsvc "github.com/apache/incubator-devlake/server/services/mail"
 )
@@ -38,6 +39,8 @@ const (
 	inviteDedupWindow = 15 * time.Minute
 	// inviteTitle is the heading of the project invite email.
 	inviteTitle = "Your DevLake project is ready"
+	// viewerInviteTitle is the heading of the viewer invite email.
+	viewerInviteTitle = "You are invited to view a DevLake project"
 	// projectPagePath is config-ui's project page, followed by the escaped project name.
 	projectPagePath = "/projects/"
 )
@@ -55,13 +58,14 @@ type projectFinder interface {
 // accessStore is what ProjectAccess needs. repositories.Onboarding satisfies it.
 type accessStore interface {
 	projectFinder
-	MapUser(email, name, projectName string) (repositories.UserMapping, errors.Error)
+	MapUser(email, name, projectName, role, actor string) (repositories.UserMapping, errors.Error)
 }
 
 // inviteStore is what InviteSender reads. repositories.Onboarding satisfies it.
 type inviteStore interface {
 	projectFinder
 	HasAccess(email, projectName string) (bool, errors.Error)
+	AccessRole(email string) (role string, found, blocked bool, err errors.Error)
 	UserName(email string) (string, bool, errors.Error)
 	RecentInvite(email, projectName string, since time.Time) (*repositories.Invite, errors.Error)
 	Compliance(projectName string) (*repositories.Compliance, errors.Error)
@@ -99,7 +103,10 @@ func NewProjectAccess(store accessStore) (*ProjectAccess, errors.Error) {
 // it again changes nothing. The result's flags are this call's view: calls for the same user that run at once may
 // each report created while only one of their names is kept. It returns a BadInput error naming the field when
 // projectName or email is invalid, and a NotFound error when the project doesn't exist. Any email domain is accepted.
-func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMapping, errors.Error) {
+// role is the access role a new user gets (access.RoleEditor or access.RoleViewer); a user who already has a role keeps
+// it. actor is who asked, for the audit event of a new user. A user an administrator blocked is refused with a
+// Forbidden error and nothing changes.
+func (s *ProjectAccess) Map(projectName, email, name, role, actor string) (*ProjectUserMapping, errors.Error) {
 	projectName, email, err := projectAndEmail(projectName, email)
 	if err != nil {
 		return nil, err
@@ -113,14 +120,14 @@ func (s *ProjectAccess) Map(projectName, email, name string) (*ProjectUserMappin
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.store.MapUser(email, name, stored)
+	result, err := s.store.MapUser(email, name, stored, role, actor)
 	if err != nil {
 		return nil, err
 	}
 	return &ProjectUserMapping{
 		ProjectName: stored, Email: email,
 		UserCreated: result.UserCreated, NameUpdated: result.NameUpdated, AccessCreated: result.AccessCreated,
-		NameIgnored: nameIgnored,
+		NameIgnored: nameIgnored, Role: result.Role,
 	}, nil
 }
 
@@ -194,13 +201,13 @@ func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, er
 	if recent != nil {
 		return &InviteEmail{ID: recent.ID, Status: recent.Status, Duplicate: true}, nil
 	}
-	compliance, err := s.store.Compliance(stored)
+	template, data, err := s.invite(email, name, stored)
 	if err != nil {
 		return nil, err
 	}
 	queued, err := s.mailer.Send(mailsvc.SendRequest{
-		Template:    mailsvc.TemplateProjectInvite,
-		Data:        inviteData(name, stored, *compliance, s.linkBaseURL),
+		Template:    template,
+		Data:        data,
 		Recipients:  []string{email},
 		ProjectName: stored,
 		Source:      repositories.InviteSource,
@@ -212,6 +219,35 @@ func (s *InviteSender) Send(projectName, email, sentBy string) (*InviteEmail, er
 		return nil, err
 	}
 	return &InviteEmail{ID: queued.ID, Status: queued.Status}, nil
+}
+
+// invite picks the email for the user's role. A Viewer gets a short invitation to view the project. Anyone else gets
+// the project invite with the compliance scorecard, which only people who can act on it need.
+func (s *InviteSender) invite(email, name, projectName string) (string, interface{}, errors.Error) {
+	role, found, blocked, err := s.store.AccessRole(email)
+	if err != nil {
+		return "", nil, err
+	}
+	if blocked {
+		return "", nil, errors.Forbidden.New(access.BlockedUserMessage, errors.WithData(access.ErrCodeUserBlocked))
+	}
+	if found && role == access.RoleViewer {
+		return mailsvc.TemplateViewerInvite, viewerInviteData(name, projectName, s.linkBaseURL), nil
+	}
+	compliance, err := s.store.Compliance(projectName)
+	if err != nil {
+		return "", nil, err
+	}
+	return mailsvc.TemplateProjectInvite, inviteData(name, projectName, *compliance, s.linkBaseURL), nil
+}
+
+// viewerInviteData fills the viewer invite template. It does no I/O.
+func viewerInviteData(name, projectName, linkBaseURL string) mailsvc.ViewerInviteData {
+	data := mailsvc.ViewerInviteData{Title: viewerInviteTitle, Name: name, ProjectName: projectName}
+	if linkBaseURL != "" {
+		data.Link = linkBaseURL + projectPagePath + url.PathEscape(projectName)
+	}
+	return data
 }
 
 // inviteData fills the project invite template. It does no I/O.

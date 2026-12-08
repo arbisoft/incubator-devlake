@@ -80,6 +80,9 @@ func Index(c *gin.Context) {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
 	}
+	if scope := shared.GetProjectScope(c); !scope.All {
+		query.Restricted, query.OnlyProjects = true, scope.Names
+	}
 	pipelines, count, err := services.GetPipelines(&query, true)
 	if err != nil {
 		if e, ok := err.(errors.Error); ok && e.GetType() == errors.BadInput {

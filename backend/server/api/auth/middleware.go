@@ -135,7 +135,7 @@ func (s *Service) OIDCAuthentication() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		if s.access != nil && s.access.Enabled() {
+		if s.access != nil {
 			provider := cfg.Providers[claims.Provider]
 			if provider == nil {
 				s.logger.Info("native session denied: unknown provider=%s jti=%s", claims.Provider, claims.ID)

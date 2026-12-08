@@ -195,6 +195,7 @@ func newTestService(t *testing.T, idp *fakeIdP) (*Service, *mockdal.Dal) {
 		providers:    map[string]*oidchelper.Provider{"test": oidchelper.NewProvider(pc)},
 		logger:       logruslog.Global,
 		db:           db,
+		access:       &testAccessAuthorizer{},
 		revoked:      newRevocationCache(),
 		lastSeen:     map[string]time.Time{},
 	}

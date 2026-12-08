@@ -63,5 +63,8 @@ func isIPLiteralDomain(domain string) bool {
 	return strings.HasPrefix(domain, "[") && strings.HasSuffix(domain, "]")
 }
 
-func validRole(role string) bool     { return role == RoleCustomerAdmin || role == RoleMember }
+func validRole(role string) bool {
+	return role == RoleCustomerAdmin || role == RoleEditor || role == RoleViewer
+}
+
 func validStatus(status string) bool { return status == StatusActive || status == StatusDisabled }

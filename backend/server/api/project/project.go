@@ -98,6 +98,9 @@ func GetProjects(c *gin.Context) {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
 	}
+	if scope := shared.GetProjectScope(c); !scope.All {
+		query.Restricted, query.OnlyNames = true, scope.Names
+	}
 	projects, count, err := services.GetProjects(&query)
 	if err != nil {
 		if e, ok := err.(errors.Error); ok && e.GetType() == errors.BadInput {

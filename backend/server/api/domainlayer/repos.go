@@ -19,6 +19,7 @@ package domainlayer
 
 import (
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/apache/incubator-devlake/server/services"
 	"net/http"
@@ -45,7 +46,16 @@ GET /repos
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /domainlayer/repos [get]
 func ReposIndex(c *gin.Context) {
-	repos, count, err := services.GetRepos()
+	var (
+		repos []*code.Repo
+		count int64
+		err   errors.Error
+	)
+	if scope := shared.GetProjectScope(c); scope.All {
+		repos, count, err = services.GetRepos()
+	} else {
+		repos, count, err = services.GetReposOfProjects(scope.Names)
+	}
 	if err != nil {
 		shared.ApiOutputError(c, errors.Default.Wrap(err, "error getting repositories"))
 		return

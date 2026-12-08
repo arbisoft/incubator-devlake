@@ -788,7 +788,7 @@ func TestNotServerAdminListIsServiceUnavailable(t *testing.T) {
 func TestExportedMethodsRefuseNonAdminsWithoutCallingGrafana(t *testing.T) {
 	principals := map[string]*access.Principal{
 		"nil":    nil,
-		"member": {UserID: 2, Role: access.RoleMember},
+		"member": {UserID: 2, Role: access.RoleEditor},
 		"zero":   {},
 	}
 	methods := map[string]func(s *Service, p *access.Principal) errors.Error{

@@ -20,6 +20,7 @@ package repositories
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
 	dalmocks "github.com/apache/incubator-devlake/mocks/core/dal"
+	"github.com/apache/incubator-devlake/server/api/access"
 )
 
 func TestUserID(t *testing.T) {
@@ -83,6 +85,11 @@ func TestNewOnboardingRejectsNil(t *testing.T) {
 func mapUserMocks(mappingErr errors.Error) (*dalmocks.Dal, *dalmocks.Transaction) {
 	db, tx := &dalmocks.Dal{}, &dalmocks.Transaction{}
 	db.On("Begin").Return(tx)
+	// no access-directory row yet: EnsurePlaceholderUser adds an invitation row and its audit event
+	tx.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Return(errors.NotFound.New("not found"))
+	tx.On("IsErrorNotFound", mock.Anything).Return(true)
+	tx.On("Create", mock.AnythingOfType("*access.AccessUser")).Return(nil)
+	tx.On("Create", mock.AnythingOfType("*access.AuditEvent")).Return(nil)
 	tx.On("All", mock.AnythingOfType("*[]crossdomain.User"), mock.Anything, mock.Anything).Return(nil)
 	tx.On("CreateIfNotExist", mock.AnythingOfType("*crossdomain.User")).Return(nil)
 	tx.On("Count", mock.Anything, mock.Anything).Return(int64(0), nil)
@@ -96,14 +103,20 @@ func TestMapUserCommitsTheUserAndTheAccessTogether(t *testing.T) {
 	tx.On("Commit").Return(nil)
 	repo, _ := NewOnboarding(db)
 
-	got, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments")
+	got, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments", "editor", "api-key:integration-service")
 
 	if err != nil {
 		t.Fatalf("MapUser() error = %v", err)
 	}
-	if got != (UserMapping{UserCreated: true, AccessCreated: true}) {
-		t.Errorf("MapUser() = %+v, want a new user and new access", got)
+	if got != (UserMapping{UserCreated: true, AccessCreated: true, Role: "editor"}) {
+		t.Errorf("MapUser() = %+v, want a new user, new access and the editor role", got)
 	}
+	tx.AssertCalled(t, "Create", mock.MatchedBy(func(u *access.AccessUser) bool {
+		return u.Email == "lead@arbisoft.com" && u.Role == "editor" && u.Issuer == "" && u.Subject == "email:lead@arbisoft.com" && u.Status == "active"
+	}))
+	tx.AssertCalled(t, "Create", mock.MatchedBy(func(e *access.AuditEvent) bool {
+		return e.Action == "user.invited" && e.ActorEmail == "api-key:integration-service" && e.TargetEmail == "lead@arbisoft.com"
+	}))
 	tx.AssertCalled(t, "CreateIfNotExist", mock.MatchedBy(func(u *crossdomain.User) bool {
 		return u.Id == UserID("lead@arbisoft.com") && u.Email == "lead@arbisoft.com" && u.Name == "Ali Khan"
 	}))
@@ -116,11 +129,66 @@ func TestMapUserRollsBackTheUserWhenTheAccessFails(t *testing.T) {
 	tx.On("Rollback").Return(nil)
 	repo, _ := NewOnboarding(db)
 
-	_, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments")
+	_, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments", "editor", "api-key:integration-service")
 
 	if err == nil || !strings.Contains(err.Error(), "create the project access") {
 		t.Fatalf("MapUser() error = %v, want the access insert error", err)
 	}
 	tx.AssertCalled(t, "Rollback")
 	tx.AssertNotCalled(t, "Commit")
+}
+
+func TestMapUserRefusesABlockedUserAndSavesNothing(t *testing.T) {
+	hidden := time.Now()
+	for _, tc := range []struct {
+		name string
+		user access.AccessUser
+	}{
+		{name: "disabled", user: access.AccessUser{Email: "lead@arbisoft.com", Role: "editor", Status: access.StatusDisabled}},
+		{name: "hidden", user: access.AccessUser{Email: "lead@arbisoft.com", Role: "editor", Status: access.StatusActive, HiddenAt: &hidden}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, tx := &dalmocks.Dal{}, &dalmocks.Transaction{}
+			db.On("Begin").Return(tx)
+			tx.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Run(func(args mock.Arguments) {
+				*args.Get(0).(*access.AccessUser) = tc.user
+			}).Return(nil)
+			tx.On("Rollback").Return(nil)
+			repo, _ := NewOnboarding(db)
+
+			_, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments", "editor", "api-key:integration-service")
+
+			if err == nil || err.GetType() != errors.Forbidden || err.GetData() != access.ErrCodeUserBlocked {
+				t.Fatalf("MapUser() error = %v, want a Forbidden error with the code USER_BLOCKED", err)
+			}
+			tx.AssertNotCalled(t, "CreateIfNotExist", mock.Anything)
+			tx.AssertNotCalled(t, "Create", mock.Anything)
+			tx.AssertNotCalled(t, "Commit")
+			tx.AssertCalled(t, "Rollback")
+		})
+	}
+}
+
+func TestMapUserKeepsTheRoleOfAnExistingUser(t *testing.T) {
+	db, tx := mapUserMocks(nil)
+	tx.ExpectedCalls = nil
+	db.On("Begin").Return(tx)
+	tx.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Run(func(args mock.Arguments) {
+		*args.Get(0).(*access.AccessUser) = access.AccessUser{Email: "lead@arbisoft.com", Role: "customer_admin", Status: access.StatusActive}
+	}).Return(nil)
+	tx.On("All", mock.AnythingOfType("*[]crossdomain.User"), mock.Anything, mock.Anything).Return(nil)
+	tx.On("CreateIfNotExist", mock.Anything).Return(nil)
+	// the CI mocks take the variadic clauses as one slice argument, so cover both call shapes
+	tx.On("CreateIfNotExist", mock.Anything, mock.Anything).Return(nil)
+	tx.On("Count", mock.Anything, mock.Anything).Return(int64(0), nil)
+	tx.On("Pluck", "user_login", mock.AnythingOfType("*[]string"), mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	tx.On("Commit").Return(nil)
+	repo, _ := NewOnboarding(db)
+
+	got, err := repo.MapUser("lead@arbisoft.com", "Ali Khan", "Payments", "viewer", "editor@arbisoft.com")
+
+	if err != nil || got.Role != "customer_admin" {
+		t.Fatalf("MapUser() = %+v, %v, want the existing role customer_admin, not the given viewer", got, err)
+	}
+	tx.AssertNotCalled(t, "Create", mock.Anything)
 }

@@ -44,12 +44,12 @@ type fakeAccess struct {
 	err  errors.Error
 }
 
-func (f *fakeAccess) Map(projectName, email, name string) (*services.ProjectUserMapping, errors.Error) {
-	f.args = []string{projectName, email, name}
+func (f *fakeAccess) Map(projectName, email, name, role, actor string) (*services.ProjectUserMapping, errors.Error) {
+	f.args = []string{projectName, email, name, role, actor}
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &services.ProjectUserMapping{ProjectName: projectName, Email: email, UserCreated: true, AccessCreated: true}, nil
+	return &services.ProjectUserMapping{ProjectName: projectName, Email: email, UserCreated: true, AccessCreated: true, Role: role}, nil
 }
 
 // fakeInvites records what Send got and returns err or a queued email.
@@ -188,12 +188,30 @@ func TestPostMapProjectUser(t *testing.T) {
 	if resp.Code != http.StatusCreated {
 		t.Fatalf("status = %d %s, want 201", resp.Code, resp.Body.String())
 	}
-	if want := []string{"Payments", "lead@arbisoft.com", "Ali Khan"}; !reflect.DeepEqual(access.args, want) {
-		t.Errorf("Map got %q, want %q", access.args, want)
+	if want := []string{"Payments", "lead@arbisoft.com", "Ali Khan", "editor", "api-key:integration-service"}; !reflect.DeepEqual(access.args, want) {
+		t.Errorf("Map got %q, want %q: the API maps a new user as an editor", access.args, want)
 	}
 	var body services.ProjectUserMapping
-	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || !body.UserCreated || !body.AccessCreated || body.ProjectName != "Payments" {
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || !body.UserCreated || !body.AccessCreated || body.ProjectName != "Payments" || body.Role != "editor" {
 		t.Errorf("body = %s (%v), want the mapping result", resp.Body.String(), err)
+	}
+}
+
+func TestPostMapProjectUserRefusesABlockedUserWithItsCode(t *testing.T) {
+	blocked := errors.Forbidden.New("This user cannot be added to the project. Contact your administrator.", errors.WithData("USER_BLOCKED"))
+
+	resp := post(newOnboardingRouter(t, &fakeAccess{err: blocked}, &fakeInvites{}, apiKeyCaller), mapPath,
+		`{"projectName":"Payments","email":"lead@arbisoft.com"}`)
+
+	var body struct {
+		Message string `json:"message"`
+		Code    string `json:"code"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not JSON: %v", resp.Body.String(), err)
+	}
+	if resp.Code != http.StatusForbidden || body.Code != "USER_BLOCKED" || body.Message != "This user cannot be added to the project. Contact your administrator." {
+		t.Errorf("got %d %+v, want 403 with the code USER_BLOCKED and the contact-your-administrator message", resp.Code, body)
 	}
 }
 

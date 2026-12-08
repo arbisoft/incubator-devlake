@@ -37,7 +37,10 @@ func builtinRenderer(t *testing.T) *Renderer {
 
 func TestBuiltinTemplatesRender(t *testing.T) {
 	r := builtinRenderer(t)
-	assert.Equal(t, []string{TemplateAlert, TemplateProjectInvite, TemplateReport}, r.Names())
+	assert.Equal(t, []string{
+		TemplateAlert, TemplateConnectionChanged, TemplateProjectInvite, TemplateReport,
+		TemplateScopeConfigChanged, TemplateViewerInvite,
+	}, r.Names())
 
 	cases := []struct {
 		name, template string
@@ -81,6 +84,37 @@ func TestBuiltinTemplatesRender(t *testing.T) {
 				"<strong>33%</strong>", `href="https://devlake.example.com/projects/Payments"`, "Set up your project"},
 			textHas: []string{"Hi Ali Khan,", "- [ ] Ticketing system: Connect Jira", "- [x] Version control: connected (GitHub)",
 				"Current score: 33%.", "Set up your project: https://devlake.example.com/projects/Payments"},
+		},
+		{
+			name: "viewer invite with a link", template: TemplateViewerInvite,
+			data: ViewerInviteData{Title: "You are invited", Name: "Sara", ProjectName: "Payments",
+				Link: "https://devlake.example.com/projects/Payments"},
+			subject: "You are invited to view Payments on DevLake",
+			htmlHas: []string{"Hi Sara,", "invited to view the project <strong>Payments</strong>", `href="https://devlake.example.com/projects/Payments"`, "View the project"},
+			textHas: []string{"Hi Sara,", "invited to view the project Payments on DevLake", "View the project: https://devlake.example.com/projects/Payments"},
+		},
+		{
+			name: "viewer invite without a link", template: TemplateViewerInvite,
+			data:    ViewerInviteData{Title: "You are invited", ProjectName: "Payments"},
+			subject: "You are invited to view Payments on DevLake",
+			htmlHas: []string{"Hi there,", "Open DevLake to view the project."},
+			textHas: []string{"Hi there,", "Open DevLake to view the project."},
+		},
+		{
+			name: "connection changed", template: TemplateConnectionChanged,
+			data: ConnectionChangedData{Title: "A connection was changed", Plugin: "github", ConnectionName: "Company GitHub",
+				ChangedBy: "dev@example.com", Projects: []string{"Payments", "Search"}},
+			subject: "The github connection Company GitHub was changed",
+			htmlHas: []string{"<strong>dev@example.com</strong>", "<strong>Company GitHub</strong>", "<li>Payments</li>", "<li>Search</li>"},
+			textHas: []string{"dev@example.com changed the github connection Company GitHub.", "- Payments", "- Search"},
+		},
+		{
+			name: "scope config changed", template: TemplateScopeConfigChanged,
+			data: ScopeConfigChangedData{Title: "A scope config was changed", Plugin: "github", ScopeConfigName: "default",
+				ChangedBy: "dev@example.com", Projects: []string{"Payments"}},
+			subject: "The github scope config default was changed",
+			htmlHas: []string{"<strong>default</strong>", "<li>Payments</li>"},
+			textHas: []string{"dev@example.com changed the github scope config default.", "- Payments"},
 		},
 		{
 			name: "project invite without a link", template: TemplateProjectInvite,

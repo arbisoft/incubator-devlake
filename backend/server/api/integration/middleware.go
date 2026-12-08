@@ -38,6 +38,21 @@ func RequireAPIKey() gin.HandlerFunc {
 	}
 }
 
+// RequireSession admits only a signed-in user's session. An API key is refused, because these routes act for the
+// person who calls them.
+func RequireSession() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if _, viaAPIKey := shared.GetRestAuthUser(c.Request); viaAPIKey {
+			c.AbortWithStatusJSON(http.StatusForbidden, &shared.ApiBody{
+				Success: false,
+				Message: "a signed-in user is required: this route does not accept API keys",
+			})
+			return
+		}
+		c.Next()
+	}
+}
+
 // scopeProbes are paths a key that names its routes never needs. They are made-up paths of one, two and three
 // segments, with and without - and _, plus a project path and a blueprint path shaped like real routes. An allowed
 // path that matches any of them is a catch-all or close to one, such as ".*", "^/[^_]*$", "/[a-z]+/.*" or "/[^s_].*".

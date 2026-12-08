@@ -77,6 +77,11 @@ type PipelineQuery struct {
 	Pending     int    `form:"pending"`
 	BlueprintId uint64 `uri:"blueprintId" form:"blueprint_id"`
 	Label       string `form:"label"`
+
+	// OnlyProjects limits the result to pipelines of these projects' blueprints when Restricted is true; an empty list
+	// then matches nothing. The API sets them from the caller's access, never from the request.
+	Restricted   bool     `form:"-"`
+	OnlyProjects []string `form:"-"`
 }
 
 var pipelineSortSpec = sortSpec{

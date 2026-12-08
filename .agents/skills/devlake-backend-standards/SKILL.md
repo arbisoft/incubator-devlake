@@ -26,10 +26,10 @@ plugins/<x>    api/ · impl/ · models/ (+ migrationscripts/) · service/ or tas
 - **No repository layer by default.** The DAL is the abstraction, so keep focused DAL helpers beside the service. Extract a repository only for a shared aggregate query, a multi-write transaction or lock boundary, a test seam, or persistence used by several workflows. When you do, extract the whole entity's operations, not one query.
 
 ## Middleware (order is security-critical; `server/api/api.go`)
-`RestAuthentication` → `auth.OIDCAuthentication` → `OAuth2ProxyAuthentication` (only when the access directory is off) → `auth.RequireAuth` → `auth.RequirePasswordChange` → `auth.CSRFProtect`.
+`RestAuthentication` → `auth.OIDCAuthentication` → `auth.RequireAuth` → `auth.RequirePasswordChange` → `auth.CSRFProtect`.
 - One responsibility each. Abort explicitly after writing a response. No business logic.
 - Read identity with `shared.GetUser(c)`, which survives `HandleContext` reroutes.
-- **With `AUTH_ACCESS_ENABLED=true`:** OIDC plus directory authorization only, with no proxy or Basic fallback. Admit by email only if the ID token marks it verified.
+- **Access management is always on:** OIDC or local login plus directory authorization only, with no proxy or Basic fallback. Admit by email only if the ID token marks it verified. Editors and Viewers are kept to their own projects by the `projectguard` middleware.
 - Admin-only routes fail closed.
 - Security-critical authorization and session code lives in its own files, not inside large CRUD services.
 

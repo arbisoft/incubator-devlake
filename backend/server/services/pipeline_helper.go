@@ -133,6 +133,13 @@ func GetDbPipelines(query *PipelineQuery) ([]*models.Pipeline, int64, errors.Err
 	if query.BlueprintId != 0 {
 		clauses = append(clauses, dal.Where("blueprint_id = ?", query.BlueprintId))
 	}
+	if query.Restricted {
+		if len(query.OnlyProjects) == 0 {
+			clauses = append(clauses, dal.Where("1 = 0"))
+		} else {
+			clauses = append(clauses, dal.Where("blueprint_id IN (SELECT id FROM _devlake_blueprints WHERE project_name IN ?)", query.OnlyProjects))
+		}
+	}
 	if query.Status != "" {
 		clauses = append(clauses, dal.Where("status = ?", query.Status))
 	}
