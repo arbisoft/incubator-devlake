@@ -585,3 +585,16 @@ func TestProjectsInBody(t *testing.T) {
 		})
 	}
 }
+
+func TestPrincipalLookupFailureIsNotAMissingSignIn(t *testing.T) {
+	roles, _ := NewRoles(fakePrincipals{err: errors.Default.New("database down")})
+
+	got := serve(t, http.MethodPost, "/x", "/x", "", false, roles.Writers())
+
+	if got.Code != http.StatusInternalServerError || got.Reached {
+		t.Fatalf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
+	}
+	if message, _ := got.Body["message"].(string); strings.Contains(message, "authentication is required") {
+		t.Errorf("message = %q, want one that does not blame a missing sign-in", message)
+	}
+}

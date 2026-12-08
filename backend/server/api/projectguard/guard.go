@@ -119,14 +119,19 @@ func viaAPIKey(c *gin.Context) bool {
 	return ok
 }
 
-// principal returns the session user, or aborts the request and returns false.
+// principal returns the session user, or aborts the request and returns false. A request with no session gets 401;
+// a failure to check the session is answered as that failure, not as a missing sign-in.
 func (g *Roles) principal(c *gin.Context) (*access.Principal, bool) {
 	principal, err := g.principals.CurrentPrincipal(c)
-	if err != nil {
-		abort(c, err.GetType().GetHttpCode(), "authentication is required", "")
-		return nil, false
+	if err == nil {
+		return principal, true
 	}
-	return principal, true
+	if err.GetType() == errors.Unauthorized {
+		abort(c, http.StatusUnauthorized, "authentication is required", "")
+	} else {
+		unavailable(c, err)
+	}
+	return nil, false
 }
 
 // abort ends the request with the error body every API client reads: success, message and an optional code.
