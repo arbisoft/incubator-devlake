@@ -106,7 +106,7 @@ func (s *Insights) RunQuery(ctx context.Context, user *common.User, req models.Q
 		return cached.WithMeta(meta), nil
 	}
 	start := s.now()
-	resp, err := runner.Run(ctx, s.reader, args)
+	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
 	if err != nil {
 		return nil, err
 	}

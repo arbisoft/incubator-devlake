@@ -45,7 +45,7 @@ type fakeRunner struct {
 func (f *fakeRunner) Spec() Spec        { return f.spec }
 func (f *fakeRunner) Columns() []string { return []string{"n"} }
 func (f *fakeRunner) Empty() Response   { return Result[stubRow]{Rows: []stubRow{}} }
-func (f *fakeRunner) Run(_ context.Context, _ *gorm.DB, args BoundArgs) (Response, errors.Error) {
+func (f *fakeRunner) Run(_ context.Context, _ *gorm.DB, _ string, _ int, args BoundArgs) (Response, errors.Error) {
 	f.calls++
 	for _, raw := range args.Named() {
 		if arg, ok := raw.(sql.NamedArg); ok && arg.Name == projectsParam {

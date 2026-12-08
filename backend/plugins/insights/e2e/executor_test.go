@@ -78,7 +78,7 @@ func TestQueryTimeLimit(t *testing.T) {
 	}
 	runner := service.DefineQuery[countRow](spec)
 	started := time.Now()
-	_, err := runner.Run(context.Background(), w.reader(), bindProjects(t, spec, "x"))
+	_, err := runner.Run(context.Background(), w.reader(), spec.SQL, spec.MaxRows, bindProjects(t, spec, "x"))
 	require.Error(t, err)
 	require.Equal(t, errors.Timeout.GetHttpCode(), err.GetType().GetHttpCode())
 	require.Less(t, time.Since(started), 4*time.Second)
@@ -104,7 +104,7 @@ func TestQueryRowCap(t *testing.T) {
 				MaxRows: tc.maxRows,
 			}
 			runner := service.DefineQuery[nameRow](spec)
-			resp, err := runner.Run(context.Background(), w.reader(), bindProjects(t, spec, "Alpha", "Beta", "Gamma"))
+			resp, err := runner.Run(context.Background(), w.reader(), spec.SQL, spec.MaxRows, bindProjects(t, spec, "Alpha", "Beta", "Gamma"))
 			require.NoError(t, err)
 			result, ok := resp.(service.Result[nameRow])
 			require.True(t, ok)
@@ -112,4 +112,22 @@ func TestQueryRowCap(t *testing.T) {
 			require.Equal(t, tc.truncated, result.Meta.Truncated)
 		})
 	}
+}
+
+func TestRunUsesPassedSQLAndCap(t *testing.T) {
+	w := newWorld(t)
+	w.seedNamedProjects("Alpha", "Beta", "Gamma")
+	spec := service.Spec{
+		ID:      models.QueryID("test.passed"),
+		SQL:     "SELECT name FROM projects WHERE name IN @projects AND name = 'none' ORDER BY name",
+		MaxRows: 10,
+	}
+	runner := service.DefineQuery[nameRow](spec)
+	sqlText := "SELECT name FROM projects WHERE name IN @projects ORDER BY name"
+	resp, err := runner.Run(context.Background(), w.reader(), sqlText, 2, bindProjects(t, spec, "Alpha", "Beta", "Gamma"))
+	require.NoError(t, err)
+	result, ok := resp.(service.Result[nameRow])
+	require.True(t, ok)
+	require.Equal(t, []nameRow{{Name: "Alpha"}, {Name: "Beta"}}, result.Rows)
+	require.True(t, result.Meta.Truncated)
 }

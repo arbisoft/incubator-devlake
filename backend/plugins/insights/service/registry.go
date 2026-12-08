@@ -96,7 +96,7 @@ type Runner interface {
 	Spec() Spec
 	Empty() Response
 	Columns() []string
-	Run(ctx context.Context, reader *gorm.DB, args BoundArgs) (Response, errors.Error)
+	Run(ctx context.Context, reader *gorm.DB, sqlText string, maxRows int, args BoundArgs) (Response, errors.Error)
 }
 
 type queryRunner[Row any] struct{ spec Spec }
@@ -119,7 +119,7 @@ func (q queryRunner[Row]) Columns() []string {
 
 func (q queryRunner[Row]) Empty() Response { return Result[Row]{Rows: []Row{}} }
 
-func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, args BoundArgs) (Response, errors.Error) {
+func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, sqlText string, maxRows int, args BoundArgs) (Response, errors.Error) {
 	limit := q.spec.Timeout
 	if limit == 0 {
 		limit = defaultTimeout
@@ -127,13 +127,13 @@ func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, args BoundAr
 	rows := make([]Row, 0)
 	truncated := false
 	err := ReadOnlyTx(ctx, reader, limit, func(tx *gorm.DB) error {
-		cursor, err := tx.Raw(q.spec.SQL, args.Named()...).Rows()
+		cursor, err := tx.Raw(sqlText, args.Named()...).Rows()
 		if err != nil {
 			return err
 		}
 		defer cursor.Close()
 		for cursor.Next() {
-			if len(rows) == q.spec.MaxRows {
+			if len(rows) == maxRows {
 				truncated = true
 				break
 			}
@@ -185,19 +185,29 @@ func validateSpec(spec Spec) string {
 	if spec.Timeout < 0 || spec.CacheTTL < 0 {
 		return "timeout and cache ttl must not be negative"
 	}
-	head := strings.ToUpper(strings.TrimSpace(spec.SQL))
+	return validateSQL(spec.SQL, spec.Params)
+}
+
+func validateSQL(sqlText string, params []Param) string {
+	head := strings.ToUpper(strings.TrimSpace(sqlText))
 	if !strings.HasPrefix(head, "SELECT") && !strings.HasPrefix(head, "WITH") {
 		return "sql must start with SELECT or WITH"
 	}
-	if strings.Contains(spec.SQL, ";") {
+	if strings.Contains(sqlText, ";") {
 		return "sql must not contain a semicolon"
 	}
-	declared, reason := declaredNames(spec.Params)
+	if strings.Contains(sqlText, "?") {
+		return "sql must not contain a question mark; it would be bound as a placeholder"
+	}
+	if strings.Contains(sqlText, "/*+") {
+		return "sql must not contain an optimizer hint"
+	}
+	declared, reason := declaredNames(params)
 	if reason != "" {
 		return reason
 	}
 	used := make(map[string]struct{})
-	for _, match := range namedParamPattern.FindAllStringSubmatch(spec.SQL, -1) {
+	for _, match := range namedParamPattern.FindAllStringSubmatch(sqlText, -1) {
 		used[match[1]] = struct{}{}
 	}
 	declared[projectsParam] = struct{}{}
@@ -211,9 +221,9 @@ func validateSpec(spec Spec) string {
 			return fmt.Sprintf("sql never uses parameter @%s", name)
 		}
 	}
-	for _, loc := range namedParamPattern.FindAllStringSubmatchIndex(spec.SQL, -1) {
-		if end := loc[1]; end < len(spec.SQL) && !strings.ContainsRune(paramTerminators, rune(spec.SQL[end])) {
-			return fmt.Sprintf("parameter @%s must be followed by a space, comma, closing bracket or line break", spec.SQL[loc[2]:loc[3]])
+	for _, loc := range namedParamPattern.FindAllStringSubmatchIndex(sqlText, -1) {
+		if end := loc[1]; end < len(sqlText) && !strings.ContainsRune(paramTerminators, rune(sqlText[end])) {
+			return fmt.Sprintf("parameter @%s must be followed by a space, comma, closing bracket or line break", sqlText[loc[2]:loc[3]])
 		}
 	}
 	return ""

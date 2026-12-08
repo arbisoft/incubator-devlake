@@ -44,6 +44,8 @@ func TestNewRegistryRejects(t *testing.T) {
 	}{
 		{"update statement", []Spec{mutate(func(s *Spec) { s.SQL = "UPDATE projects SET name = @projects" })}},
 		{"semicolon", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects;" })}},
+		{"question mark", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects AND 'a' REGEXP 'https?://'" })}},
+		{"optimizer hint", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT /*+ MAX_EXECUTION_TIME(100000) */ 1 WHERE 1 IN @projects" })}},
 		{"no projects param", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1" })}},
 		{"undeclared param", []Spec{mutate(func(s *Spec) { s.SQL = "SELECT 1 WHERE 1 IN @projects AND 2 = @other" })}},
 		{"declared param unused", []Spec{mutate(func(s *Spec) { s.Params = []Param{TimeParam("from")} })}},
