@@ -19,6 +19,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/stretchr/testify/require"
@@ -67,6 +68,7 @@ func TestNewRegistryRejects(t *testing.T) {
 		})}},
 		{"empty id", []Spec{mutate(func(s *Spec) { s.ID = "" })}},
 		{"negative timeout", []Spec{mutate(func(s *Spec) { s.Timeout = -1 })}},
+		{"timeout below one second", []Spec{mutate(func(s *Spec) { s.Timeout = 500 * time.Millisecond })}},
 		{"negative ttl", []Spec{mutate(func(s *Spec) { s.CacheTTL = -1 })}},
 		{"enum without values", []Spec{mutate(func(s *Spec) {
 			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @e = 1"
@@ -102,6 +104,15 @@ func TestNewRegistryAccepts(t *testing.T) {
 	runner, ok := registry.Get("test.valid")
 	require.True(t, ok)
 	require.Equal(t, models.QueryID("test.valid"), runner.Spec().ID)
+}
+
+func TestNewRegistryAcceptsTimeouts(t *testing.T) {
+	for _, timeout := range []time.Duration{0, time.Second} {
+		spec := validSpec()
+		spec.Timeout = timeout
+		_, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.NoError(t, err, timeout.String())
+	}
 }
 
 func TestNewRegistryAcceptsTerminators(t *testing.T) {

@@ -18,7 +18,6 @@ limitations under the License.
 package api
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -27,7 +26,7 @@ import (
 )
 
 func ListProjects(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	projects, err := svc.ListProjects(context.Background(), service.Caller{User: input.User, Admin: input.IsCustomerAdmin})
+	projects, err := svc.ListProjects(requestContext(input), service.Caller{User: input.User, Admin: input.IsCustomerAdmin})
 	if err != nil {
 		return nil, err
 	}

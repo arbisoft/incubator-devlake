@@ -57,7 +57,7 @@ func TestRegisteredQueryColumns(t *testing.T) {
 			args, err := service.Bind(spec, sampleParams(spec), []string{"none"})
 			require.NoError(t, err)
 			var got []string
-			txErr := service.ReadOnlyTx(context.Background(), reader, 10*time.Second, func(tx *gorm.DB) error {
+			txErr := service.ReadOnlyTx(context.Background(), reader, service.TxLimits{Acquire: 5 * time.Second, Statement: 10 * time.Second}, func(tx *gorm.DB) error {
 				cursor, queryErr := tx.Raw(spec.SQL, args.Named()...).Rows()
 				if queryErr != nil {
 					return queryErr

@@ -24,6 +24,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -41,6 +42,12 @@ type Insights struct {
 	registry *Registry
 	cache    *Cache
 	now      func() time.Time
+	flights  singleflight.Group
+}
+
+type flightResult struct {
+	resp Response
+	err  errors.Error
 }
 
 func NewInsights(deps Deps) (*Insights, errors.Error) {
@@ -104,6 +111,21 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 		meta.TookMs = 0
 		return cached.WithMeta(meta), nil
 	}
+	ch := s.flights.DoChan(args.Key(), func() (interface{}, error) {
+		// detached: one caller leaving must not cancel the run the others wait on
+		resp, err := s.runAndCache(context.Background(), runner, spec, args)
+		return flightResult{resp: resp, err: err}, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, errors.Default.Wrap(ctx.Err(), "wait for the insights query")
+	case res := <-ch:
+		out := res.Val.(flightResult)
+		return out.resp, out.err
+	}
+}
+
+func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs) (Response, errors.Error) {
 	start := s.now()
 	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
 	if err != nil {

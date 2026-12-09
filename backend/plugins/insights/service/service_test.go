@@ -20,6 +20,8 @@ package service
 import (
 	"context"
 	"database/sql"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,12 +41,19 @@ type fakeRunner struct {
 	spec  Spec
 	calls int
 	bound [][]string
+
+	release chan struct{} // when set, Run blocks until it is closed
+	started atomic.Int32
 }
 
 func (f *fakeRunner) Spec() Spec        { return f.spec }
 func (f *fakeRunner) Columns() []string { return []string{"n"} }
 func (f *fakeRunner) Empty() Response   { return Result[stubRow]{Rows: []stubRow{}} }
 func (f *fakeRunner) Run(_ context.Context, _ *gorm.DB, _ string, _ int, args BoundArgs) (Response, errors.Error) {
+	f.started.Add(1)
+	if f.release != nil {
+		<-f.release
+	}
 	f.calls++
 	for _, raw := range args.Named() {
 		if arg, ok := raw.(sql.NamedArg); ok && arg.Name == projectsParam {
@@ -163,4 +172,53 @@ func TestNewInsightsRequiresDeps(t *testing.T) {
 			require.Nil(t, built)
 		})
 	}
+}
+
+func TestRunQuerySharesInFlightRuns(t *testing.T) {
+	t.Run("identical concurrent requests run once", func(t *testing.T) {
+		svc, runner := newService(t, []string{"Alpha"})
+		runner.release = make(chan struct{})
+		const callers = 5
+		resps := make([]Response, callers)
+		errs := make([]errors.Error, callers)
+		var wg sync.WaitGroup
+		for i := 0; i < callers; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				resps[i], errs[i] = svc.RunQuery(context.Background(), Caller{}, request())
+			}(i)
+		}
+		require.Eventually(t, func() bool { return runner.started.Load() == 1 }, 5*time.Second, time.Millisecond)
+		close(runner.release)
+		wg.Wait()
+		for i := 0; i < callers; i++ {
+			require.NoError(t, errs[i])
+			require.Equal(t, resps[0].(Result[stubRow]).Rows, resps[i].(Result[stubRow]).Rows)
+		}
+		require.EqualValues(t, 1, runner.started.Load())
+	})
+
+	t.Run("a caller that leaves does not cancel the others", func(t *testing.T) {
+		svc, runner := newService(t, []string{"Alpha"})
+		runner.release = make(chan struct{})
+		var wg sync.WaitGroup
+		var resp Response
+		var respErr errors.Error
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, respErr = svc.RunQuery(context.Background(), Caller{}, request())
+		}()
+		require.Eventually(t, func() bool { return runner.started.Load() == 1 }, 5*time.Second, time.Millisecond)
+		cancelled, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := svc.RunQuery(cancelled, Caller{}, request())
+		require.Error(t, err)
+		close(runner.release)
+		wg.Wait()
+		require.NoError(t, respErr)
+		require.Equal(t, []stubRow{{N: 1}}, resp.(Result[stubRow]).Rows)
+		require.EqualValues(t, 1, runner.started.Load())
+	})
 }

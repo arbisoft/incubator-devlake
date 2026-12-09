@@ -19,6 +19,7 @@ package e2e
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,13 +60,55 @@ func bindProjects(t *testing.T, spec service.Spec, projects ...string) service.B
 
 func TestReadOnlyTxRefusesWrites(t *testing.T) {
 	w := newWorld(t)
-	err := service.ReadOnlyTx(context.Background(), w.reader(), time.Second, func(tx *gorm.DB) error {
+	err := service.ReadOnlyTx(context.Background(), w.reader(), service.TxLimits{Acquire: time.Second, Statement: time.Second}, func(tx *gorm.DB) error {
 		return tx.Exec("INSERT INTO projects (name) VALUES ('should-not-exist')").Error
 	})
 	require.Error(t, err)
 	n, countErr := w.tester.Dal.Count(dal.From(&coremodels.Project{}), dal.Where("name = ?", "should-not-exist"))
 	require.NoError(t, countErr)
 	require.Zero(t, n)
+}
+
+func runSleepers(t *testing.T, acquire time.Duration, callers int) []errors.Error {
+	w := newWorld(t)
+	db := w.reader()
+	pool, dbErr := db.DB()
+	require.NoError(t, dbErr)
+	pool.SetMaxOpenConns(2)
+	limits := service.TxLimits{Acquire: acquire, Statement: time.Second}
+	results := make([]errors.Error, callers)
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = service.ReadOnlyTx(context.Background(), db, limits, func(tx *gorm.DB) error {
+				return tx.Exec("SELECT SLEEP(0.9)").Error
+			})
+		}(i)
+	}
+	wg.Wait()
+	return results
+}
+
+func TestReadOnlyTxWaitDoesNotCountAgainstTheLimit(t *testing.T) {
+	for i, err := range runSleepers(t, 5*time.Second, 8) {
+		require.NoError(t, err, "caller %d", i)
+	}
+}
+
+func TestReadOnlyTxBusyPool(t *testing.T) {
+	ok, busy := 0, 0
+	for _, err := range runSleepers(t, 100*time.Millisecond, 4) {
+		if err == nil {
+			ok++
+			continue
+		}
+		require.Equal(t, errors.Unavailable.GetHttpCode(), err.GetType().GetHttpCode())
+		busy++
+	}
+	require.Equal(t, 2, ok)
+	require.Equal(t, 2, busy)
 }
 
 func TestQueryTimeLimit(t *testing.T) {

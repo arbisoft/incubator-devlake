@@ -127,7 +127,7 @@ func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, sqlText stri
 	}
 	rows := make([]Row, 0)
 	truncated := false
-	err := ReadOnlyTx(ctx, reader, limit, func(tx *gorm.DB) error {
+	err := ReadOnlyTx(ctx, reader, TxLimits{Acquire: defaultAcquireWait, Statement: limit}, func(tx *gorm.DB) error {
 		cursor, err := tx.Raw(sqlText, args.Named()...).Rows()
 		if err != nil {
 			return err
@@ -185,6 +185,9 @@ func validateSpec(spec Spec) string {
 	}
 	if spec.Timeout < 0 || spec.CacheTTL < 0 {
 		return "timeout and cache ttl must not be negative"
+	}
+	if spec.Timeout > 0 && spec.Timeout < time.Second {
+		return "timeout must be 0 (default) or at least 1s"
 	}
 	return validateSQL(spec.SQL, spec.Params)
 }

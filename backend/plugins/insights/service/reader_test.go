@@ -18,6 +18,7 @@ limitations under the License.
 package service
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/spf13/viper"
@@ -45,6 +46,31 @@ func TestReaderLogLevel(t *testing.T) {
 				cfg.Set("DB_LOGGING_LEVEL", tc.value)
 			}
 			require.Equal(t, tc.want, readerLogLevel(cfg))
+		})
+	}
+}
+
+func TestRedactDbUrl(t *testing.T) {
+	driverErr := errors.New("dial tcp 10.0.0.1:3306: connect: connection refused")
+	cases := []struct {
+		name   string
+		err    error
+		dbUrl  string
+		want   string
+		isSame bool
+	}{
+		{"no password keeps the error", driverErr, "mysql://merico@db:3306/lake", driverErr.Error(), true},
+		{"password is masked", errors.New("invalid DSN: merico:secretpw@tcp(db:3306)/lake"), "mysql://merico:secretpw@db:3306/lake", "invalid DSN: merico:***@tcp(db:3306)/lake", false},
+		{"unparsable url gives the fixed message", errors.New("bad dsn secretpw"), "mysql://merico:secretpw@db:33 06/lake%zz", "the database URL is invalid", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := redactDbUrl(tc.err, tc.dbUrl)
+			require.EqualError(t, got, tc.want)
+			require.NotContains(t, got.Error(), "secretpw")
+			if tc.isSame {
+				require.Same(t, tc.err, got)
+			}
 		})
 	}
 }

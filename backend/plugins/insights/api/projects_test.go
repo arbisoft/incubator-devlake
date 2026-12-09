@@ -20,6 +20,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -35,6 +37,7 @@ type fakeService struct {
 	err       errors.Error
 	gotCaller service.Caller
 	calls     int
+	gotCtx    context.Context
 
 	queryResp   service.Response
 	gotReq      models.QueryRequest
@@ -42,15 +45,17 @@ type fakeService struct {
 	queryCall   int
 }
 
-func (f *fakeService) RunQuery(_ context.Context, caller service.Caller, req models.QueryRequest) (service.Response, errors.Error) {
+func (f *fakeService) RunQuery(ctx context.Context, caller service.Caller, req models.QueryRequest) (service.Response, errors.Error) {
 	f.queryCall++
+	f.gotCtx = ctx
 	f.queryCaller = caller
 	f.gotReq = req
 	return f.queryResp, f.err
 }
 
-func (f *fakeService) ListProjects(_ context.Context, caller service.Caller) ([]models.ProjectSummary, errors.Error) {
+func (f *fakeService) ListProjects(ctx context.Context, caller service.Caller) ([]models.ProjectSummary, errors.Error) {
 	f.calls++
+	f.gotCtx = ctx
 	f.gotCaller = caller
 	return f.projects, f.err
 }
@@ -83,4 +88,27 @@ func TestListProjects(t *testing.T) {
 		require.Nil(t, out)
 		require.Equal(t, boom, err)
 	})
+}
+
+type ctxKey struct{}
+
+func TestHandlersUseTheRequestContext(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req = req.WithContext(context.WithValue(req.Context(), ctxKey{}, "marker"))
+	cases := []struct {
+		name string
+		call func(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error)
+	}{
+		{"projects", ListProjects},
+		{"query", RunQuery},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeService{}
+			useFake(t, fake)
+			_, err := tc.call(&plugin.ApiResourceInput{Request: req, Query: url.Values{"query": {"landing.tokens_by_model"}}})
+			require.NoError(t, err)
+			require.Equal(t, "marker", fake.gotCtx.Value(ctxKey{}))
+		})
+	}
 }

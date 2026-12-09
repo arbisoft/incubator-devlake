@@ -27,6 +27,13 @@ import (
 	"github.com/apache/incubator-devlake/plugins/insights/service"
 )
 
+func requestContext(input *plugin.ApiResourceInput) context.Context {
+	if input.Request != nil {
+		return input.Request.Context()
+	}
+	return context.Background()
+}
+
 func RunQuery(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 	req := models.QueryRequest{
 		Query:    models.QueryID(input.Query.Get("query")),
@@ -52,7 +59,7 @@ func RunQuery(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors
 		}
 	}
 	caller := service.Caller{User: input.User, Admin: input.IsCustomerAdmin}
-	resp, err := svc.RunQuery(context.Background(), caller, req)
+	resp, err := svc.RunQuery(requestContext(input), caller, req)
 	if err != nil {
 		return nil, err
 	}

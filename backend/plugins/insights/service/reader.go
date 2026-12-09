@@ -22,6 +22,7 @@ import (
 	"database/sql"
 	goerrors "errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -42,6 +43,8 @@ const (
 	mysqlDialect          = "mysql"
 	mysqlMaxExecTimeError = 3024
 	statementSlack        = 2 * time.Second
+	defaultAcquireWait    = 5 * time.Second
+	readerSlowThreshold   = 5 * time.Second
 	lakeDbUrlKey          = "DB_URL"
 )
 
@@ -59,24 +62,24 @@ func readerLogLevel(cfg config.ConfigReader) gormLogger.LogLevel {
 
 // OpenReader opens the pool registered queries run on.
 func OpenReader(cfg config.ConfigReader, logger log.Logger) (*gorm.DB, errors.Error) {
-	url := cfg.GetString(lakeDbUrlKey)
-	if url == "" {
+	dbUrl := cfg.GetString(lakeDbUrlKey)
+	if dbUrl == "" {
 		return nil, errors.Default.New("no database URL for insights queries")
 	}
-	db, err := runner.MakeDbConnection(url, &gorm.Config{
+	db, err := runner.MakeDbConnection(dbUrl, &gorm.Config{
 		SkipDefaultTransaction: true,
 		Logger: gormLogger.New(logger, gormLogger.Config{
-			SlowThreshold:             defaultTimeout,
+			SlowThreshold:             readerSlowThreshold,
 			LogLevel:                  readerLogLevel(cfg),
 			IgnoreRecordNotFoundError: true,
 		}),
 	})
 	if err != nil {
-		return nil, errors.Default.New("open the insights database connection")
+		return nil, errors.Default.Wrap(redactDbUrl(err, dbUrl), "open the insights database connection")
 	}
 	pool, err := db.DB()
 	if err != nil {
-		return nil, errors.Default.New("open the insights database connection")
+		return nil, errors.Default.Wrap(redactDbUrl(err, dbUrl), "open the insights database connection")
 	}
 	pool.SetMaxOpenConns(readerMaxOpenConns)
 	pool.SetMaxIdleConns(readerMaxIdleConns)
@@ -84,19 +87,64 @@ func OpenReader(cfg config.ConfigReader, logger log.Logger) (*gorm.DB, errors.Er
 	return db, nil
 }
 
-// ReadOnlyTx runs fn in a read-only transaction with a statement time limit.
-func ReadOnlyTx(ctx context.Context, reader *gorm.DB, limit time.Duration, fn func(tx *gorm.DB) error) errors.Error {
-	ctx, cancel := context.WithTimeout(ctx, limit+statementSlack)
-	defer cancel()
-	err := reader.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if tx.Dialector.Name() == mysqlDialect {
-			if execErr := tx.Exec(fmt.Sprintf("SET SESSION max_execution_time = %d", limit.Milliseconds())).Error; execErr != nil {
-				return execErr
-			}
+// TxLimits bounds a read-only transaction.
+type TxLimits struct {
+	Acquire   time.Duration // wait for a free connection
+	Statement time.Duration // server-side statement limit
+}
+
+// ReadOnlyTx runs fn in a read-only transaction; the statement limit starts once a connection is held.
+func ReadOnlyTx(ctx context.Context, reader *gorm.DB, limits TxLimits, fn func(tx *gorm.DB) error) errors.Error {
+	pool, err := reader.DB()
+	if err != nil {
+		return errors.Default.Wrap(err, "get the insights connection pool")
+	}
+	acquireCtx, cancelAcquire := context.WithTimeout(ctx, limits.Acquire)
+	conn, err := pool.Conn(acquireCtx)
+	cancelAcquire()
+	if err != nil {
+		if ctx.Err() == nil && goerrors.Is(err, context.DeadlineExceeded) {
+			return errors.Unavailable.New("the insights database is busy; try again shortly")
 		}
-		return fn(tx)
-	}, &sql.TxOptions{ReadOnly: true})
-	return mapReadError(err)
+		return mapReadError(err)
+	}
+	defer conn.Close()
+	runCtx, cancel := context.WithTimeout(ctx, limits.Statement+statementSlack)
+	defer cancel()
+	sqlTx, err := conn.BeginTx(runCtx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return mapReadError(err)
+	}
+	tx := reader.Session(&gorm.Session{NewDB: true, Context: runCtx})
+	tx.Statement.ConnPool = sqlTx
+	err = runInTx(tx, limits.Statement, fn)
+	if err != nil {
+		// the primary error wins over a failed rollback
+		_ = sqlTx.Rollback()
+		return mapReadError(err)
+	}
+	return mapReadError(sqlTx.Commit())
+}
+
+func runInTx(tx *gorm.DB, limit time.Duration, fn func(tx *gorm.DB) error) error {
+	if tx.Dialector.Name() == mysqlDialect {
+		if err := tx.Exec(fmt.Sprintf("SET SESSION max_execution_time = %d", limit.Milliseconds())).Error; err != nil {
+			return err
+		}
+	}
+	return fn(tx)
+}
+
+// redactDbUrl keeps the driver error but masks the URL password.
+func redactDbUrl(err error, dbUrl string) error {
+	parsed, parseErr := url.Parse(dbUrl)
+	if parseErr != nil {
+		return goerrors.New("the database URL is invalid")
+	}
+	if password, _ := parsed.User.Password(); password != "" {
+		return goerrors.New(strings.ReplaceAll(err.Error(), password, "***"))
+	}
+	return err
 }
 
 func mapReadError(err error) errors.Error {
