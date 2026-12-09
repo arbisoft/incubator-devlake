@@ -40,10 +40,21 @@ type nameRow struct {
 	Name string `gorm:"column:name"`
 }
 
+// reader opens the world's read-only pool once and closes it when the test ends.
 func (w *world) reader() *gorm.DB {
-	reader, err := service.OpenReader(w.tester.Cfg, w.tester.Log)
-	require.NoError(w.t, err)
-	return reader
+	if w.db == nil {
+		reader, err := service.OpenReader(w.tester.Cfg, w.tester.Log)
+		require.NoError(w.t, err)
+		w.db = reader
+		w.t.Cleanup(func() { closePool(reader) })
+	}
+	return w.db
+}
+
+func closePool(db *gorm.DB) {
+	if pool, err := db.DB(); err == nil {
+		_ = pool.Close()
+	}
 }
 
 func (w *world) seedNamedProjects(names ...string) {
