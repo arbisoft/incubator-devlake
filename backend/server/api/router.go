@@ -279,6 +279,24 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"POST /plugins/customize/csvfiles/qa_test_case_executions.csv": true,
 }
 
+// credentialReadPluginResources are the GET resources that call the source system with a connection's stored
+// credential, so any caller of them reads whatever that credential reaches. Viewers must not call them. The proxy
+// routes have a wildcard tail and are matched by usesStoredCredential.
+var credentialReadPluginResources = map[string]bool{
+	"connections/:connectionId/remote-scopes":        true,
+	"connections/:connectionId/search-remote-scopes": true,
+	"connections/:connectionId/dev-panel-commits":    true,
+	"connections/:connectionId/application-types":    true,
+}
+
+// credentialProxyPrefix starts the resource paths that forward a request to the source system.
+const credentialProxyPrefix = "connections/:connectionId/proxy/"
+
+// usesStoredCredential reports whether a plugin resource calls the source system with a connection's stored credential.
+func usesStoredCredential(resourcePath string) bool {
+	return credentialReadPluginResources[resourcePath] || strings.HasPrefix(resourcePath, credentialProxyPrefix)
+}
+
 // projectListBodyPluginRoutes are plugin routes, as "METHOD path", whose JSON body names projects in a list field.
 var projectListBodyPluginRoutes = map[string]string{
 	"POST /plugins/claude_otel/connections": "projectNames",
@@ -306,6 +324,8 @@ func pluginChecks(gate pluginGate, method, fullPath, resourcePath string) []gin.
 	case adminOnlyPluginRoutes[route], method == http.MethodDelete:
 		checks = append(checks, gate.Admins())
 	case method == http.MethodPost, method == http.MethodPut, method == http.MethodPatch:
+		checks = append(checks, gate.Writers())
+	case method == http.MethodGet && usesStoredCredential(resourcePath):
 		checks = append(checks, gate.Writers())
 	}
 	if strings.Contains(resourcePath, ":"+projectNameParam) {

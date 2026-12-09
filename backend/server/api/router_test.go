@@ -527,3 +527,55 @@ func TestCoreRoutesCarryTheirGuards(t *testing.T) {
 		})
 	}
 }
+
+// TestPluginEndpointStoredCredentialReads checks that the GET routes which call the source with a connection's
+// stored token are closed to Viewers, while plain reads stay open.
+func TestPluginEndpointStoredCredentialReads(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	testCases := []struct {
+		name   string
+		plugin string
+		path   string
+		target string
+	}{
+		{name: "proxy rest", plugin: "github", path: "connections/:connectionId/proxy/rest/*path", target: "/plugins/github/connections/1/proxy/rest/user/repos"},
+		{name: "proxy", plugin: "zentao", path: "connections/:connectionId/proxy/*path", target: "/plugins/zentao/connections/1/proxy/products"},
+		{name: "remote scopes", plugin: "github", path: "connections/:connectionId/remote-scopes", target: "/plugins/github/connections/1/remote-scopes"},
+		{name: "search remote scopes", plugin: "github", path: "connections/:connectionId/search-remote-scopes", target: "/plugins/github/connections/1/search-remote-scopes"},
+		{name: "dev panel commits", plugin: "jira", path: "connections/:connectionId/dev-panel-commits", target: "/plugins/jira/connections/1/dev-panel-commits"},
+		{name: "application types", plugin: "jira", path: "connections/:connectionId/application-types", target: "/plugins/jira/connections/1/application-types"},
+	}
+	for _, testCase := range testCases {
+		for _, role := range []struct {
+			name string
+			role string
+			want int
+		}{
+			{name: "viewer", role: access.RoleViewer, want: http.StatusForbidden},
+			{name: "editor", role: access.RoleEditor, want: http.StatusOK},
+			{name: "admin", role: access.RoleCustomerAdmin, want: http.StatusOK},
+		} {
+			t.Run(testCase.name+" "+role.name, func(t *testing.T) {
+				router := gin.New()
+				router.Use(func(c *gin.Context) {
+					access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role.role, Email: "person@example.com"})
+					c.Next()
+				})
+				ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+					return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+				}
+				basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+				registerPluginEndpoints(router, basicRes, testRoles(t), nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
+					testCase.path: {http.MethodGet: ok},
+				})
+
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, testCase.target, nil))
+
+				if response.Code != role.want {
+					t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), role.want)
+				}
+			})
+		}
+	}
+}
