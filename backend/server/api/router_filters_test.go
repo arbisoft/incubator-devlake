@@ -1,0 +1,168 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+)
+
+func mineOnly(name string) bool { return name == "Mine" }
+
+// filtered runs a filter over a JSON document and returns the result as compact JSON.
+func filtered(t *testing.T, filter projectFilter, document string) string {
+	t.Helper()
+	// the filter receives what a handler returns, so give it a raw message that applyProjectFilter marshals as it is
+	body := json.RawMessage(document)
+	if !json.Valid(body) {
+		t.Fatalf("test document is not JSON: %s", document)
+	}
+	got, err := applyProjectFilter(body, filter, mineOnly)
+	if err != nil {
+		t.Fatalf("applyProjectFilter() error = %v", err)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	return string(raw)
+}
+
+func TestKeepScopeBlueprints(t *testing.T) {
+	testCases := []struct {
+		name     string
+		document string
+		want     string
+	}{
+		{
+			name:     "scope list keeps the blueprints of reached projects in every scope",
+			document: `{"scopes":[{"scope":{"id":"1"},"blueprints":[{"projectName":"Mine"},{"projectName":"Theirs"}]},{"scope":{"id":"2"},"blueprints":[{"projectName":"Theirs"}]}],"count":2}`,
+			want:     `{"count":2,"scopes":[{"blueprints":[{"projectName":"Mine"}],"scope":{"id":"1"}},{"blueprints":[],"scope":{"id":"2"}}]}`,
+		},
+		{
+			name:     "a single scope keeps the blueprints of reached projects",
+			document: `{"scope":{"id":"1"},"blueprints":[{"projectName":"Theirs"},{"projectName":"Mine"}]}`,
+			want:     `{"blueprints":[{"projectName":"Mine"}],"scope":{"id":"1"}}`,
+		},
+		{
+			name:     "scopes without blueprints stay as they are",
+			document: `{"scopes":[{"scope":{"id":"1"}}],"count":1}`,
+			want:     `{"count":1,"scopes":[{"scope":{"id":"1"}}]}`,
+		},
+		{
+			name:     "a blueprint with no project name is dropped",
+			document: `{"scope":{"id":"1"},"blueprints":[{"name":"x"},{"projectName":""}]}`,
+			want:     `{"blueprints":[],"scope":{"id":"1"}}`,
+		},
+		{
+			name:     "large ids keep their digits",
+			document: `{"scope":{"id":"1","connectionId":9007199254740993},"blueprints":[]}`,
+			want:     `{"blueprints":[],"scope":{"connectionId":9007199254740993,"id":"1"}}`,
+		},
+		{name: "an unexpected shape shows nothing", document: `["Theirs"]`, want: `null`},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := filtered(t, keepScopeBlueprints, testCase.document); got != testCase.want {
+				t.Fatalf("got %s, want %s", got, testCase.want)
+			}
+		})
+	}
+}
+
+func TestKeepScopeConfigProjects(t *testing.T) {
+	testCases := []struct {
+		name     string
+		document string
+		want     string
+	}{
+		{
+			name:     "keeps the reached projects and recounts",
+			document: `{"projects":[{"name":"Theirs","blueprintId":1},{"name":"Mine","blueprintId":2}],"count":2}`,
+			want:     `{"count":1,"projects":[{"blueprintId":2,"name":"Mine"}]}`,
+		},
+		{
+			name:     "no reached project leaves an empty list",
+			document: `{"projects":[{"name":"Theirs"}],"count":1}`,
+			want:     `{"count":0,"projects":[]}`,
+		},
+		{name: "a missing list is an empty list", document: `{"count":3}`, want: `{"count":0,"projects":[]}`},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := filtered(t, keepScopeConfigProjects, testCase.document); got != testCase.want {
+				t.Fatalf("got %s, want %s", got, testCase.want)
+			}
+		})
+	}
+}
+
+func TestKeepOtelConnectionProjects(t *testing.T) {
+	testCases := []struct {
+		name     string
+		document string
+		want     string
+	}{
+		{
+			name:     "cuts the projects to the reached ones",
+			document: `[{"connection":{"id":1},"projects":[{"name":"Mine"},{"name":"Theirs"}]}]`,
+			want:     `[{"connection":{"id":1},"projects":[{"name":"Mine"}]}]`,
+		},
+		{
+			name:     "leaves out a connection with no reached project",
+			document: `[{"connection":{"id":1},"projects":[{"name":"Theirs"}]},{"connection":{"id":2},"projects":[]},{"connection":{"id":3},"projects":[{"name":"Mine"}]}]`,
+			want:     `[{"connection":{"id":3},"projects":[{"name":"Mine"}]}]`,
+		},
+		{name: "an empty list stays empty", document: `[]`, want: `[]`},
+		{name: "an unexpected shape shows nothing", document: `{"connections":[]}`, want: `null`},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := filtered(t, keepOtelConnectionProjects, testCase.document); got != testCase.want {
+				t.Fatalf("got %s, want %s", got, testCase.want)
+			}
+		})
+	}
+}
+
+func TestProjectFilterFor(t *testing.T) {
+	testCases := []struct {
+		name         string
+		method       string
+		fullPath     string
+		resourcePath string
+		want         bool
+	}{
+		{"scope list", http.MethodGet, "/plugins/github/connections/:connectionId/scopes", "connections/:connectionId/scopes", true},
+		{"one scope", http.MethodGet, "/plugins/github/connections/:connectionId/scopes/:scopeId", "connections/:connectionId/scopes/:scopeId", true},
+		{"one scope by wildcard", http.MethodGet, "/plugins/x/connections/:connectionId/scopes/*scopeId", "connections/:connectionId/scopes/*scopeId", true},
+		{"scope sync state", http.MethodGet, "/plugins/github/connections/:connectionId/scopes/:scopeId/latest-sync-state", "connections/:connectionId/scopes/:scopeId/latest-sync-state", false},
+		{"scope config projects", http.MethodGet, "/plugins/github/scope-config/:scopeConfigId/projects", "scope-config/:scopeConfigId/projects", true},
+		{"otel connections", http.MethodGet, "/plugins/claude_otel/connections", "connections", true},
+		{"another plugin's connections", http.MethodGet, "/plugins/github/connections", "connections", false},
+		{"scope list put", http.MethodPut, "/plugins/github/connections/:connectionId/scopes", "connections/:connectionId/scopes", false},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if got := projectFilterFor(testCase.method, testCase.fullPath, testCase.resourcePath) != nil; got != testCase.want {
+				t.Fatalf("projectFilterFor() has filter = %t, want %t", got, testCase.want)
+			}
+		})
+	}
+}

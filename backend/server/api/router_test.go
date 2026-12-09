@@ -399,6 +399,11 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 		{name: "editor writes the users", role: access.RoleEditor, plugin: "org", path: "users.csv", method: http.MethodPut, target: "/plugins/org/users.csv", want: http.StatusForbidden},
 		{name: "editor replaces the teams", role: access.RoleEditor, plugin: "org", path: "teams.csv", method: http.MethodPut, target: "/plugins/org/teams.csv", want: http.StatusForbidden},
 		{name: "admin replaces the teams", role: access.RoleCustomerAdmin, plugin: "org", path: "teams.csv", method: http.MethodPut, target: "/plugins/org/teams.csv", want: http.StatusOK},
+		{name: "viewer lists the users", role: access.RoleViewer, plugin: "org", path: "users.csv", method: http.MethodGet, target: "/plugins/org/users.csv", want: http.StatusForbidden},
+		{name: "viewer lists the teams", role: access.RoleViewer, plugin: "org", path: "teams.csv", method: http.MethodGet, target: "/plugins/org/teams.csv", want: http.StatusForbidden},
+		{name: "viewer lists the account mapping", role: access.RoleViewer, plugin: "org", path: "user_account_mapping.csv", method: http.MethodGet, target: "/plugins/org/user_account_mapping.csv", want: http.StatusForbidden},
+		{name: "viewer lists the OTel replays", role: access.RoleViewer, plugin: "claude_otel", path: "replays", method: http.MethodGet, target: "/plugins/claude_otel/replays", want: http.StatusForbidden},
+		{name: "admin lists the OTel replays", role: access.RoleCustomerAdmin, plugin: "claude_otel", path: "replays", method: http.MethodGet, target: "/plugins/claude_otel/replays", want: http.StatusOK},
 		{name: "admin writes the project mapping", role: access.RoleCustomerAdmin, plugin: "org", path: "project_mapping.csv", method: http.MethodPut, target: "/plugins/org/project_mapping.csv", want: http.StatusOK},
 		{name: "editor relinks an OTel connection", role: access.RoleEditor, plugin: "claude_otel", path: "connections/:connectionId/projects", method: http.MethodPut, target: "/plugins/claude_otel/connections/1/projects", want: http.StatusForbidden},
 		{name: "editor lists every OTel project", role: access.RoleEditor, plugin: "claude_otel", path: "projects", method: http.MethodGet, target: "/plugins/claude_otel/projects", want: http.StatusForbidden},
@@ -577,5 +582,77 @@ func TestPluginEndpointStoredCredentialReads(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// everyProject lets every Editor and Viewer reach every project, as an admin does.
+type everyProject struct{ reachOnly }
+
+func (everyProject) AllowedProjects(*access.Principal) ([]string, bool, errors.Error) {
+	return nil, true, nil
+}
+
+// TestPluginEndpointFiltersProjectNames checks that a list answer naming projects shows a caller only their own,
+// and shows everything to a caller who reaches every project.
+func TestPluginEndpointFiltersProjectNames(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	scopeConfigProjects := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+		return &plugin.ApiResourceOutput{Body: map[string]interface{}{
+			"projects": []map[string]interface{}{{"name": "Mine"}, {"name": "Theirs"}},
+			"count":    2,
+		}, Status: http.StatusOK}, nil
+	}
+	testCases := []struct {
+		name      string
+		role      string
+		reachAll  bool
+		wantNames []string
+		wantCount float64
+	}{
+		{name: "viewer sees their own project", role: access.RoleViewer, wantNames: []string{"Mine"}, wantCount: 1},
+		{name: "editor sees their own project", role: access.RoleEditor, wantNames: []string{"Mine"}, wantCount: 1},
+		{name: "admin sees every project", role: access.RoleCustomerAdmin, reachAll: true, wantNames: []string{"Mine", "Theirs"}, wantCount: 2},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			var gate pluginGate = testRoles(t)
+			if testCase.reachAll {
+				guard, err := projectguard.New(access.Default(), everyProject{reachOnly{"Mine": true}}, noOwners{})
+				if err != nil {
+					t.Fatalf("New() error = %v", err)
+				}
+				gate = guard
+			}
+			router := gin.New()
+			role := testCase.role
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, gate, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+				"scope-config/:scopeConfigId/projects": {http.MethodGet: scopeConfigProjects},
+			})
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/plugins/github/scope-config/1/projects", nil))
+
+			var body struct {
+				Projects []struct {
+					Name string `json:"name"`
+				} `json:"projects"`
+				Count float64 `json:"count"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK {
+				t.Fatalf("status = %d body=%s err=%v, want 200 JSON", response.Code, response.Body.String(), err)
+			}
+			var names []string
+			for _, project := range body.Projects {
+				names = append(names, project.Name)
+			}
+			if strings.Join(names, ",") != strings.Join(testCase.wantNames, ",") || body.Count != testCase.wantCount {
+				t.Fatalf("projects = %v count = %v, want %v and %v", names, body.Count, testCase.wantNames, testCase.wantCount)
+			}
+		})
 	}
 }

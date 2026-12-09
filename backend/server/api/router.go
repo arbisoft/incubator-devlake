@@ -237,6 +237,8 @@ type pluginGate interface {
 	ProjectByName(param string) gin.HandlerFunc
 	// ProjectsInBody admits callers who reach every project named in the list field of the JSON body.
 	ProjectsInBody(field string) gin.HandlerFunc
+	// Scope stores the projects the caller reaches, for routes whose answer is filtered by project.
+	Scope() gin.HandlerFunc
 }
 
 var _ pluginGate = (*projectguard.Guard)(nil)
@@ -245,11 +247,15 @@ var _ pluginGate = (*projectguard.Guard)(nil)
 const projectNameParam = "projectName"
 
 // adminOnlyPluginRoutes are plugin routes, as "METHOD path", that change or list data across every project. The role
-// gate alone would let Editors call them.
+// gate alone would let Editors call them. The org CSV exports list the whole user directory, whatever project a person
+// belongs to.
 var adminOnlyPluginRoutes = map[string]bool{
 	"PUT /plugins/org/users.csv":                                  true,
 	"PUT /plugins/org/teams.csv":                                  true,
 	"PUT /plugins/org/user_account_mapping.csv":                   true,
+	"GET /plugins/org/users.csv":                                  true,
+	"GET /plugins/org/teams.csv":                                  true,
+	"GET /plugins/org/user_account_mapping.csv":                   true,
 	"PUT /plugins/org/project_mapping.csv":                        true,
 	"GET /plugins/org/project_mapping.csv":                        true,
 	"GET /plugins/claude_otel/projects":                           true,
@@ -265,6 +271,7 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"PATCH /plugins/claude_otel/connections/:connectionId/organization":     true,
 	"POST /plugins/claude_otel/replays":                                     true,
 	"POST /plugins/claude_otel/replays/:replayId/cancel":                    true,
+	"GET /plugins/claude_otel/replays":                                      true,
 	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
 	// whatever project they belong to
 	"POST /plugins/customize/:table/fields":                        true,
@@ -306,8 +313,13 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 	for resourcePath, resourceHandlers := range apiResources {
 		for method, h := range resourceHandlers {
 			fullPath := fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath)
-			r.Handle(method, fullPath, append(pluginChecks(gate, method, fullPath, resourcePath),
-				handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h))...)
+			filter := projectFilterFor(method, fullPath, resourcePath)
+			checks := pluginChecks(gate, method, fullPath, resourcePath)
+			if filter != nil {
+				checks = append(checks, gate.Scope())
+			}
+			r.Handle(method, fullPath, append(checks,
+				handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h, filter))...)
 		}
 	}
 }
@@ -337,7 +349,7 @@ func pluginChecks(gate pluginGate, method, fullPath, resourcePath string) []gin.
 	return checks
 }
 
-func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler) func(c *gin.Context) {
+func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter) func(c *gin.Context) {
 	return func(c *gin.Context) {
 		var err errors.Error
 		input := &plugin.ApiResourceInput{}
@@ -378,6 +390,17 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginN
 		output, err := handler(input)
 		if err == nil && principal != nil {
 			notices.after(principal, pluginName, resourcePath, method, input, output)
+		}
+		// a caller who does not reach every project sees only their own in the answer
+		if err == nil && filter != nil && output != nil && output.Body != nil {
+			if scope := shared.GetProjectScope(c); !scope.All {
+				filtered, filterErr := applyProjectFilter(output.Body, filter, scope.Allows)
+				if filterErr != nil {
+					shared.ApiOutputError(c, errors.Default.Wrap(filterErr, "error filtering the answer by project"))
+					return
+				}
+				output.Body = filtered
+			}
 		}
 		if err != nil {
 			err = shared.NormalizeError(err)
