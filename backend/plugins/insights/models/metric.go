@@ -25,7 +25,64 @@ const (
 	MetricTechDebtRatio    MetricKey = "tech_debt_ratio"
 	MetricSonarBugDensity  MetricKey = "sonar_bug_density"
 	MetricStaleBranchShare MetricKey = "stale_branch_share"
+
+	MetricDeployFreqPerDay  MetricKey = "deploy_freq_per_day"
+	MetricLeadTimeHP50      MetricKey = "lead_time_h_p50"
+	MetricDeployBatchLocP50 MetricKey = "deploy_batch_loc_p50"
+	MetricPrSizeLocP50      MetricKey = "pr_size_loc_p50"
+	MetricChangeFailureRate MetricKey = "change_failure_rate"
+	MetricRecoveryHP50      MetricKey = "recovery_h_p50"
+	MetricRollbackRate      MetricKey = "rollback_rate"
+	MetricEscapedDefectRate MetricKey = "escaped_defect_rate"
+	MetricReworkRate        MetricKey = "rework_rate"
+	MetricCriticalVulnOpen  MetricKey = "critical_vuln_open"
+	MetricVulnAgeP90Days    MetricKey = "vuln_age_p90_days"
+	MetricReopenRate        MetricKey = "reopen_rate"
 )
+
+// Axis groups metrics on the health scorecard.
+type Axis string
+
+const (
+	AxisThroughput     Axis = "throughput"
+	AxisStability      Axis = "stability"
+	AxisQuality        Axis = "quality"
+	AxisCIHealth       Axis = "ci_health"
+	AxisFlow           Axis = "flow"
+	AxisPredictability Axis = "predictability"
+	AxisSustainability Axis = "sustainability"
+	AxisAILeverage     Axis = "ai_leverage"
+)
+
+func Axes() []Axis {
+	return []Axis{AxisThroughput, AxisStability, AxisQuality, AxisCIHealth, AxisFlow, AxisPredictability, AxisSustainability, AxisAILeverage}
+}
+
+// Kind says how a metric's value is produced.
+type Kind string
+
+const (
+	KindWindow  Kind = "window"
+	KindRebuilt Kind = "rebuilt"
+	KindStored  Kind = "stored"
+)
+
+func Kinds() []Kind { return []Kind{KindWindow, KindRebuilt, KindStored} }
+
+// Gate names a precondition a project must meet before a metric is scored.
+type Gate string
+
+const (
+	GateScrumOnly    Gate = "scrum_only"
+	GateAWSOnly      Gate = "aws_only"
+	GateTeamSize     Gate = "team_size"
+	GateBatch        Gate = "batch"
+	GateNeedsRepoURL Gate = "needs_repo_url"
+)
+
+func Gates() []Gate {
+	return []Gate{GateScrumOnly, GateAWSOnly, GateTeamSize, GateBatch, GateNeedsRepoURL}
+}
 
 // MetricRow is the one row every metric query returns.
 type MetricRow struct {
@@ -33,4 +90,7 @@ type MetricRow struct {
 	N           int64    `json:"n" gorm:"column:n"`
 	Numerator   *float64 `json:"numerator" gorm:"column:numerator"`
 	Denominator *float64 `json:"denominator" gorm:"column:denominator"`
+
+	// Extras holds the metric's declared extra columns, keyed by column name.
+	Extras map[string]*float64 `json:"extras,omitempty" gorm:"-"`
 }

@@ -19,7 +19,6 @@ package e2e
 
 import (
 	"context"
-	"database/sql"
 	"sort"
 	"strconv"
 	"testing"
@@ -80,30 +79,24 @@ func TestRegisteredQueryColumns(t *testing.T) {
 	}
 }
 
-func TestMetricQueryColumns(t *testing.T) {
+func TestEveryMetricRunsOnTheMigratedSchema(t *testing.T) {
 	w := newWorld(t)
-	w.importMetricFixtures()
-	reader := w.reader()
-	metricReader, err := service.NewMetricReader(reader, w.tester.Log, time.Now)
-	require.NoError(t, err)
-	window := service.MetricWindow{From: fixedNow, To: fixedNow}
+	w.flushMetricTables()
+	reader := w.metricReader()
+	window := service.MetricWindow{From: fixedNow.AddDate(0, 0, -28), To: fixedNow}
 	for _, metric := range service.DefaultMetrics() {
 		t.Run(string(metric.ID()), func(t *testing.T) {
-			_, runErr := metricReader.Run(context.Background(), metric, "none", window)
-			require.NoError(t, runErr)
-			var got []string
-			txErr := service.ReadOnlyTx(context.Background(), reader, service.TxLimits{Acquire: 5 * time.Second, Statement: 10 * time.Second}, func(tx *gorm.DB) error {
-				cursor, queryErr := tx.Raw(metric.SQL, sql.Named("projects", []string{"none"}), sql.Named("from", fixedNow), sql.Named("to", fixedNow)).Rows()
-				if queryErr != nil {
-					return queryErr
-				}
-				defer cursor.Close()
-				cols, colErr := cursor.Columns()
-				got = cols
-				return colErr
-			})
-			require.NoError(t, txErr)
-			require.Equal(t, []string{"value", "n", "numerator", "denominator"}, got)
+			row, err := reader.Run(context.Background(), metric, "none", window)
+			require.NoError(t, err)
+			require.Zero(t, row.N)
+			got := make([]string, 0, len(row.Extras))
+			for name := range row.Extras {
+				got = append(got, name)
+			}
+			want := append([]string{}, metric.Extras...)
+			sort.Strings(got)
+			sort.Strings(want)
+			require.Equal(t, want, got)
 		})
 	}
 }

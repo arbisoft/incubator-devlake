@@ -94,7 +94,11 @@ func (p Insights) PrepareTaskData(taskCtx plugin.TaskContext, options map[string
 	if shared == nil {
 		return nil, errors.Default.New("insights plugin is not initialised")
 	}
-	runner, err := service.NewMetricReader(shared.reader, shared.logger, time.Now)
+	settings, err := service.NewProjectSettingsStore(taskCtx.GetDal())
+	if err != nil {
+		return nil, err
+	}
+	runner, err := service.NewMetricReader(shared.reader, shared.logger, time.Now, settings)
 	if err != nil {
 		return nil, err
 	}
