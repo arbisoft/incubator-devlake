@@ -91,7 +91,7 @@ func (f *fakeStore) PruneBefore(project string, cutoff models.Day) errors.Error 
 func fiveMetrics() []service.Metric {
 	metrics := make([]service.Metric, 0, 5)
 	for i := 1; i <= 5; i++ {
-		metrics = append(metrics, service.Metric{Key: models.MetricKey(fmt.Sprintf("m%d", i))})
+		metrics = append(metrics, service.Metric{Key: models.MetricKey(fmt.Sprintf("m%d", i)), Kind: models.KindStored})
 	}
 	return metrics
 }
