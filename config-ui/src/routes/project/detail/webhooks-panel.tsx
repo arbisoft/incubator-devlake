@@ -21,11 +21,12 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS, PROJECT_TAB } from '@/config';
 import { useAccessPermissions } from '@/hooks';
 import { WebhookSelectorDialog, WebHookConnection, type WebhookItemType } from '@/plugins/register/webhook';
 import type { IBlueprint } from '@/types';
-import { SectionCard } from '@/ui';
+import { SectionCard, toUserMessage } from '@/ui';
 import { operator } from '@/utils';
 
 import { COPY } from './constants';
@@ -46,7 +47,12 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
     const [success] = await operator(() => API.blueprint.update(blueprint.id, next(blueprint)), {
       setOperating,
       formatMessage: () => done,
-      formatReason: () => COPY.webhooks.updateFailed,
+      formatReason: (error) =>
+        toUserMessage(
+          error,
+          { [ACCESS_ERROR_CODE.WEBHOOK_LIMIT]: COPY.webhooks.limitReached },
+          COPY.webhooks.updateFailed,
+        ),
     });
     if (success) onRefresh();
     return success;
@@ -98,6 +104,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
       <WebhookSelectorDialog
         open={selecting}
         saving={operating}
+        multiple={isAdmin}
         onCancel={() => setSelecting(false)}
         onSubmit={handleSelect}
       />
