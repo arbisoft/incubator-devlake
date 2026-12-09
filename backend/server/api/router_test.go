@@ -80,6 +80,7 @@ func (noOwners) BlueprintConnections(uint64) ([]projectguard.Connection, errors.
 }
 func (noOwners) BlueprintPlans(uint64) (*projectguard.BlueprintPlans, errors.Error) { return nil, nil }
 func (noOwners) ConnectionProjects(string, uint64) ([]string, errors.Error)         { return nil, nil }
+func (noOwners) ScopeProjects(string, uint64, []string) ([]string, errors.Error)    { return nil, nil }
 
 // testRoles builds the guard over the package's access service. Editors and Viewers reach only the project "Mine".
 func testRoles(t *testing.T) *projectguard.Guard {
@@ -405,6 +406,11 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 		{name: "viewer lists the account mapping", role: access.RoleViewer, plugin: "org", path: "user_account_mapping.csv", method: http.MethodGet, target: "/plugins/org/user_account_mapping.csv", want: http.StatusForbidden},
 		{name: "viewer lists the OTel replays", role: access.RoleViewer, plugin: "claude_otel", path: "replays", method: http.MethodGet, target: "/plugins/claude_otel/replays", want: http.StatusForbidden},
 		{name: "admin lists the OTel replays", role: access.RoleCustomerAdmin, plugin: "claude_otel", path: "replays", method: http.MethodGet, target: "/plugins/claude_otel/replays", want: http.StatusOK},
+		{name: "editor pushes a deployment by connection id", role: access.RoleEditor, plugin: "webhook", path: "connections/:connectionId/deployments", method: http.MethodPost, target: "/plugins/webhook/connections/1/deployments", want: http.StatusForbidden},
+		{name: "editor pushes a deployment by the short path", role: access.RoleEditor, plugin: "webhook", path: ":connectionId/deployments", method: http.MethodPost, target: "/plugins/webhook/1/deployments", want: http.StatusForbidden},
+		{name: "editor pushes a deployment by name", role: access.RoleEditor, plugin: "webhook", path: "connections/by-name/:connectionName/deployments", method: http.MethodPost, target: "/plugins/webhook/connections/by-name/ci/deployments", want: http.StatusForbidden},
+		{name: "editor closes an issue by connection id", role: access.RoleEditor, plugin: "webhook", path: "connections/:connectionId/issue/:issueKey/close", method: http.MethodPost, target: "/plugins/webhook/connections/1/issue/A-1/close", want: http.StatusForbidden},
+		{name: "admin pushes a deployment by connection id", role: access.RoleCustomerAdmin, plugin: "webhook", path: "connections/:connectionId/deployments", method: http.MethodPost, target: "/plugins/webhook/connections/1/deployments", want: http.StatusOK},
 		{name: "admin writes the project mapping", role: access.RoleCustomerAdmin, plugin: "org", path: "project_mapping.csv", method: http.MethodPut, target: "/plugins/org/project_mapping.csv", want: http.StatusOK},
 		{name: "editor relinks an OTel connection", role: access.RoleEditor, plugin: "claude_otel", path: "connections/:connectionId/projects", method: http.MethodPut, target: "/plugins/claude_otel/connections/1/projects", want: http.StatusForbidden},
 		{name: "editor lists every OTel project", role: access.RoleEditor, plugin: "claude_otel", path: "projects", method: http.MethodGet, target: "/plugins/claude_otel/projects", want: http.StatusForbidden},

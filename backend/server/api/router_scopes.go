@@ -1,0 +1,134 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/apache/incubator-devlake/core/plugin"
+	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
+	"github.com/apache/incubator-devlake/server/api/projectguard"
+)
+
+// scopesResource is the plugin resource that puts data scopes, and scopeResourcePrefix (see router_filters.go) starts
+// the resource that patches one.
+const scopesResource = "connections/:connectionId/scopes"
+
+// scopeFinderFor returns the finder of the data scopes a plugin route puts or patches, or nil when the route changes
+// none.
+func scopeFinderFor(pluginName, method, resourcePath string) projectguard.ScopeFinder {
+	switch {
+	case method == http.MethodPut && resourcePath == scopesResource:
+		return scopesInBody(pluginName)
+	case method == http.MethodPatch:
+		if param, ok := scopeParamOf(resourcePath); ok {
+			return scopeInURL(param)
+		}
+	}
+	return nil
+}
+
+// scopeParamOf returns the name of the URL parameter that holds the scope id in a resource path such as
+// connections/:connectionId/scopes/:scopeId. A wildcard parameter (*scopeId) counts too.
+func scopeParamOf(resourcePath string) (string, bool) {
+	rest, ok := strings.CutPrefix(resourcePath, scopeResourcePrefix)
+	if !ok || rest == "" || strings.Contains(rest, "/") || (rest[0] != ':' && rest[0] != '*') {
+		return "", false
+	}
+	return rest[1:], true
+}
+
+func connectionIDOf(c *gin.Context) (uint64, error) {
+	return strconv.ParseUint(c.Param(connectionIDParam), 10, 64)
+}
+
+// scopeInURL finds the one scope named by the URL parameter param.
+func scopeInURL(param string) projectguard.ScopeFinder {
+	return func(c *gin.Context) (uint64, []string, error) {
+		connectionID, err := connectionIDOf(c)
+		if err != nil {
+			return 0, nil, err
+		}
+		// a wildcard parameter keeps its leading slash
+		return connectionID, []string{strings.TrimPrefix(c.Param(param), "/")}, nil
+	}
+}
+
+// scopesInBody finds the scopes in the data list of the body, with the scope type of the plugin. A plugin that is
+// not a data source has no scope type, so it names no scope.
+func scopesInBody(pluginName string) projectguard.ScopeFinder {
+	return func(c *gin.Context) (uint64, []string, error) {
+		connectionID, err := connectionIDOf(c)
+		if err != nil {
+			return 0, nil, err
+		}
+		scopeType := scopeTypeOf(pluginName)
+		if scopeType == nil {
+			return connectionID, nil, nil
+		}
+		var body struct {
+			Data []map[string]interface{} `json:"data"`
+		}
+		if err := projectguard.PeekJSON(c, &body); err != nil {
+			return 0, nil, err
+		}
+		ids, err := scopeIDsFor(scopeType, body.Data)
+		return connectionID, ids, err
+	}
+}
+
+// scopeTypeOf returns the struct type of the data scopes of a plugin, or nil when the plugin has none.
+func scopeTypeOf(pluginName string) reflect.Type {
+	meta, err := plugin.GetPlugin(pluginName)
+	if err != nil {
+		return nil
+	}
+	source, ok := meta.(plugin.PluginSource)
+	if !ok {
+		return nil
+	}
+	scopeType := reflect.TypeOf(source.Scope())
+	for scopeType != nil && scopeType.Kind() == reflect.Ptr {
+		scopeType = scopeType.Elem()
+	}
+	return scopeType
+}
+
+// scopeIDsFor decodes each item of a PUT body into a new value of scopeType, the way the plugin's handler does, and
+// returns the scope ids.
+func scopeIDsFor(scopeType reflect.Type, items []map[string]interface{}) ([]string, error) {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		scope := reflect.New(scopeType)
+		if err := api.DecodeMapStruct(item, scope.Interface(), true); err != nil {
+			return nil, err
+		}
+		typed, ok := scope.Interface().(plugin.ToolLayerScope)
+		if !ok {
+			return nil, fmt.Errorf("%s is not a data scope", scopeType)
+		}
+		ids = append(ids, typed.ScopeId())
+	}
+	return ids, nil
+}

@@ -99,6 +99,23 @@ func (o *DBOwners) ConnectionProjects(pluginName string, connectionID uint64) ([
 	return names, nil
 }
 
+// ScopeProjects returns the names of the projects whose blueprints use any of the data scopes of the connection.
+func (o *DBOwners) ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error) {
+	if len(scopeIDs) == 0 {
+		return nil, nil
+	}
+	var names []string
+	err := o.db.Pluck("DISTINCT b.project_name", &names,
+		dal.From("_devlake_blueprint_scopes bs"),
+		dal.Join("JOIN _devlake_blueprints b ON b.id = bs.blueprint_id"),
+		dal.Where("bs.plugin_name = ? AND bs.connection_id = ? AND bs.scope_id IN ? AND b.project_name <> ''", pluginName, connectionID, scopeIDs),
+	)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "look up the projects that use a data scope")
+	}
+	return names, nil
+}
+
 // BlueprintPlans returns the mode and the hand-written plans of blueprint id, or nil when there is no such blueprint.
 func (o *DBOwners) BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error) {
 	var blueprint models.Blueprint

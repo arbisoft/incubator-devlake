@@ -71,7 +71,9 @@ type fakeOwners struct {
 	plans       *BlueprintPlans
 	// connectionProjects are the projects that use every connection.
 	connectionProjects []string
-	err                errors.Error
+	// scopeProjects are the projects that use each data scope, by scope id.
+	scopeProjects map[string][]string
+	err           errors.Error
 }
 
 func (f fakeOwners) BlueprintProject(id uint64) (string, errors.Error) { return f.projects[id], f.err }
@@ -83,6 +85,13 @@ func (f fakeOwners) BlueprintConnections(uint64) ([]Connection, errors.Error) {
 func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error) { return f.plans, f.err }
 func (f fakeOwners) ConnectionProjects(string, uint64) ([]string, errors.Error) {
 	return f.connectionProjects, f.err
+}
+func (f fakeOwners) ScopeProjects(_ string, _ uint64, scopeIDs []string) ([]string, errors.Error) {
+	var names []string
+	for _, id := range scopeIDs {
+		names = append(names, f.scopeProjects[id]...)
+	}
+	return names, f.err
 }
 
 var (
@@ -687,6 +696,54 @@ func TestConnectionHostStopsOnAProjectLookupFailure(t *testing.T) {
 
 	got := serve(t, http.MethodPatch, "/c/:connectionId", "/c/5", `{"endpoint":"https://x.example.com"}`, false,
 		g.ConnectionHost("github", "connectionId", storedAt("https://api.example.com", "")))
+
+	if got.Code != http.StatusInternalServerError || got.Reached {
+		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
+	}
+}
+
+func TestScopes(t *testing.T) {
+	mine := &fakeProjects{reach: map[string]bool{"Mine": true}}
+	owners := fakeOwners{scopeProjects: map[string][]string{"own": {"Mine"}, "shared": {"Mine", "Theirs"}, "theirs": {"Theirs"}}}
+	find := func(ids ...string) ScopeFinder {
+		return func(*gin.Context) (uint64, []string, error) { return 5, ids, nil }
+	}
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		find      ScopeFinder
+		want      int
+		wantCode  string
+	}{
+		{name: "a new scope no project uses", principal: editor, find: find("new"), want: http.StatusNoContent},
+		{name: "a scope only their project uses", principal: editor, find: find("own"), want: http.StatusNoContent},
+		{name: "a scope another project uses too", principal: editor, find: find("shared"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "one shared scope among new ones", principal: editor, find: find("new", "own", "shared"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "a scope of another project", principal: editor, find: find("theirs"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "an admin changes a shared scope", principal: admin, find: find("shared"), want: http.StatusNoContent},
+		{name: "an API key changes a shared scope", apiKey: true, find: find("shared"), want: http.StatusNoContent},
+		{name: "the finder fails", principal: editor, find: func(*gin.Context) (uint64, []string, error) { return 0, nil, io.EOF }, want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, mine, owners)
+
+			got := serve(t, http.MethodPut, "/c/:connectionId/scopes", "/c/5/scopes", `{}`, tc.apiKey, g.Scopes("github", tc.find))
+
+			code, _ := got.Body["code"].(string)
+			if got.Code != tc.want || code != tc.wantCode || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Errorf("got %d code=%q reached=%v, want %d code=%q", got.Code, code, got.Reached, tc.want, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestScopesStopsOnALookupFailure(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{}, fakeOwners{err: errors.Default.New("db")})
+
+	got := serve(t, http.MethodPut, "/c/:connectionId/scopes", "/c/5/scopes", `{}`, false,
+		g.Scopes("github", func(*gin.Context) (uint64, []string, error) { return 5, []string{"x"}, nil }))
 
 	if got.Code != http.StatusInternalServerError || got.Reached {
 		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)

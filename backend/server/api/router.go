@@ -244,6 +244,8 @@ type pluginGate interface {
 	// ConnectionHost admits a change of a stored connection's endpoint or proxy only to callers who reach every
 	// project that uses the connection. param is the URL parameter of the connection id.
 	ConnectionHost(pluginName, param string, stored projectguard.StoredHost) gin.HandlerFunc
+	// Scopes admits a change of data scopes only to callers who reach every project that uses them.
+	Scopes(pluginName string, find projectguard.ScopeFinder) gin.HandlerFunc
 }
 
 var _ pluginGate = (*projectguard.Guard)(nil)
@@ -284,6 +286,20 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"POST /plugins/claude_otel/replays":                                     true,
 	"POST /plugins/claude_otel/replays/:replayId/cancel":                    true,
 	"GET /plugins/claude_otel/replays":                                      true,
+	// CI pushes with the webhook's API key, which Admins still admits, and the UI never pushes with a session. An Editor
+	// pushes for their own project through projects/:projectName/deployments, which checks the project.
+	"POST /plugins/webhook/connections/:connectionId/deployments":                     true,
+	"POST /plugins/webhook/connections/:connectionId/pull_requests":                   true,
+	"POST /plugins/webhook/connections/:connectionId/issues":                          true,
+	"POST /plugins/webhook/connections/:connectionId/issue/:issueKey/close":           true,
+	"POST /plugins/webhook/:connectionId/deployments":                                 true,
+	"POST /plugins/webhook/:connectionId/pull_requests":                               true,
+	"POST /plugins/webhook/:connectionId/issues":                                      true,
+	"POST /plugins/webhook/:connectionId/issue/:issueKey/close":                       true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/deployments":           true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/pull_requests":         true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/issues":                true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/issue/:issueKey/close": true,
 	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
 	// whatever project they belong to
 	"POST /plugins/customize/:table/fields":                        true,
@@ -357,6 +373,9 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	}
 	if field, ok := projectListBodyPluginRoutes[route]; ok {
 		checks = append(checks, gate.ProjectsInBody(field))
+	}
+	if find := scopeFinderFor(pluginName, method, resourcePath); find != nil {
+		checks = append(checks, gate.Scopes(pluginName, find))
 	}
 	// editing or testing a stored connection keeps its token, so a new host would receive it
 	if (method == http.MethodPatch && resourcePath == connectionResource) ||

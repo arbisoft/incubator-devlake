@@ -58,7 +58,7 @@ func ownersTx(t *testing.T) dal.Transaction {
 		t.Fatalf("connect to E2E_DB_URL: %v", err)
 	}
 	db := dalgorm.NewDalgorm(gormDB)
-	for _, table := range []interface{}{&models.UserProjectMapping{}, &models.BlueprintConnection{}} {
+	for _, table := range []interface{}{&models.UserProjectMapping{}, &models.BlueprintConnection{}, &models.BlueprintScope{}} {
 		if !db.HasTable(table) {
 			if err := db.AutoMigrate(table); err != nil {
 				t.Fatalf("create table for %T: %v", table, err)
@@ -91,6 +91,10 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		&models.BlueprintConnection{BlueprintId: 910001, PluginName: "github", ConnectionId: 2},
 		&models.BlueprintConnection{BlueprintId: 910002, PluginName: "github", ConnectionId: 2},
 		&models.BlueprintConnection{BlueprintId: 910003, PluginName: "github", ConnectionId: 2},
+		&models.BlueprintScope{BlueprintId: 910001, PluginName: "github", ConnectionId: 2, ScopeId: "s1"},
+		&models.BlueprintScope{BlueprintId: 910002, PluginName: "github", ConnectionId: 2, ScopeId: "s1"},
+		&models.BlueprintScope{BlueprintId: 910003, PluginName: "github", ConnectionId: 2, ScopeId: "s1"},
+		&models.BlueprintScope{BlueprintId: 910001, PluginName: "github", ConnectionId: 2, ScopeId: "s2"},
 		&models.UserProjectMapping{UserLogin: "Guard.Editor@Example.invalid", ProjectName: "Guard Test A"},
 		&models.UserProjectMapping{UserLogin: "guard.editor@example.invalid", ProjectName: "Guard Test C"},
 	} {
@@ -143,6 +147,31 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		}
 		if got, err := owners.ConnectionProjects("github", 999); err != nil || len(got) != 0 {
 			t.Errorf("ConnectionProjects(github, 999) = %q, %v, want none", got, err)
+		}
+	})
+
+	t.Run("projects that use a data scope", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			plugin   string
+			conn     uint64
+			scopeIDs []string
+			want     []string
+		}{
+			{"a shared scope, without the blueprint that has no project", "github", 2, []string{"s1"}, []string{"Guard Test A", "Guard Test B"}},
+			{"a scope of one project", "github", 2, []string{"s2"}, []string{"Guard Test A"}},
+			{"several scopes", "github", 2, []string{"s1", "s2", "missing"}, []string{"Guard Test A", "Guard Test B"}},
+			{"a new scope", "github", 2, []string{"missing"}, nil},
+			{"another connection", "github", 3, []string{"s1"}, nil},
+			{"another plugin", "gitlab", 2, []string{"s1"}, nil},
+			{"no scope", "github", 2, nil, nil},
+		}
+		for _, tc := range cases {
+			got, err := owners.ScopeProjects(tc.plugin, tc.conn, tc.scopeIDs)
+			sort.Strings(got)
+			if err != nil || len(got) != len(tc.want) || (len(got) > 0 && !reflect.DeepEqual(got, tc.want)) {
+				t.Errorf("%s: ScopeProjects() = %q, %v, want %q", tc.name, got, err, tc.want)
+			}
 		}
 	})
 

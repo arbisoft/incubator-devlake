@@ -130,6 +130,10 @@ func peekJSON(c *gin.Context, out interface{}) error {
 	return decodePeeked(raw, out)
 }
 
+// PeekJSON decodes the request body into out and puts the body back, with the checks of peekJSON. It is for the
+// resolvers that routes build from a plugin's types.
+func PeekJSON(c *gin.Context, out interface{}) error { return peekJSON(c, out) }
+
 // peekBody reads the request body and puts it back, so the handler can read it again.
 func peekBody(c *gin.Context) ([]byte, error) {
 	if c.Request.Body == nil {

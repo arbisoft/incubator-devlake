@@ -61,6 +61,8 @@ type owners interface {
 	BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error)
 	// ConnectionProjects returns the names of the projects whose blueprints use the connection.
 	ConnectionProjects(pluginName string, connectionID uint64) ([]string, errors.Error)
+	// ScopeProjects returns the names of the projects whose blueprints use any of the connection's data scopes.
+	ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error)
 }
 
 var (
