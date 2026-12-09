@@ -14,25 +14,14 @@ revert_prs AS (
     AND p.merged_date < @to
     AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
 ),
-events AS (
-  SELECT d.deployment_commit_id, d.finished AS t, 1 AS ord, d.counted, d.result, d.cancelled
-  FROM prod_deployments d
-  UNION ALL
-  SELECT NULL, rv.merged_date, 0, NULL, NULL, NULL
-  FROM revert_prs rv
-),
-with_next_revert AS (
-  SELECT
-    e.*,
-    MIN(CASE WHEN e.ord = 0 THEN e.t END) OVER (ORDER BY e.t, e.ord ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS next_revert
-  FROM events e
-),
 failed_deployments AS (
-  SELECT deployment_commit_id
-  FROM with_next_revert
-  WHERE ord = 1
-    AND ((result = 'FAILURE' AND cancelled = 0)
-      OR (counted = 1 AND next_revert IS NOT NULL AND next_revert <= t + INTERVAL 7 DAY))
+  SELECT d.deployment_commit_id
+  FROM prod_deployments d
+  WHERE (d.result = 'FAILURE' AND d.cancelled = 0)
+    OR (d.counted = 1 AND EXISTS (
+      SELECT 1 FROM revert_prs rv
+      WHERE rv.merged_date > d.finished AND rv.merged_date <= d.finished + INTERVAL 7 DAY
+    ))
 ),
 reverted AS (
   SELECT m.id
