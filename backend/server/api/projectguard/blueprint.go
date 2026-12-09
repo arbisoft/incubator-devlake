@@ -244,7 +244,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 			}
 			added := 0
 			for _, requested := range *body.Connections {
-				connection := Connection{PluginName: requested.PluginName, ConnectionId: requested.ConnectionId}
+				connection := Connection(requested)
 				if connection.PluginName == webhookPlugin && !known[connection] {
 					known[connection] = true
 					added++
