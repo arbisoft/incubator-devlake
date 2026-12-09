@@ -19,13 +19,16 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"sort"
 	"testing"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/stretchr/testify/require"
+	mysqlDriver "gorm.io/driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -92,13 +95,55 @@ func TestMetricRegistryStoredFilters(t *testing.T) {
 }
 
 func TestNewMetricReaderRejectsNil(t *testing.T) {
-	reader, err := NewMetricReader(nil)
+	cases := []struct {
+		name   string
+		reader *gorm.DB
+		logger log.Logger
+		now    func() time.Time
+	}{
+		{"reader", nil, &recordingLogger{}, time.Now},
+		{"logger", &gorm.DB{}, nil, time.Now},
+		{"clock", &gorm.DB{}, &recordingLogger{}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reader, err := NewMetricReader(tc.reader, tc.logger, tc.now)
+			require.Error(t, err)
+			require.Nil(t, reader)
+		})
+	}
+}
+
+// unreachableDB is a pool whose every connection attempt is refused.
+func unreachableDB(t *testing.T) *gorm.DB {
+	pool, err := sql.Open("mysql", "u:p@tcp(127.0.0.1:1)/none")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = pool.Close() })
+	db, err := gorm.Open(mysqlDriver.New(mysqlDriver.Config{Conn: pool, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+	require.NoError(t, err)
+	return db
+}
+
+func TestMetricReaderRunLogsDuration(t *testing.T) {
+	logger := &recordingLogger{}
+	clk := &clock{now: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)}
+	steps := 0
+	now := func() time.Time {
+		steps++
+		if steps > 1 {
+			clk.advance(75 * time.Millisecond)
+		}
+		return clk.Now()
+	}
+	reader, err := NewMetricReader(unreachableDB(t), logger, now)
+	require.NoError(t, err)
+	_, err = reader.Run(context.Background(), Metric{Key: "a", SQL: validMetricSQL}, "alpha", MetricWindow{})
 	require.Error(t, err)
-	require.Nil(t, reader)
+	require.Equal(t, []string{"insights query metric.a project=alpha took=75ms outcome=error"}, logger.recorded())
 }
 
 func TestMetricReaderRunRejectsBlankProject(t *testing.T) {
-	reader, err := NewMetricReader(&gorm.DB{})
+	reader, err := NewMetricReader(&gorm.DB{}, &recordingLogger{}, time.Now)
 	require.NoError(t, err)
 	_, err = reader.Run(context.Background(), Metric{Key: "a", SQL: validMetricSQL}, "  ", MetricWindow{})
 	require.Error(t, err)

@@ -20,13 +20,21 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
+
+// SettingsStore is the part of the settings store the service uses.
+type SettingsStore interface {
+	Get(project string) (StoredSettings, errors.Error)
+	Put(project string, settings ProjectSettings, updatedBy string) errors.Error
+}
 
 type Deps struct {
 	Scope    ProjectScope
@@ -34,6 +42,8 @@ type Deps struct {
 	Registry *Registry
 	Cache    *Cache
 	Now      func() time.Time
+	Settings SettingsStore
+	Logger   log.Logger
 }
 
 type Insights struct {
@@ -42,6 +52,8 @@ type Insights struct {
 	registry *Registry
 	cache    *Cache
 	now      func() time.Time
+	settings SettingsStore
+	logger   log.Logger
 	flights  singleflight.Group
 }
 
@@ -66,12 +78,20 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 	if deps.Now == nil {
 		return nil, errors.Default.New("insights clock is required")
 	}
+	if deps.Settings == nil {
+		return nil, errors.Default.New("insights settings store is required")
+	}
+	if deps.Logger == nil {
+		return nil, errors.Default.New("insights logger is required")
+	}
 	return &Insights{
 		scope:    deps.Scope,
 		reader:   deps.Reader,
 		registry: deps.Registry,
 		cache:    deps.Cache,
 		now:      deps.Now,
+		settings: deps.Settings,
+		logger:   deps.Logger,
 	}, nil
 }
 
@@ -113,7 +133,7 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 	}
 	ch := s.flights.DoChan(args.Key(), func() (interface{}, error) {
 		// detached: one caller leaving must not cancel the run the others wait on
-		resp, err := s.runAndCache(context.Background(), runner, spec, args)
+		resp, err := s.runAndCache(context.Background(), runner, spec, args, len(projects))
 		return flightResult{resp: resp, err: err}, nil
 	})
 	select {
@@ -125,15 +145,88 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 	}
 }
 
-func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs) (Response, errors.Error) {
+func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int) (Response, errors.Error) {
 	start := s.now()
 	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
+	took := s.now().Sub(start)
+	s.logger.Info("insights query %s projects=%d took=%dms outcome=%s", spec.ID, projects, took.Milliseconds(), runOutcome(err))
 	if err != nil {
 		return nil, err
 	}
 	meta := resp.ResultMeta()
-	meta.TookMs = s.now().Sub(start).Milliseconds()
+	meta.TookMs = took.Milliseconds()
 	resp = resp.WithMeta(meta)
 	s.cache.Set(args.Key(), resp, spec.CacheTTL)
 	return resp, nil
+}
+
+func (s *Insights) requireProject(ctx context.Context, caller Caller, project string) errors.Error {
+	allowed, err := s.scope.Allowed(ctx, caller)
+	if err != nil {
+		return err
+	}
+	for _, name := range allowed {
+		if name == project {
+			return nil
+		}
+	}
+	return errors.NotFound.New("project not found")
+}
+
+func (s *Insights) GetProjectSettings(ctx context.Context, caller Caller, project string) (models.ProjectSettingsResponse, errors.Error) {
+	if err := s.requireProject(ctx, caller, project); err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	stored, err := s.settings.Get(project)
+	if err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	return settingsResponse(project, stored), nil
+}
+
+func (s *Insights) PutProjectSettings(ctx context.Context, caller Caller, project string, in ProjectSettings) (models.ProjectSettingsResponse, errors.Error) {
+	if err := s.requireProject(ctx, caller, project); err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	var email string
+	if caller.User != nil {
+		email = strings.ToLower(strings.TrimSpace(caller.User.Email))
+	}
+	if email == "" {
+		return models.ProjectSettingsResponse{}, errors.Forbidden.New("an email is required to change project settings")
+	}
+	settings, err := ValidateProjectSettings(in)
+	if err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	if err := s.settings.Put(project, settings, email); err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	stored, err := s.settings.Get(project)
+	if err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	return settingsResponse(project, stored), nil
+}
+
+func settingsResponse(project string, stored StoredSettings) models.ProjectSettingsResponse {
+	return models.ProjectSettingsResponse{
+		Project:                project,
+		Timezone:               stored.Settings.Timezone,
+		ProductionEnvironments: stored.Settings.ProductionEnvironments,
+		IsDefault:              stored.IsDefault,
+		UpdatedBy:              stored.UpdatedBy,
+		UpdatedAt:              stored.UpdatedAt,
+	}
+}
+
+// runOutcome labels a finished run; Timeout is the kind mapReadError gives a time-limit failure.
+func runOutcome(err errors.Error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case err.GetType() == errors.Timeout:
+		return "timeout"
+	}
+	return "error"
 }

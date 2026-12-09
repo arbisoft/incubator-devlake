@@ -44,7 +44,7 @@ func (w *world) importMetricFixtures() {
 func (w *world) taskData(project string, now time.Time) *tasks.TaskData {
 	registry, err := service.NewMetricRegistry(service.DefaultMetrics()...)
 	require.NoError(w.t, err)
-	runner, err := service.NewMetricReader(w.reader())
+	runner, err := service.NewMetricReader(w.reader(), w.tester.Log, time.Now)
 	require.NoError(w.t, err)
 	store, err := service.NewDailyValueStore(w.tester.Dal)
 	require.NoError(w.t, err)

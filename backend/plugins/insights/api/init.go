@@ -35,6 +35,8 @@ const (
 type insightsService interface {
 	ListProjects(ctx context.Context, caller service.Caller) ([]models.ProjectSummary, errors.Error)
 	RunQuery(ctx context.Context, caller service.Caller, req models.QueryRequest) (service.Response, errors.Error)
+	GetProjectSettings(ctx context.Context, caller service.Caller, project string) (models.ProjectSettingsResponse, errors.Error)
+	PutProjectSettings(ctx context.Context, caller service.Caller, project string, in service.ProjectSettings) (models.ProjectSettingsResponse, errors.Error)
 }
 
 var svc insightsService
@@ -44,12 +46,18 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 	if err != nil {
 		return err
 	}
+	settings, err := service.NewProjectSettingsStore(basicRes.GetDal())
+	if err != nil {
+		return err
+	}
 	built, err := service.NewInsights(service.Deps{
 		Scope:    service.NewMappingScope(basicRes.GetDal()),
 		Reader:   reader,
 		Registry: registry,
 		Cache:    service.NewCache(time.Now, cacheMaxEntries),
 		Now:      time.Now,
+		Settings: settings,
+		Logger:   basicRes.GetLogger(),
 	})
 	if err != nil {
 		return err

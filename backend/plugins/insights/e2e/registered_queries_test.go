@@ -84,7 +84,7 @@ func TestMetricQueryColumns(t *testing.T) {
 	w := newWorld(t)
 	w.importMetricFixtures()
 	reader := w.reader()
-	metricReader, err := service.NewMetricReader(reader)
+	metricReader, err := service.NewMetricReader(reader, w.tester.Log, time.Now)
 	require.NoError(t, err)
 	window := service.MetricWindow{From: fixedNow, To: fixedNow}
 	for _, metric := range service.DefaultMetrics() {

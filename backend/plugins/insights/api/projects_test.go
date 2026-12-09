@@ -43,6 +43,29 @@ type fakeService struct {
 	gotReq      models.QueryRequest
 	queryCaller service.Caller
 	queryCall   int
+
+	settingsResp   models.ProjectSettingsResponse
+	gotProject     string
+	gotSettings    service.ProjectSettings
+	settingsCaller service.Caller
+	settingsCalls  int
+}
+
+func (f *fakeService) GetProjectSettings(ctx context.Context, caller service.Caller, project string) (models.ProjectSettingsResponse, errors.Error) {
+	f.settingsCalls++
+	f.gotCtx = ctx
+	f.settingsCaller = caller
+	f.gotProject = project
+	return f.settingsResp, f.err
+}
+
+func (f *fakeService) PutProjectSettings(ctx context.Context, caller service.Caller, project string, in service.ProjectSettings) (models.ProjectSettingsResponse, errors.Error) {
+	f.settingsCalls++
+	f.gotCtx = ctx
+	f.settingsCaller = caller
+	f.gotProject = project
+	f.gotSettings = in
+	return f.settingsResp, f.err
 }
 
 func (f *fakeService) RunQuery(ctx context.Context, caller service.Caller, req models.QueryRequest) (service.Response, errors.Error) {
