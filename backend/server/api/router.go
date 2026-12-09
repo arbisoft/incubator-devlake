@@ -248,6 +248,7 @@ const projectNameParam = "projectName"
 // gate alone would let Editors call them.
 var adminOnlyPluginRoutes = map[string]bool{
 	"PUT /plugins/org/users.csv":                                  true,
+	"PUT /plugins/org/teams.csv":                                  true,
 	"PUT /plugins/org/user_account_mapping.csv":                   true,
 	"PUT /plugins/org/project_mapping.csv":                        true,
 	"GET /plugins/org/project_mapping.csv":                        true,

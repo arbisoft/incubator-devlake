@@ -397,6 +397,8 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 		{name: "editor writes the project mapping", role: access.RoleEditor, plugin: "org", path: "project_mapping.csv", method: http.MethodPut, target: "/plugins/org/project_mapping.csv", want: http.StatusForbidden},
 		{name: "viewer reads the project mapping", role: access.RoleViewer, plugin: "org", path: "project_mapping.csv", method: http.MethodGet, target: "/plugins/org/project_mapping.csv", want: http.StatusForbidden},
 		{name: "editor writes the users", role: access.RoleEditor, plugin: "org", path: "users.csv", method: http.MethodPut, target: "/plugins/org/users.csv", want: http.StatusForbidden},
+		{name: "editor replaces the teams", role: access.RoleEditor, plugin: "org", path: "teams.csv", method: http.MethodPut, target: "/plugins/org/teams.csv", want: http.StatusForbidden},
+		{name: "admin replaces the teams", role: access.RoleCustomerAdmin, plugin: "org", path: "teams.csv", method: http.MethodPut, target: "/plugins/org/teams.csv", want: http.StatusOK},
 		{name: "admin writes the project mapping", role: access.RoleCustomerAdmin, plugin: "org", path: "project_mapping.csv", method: http.MethodPut, target: "/plugins/org/project_mapping.csv", want: http.StatusOK},
 		{name: "editor relinks an OTel connection", role: access.RoleEditor, plugin: "claude_otel", path: "connections/:connectionId/projects", method: http.MethodPut, target: "/plugins/claude_otel/connections/1/projects", want: http.StatusForbidden},
 		{name: "editor lists every OTel project", role: access.RoleEditor, plugin: "claude_otel", path: "projects", method: http.MethodGet, target: "/plugins/claude_otel/projects", want: http.StatusForbidden},
