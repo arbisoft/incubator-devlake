@@ -481,7 +481,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricDeployFreqPerDay, Axis: models.AxisThroughput, Label: "Deployment frequency", Unit: "deploys/day",
 			Direction: 1, Anchors: [4]float64{1.0, 0.142, 0.033, 0.0055}, Weight: 1.0, WindowDays: 28, MinN: 0, Kind: models.KindWindow,
-			Formula: "Successful production deployments in the window divided by its days; a repeat success of the same commit within an hour counts once.",
+			Formula: "Successful production deployments in the window divided by its days; a repeat success of the same commit within an hour counts once. It is empty when the project has no deployment data at all.",
 			Source:  "cicd_deployment_commits, project_mapping",
 		},
 		{
@@ -507,7 +507,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricChangeFailureRate, Axis: models.AxisStability, Label: "Change failure rate", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.05, 0.10, 0.15, 0.40}, Weight: 1.0, WindowDays: 90, MinN: 5, Kind: models.KindWindow,
-			Formula: "The share of production deployments that failed, were followed by a revert or hotfix within 7 days, or have a linked incident.",
+			Formula: "Every failed production run that was not cancelled counts as a failure, and only a successful re-run of the same commit and environment within an hour is merged into the first. A success followed within 7 days by a revert or hotfix pull request also counts, divided by all production runs; projects with linked incidents count the successes that have one instead.",
 			Source:  "cicd_deployment_commits, pull_requests, project_incident_deployment_relationships, project_mapping",
 		},
 		{
@@ -551,6 +551,103 @@ func windowDefinitions() []Metric {
 			Direction: -1, Anchors: [4]float64{0.02, 0.05, 0.12, 0.25}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
 			Formula: "Issues moved from a done status back to an open one in the window, divided by the issues resolved in it.",
 			Source:  "issue_changelogs, issues, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricCiPassRate, Axis: models.AxisCIHealth, Label: "CI pass rate", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.95, 0.90, 0.80, 0.60}, Weight: 1.0, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The share of pipeline runs finished in the window that succeeded, leaving out cancelled and child runs.",
+			Source:  "cicd_pipelines, project_mapping",
+		},
+		{
+			Key: models.MetricPipelineDurP75Min, Axis: models.AxisCIHealth, Label: "Pipeline duration", Unit: "minutes",
+			Direction: -1, Anchors: [4]float64{10, 20, 45, 90}, Weight: 0.75, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The 75th percentile duration in minutes of the successful pipeline runs finished in the window.",
+			Source:  "cicd_pipelines, project_mapping",
+		},
+		{
+			Key: models.MetricCiQueueP75Min, Axis: models.AxisCIHealth, Label: "CI queue time", Unit: "minutes",
+			Direction: -1, Anchors: [4]float64{1, 5, 15, 45}, Weight: 0.5, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The 75th percentile minutes pipeline runs waited in the queue; empty unless at least half of the runs report a queue time.",
+			Source:  "cicd_pipelines, project_mapping",
+		},
+		{
+			Key: models.MetricCiRerunRate, Axis: models.AxisCIHealth, Label: "CI rerun rate", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.02, 0.07, 0.15, 0.30}, Weight: 0.75, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The share of pipeline and commit pairs finished in the window that ran more than once.",
+			Source:  "cicd_pipelines, cicd_pipeline_commits, project_mapping",
+		},
+		{
+			Key: models.MetricCiCostPerPr, Axis: models.AxisCIHealth, Label: "CI cost per pull request", Unit: "USD",
+			Direction: -1, Anchors: [4]float64{2, 6, 15, 40}, Weight: 0.75, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateAWSOnly},
+			Formula: "The estimated cost of the AWS CodeBuild builds and pipeline actions that started in the window, divided by the pull requests merged in it.",
+			Source:  "_tool_aws_action_executions, _tool_aws_codebuild_builds, pull_requests, project_mapping",
+		},
+		{
+			Key: models.MetricCiBeforeMergeShare, Axis: models.AxisCIHealth, Label: "Green CI before merge", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.99, 0.95, 0.85, 0.60}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The share of pull requests merged in the window whose last commit had a successful pipeline run finished before the merge.",
+			Source:  "pull_requests, cicd_pipelines, cicd_pipeline_commits, project_mapping",
+		},
+		{
+			Key: models.MetricUnreviewedMergeRate, Axis: models.AxisCIHealth, Label: "Unreviewed merge rate", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.01, 0.03, 0.08, 0.20}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The share of pull requests merged in the window that no person other than the author reviewed.",
+			Source:  "pull_requests, pull_request_comments, accounts, project_mapping",
+		},
+		{
+			Key: models.MetricDirectPushShare, Axis: models.AxisCIHealth, Label: "Direct push share", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.01, 0.05, 0.15, 0.35}, Weight: 1.0, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The share of commits authored in the window, by people rather than bots, that are in no pull request and are not a pull request merge commit.",
+			Source:  "commits, repo_commits, pull_requests, pull_request_commits, project_mapping",
+		},
+		{
+			Key: models.MetricRubberStampRate, Axis: models.AxisCIHealth, Label: "Rubber-stamp rate", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.02, 0.08, 0.20, 0.40}, Weight: 0.75, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "Of the pull requests over 300 changed lines merged in the window, the share approved by someone other than the author with no review comments at all.",
+			Source:  "pull_requests, pull_request_comments, accounts, project_mapping",
+		},
+		{
+			Key: models.MetricFlowEfficiencyPct, Axis: models.AxisFlow, Label: "Flow efficiency", Unit: "percent",
+			Direction: 1, Anchors: [4]float64{60, 40, 25, 15}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The average share of a merged pull request's cycle, from first commit to merge, spent coding or under review rather than waiting.",
+			Source:  "pull_requests, project_pr_metrics, pull_request_comments, accounts, project_mapping",
+		},
+		{
+			Key: models.MetricPickupTimeHP50, Axis: models.AxisFlow, Label: "Review pickup time", Unit: "hours",
+			Direction: -1, Anchors: [4]float64{2, 8, 24, 72}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The median hours from a pull request being opened to its first comment from a person other than the author.",
+			Source:  "pull_requests, pull_request_comments, accounts, project_mapping",
+		},
+		{
+			Key: models.MetricWipPerDev, Axis: models.AxisFlow, Label: "Work in progress per developer", Unit: "items",
+			Direction: -1, Anchors: [4]float64{1.5, 3.0, 5.0, 8.0}, Weight: 0.75, MinN: 10, Kind: models.KindRebuilt,
+			Formula: "The issues in progress at the end of the window divided by the people assigned to them.",
+			Source:  "issues, issue_changelogs, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricAgingWipShare, Axis: models.AxisFlow, Label: "Aging work in progress", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.05, 0.15, 0.30, 0.50}, Weight: 1.0, MinN: 10, Kind: models.KindRebuilt,
+			Formula: "The share of issues in progress at the end of the window that are older than 85% of the issues their board resolved in the previous 180 days.",
+			Source:  "issues, issue_changelogs, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricNetFlowRatio, Axis: models.AxisFlow, Label: "Net flow ratio", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.95, 1.05, 1.20, 1.50}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The issues created in the window divided by the issues resolved in it.",
+			Source:  "issues, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricStgToProdLagH, Axis: models.AxisFlow, Label: "Staging to production lag", Unit: "hours",
+			Direction: -1, Anchors: [4]float64{4, 24, 72, 240}, Weight: 0.75, WindowDays: 28, MinN: 5, Kind: models.KindWindow,
+			Formula: "The median hours from a commit's first successful staging deployment to its first successful production deployment in the window.",
+			Source:  "cicd_deployment_commits, project_mapping",
+		},
+		{
+			Key: models.MetricReviewRoundsP50, Axis: models.AxisFlow, Label: "Review rounds", Unit: "count",
+			Direction: -1, Anchors: [4]float64{1.0, 2.0, 3.5, 5.0}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The median review rounds of pull requests merged in the window: one plus the changes-requested reviews from people.",
+			Source:  "pull_requests, pull_request_comments, accounts, project_mapping",
 		},
 	}
 }

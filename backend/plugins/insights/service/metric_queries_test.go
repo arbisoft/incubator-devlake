@@ -65,27 +65,102 @@ func TestDefaultMetricsRegister(t *testing.T) {
 	}
 	sort.Strings(keys)
 	require.Equal(t, []string{
+		string(models.MetricAgingWipShare),
 		string(models.MetricChangeFailureRate),
+		string(models.MetricCiBeforeMergeShare),
+		string(models.MetricCiCostPerPr),
+		string(models.MetricCiPassRate),
+		string(models.MetricCiQueueP75Min),
+		string(models.MetricCiRerunRate),
 		string(models.MetricCriticalVulnOpen),
 		string(models.MetricDeployBatchLocP50),
 		string(models.MetricDeployFreqPerDay),
+		string(models.MetricDirectPushShare),
 		string(models.MetricDuplicationPct),
 		string(models.MetricEscapedDefectRate),
+		string(models.MetricFlowEfficiencyPct),
 		string(models.MetricLeadTimeHP50),
+		string(models.MetricNetFlowRatio),
+		string(models.MetricPickupTimeHP50),
+		string(models.MetricPipelineDurP75Min),
 		string(models.MetricPrSizeLocP50),
 		string(models.MetricRecoveryHP50),
 		string(models.MetricReopenRate),
+		string(models.MetricReviewRoundsP50),
 		string(models.MetricReworkRate),
 		string(models.MetricRollbackRate),
+		string(models.MetricRubberStampRate),
 		string(models.MetricSonarBugDensity),
 		string(models.MetricStaleBranchShare),
+		string(models.MetricStgToProdLagH),
 		string(models.MetricTechDebtRatio),
 		string(models.MetricTestCoveragePct),
+		string(models.MetricUnreviewedMergeRate),
 		string(models.MetricVulnAgeP90Days),
+		string(models.MetricWipPerDev),
 	}, keys)
 	require.Equal(t, 5, stored)
 	require.Len(t, registry.Stored(), 5)
 	require.Equal(t, models.QueryID("metric.test_coverage_pct"), Metric{Key: models.MetricTestCoveragePct}.ID())
+}
+
+func TestDefaultMetricsCIAndFlowDefinitions(t *testing.T) {
+	type def struct {
+		axis      models.Axis
+		unit      string
+		direction int
+		anchors   [4]float64
+		weight    float64
+		window    int
+		minN      int64
+		kind      models.Kind
+		gates     []models.Gate
+	}
+	ci, flow := models.AxisCIHealth, models.AxisFlow
+	want := map[models.MetricKey]def{
+		models.MetricCiPassRate:          {ci, "ratio", 1, [4]float64{0.95, 0.90, 0.80, 0.60}, 1.0, 28, 20, models.KindWindow, nil},
+		models.MetricPipelineDurP75Min:   {ci, "minutes", -1, [4]float64{10, 20, 45, 90}, 0.75, 28, 20, models.KindWindow, nil},
+		models.MetricCiQueueP75Min:       {ci, "minutes", -1, [4]float64{1, 5, 15, 45}, 0.5, 28, 20, models.KindWindow, nil},
+		models.MetricCiRerunRate:         {ci, "ratio", -1, [4]float64{0.02, 0.07, 0.15, 0.30}, 0.75, 28, 20, models.KindWindow, nil},
+		models.MetricCiCostPerPr:         {ci, "USD", -1, [4]float64{2, 6, 15, 40}, 0.75, 28, 10, models.KindWindow, []models.Gate{models.GateAWSOnly}},
+		models.MetricCiBeforeMergeShare:  {ci, "ratio", 1, [4]float64{0.99, 0.95, 0.85, 0.60}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricUnreviewedMergeRate: {ci, "ratio", -1, [4]float64{0.01, 0.03, 0.08, 0.20}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricDirectPushShare:     {ci, "ratio", -1, [4]float64{0.01, 0.05, 0.15, 0.35}, 1.0, 28, 20, models.KindWindow, nil},
+		models.MetricRubberStampRate:     {ci, "ratio", -1, [4]float64{0.02, 0.08, 0.20, 0.40}, 0.75, 28, 10, models.KindWindow, nil},
+		models.MetricFlowEfficiencyPct:   {flow, "percent", 1, [4]float64{60, 40, 25, 15}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricPickupTimeHP50:      {flow, "hours", -1, [4]float64{2, 8, 24, 72}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricWipPerDev:           {flow, "items", -1, [4]float64{1.5, 3.0, 5.0, 8.0}, 0.75, 0, 10, models.KindRebuilt, nil},
+		models.MetricAgingWipShare:       {flow, "ratio", -1, [4]float64{0.05, 0.15, 0.30, 0.50}, 1.0, 0, 10, models.KindRebuilt, nil},
+		models.MetricNetFlowRatio:        {flow, "ratio", -1, [4]float64{0.95, 1.05, 1.20, 1.50}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricStgToProdLagH:       {flow, "hours", -1, [4]float64{4, 24, 72, 240}, 0.75, 28, 5, models.KindWindow, nil},
+		models.MetricReviewRoundsP50:     {flow, "count", -1, [4]float64{1.0, 2.0, 3.5, 5.0}, 1.0, 28, 10, models.KindWindow, nil},
+	}
+	for _, metric := range DefaultMetrics() {
+		w, ok := want[metric.Key]
+		if !ok {
+			continue
+		}
+		got := def{metric.Axis, metric.Unit, metric.Direction, metric.Anchors, metric.Weight, metric.WindowDays, metric.MinN, metric.Kind, metric.Gates}
+		require.Equal(t, w, got, metric.Key)
+		require.NotEmpty(t, metric.Formula, metric.Key)
+		require.NotEmpty(t, metric.Source, metric.Key)
+		require.Empty(t, metric.Extras, metric.Key)
+		delete(want, metric.Key)
+	}
+	require.Empty(t, want)
+}
+
+func TestChangeFailureRateFormulaNamesEveryRule(t *testing.T) {
+	for _, metric := range DefaultMetrics() {
+		if metric.Key != models.MetricChangeFailureRate {
+			continue
+		}
+		for _, phrase := range []string{"cancelled", "within an hour", "revert or hotfix", "7 days"} {
+			require.Contains(t, metric.Formula, phrase)
+		}
+		return
+	}
+	require.FailNow(t, "change_failure_rate is not registered")
 }
 
 func TestDefaultMetricsHaveUniqueIDs(t *testing.T) {

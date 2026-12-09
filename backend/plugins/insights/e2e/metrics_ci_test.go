@@ -1,0 +1,244 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"testing"
+	"time"
+
+	"github.com/apache/incubator-devlake/core/models/domainlayer"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
+)
+
+// awsActionExecution mirrors the AWS plugin's action execution table.
+type awsActionExecution struct {
+	ConnectionId        uint64 `gorm:"primaryKey;type:BIGINT"`
+	ActionExecutionId   string `gorm:"primaryKey;type:varchar(64)"`
+	PipelineArn         string `gorm:"type:varchar(255)"`
+	Provider            string `gorm:"type:varchar(64)"`
+	ExternalExecutionId string `gorm:"type:varchar(255)"`
+	StartTime           *time.Time
+	EstimatedCostUsd    *string `gorm:"type:decimal(20,10)"`
+}
+
+func (awsActionExecution) TableName() string { return "_tool_aws_action_executions" }
+
+// awsCodebuildBuild mirrors the AWS plugin's CodeBuild build table.
+type awsCodebuildBuild struct {
+	ConnectionId     uint64 `gorm:"primaryKey;type:BIGINT"`
+	BuildId          string `gorm:"primaryKey;type:varchar(255)"`
+	StartTime        *time.Time
+	EstimatedCostUsd *string `gorm:"type:decimal(20,10)"`
+}
+
+func (awsCodebuildBuild) TableName() string { return "_tool_aws_codebuild_builds" }
+
+const awsPipelineScope = "aws:AwsPipeline:1:arn:aws:codepipeline:us-east-2:111122223333:pipe"
+
+// flushCiFlowTables empties every table the CI and flow metrics read, keeping the real schema and indexes of the shared ones.
+func (w *world) flushCiFlowTables() {
+	w.flushMetricTables()
+	w.tester.FlushTabler(&code.RepoCommit{})
+	for _, table := range []string{"cicd_pipelines", "cicd_pipeline_commits", "_tool_aws_action_executions", "_tool_aws_codebuild_builds"} {
+		require.NoError(w.t, w.tester.Dal.Exec("DELETE FROM "+table))
+	}
+	w.tester.ImportCsvIntoTabler("./metric_tables/project_mapping.csv", &crossdomain.ProjectMapping{})
+}
+
+func (w *world) importPipelineFixtures() {
+	w.flushCiFlowTables()
+	w.tester.ImportCsvIntoTabler("./metric_tables/cicd_pipelines.csv", &devops.CICDPipeline{})
+	w.tester.ImportCsvIntoTabler("./metric_tables/cicd_pipeline_commits.csv", &devops.CiCDPipelineCommit{})
+}
+
+func mergedPR(id, repo, author, created, merged string, lines int) *code.PullRequest {
+	return &code.PullRequest{
+		DomainEntity: domainlayer.DomainEntity{Id: id}, BaseRepoId: repo, AuthorId: author,
+		CreatedDate: at(created), MergedDate: ptrTime(merged), Additions: lines,
+	}
+}
+
+func prComment(id, pr, account, kind, status, when string) *code.PullRequestComment {
+	return &code.PullRequestComment{
+		DomainEntity: domainlayer.DomainEntity{Id: id}, PullRequestId: pr, AccountId: account, Type: kind, Status: status, CreatedDate: at(when),
+	}
+}
+
+func botAccount() *crossdomain.Account {
+	return &crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: "acct:bot"}, UserName: "ci[bot]"}
+}
+
+func TestCiPassRateAndPipelineDuration(t *testing.T) {
+	w := newWorld(t)
+	w.importPipelineFixtures()
+	// pl1, pl2, pl3, pl5 and pl11 pass and pl4 fails; the cancelled pl6, child pl7, p2's pl8 and pl9 before the window are out
+	requireRow(t, wantRow{value: ptr(5.0 / 6), n: 6, numerator: ptr(5), denominator: ptr(6)}, w.runMetric(models.MetricCiPassRate, "p1", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricCiPassRate, "p2", 28, fixedNow))
+	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricCiPassRate, "p3", 28, fixedNow))
+
+	// successful durations 10, 15, 16.67, 20 and 30 minutes
+	requireRow(t, wantRow{value: ptr(20), n: 5}, w.runMetric(models.MetricPipelineDurP75Min, "p1", 28, fixedNow))
+	requireRow(t, wantRow{}, w.runMetric(models.MetricPipelineDurP75Min, "p3", 28, fixedNow))
+}
+
+func TestCiQueueP75NeedsHalfTheRunsReporting(t *testing.T) {
+	w := newWorld(t)
+	w.importPipelineFixtures()
+	// 4 of the 7 runs report a queue of 1, 2, 3 and 4 minutes
+	requireRow(t, wantRow{value: ptr(3), n: 4}, w.runMetric(models.MetricCiQueueP75Min, "p1", 28, fixedNow))
+
+	// two more runs without a queue time leave 4 of 9 reporting
+	for _, id := range []string{"pl12", "pl13"} {
+		w.create(&devops.CICDPipeline{
+			DomainEntity: domainlayer.DomainEntity{Id: id}, Name: "build", Result: "SUCCESS", CicdScopeId: "scope-1",
+			TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at("2026-12-06 09:00"), FinishedDate: ptrTime("2026-12-06 10:00")},
+		})
+	}
+	requireRow(t, wantRow{n: 4}, w.runMetric(models.MetricCiQueueP75Min, "p1", 28, fixedNow))
+}
+
+func TestCiRerunRate(t *testing.T) {
+	w := newWorld(t)
+	w.importPipelineFixtures()
+	// six name and commit groups; pl2 and pl3 are two runs of build on sha-2
+	requireRow(t, wantRow{value: ptr(1.0 / 6), n: 6, numerator: ptr(1), denominator: ptr(6)}, w.runMetric(models.MetricCiRerunRate, "p1", 28, fixedNow))
+	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricCiRerunRate, "p3", 28, fixedNow))
+}
+
+func TestCiBeforeMergeShare(t *testing.T) {
+	w := newWorld(t)
+	w.importPipelineFixtures()
+	pr := func(id, sha, merged string) *code.PullRequest {
+		row := mergedPR(id, "repo-1", "acct:1", "2026-11-20 00:00", merged, 10)
+		row.HeadCommitSha = sha
+		return row
+	}
+	other := pr("pr-e", "sha-1", "2026-12-06 12:00")
+	other.BaseRepoId = "repo-2"
+	w.create(
+		pr("pr-a", "sha-1", "2026-12-06 12:00"),
+		pr("pr-b", "sha-2", "2026-12-02 12:00"),
+		// its only green run finished on 7 December, after the merge
+		pr("pr-c", "sha-5", "2026-12-06 12:00"),
+		// no run at all
+		pr("pr-d", "sha-6", "2026-12-05 12:00"),
+		other,
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricCiBeforeMergeShare, "p1", 28, fixedNow))
+}
+
+func TestUnreviewedMergeRate(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		botAccount(),
+		mergedPR("u1", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("u2", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("u3", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("u4", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("u5", "repo-2", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		// the author's own review, a bot by name and a bot by id each leave a pull request unreviewed
+		prComment("r1", "u1", "acct:1", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		prComment("r2", "u2", "acct:bot", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		prComment("r3", "u3", "github:GithubAccount:1:0", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		// a GitLab approval from another person counts
+		prComment("r4", "u4", "gitlab:GitlabAccount:1:77", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0.75), n: 4, numerator: ptr(3), denominator: ptr(4)}, w.runMetric(models.MetricUnreviewedMergeRate, "p1", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricUnreviewedMergeRate, "p2", 28, fixedNow))
+}
+
+func TestDirectPushShare(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	commit := func(sha, repo, author, when string) []interface{} {
+		return []interface{}{
+			&code.Commit{Sha: sha, AuthorName: author, AuthorEmail: author + "@example.test", AuthoredDate: at(when), CommittedDate: at(when)},
+			&code.RepoCommit{RepoId: repo, CommitSha: sha},
+		}
+	}
+	rows := []interface{}{
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "dp1"}, BaseRepoId: "repo-1", CreatedDate: at("2026-12-01 00:00"), MergedDate: ptrTime("2026-12-05 00:00"), MergeCommitSha: "c4"},
+		&code.PullRequestCommit{PullRequestId: "dp1", CommitSha: "c3", CommitAuthoredDate: at("2026-12-04 10:00")},
+	}
+	for _, c := range [][]interface{}{
+		commit("c1", "repo-1", "dev", "2026-12-02 10:00"),
+		commit("c2", "repo-1", "dev", "2026-12-03 10:00"),
+		// in a pull request, a pull request merge commit and a bot
+		commit("c3", "repo-1", "dev", "2026-12-04 10:00"),
+		commit("c4", "repo-1", "dev", "2026-12-05 00:00"),
+		commit("c5", "repo-1", "dependabot[bot]", "2026-12-04 11:00"),
+		// another project's, and one before the window
+		commit("c6", "repo-2", "dev", "2026-12-04 10:00"),
+		commit("c7", "repo-1", "dev", "2026-10-01 10:00"),
+	} {
+		rows = append(rows, c...)
+	}
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricDirectPushShare, "p1", 28, fixedNow))
+}
+
+func TestRubberStampRate(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		botAccount(),
+		mergedPR("s1", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 400),
+		mergedPR("s2", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 400),
+		mergedPR("s3", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 100),
+		// s1 is approved with no comments; a bot's diff comment and a bot's commented review don't count
+		prComment("c1", "s1", "acct:2", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		prComment("c2", "s1", "acct:bot", "DIFF", "", "2026-12-01 10:00"),
+		prComment("c6", "s1", "acct:bot", "REVIEW", "COMMENTED", "2026-12-01 10:00"),
+		// s2 has the same approval and one human diff comment
+		prComment("c3", "s2", "acct:2", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		prComment("c4", "s2", "acct:3", "DIFF", "", "2026-12-01 10:00"),
+		prComment("c5", "s3", "acct:2", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricRubberStampRate, "p1", 28, fixedNow))
+	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricRubberStampRate, "p2", 28, fixedNow))
+}
+
+func TestCiCostPerPr(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		mergedPR("m1", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("m2", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-03 00:00", 10),
+	)
+	// no AWS rows: no value, but the pull requests still count
+	requireRow(t, wantRow{n: 2}, w.runMetric(models.MetricCiCostPerPr, "p1", 28, fixedNow))
+
+	cost := func(v string) *string { return &v }
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p1", Table: "cicd_scopes", RowId: awsPipelineScope},
+		// an action that ran a build, an action of another provider, and one before the window
+		&awsActionExecution{ConnectionId: 1, ActionExecutionId: "ae1", PipelineArn: "arn:aws:codepipeline:us-east-2:111122223333:pipe", Provider: "CodeBuild", ExternalExecutionId: "build-1", StartTime: ptrTime("2026-12-02 10:00"), EstimatedCostUsd: cost("0.5")},
+		&awsActionExecution{ConnectionId: 1, ActionExecutionId: "ae2", PipelineArn: "arn:aws:codepipeline:us-east-2:111122223333:pipe", Provider: "CodeCommit", StartTime: ptrTime("2026-12-03 10:00"), EstimatedCostUsd: cost("0.25")},
+		&awsActionExecution{ConnectionId: 1, ActionExecutionId: "ae3", PipelineArn: "arn:aws:codepipeline:us-east-2:111122223333:pipe", Provider: "CodeBuild", ExternalExecutionId: "build-0", StartTime: ptrTime("2026-10-01 10:00"), EstimatedCostUsd: cost("5")},
+		// the linked build, a build before the window and a build no pipeline of the project ran
+		&awsCodebuildBuild{ConnectionId: 1, BuildId: "build-1", StartTime: ptrTime("2026-12-02 10:00"), EstimatedCostUsd: cost("1")},
+		&awsCodebuildBuild{ConnectionId: 1, BuildId: "build-0", StartTime: ptrTime("2026-10-01 10:00"), EstimatedCostUsd: cost("7")},
+		&awsCodebuildBuild{ConnectionId: 1, BuildId: "build-x", StartTime: ptrTime("2026-12-02 10:00"), EstimatedCostUsd: cost("100")},
+	)
+	requireRow(t, wantRow{value: ptr(0.875), n: 2}, w.runMetric(models.MetricCiCostPerPr, "p1", 28, fixedNow))
+}

@@ -38,6 +38,24 @@ const (
 	MetricCriticalVulnOpen  MetricKey = "critical_vuln_open"
 	MetricVulnAgeP90Days    MetricKey = "vuln_age_p90_days"
 	MetricReopenRate        MetricKey = "reopen_rate"
+
+	MetricCiPassRate          MetricKey = "ci_pass_rate"
+	MetricPipelineDurP75Min   MetricKey = "pipeline_dur_p75_min"
+	MetricCiQueueP75Min       MetricKey = "ci_queue_p75_min"
+	MetricCiRerunRate         MetricKey = "ci_rerun_rate"
+	MetricCiCostPerPr         MetricKey = "ci_cost_per_pr"
+	MetricCiBeforeMergeShare  MetricKey = "ci_before_merge_share"
+	MetricUnreviewedMergeRate MetricKey = "unreviewed_merge_rate"
+	MetricDirectPushShare     MetricKey = "direct_push_share"
+	MetricRubberStampRate     MetricKey = "rubber_stamp_rate"
+
+	MetricFlowEfficiencyPct MetricKey = "flow_efficiency_pct"
+	MetricPickupTimeHP50    MetricKey = "pickup_time_h_p50"
+	MetricWipPerDev         MetricKey = "wip_per_dev"
+	MetricAgingWipShare     MetricKey = "aging_wip_share"
+	MetricNetFlowRatio      MetricKey = "net_flow_ratio"
+	MetricStgToProdLagH     MetricKey = "stg_to_prod_lag_h"
+	MetricReviewRoundsP50   MetricKey = "review_rounds_p50"
 )
 
 // Axis groups metrics on the health scorecard.
