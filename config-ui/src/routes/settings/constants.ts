@@ -214,6 +214,7 @@ export const COPY = {
       submit: 'Create',
       disabledReason: 'Enter a valid username.',
       name: { label: 'Name' },
+      emailHelp: 'Gives the person their projects. Required for editors and viewers.',
       role: { label: 'Role' },
       note: 'DevLake generates a temporary password. The person must change it after their first sign-in.',
     },

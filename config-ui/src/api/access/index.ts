@@ -145,6 +145,8 @@ export const createLocalUser = (data: {
   loginName: string;
   displayName: string;
   role: AccessRole;
+  /** Gives an editor or a viewer their projects. Optional for an administrator. */
+  email: string;
 }): Promise<LocalCredentialResponse> => request(`${basePath}/local-users`, { method: 'POST', data });
 export const addLocalCredential = (id: ID, data: { loginName: string }): Promise<LocalCredentialResponse> =>
   request(`${basePath}/users/${id}/local-credential`, { method: 'POST', data });

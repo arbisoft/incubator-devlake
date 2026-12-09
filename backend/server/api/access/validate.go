@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+
+	"github.com/apache/incubator-devlake/core/errors"
 )
 
 const invitationSubjectPrefix = "email:"
@@ -55,6 +57,22 @@ func emailDomain(email string) (string, bool) {
 		return "", false
 	}
 	return domain, true
+}
+
+// localUserEmail returns the normalized email of a new local user. An editor or a viewer needs one, because their
+// projects are matched by email. An admin may have none, but an email they give must be valid.
+func localUserEmail(role, raw string) (string, errors.Error) {
+	email := normalizeEmail(raw)
+	if email == "" {
+		if role == RoleCustomerAdmin {
+			return "", nil
+		}
+		return "", errors.BadInput.New("Editors and viewers need an email, which gives them their projects.", errors.WithData(ErrCodeInvalidUser))
+	}
+	if _, ok := emailDomain(email); !ok {
+		return "", errors.BadInput.New("provide a valid email", errors.WithData(ErrCodeInvalidUser))
+	}
+	return email, nil
 }
 
 func domainAuditDetail(domain string) string { return fmt.Sprintf("domain=%s", domain) }

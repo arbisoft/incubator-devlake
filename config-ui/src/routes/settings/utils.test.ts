@@ -39,6 +39,7 @@ import {
   formFromOIDCProvider,
   getCreateDomainError,
   getCreateUserError,
+  getCreateLocalUserError,
   getLocalCredentialError,
   getOIDCProviderError,
   getOIDCProviderStatus,
@@ -182,6 +183,14 @@ describe('routes/settings/utils', () => {
 
     expect(getLocalCredentialError(duplicate)).toBe('This username already has a DevLake local password.');
     expect(getLocalCredentialError(invalid)).toBe('Enter a valid username, then try again.');
+  });
+
+  it('maps create-local-user errors with username and email copy', () => {
+    const duplicate = createAxiosError(HttpStatusCode.BadRequest, { code: ACCESS_ERROR_CODE.DUPLICATE_USER });
+    const invalid = createAxiosError(HttpStatusCode.BadRequest, { code: ACCESS_ERROR_CODE.INVALID_USER });
+
+    expect(getCreateLocalUserError(duplicate)).toBe('This username or email already has a DevLake entry.');
+    expect(getCreateLocalUserError(invalid)).toBe('Enter a valid username and email, then try again.');
   });
 
   it('maps create-domain error codes to safe UI copy', () => {

@@ -392,6 +392,8 @@ type CreateLocalUserInput struct {
 	LoginName   string `json:"loginName"`
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
+	// Email gives an editor or a viewer their projects, which are matched by email. An admin may leave it out.
+	Email string `json:"email"`
 }
 
 type LocalCredentialInput struct {

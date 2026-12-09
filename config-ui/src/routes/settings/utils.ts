@@ -19,6 +19,7 @@
 import axios, { HttpStatusCode } from 'axios';
 
 import {
+  ACCESS_ERROR_CODE,
   ACCESS_STATUS,
   GRAFANA_PROVIDER_KIND,
   OIDC_PROVIDER_SYNC_STATUS,
@@ -94,6 +95,16 @@ export const getCreateUserError = (error: unknown) => {
 
 export const getLocalCredentialError = (error: unknown) =>
   mapAccessError(error, BAD_REQUEST_OR_NOT_FOUND, LOCAL_CREDENTIAL_ERROR_MAP, ACCESS_ERROR.REQUEST_FAILED);
+
+// A local user is created with a username and an email, so a refusal can be about either.
+const CREATE_LOCAL_USER_ERROR_MAP: Record<string, string> = {
+  ...LOCAL_CREDENTIAL_ERROR_MAP,
+  [ACCESS_ERROR_CODE.DUPLICATE_USER]: 'This username or email already has a DevLake entry.',
+  [ACCESS_ERROR_CODE.INVALID_USER]: 'Enter a valid username and email, then try again.',
+};
+
+export const getCreateLocalUserError = (error: unknown) =>
+  mapAccessError(error, BAD_REQUEST_OR_NOT_FOUND, CREATE_LOCAL_USER_ERROR_MAP, ACCESS_ERROR.REQUEST_FAILED);
 
 export const getUpdateAccessError = (error: unknown) => {
   const mapped = mapAccessError(error, BAD_REQUEST_OR_NOT_FOUND, UPDATE_ACCESS_ERROR_MAP, '');

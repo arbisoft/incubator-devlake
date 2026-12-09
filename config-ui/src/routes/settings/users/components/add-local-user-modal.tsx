@@ -24,16 +24,23 @@ import { operator } from '@/utils';
 
 import { AccessFormModal, LoginNameField, TextField } from '../../components';
 import { COPY } from '../../constants';
-import { getLocalCredentialError, isValidLocalLoginName } from '../../utils';
+import { getCreateLocalUserError, isValidEmail, isValidLocalLoginName } from '../../utils';
 
 import type { AddLocalUserModalProps } from './types';
 
-const INITIAL_FORM: { loginName: string; displayName: string; role: AccessRole } = {
+const INITIAL_FORM: { loginName: string; displayName: string; email: string; role: AccessRole } = {
   loginName: '',
   displayName: '',
+  email: '',
   role: ACCESS_ROLE.EDITOR,
 };
 const copy = COPY.modals.addLocalUser;
+const addUserCopy = COPY.modals.addUser;
+
+// An editor or a viewer gets their projects through their email, so it is required for them. An administrator may
+// leave it out, but an email they give must be valid.
+const isValidLocalUserEmail = (email: string, role: AccessRole) =>
+  email.trim().length === 0 ? role === ACCESS_ROLE.CUSTOMER_ADMIN : isValidEmail(email);
 
 export const AddLocalUserModal = ({ open, onClose, onCreated }: AddLocalUserModalProps) => (
   <AccessFormModal
@@ -43,20 +50,35 @@ export const AddLocalUserModal = ({ open, onClose, onCreated }: AddLocalUserModa
     icon={<UserAddOutlined aria-hidden />}
     initial={INITIAL_FORM}
     required={['loginName']}
-    isValid={({ loginName }) => isValidLocalLoginName(loginName)}
-    submit={async ({ loginName, displayName, role }, setSaving) => {
+    isValid={({ loginName, email, role }) => isValidLocalLoginName(loginName) && isValidLocalUserEmail(email, role)}
+    submit={async ({ loginName, displayName, email, role }, setSaving) => {
       const [success, response] = await operator(
-        () => API.access.createLocalUser({ loginName: loginName.trim(), displayName: displayName.trim(), role }),
-        { setOperating: setSaving, formatReason: getLocalCredentialError },
+        () =>
+          API.access.createLocalUser({
+            loginName: loginName.trim(),
+            displayName: displayName.trim(),
+            email: email.trim().toLowerCase(),
+            role,
+          }),
+        { setOperating: setSaving, formatReason: getCreateLocalUserError },
       );
       if (success && response) onCreated(response);
       return Boolean(success && response);
     }}
   >
-    {({ loginName, displayName }, setField) => (
+    {({ loginName, displayName, email, role }, setField) => (
       <>
         <LoginNameField value={loginName} onChange={(value) => setField('loginName', value)} />
         <TextField label={copy.name.label} value={displayName} onChange={(value) => setField('displayName', value)} />
+        <TextField
+          label={addUserCopy.email.label}
+          description={copy.emailHelp}
+          placeholder={addUserCopy.email.placeholder}
+          value={email}
+          error={email.trim().length > 0 && !isValidEmail(email) ? addUserCopy.invalidEmail : undefined}
+          required={role !== ACCESS_ROLE.CUSTOMER_ADMIN}
+          onChange={(value) => setField('email', value)}
+        />
       </>
     )}
   </AccessFormModal>
