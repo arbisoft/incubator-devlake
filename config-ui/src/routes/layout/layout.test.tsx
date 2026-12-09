@@ -20,6 +20,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useRouteError } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ACCESS_ROLE } from '@/api/access';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { COPY } from './constants';
@@ -47,6 +48,10 @@ vi.mock('@/hooks', async (importOriginal) => ({
   useAppSelector: (selector: () => unknown) => selector(),
 }));
 
+vi.mock('@/routes/onboard/components', () => ({ OnboardCard: () => <div data-testid="onboard-card" /> }));
+
+vi.mock('@/routes/otel/attention', () => ({ OtelAttention: () => null }));
+
 const RouteErrorProbe = () => {
   const error = useRouteError();
   return <div data-testid="route-error">{error instanceof Error ? `Error: ${error.message}` : 'Not an Error'}</div>;
@@ -54,14 +59,14 @@ const RouteErrorProbe = () => {
 
 let activeRouter: ReturnType<typeof createMemoryRouter> | undefined;
 
-const renderLayout = () => {
+const renderLayout = (access: { role: string } | null = null) => {
   const router = createMemoryRouter(
     [
       {
         path: '/',
         loader: () => {
           mocks.loaderCalls += 1;
-          return { version: 'test', plugins: [`plugin-${mocks.loaderCalls}`], user: null, access: null };
+          return { version: 'test', plugins: [`plugin-${mocks.loaderCalls}`], user: null, access };
         },
         element: <Layout />,
         errorElement: <RouteErrorProbe />,
@@ -113,4 +118,16 @@ describe('Layout initialization state', () => {
       expect(screen.queryByText('service detail')).toBeNull();
     },
   );
+
+  it.each([
+    { role: ACCESS_ROLE.CUSTOMER_ADMIN, shown: true },
+    { role: ACCESS_ROLE.EDITOR, shown: false },
+    { role: ACCESS_ROLE.VIEWER, shown: false },
+  ])('shows the onboarding card to a $role: $shown', async ({ role, shown }) => {
+    mocks.status = 'ready';
+    renderLayout({ role });
+
+    expect(await screen.findByText('Layout child')).toBeTruthy();
+    expect(screen.queryByTestId('onboard-card') !== null).toBe(shown);
+  });
 });

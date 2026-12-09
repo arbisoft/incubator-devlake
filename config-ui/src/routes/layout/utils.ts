@@ -17,6 +17,7 @@
  */
 
 import type { AccessCurrent } from '@/api/access';
+import { getAccessPermissions } from '@/hooks';
 import { ROLE_OPTIONS } from '@/routes/settings/constants';
 
 import { COPY } from './constants';
@@ -32,3 +33,7 @@ export const getAccountLabels = (user: LayoutUser | null, access: AccessCurrent 
 };
 
 export const parseEnvPlugins = (raw: string | undefined): string[] => (raw ?? '').split(',').filter(Boolean);
+
+// Saving the onboarding progress is for administrators, so only they are sent to the wizard.
+export const shouldOnboard = (onboard: unknown, access: AccessCurrent | null) =>
+  !onboard && getAccessPermissions(access).isAdmin;

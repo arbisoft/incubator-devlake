@@ -23,7 +23,7 @@ import { ROLE_OPTIONS } from '@/routes/settings/constants';
 
 import { COPY } from './constants';
 import type { LayoutUser } from './types';
-import { getAccountLabels, parseEnvPlugins } from './utils';
+import { getAccountLabels, parseEnvPlugins, shouldOnboard } from './utils';
 
 const USER: LayoutUser = {
   authenticated: true,
@@ -68,5 +68,22 @@ describe('parseEnvPlugins', () => {
 
   it('splits on commas and drops empty entries', () => {
     expect(parseEnvPlugins('github,,jira')).toEqual(['github', 'jira']);
+  });
+});
+
+describe('shouldOnboard', () => {
+  it('sends an administrator to onboarding while it is unfinished', () => {
+    expect(shouldOnboard(undefined, { role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(true);
+    expect(shouldOnboard(null, { role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(true);
+  });
+
+  it('does not send an editor, a viewer or someone with no access role, who cannot save it', () => {
+    expect(shouldOnboard(undefined, { role: ACCESS_ROLE.EDITOR })).toBe(false);
+    expect(shouldOnboard(undefined, { role: ACCESS_ROLE.VIEWER })).toBe(false);
+    expect(shouldOnboard(undefined, null)).toBe(false);
+  });
+
+  it('does not send anyone once onboarding is done', () => {
+    expect(shouldOnboard({ done: true }, { role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(false);
   });
 });

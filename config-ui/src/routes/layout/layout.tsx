@@ -123,7 +123,7 @@ export const Layout = () => {
       banner={
         <>
           <OtelAttention />
-          <OnboardCard />
+          {permissions.isAdmin && <OnboardCard />}
         </>
       }
     >
