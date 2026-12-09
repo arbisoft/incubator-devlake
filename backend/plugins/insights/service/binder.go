@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
 )
 
 const keySeparator = "\x00"
@@ -55,8 +56,8 @@ func Bind(spec Spec, params map[string]string, projects []string) (BoundArgs, er
 		return BoundArgs{}, errors.BadInput.New(fmt.Sprintf("unknown parameter %q", unknown[0]))
 	}
 
-	named := make([]interface{}, 0, len(spec.Params)+1)
-	keyParts := make([]string, 0, len(spec.Params))
+	values := make(map[string]interface{}, len(spec.Params))
+	canonicals := make(map[string]string, len(spec.Params))
 	for _, param := range spec.Params {
 		raw := params[param.Name]
 		if raw == "" {
@@ -66,8 +67,20 @@ func Bind(spec Spec, params map[string]string, projects []string) (BoundArgs, er
 		if err != nil {
 			return BoundArgs{}, err
 		}
-		named = append(named, sql.Named(param.Name, value))
-		keyParts = append(keyParts, param.Name+"="+canonical)
+		values[param.Name] = value
+		canonicals[param.Name] = canonical
+	}
+	if spec.Range != nil {
+		if err := snapRange(spec.Range, values, canonicals); err != nil {
+			return BoundArgs{}, err
+		}
+	}
+
+	named := make([]interface{}, 0, len(spec.Params)+1)
+	keyParts := make([]string, 0, len(spec.Params))
+	for _, param := range spec.Params {
+		named = append(named, sql.Named(param.Name, values[param.Name]))
+		keyParts = append(keyParts, param.Name+"="+canonicals[param.Name])
 	}
 	sort.Strings(keyParts)
 
@@ -78,6 +91,42 @@ func Bind(spec Spec, params map[string]string, projects []string) (BoundArgs, er
 	parts := append([]string{string(spec.ID)}, keyParts...)
 	parts = append(parts, sortedProjects...)
 	return BoundArgs{named: named, key: strings.Join(parts, keySeparator)}, nil
+}
+
+// snapRange validates the requested range, then widens it to whole buckets.
+func snapRange(rule *RangeRule, values map[string]interface{}, canonicals map[string]string) errors.Error {
+	from, to := values[rule.From].(time.Time), values[rule.To].(time.Time)
+	if !from.Before(to) {
+		return errors.BadInput.New(fmt.Sprintf("parameter %q must be before %q", rule.From, rule.To))
+	}
+	if to.Sub(from) > rule.MaxSpan {
+		return errors.BadInput.New(fmt.Sprintf("the time range must be at most %d days", int64(rule.MaxSpan/(24*time.Hour))))
+	}
+	bucket := models.Bucket(values[rule.Bucket].(string))
+	from, to = bucketStart(from, bucket), bucketEnd(to, bucket)
+	values[rule.From], canonicals[rule.From] = from, from.Format(time.RFC3339)
+	values[rule.To], canonicals[rule.To] = to, to.Format(time.RFC3339)
+	return nil
+}
+
+func bucketStart(t time.Time, bucket models.Bucket) time.Time {
+	t = t.UTC()
+	if bucket == models.BucketMonth {
+		return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
+	}
+	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+}
+
+func bucketEnd(t time.Time, bucket models.Bucket) time.Time {
+	start := bucketStart(t, bucket)
+	if start.Equal(t) {
+		return start
+	}
+	if bucket == models.BucketMonth {
+		return start.AddDate(0, 1, 0)
+	}
+	return start.AddDate(0, 0, 7)
 }
 
 func bindValue(param Param, raw string) (interface{}, string, errors.Error) {

@@ -67,6 +67,12 @@ const paramTerminators = " ,)\"'`\r\n;"
 
 var namedParamPattern = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*)`)
 
+// RangeRule snaps a time range to whole buckets and caps its span.
+type RangeRule struct {
+	From, To, Bucket string
+	MaxSpan          time.Duration
+}
+
 type Spec struct {
 	ID       models.QueryID
 	SQL      string
@@ -74,6 +80,7 @@ type Spec struct {
 	CacheTTL time.Duration // 0 = not cached
 	MaxRows  int
 	Timeout  time.Duration // 0 = defaultTimeout
+	Range    *RangeRule
 }
 
 type Response interface {
@@ -189,7 +196,37 @@ func validateSpec(spec Spec) string {
 	if spec.Timeout > 0 && spec.Timeout < time.Second {
 		return "timeout must be 0 (default) or at least 1s"
 	}
+	if spec.Range != nil {
+		if reason := validateRange(spec.Range, spec.Params); reason != "" {
+			return reason
+		}
+	}
 	return validateSQL(spec.SQL, spec.Params)
+}
+
+func validateRange(rule *RangeRule, params []Param) string {
+	byName := make(map[string]Param, len(params))
+	for _, param := range params {
+		byName[param.Name] = param
+	}
+	for _, name := range []string{rule.From, rule.To} {
+		if param, ok := byName[name]; !ok || param.Kind != ParamTime {
+			return fmt.Sprintf("range parameter %s must be a declared time parameter", name)
+		}
+	}
+	bucket, ok := byName[rule.Bucket]
+	if !ok || bucket.Kind != ParamEnum {
+		return fmt.Sprintf("range bucket %s must be a declared enum parameter", rule.Bucket)
+	}
+	for _, value := range bucket.Allowed {
+		if value != string(models.BucketWeek) && value != string(models.BucketMonth) {
+			return fmt.Sprintf("range bucket %s allows %q; only week and month are supported", rule.Bucket, value)
+		}
+	}
+	if rule.MaxSpan <= 0 {
+		return "range max span must be positive"
+	}
+	return ""
 }
 
 func validateSQL(sqlText string, params []Param) string {

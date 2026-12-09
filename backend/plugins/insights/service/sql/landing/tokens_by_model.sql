@@ -17,13 +17,13 @@ prompts AS (
   SELECT
     p.started_at,
     COALESCE(p.models_used, '') AS models_used,
-    p.input_tokens,
-    p.output_tokens,
-    p.cache_read_tokens,
-    p.cache_creation_tokens,
+    COALESCE(p.input_tokens, 0) AS input_tokens,
+    COALESCE(p.output_tokens, 0) AS output_tokens,
+    COALESCE(p.cache_read_tokens, 0) AS cache_read_tokens,
+    COALESCE(p.cache_creation_tokens, 0) AS cache_creation_tokens,
     p.estimated_cost_usd,
     p.source_connection_id,
-    LOWER(TRIM(TRAILING '.git' FROM TRIM(TRAILING '/' FROM COALESCE(p.repository_url, '')))) AS repo_url
+    p.repository_url AS repo_url
   FROM ai_prompts p
   WHERE p.started_at >= @from AND p.started_at < @to
 )

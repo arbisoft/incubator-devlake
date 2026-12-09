@@ -33,6 +33,13 @@ func validSpec() Spec {
 	return Spec{ID: "test.valid", SQL: "SELECT 1 AS n WHERE 1 IN @projects", MaxRows: 5}
 }
 
+func rangeMutate(fn func(s *Spec)) Spec {
+	s := rangeSpec()
+	s.Params = append([]Param{}, s.Params...)
+	fn(&s)
+	return s
+}
+
 func TestNewRegistryRejects(t *testing.T) {
 	mutate := func(fn func(s *Spec)) Spec {
 		s := validSpec()
@@ -69,6 +76,13 @@ func TestNewRegistryRejects(t *testing.T) {
 		{"empty id", []Spec{mutate(func(s *Spec) { s.ID = "" })}},
 		{"negative timeout", []Spec{mutate(func(s *Spec) { s.Timeout = -1 })}},
 		{"timeout below one second", []Spec{mutate(func(s *Spec) { s.Timeout = 500 * time.Millisecond })}},
+		{"range names an undeclared param", []Spec{rangeMutate(func(s *Spec) { s.Range.From = "nope" })}},
+		{"range names a non-time param", []Spec{rangeMutate(func(s *Spec) { s.Range.To = "bucket" })}},
+		{"range bucket is not an enum", []Spec{rangeMutate(func(s *Spec) { s.Range.Bucket = "from" })}},
+		{"range bucket allows other values", []Spec{rangeMutate(func(s *Spec) {
+			s.Params[2] = EnumParam("bucket", "week", "day")
+		})}},
+		{"range without a max span", []Spec{rangeMutate(func(s *Spec) { s.Range.MaxSpan = 0 })}},
 		{"negative ttl", []Spec{mutate(func(s *Spec) { s.CacheTTL = -1 })}},
 		{"enum without values", []Spec{mutate(func(s *Spec) {
 			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @e = 1"
@@ -104,6 +118,11 @@ func TestNewRegistryAccepts(t *testing.T) {
 	runner, ok := registry.Get("test.valid")
 	require.True(t, ok)
 	require.Equal(t, models.QueryID("test.valid"), runner.Spec().ID)
+}
+
+func TestNewRegistryAcceptsRange(t *testing.T) {
+	_, err := NewRegistry(DefineQuery[stubRow](rangeSpec()))
+	require.NoError(t, err)
 }
 
 func TestNewRegistryAcceptsTimeouts(t *testing.T) {

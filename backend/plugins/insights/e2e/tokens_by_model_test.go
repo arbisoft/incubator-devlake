@@ -90,7 +90,7 @@ func (w *world) seedTokenFixture() {
 		require.NoError(w.t, w.tester.Dal.Create(&otelConnectionProject{ID: uint64(i + 1), ConnectionId: c.conn, ProjectName: c.project}))
 	}
 	prompts := []seedPrompt{
-		{"2026-11-02 10:00:00", opus, "https://github.com/ACME/api.git", 2, 100},
+		{"2026-11-02 10:00:00", opus, "https://github.com/acme/api", 2, 100},
 		{"2026-11-03 10:00:00", opus, "https://github.com/acme/shared", 2, 10},
 		{"2026-11-04 10:00:00", "claude-haiku-5-5,claude-opus-5-5", "", 1, 20},
 		{"2026-11-05 10:00:00", sonnet, "", 2, 40},
@@ -160,16 +160,18 @@ func TestTokensByModel(t *testing.T) {
 	cases := []struct {
 		name     string
 		projects []string
+		from     string
 		to       string
 		bucket   models.Bucket
 		want     []tokenSlice
 	}{
-		{"alpha", []string{"Alpha"}, "2026-11-16", models.BucketWeek, alphaWeek},
-		{"alpha and beta count the shared repo once", []string{"Alpha", "Beta"}, "2026-11-16", models.BucketWeek, alphaWeek},
-		{"beta", []string{"Beta"}, "2026-11-16", models.BucketWeek, []tokenSlice{{"2026-11-02", opus, 10, 1}}},
-		{"gamma", []string{"Gamma"}, "2026-11-16", models.BucketWeek, []tokenSlice{gammaWeek}},
-		{"all projects", nil, "2026-11-16", models.BucketWeek, append(append([]tokenSlice{}, alphaWeek...), gammaWeek)},
-		{"month bucket", []string{"Alpha"}, "2026-12-02", models.BucketMonth, []tokenSlice{
+		{"alpha", []string{"Alpha"}, "", "2026-11-16", models.BucketWeek, alphaWeek},
+		{"alpha and beta count the shared repo once", []string{"Alpha", "Beta"}, "", "2026-11-16", models.BucketWeek, alphaWeek},
+		{"beta", []string{"Beta"}, "", "2026-11-16", models.BucketWeek, []tokenSlice{{"2026-11-02", opus, 10, 1}}},
+		{"gamma", []string{"Gamma"}, "", "2026-11-16", models.BucketWeek, []tokenSlice{gammaWeek}},
+		{"all projects", nil, "", "2026-11-16", models.BucketWeek, append(append([]tokenSlice{}, alphaWeek...), gammaWeek)},
+		{"mid-week from snaps back to the bucket start", []string{"Alpha"}, "2026-11-04", "2026-11-16", models.BucketWeek, alphaWeek},
+		{"month bucket", []string{"Alpha"}, "", "2026-12-02", models.BucketMonth, []tokenSlice{
 			{"2026-11-01", opus, 110, 2},
 			{"2026-11-01", sonnet, 5, 1},
 			{"2026-11-01", mixed, 20, 1},
@@ -178,15 +180,30 @@ func TestTokensByModel(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			from := tc.from
+			if from == "" {
+				from = "2026-11-02"
+			}
 			resp, err := svc.RunQuery(context.Background(), admin, models.QueryRequest{
 				Query:    models.QueryTokensByModel,
 				Projects: tc.projects,
-				Params:   map[string]string{"from": "2026-11-02", "to": tc.to, "bucket": string(tc.bucket)},
+				Params:   map[string]string{"from": from, "to": tc.to, "bucket": string(tc.bucket)},
 			})
 			require.NoError(t, err)
 			require.Equal(t, tc.want, slicesOf(t, resp))
 		})
 	}
+
+	t.Run("a prompt with a NULL token column still counts its other tokens", func(t *testing.T) {
+		require.NoError(t, w.tester.Dal.Exec("UPDATE ai_prompts SET output_tokens = NULL WHERE started_at = ?", "2026-11-09 00:30:00"))
+		resp, err := w.tokensService().RunQuery(context.Background(), admin, models.QueryRequest{
+			Query:    models.QueryTokensByModel,
+			Projects: []string{"Gamma"},
+			Params:   map[string]string{"from": "2026-11-02", "to": "2026-11-16", "bucket": "week"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, []tokenSlice{gammaWeek}, slicesOf(t, resp))
+	})
 
 	t.Run("access scope drops projects the user is not mapped to", func(t *testing.T) {
 		require.NoError(t, w.tester.Dal.Create(&coremodels.UserProjectMapping{UserLogin: "dev@example.test", ProjectName: "Beta"}))

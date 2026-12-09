@@ -44,6 +44,9 @@ func sampleParams(spec service.Spec) map[string]string {
 			}
 		}
 	}
+	if spec.Range != nil {
+		params[spec.Range.To] = "2026-11-09"
+	}
 	return params
 }
 

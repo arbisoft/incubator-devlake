@@ -45,6 +45,7 @@ func DefaultQueries() []Runner {
 				TimeParam("to"),
 				EnumParam("bucket", string(models.BucketWeek), string(models.BucketMonth)),
 			},
+			Range:    &RangeRule{From: "from", To: "to", Bucket: "bucket", MaxSpan: 366 * 24 * time.Hour},
 			CacheTTL: 5 * time.Minute,
 			MaxRows:  2000,
 		}),
