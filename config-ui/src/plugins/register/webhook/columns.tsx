@@ -16,7 +16,7 @@
  *
  */
 
-import { DeleteOutlined, EyeOutlined, FormOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DisconnectOutlined, EyeOutlined, FormOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 
 import type { IWebhook } from '@/types';
@@ -29,9 +29,11 @@ type ColumnOptions = {
   onOpen: (dialog: WebhookDialogKind, webhook: IWebhook) => void;
   canEdit: boolean;
   canRemove: boolean;
+  /** When set, each row offers to detach the webhook from the project, which leaves the webhook itself alone. */
+  onDetach?: (webhook: IWebhook) => void;
 };
 
-export const getColumns = ({ onOpen, canEdit, canRemove }: ColumnOptions): TableColumnsType<IWebhook> => [
+export const getColumns = ({ onOpen, canEdit, canRemove, onDetach }: ColumnOptions): TableColumnsType<IWebhook> => [
   { key: COLUMN_KEY.ID, title: COPY.columns.id, dataIndex: 'id' },
   {
     key: COLUMN_KEY.NAME,
@@ -56,6 +58,13 @@ export const getColumns = ({ onOpen, canEdit, canRemove }: ColumnOptions): Table
             icon={<FormOutlined />}
             label={COPY.actions.edit(webhook.name)}
             onClick={() => onOpen(WEBHOOK_DIALOG.EDIT, webhook)}
+          />
+        )}
+        {onDetach && (
+          <IconButton
+            icon={<DisconnectOutlined />}
+            label={COPY.actions.detach(webhook.name)}
+            onClick={() => onDetach(webhook)}
           />
         )}
         {canRemove && (

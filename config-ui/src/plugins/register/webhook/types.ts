@@ -50,4 +50,6 @@ export type WebHookConnectionProps = {
   addDisabledReason?: string;
   onCreateAfter?: (id: ID) => void;
   onDeleteAfter?: (id: ID) => void;
+  /** Offers each row a Detach action, for a project's list. It is shown only to someone who can edit. */
+  onDetach?: (webhook: IWebhook) => void;
 };

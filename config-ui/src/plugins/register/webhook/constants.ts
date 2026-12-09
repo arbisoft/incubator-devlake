@@ -38,6 +38,7 @@ export const COPY = {
   actions: {
     view: (name: string) => `View ${name}`,
     edit: (name: string) => `Edit ${name}`,
+    detach: (name: string) => `Detach ${name} from this project`,
     remove: (name: string) => `Delete ${name}`,
   },
   empty: {

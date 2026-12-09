@@ -54,7 +54,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
 
   const handleCreate = (id: ID) => update((current) => attachWebhooks(current, [id]), COPY.webhooks.attached);
 
-  const handleDelete = (id: ID) => update((current) => detachWebhook(current, id), COPY.webhooks.detached);
+  const handleDetach = (id: ID) => update((current) => detachWebhook(current, id), COPY.webhooks.detached);
 
   const handleSelect = async (items: WebhookItemType[]) => {
     const ids = items.map((item) => item.id);
@@ -91,7 +91,8 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
             </Tooltip>
           }
           onCreateAfter={handleCreate}
-          onDeleteAfter={handleDelete}
+          onDetach={(webhook) => handleDetach(webhook.id)}
+          onDeleteAfter={handleDetach}
         />
       </SectionCard>
       <WebhookSelectorDialog

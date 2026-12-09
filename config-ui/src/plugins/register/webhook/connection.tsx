@@ -37,6 +37,7 @@ export const WebHookConnection = ({
   addDisabledReason,
   onCreateAfter,
   onDeleteAfter,
+  onDetach,
 }: WebHookConnectionProps) => {
   const [kind, setKind] = useState<WebhookDialogKind>();
   const [target, setTarget] = useState<IWebhook>();
@@ -56,8 +57,9 @@ export const WebHookConnection = ({
         },
         canEdit: canWrite,
         canRemove: canDelete,
+        onDetach: canWrite ? onDetach : undefined,
       }),
-    [canWrite, canDelete],
+    [canWrite, canDelete, onDetach],
   );
 
   const hide = () => setKind(undefined);
