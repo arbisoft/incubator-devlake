@@ -87,6 +87,8 @@ func mapUserMocks(mappingErr errors.Error) (*dalmocks.Dal, *dalmocks.Transaction
 	db.On("Begin").Return(tx)
 	// no access-directory row yet: EnsurePlaceholderUser adds an invitation row and its audit event
 	tx.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Return(errors.NotFound.New("not found"))
+	// the email's domain has no rule
+	tx.On("First", mock.AnythingOfType("*access.AccessDomain"), mock.Anything).Return(errors.NotFound.New("not found"))
 	tx.On("IsErrorNotFound", mock.Anything).Return(true)
 	tx.On("Create", mock.AnythingOfType("*access.AccessUser")).Return(nil)
 	tx.On("Create", mock.AnythingOfType("*access.AuditEvent")).Return(nil)

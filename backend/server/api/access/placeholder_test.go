@@ -29,7 +29,8 @@ import (
 
 // fakeDirectory is an in-memory directoryDB: one optional row, plus a record of what was created.
 type fakeDirectory struct {
-	row       *AccessUser // the row First finds; nil means none
+	row       *AccessUser   // the row First finds; nil means none
+	domain    *AccessDomain // the domain rule First finds; nil means none
 	created   []interface{}
 	createErr map[string]error // type name to the error Create returns for it
 	firstErr  errors.Error
@@ -39,6 +40,13 @@ type fakeDirectory struct {
 func (f *fakeDirectory) First(dst interface{}, _ ...dal.Clause) errors.Error {
 	if f.firstErr != nil {
 		return f.firstErr
+	}
+	if rule, ok := dst.(*AccessDomain); ok {
+		if f.domain == nil || f.domain.HiddenAt != nil { // the query filters out a hidden rule
+			return errNotFound
+		}
+		*rule = *f.domain
+		return nil
 	}
 	if f.row == nil {
 		return errNotFound
@@ -85,6 +93,14 @@ func TestEnsurePlaceholderUser(t *testing.T) {
 			want: &PlaceholderResult{Role: RoleViewer, Created: true}, wantCreated: 2},
 		{name: "adds an editor row", email: "new@example.com", role: RoleEditor,
 			want: &PlaceholderResult{Role: RoleEditor, Created: true}, wantCreated: 2},
+		{name: "an invitation to an active domain", db: fakeDirectory{domain: &AccessDomain{Domain: "example.com", Status: StatusActive, DefaultRole: RoleEditor}},
+			email: "new@example.com", role: RoleViewer, want: &PlaceholderResult{Role: RoleViewer, Created: true}, wantCreated: 2},
+		{name: "a domain with no rule does not block", email: "new@example.com", role: RoleViewer,
+			want: &PlaceholderResult{Role: RoleViewer, Created: true}, wantCreated: 2},
+		{name: "a hidden domain rule is a removed rule", db: fakeDirectory{domain: &AccessDomain{Domain: "example.com", Status: StatusDisabled, HiddenAt: &hidden}},
+			email: "new@example.com", role: RoleViewer, want: &PlaceholderResult{Role: RoleViewer, Created: true}, wantCreated: 2},
+		{name: "a disabled domain is blocked", db: fakeDirectory{domain: &AccessDomain{Domain: "example.com", Status: StatusDisabled}},
+			email: "new@example.com", role: RoleViewer, wantCode: ErrCodeUserBlocked, wantStatus: 403},
 		{name: "an existing editor keeps the role", db: fakeDirectory{row: &AccessUser{Email: "a@example.com", Role: RoleEditor, Status: StatusActive}},
 			email: "a@example.com", role: RoleViewer, want: &PlaceholderResult{Role: RoleEditor}},
 		{name: "an existing admin keeps the role", db: fakeDirectory{row: &AccessUser{Email: "a@example.com", Role: RoleCustomerAdmin, Status: StatusActive}},

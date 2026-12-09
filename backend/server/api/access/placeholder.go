@@ -49,7 +49,13 @@ type PlaceholderResult struct {
 // first sign-in, as with an invitation an administrator created. It records a user.invited audit event for actor.
 //
 // An existing row is never changed, so a user keeps the role they have. A row that an administrator disabled or
-// hid blocks the user: the call returns a Forbidden error with the code ErrCodeUserBlocked and changes nothing.
+// hid blocks the user: the call returns a Forbidden error with the code ErrCodeUserBlocked and changes nothing. A
+// disabled rule for the email's domain blocks a new invitation the same way. A domain with no rule, or a hidden one,
+// does not block.
+//
+// The invitation's role wins over the domain's default role at the person's first sign-in, as it does for the
+// invitations an administrator creates. Editors can only invite Viewers, the lowest role, and an administrator can
+// raise it afterwards.
 // It returns a BadInput error for an invalid email or role.
 //
 // When another request adds the same person between the lookup and the insert, the call returns a Conflict error
@@ -58,7 +64,8 @@ type PlaceholderResult struct {
 // and calls again in a new one, which finds the row.
 func EnsurePlaceholderUser(db directoryDB, actor, email, role string) (*PlaceholderResult, errors.Error) {
 	email = normalizeEmail(email)
-	if _, ok := emailDomain(email); !ok || !validRole(role) {
+	domain, ok := emailDomain(email)
+	if !ok || !validRole(role) {
 		return nil, errors.BadInput.New("provide a valid email and role", errors.WithData(ErrCodeInvalidUser))
 	}
 	existing, err := userByEmail(db, email)
@@ -67,6 +74,9 @@ func EnsurePlaceholderUser(db directoryDB, actor, email, role string) (*Placehol
 	}
 	if existing != nil {
 		return existingPlaceholderResult(existing)
+	}
+	if err := refuseDisabledDomain(db, domain); err != nil {
+		return nil, err
 	}
 	user := &AccessUser{Email: email, Role: role, Status: StatusActive, Subject: invitationSubject(email)}
 	if createErr := db.Create(user); createErr != nil {
@@ -80,6 +90,24 @@ func EnsurePlaceholderUser(db directoryDB, actor, email, role string) (*Placehol
 		return nil, errors.Default.Wrap(auditErr, "error recording access audit event")
 	}
 	return &PlaceholderResult{Role: role, Created: true}, nil
+}
+
+// refuseDisabledDomain returns a Forbidden error with the code ErrCodeUserBlocked when an administrator disabled the
+// rule for the email domain. An invitation row is claimed before the domain rule is read at sign-in, so it would let
+// the person in. A hidden rule is a removed rule, which sign-in ignores too, and a domain with no rule does not block:
+// Editors may invite people from any domain.
+func refuseDisabledDomain(db directoryDB, domain string) errors.Error {
+	rule := &AccessDomain{}
+	if err := db.First(rule, dal.Where("domain = ? AND hidden_at IS NULL", domain)); err != nil {
+		if db.IsErrorNotFound(err) {
+			return nil
+		}
+		return errors.Default.Wrap(err, "error looking up access domain")
+	}
+	if rule.Status == StatusDisabled {
+		return errors.Forbidden.New(BlockedUserMessage, errors.WithData(ErrCodeUserBlocked))
+	}
+	return nil
 }
 
 func existingPlaceholderResult(user *AccessUser) (*PlaceholderResult, errors.Error) {
