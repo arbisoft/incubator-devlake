@@ -136,13 +136,11 @@ export const Otel = () => {
   const columns = useMemo(
     () =>
       getConnectionColumns({
-        onManageProjects: isAdmin
-          ? (connection) => {
-              setTarget(connection);
-              setModal(OTEL_MODAL.PROJECTS);
-            }
-          : undefined,
-        canRemove: isAdmin,
+        onManageProjects: (connection) => {
+          setTarget(connection);
+          setModal(OTEL_MODAL.PROJECTS);
+        },
+        canManage: isAdmin,
         onRebind: (connection) => {
           setTarget(connection);
           setModal(OTEL_MODAL.REBIND);
@@ -196,7 +194,7 @@ export const Otel = () => {
         status={ingestion.data}
         onRetry={refresh}
       />
-      <OtelReplays version={version} />
+      {isAdmin && <OtelReplays version={version} />}
       <OtelSourcePolicy
         loading={preferences.data === undefined && preferences.error === undefined}
         failed={preferences.data === undefined && preferences.error !== undefined}

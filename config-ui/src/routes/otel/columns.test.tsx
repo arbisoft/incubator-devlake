@@ -56,14 +56,14 @@ const boundTo = (organizationId: string): OtelConnectionResponse => ({
   connection: { ...revoked.connection, organizationId },
 });
 
-const table = (row: OtelConnectionResponse, onRebind = vi.fn(), canRemove = true) => (
+const table = (row: OtelConnectionResponse, onRebind = vi.fn(), canManage = true) => (
   <DataTable
     rowKey={({ connection }) => connection.id}
     ariaLabel={COPY.connections.tableLabel}
     loading={false}
     columns={getConnectionColumns({
       onManageProjects: vi.fn(),
-      canRemove,
+      canManage,
       onRebind,
       onAction: vi.fn(),
       onActionButtonRef: vi.fn(),
@@ -93,18 +93,20 @@ describe('getConnectionColumns', () => {
     expect(onRebind).toHaveBeenCalledWith(revoked);
   });
 
-  it('shows Revoke and Remove only to someone who may remove a connection', () => {
-    const revoke = COPY.actions[LIFECYCLE_ACTION.REVOKE]('Platform');
-    const remove = COPY.actions[LIFECYCLE_ACTION.HIDE]('Platform');
-    const rotate = COPY.actions[LIFECYCLE_ACTION.ROTATE]('Platform');
+  it('shows the row actions only to someone who may manage connections', () => {
+    const names = [
+      COPY.actions[LIFECYCLE_ACTION.ROTATE]('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.APPLY]('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.FINALIZE]('Platform'),
+      REPLAY_COPY.rebindAction('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.REVOKE]('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.HIDE]('Platform'),
+    ];
 
     const { rerender } = renderWithTheme(table(revoked, vi.fn(), false));
-    expect(screen.queryByRole('button', { name: revoke })).toBeNull();
-    expect(screen.queryByRole('button', { name: remove })).toBeNull();
-    expect(screen.getByRole('button', { name: rotate })).toBeTruthy();
+    names.forEach((name) => expect(screen.queryByRole('button', { name })).toBeNull());
 
     rerender(table(revoked, vi.fn(), true));
-    expect(screen.getByRole('button', { name: revoke })).toBeTruthy();
-    expect(screen.getByRole('button', { name: remove })).toBeTruthy();
+    names.forEach((name) => expect(screen.getByRole('button', { name })).toBeTruthy());
   });
 });

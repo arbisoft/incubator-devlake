@@ -257,6 +257,14 @@ var adminOnlyPluginRoutes = map[string]bool{
 	// revoking stops a connection's data for every project it is placed in, and hide removes the revoked connection
 	"POST /plugins/claude_otel/connections/:connectionId/revoke": true,
 	"POST /plugins/claude_otel/connections/:connectionId/hide":   true,
+	// each of these changes a connection for every project it is placed in, or reprocesses data across projects, and
+	// none of them checks the caller's projects
+	"POST /plugins/claude_otel/connections/:connectionId/rotate":            true,
+	"POST /plugins/claude_otel/connections/:connectionId/finalize-rotation": true,
+	"POST /plugins/claude_otel/connections/:connectionId/apply":             true,
+	"PATCH /plugins/claude_otel/connections/:connectionId/organization":     true,
+	"POST /plugins/claude_otel/replays":                                     true,
+	"POST /plugins/claude_otel/replays/:replayId/cancel":                    true,
 	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
 	// whatever project they belong to
 	"POST /plugins/customize/:table/fields":                        true,
