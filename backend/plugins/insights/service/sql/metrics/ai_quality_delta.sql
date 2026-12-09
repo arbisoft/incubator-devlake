@@ -24,6 +24,8 @@ per_pr AS (
   FROM first_review f
   JOIN pull_request_commits prc ON prc.pull_request_id = f.id
   LEFT JOIN ai_prs a ON a.id = f.id
+  WHERE COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
+    AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
   GROUP BY f.id, a.id IS NOT NULL
 ),
 sides AS (

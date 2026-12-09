@@ -136,6 +136,8 @@ func TestReworkRate(t *testing.T) {
 		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-2", CommitAuthoredDate: at("2026-12-01 08:00")},
 		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-3", CommitAuthoredDate: at("2026-12-02 11:00")},
 		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-4", CommitAuthoredDate: at("2026-12-02 12:00")},
+		// a bot's commit after the review is not rework
+		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-5", CommitAuthorName: "dependabot[bot]", CommitAuthoredDate: at("2026-12-02 13:00")},
 	)
 	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricReworkRate, "p1", 28, fixedNow))
 }

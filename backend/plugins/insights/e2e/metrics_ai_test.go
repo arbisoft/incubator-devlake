@@ -135,6 +135,7 @@ func (w *world) aiFixture() {
 		prCommit("m3", "sha-3", "dev3@example.test", "2026-12-03 01:00"),
 		prCommit("m3", "sha-3b", "dev3@example.test", "2026-12-03 04:00"),
 		prCommit("m3", "sha-3c", "dev3@example.test", "2026-12-03 04:30"),
+		prCommit("m3", "sha-3d", "pre-commit-ci[bot]@users.noreply.github.com", "2026-12-03 04:45"),
 		prCommit("m4", "sha-4", "dev1@example.test", "2026-11-20 02:00"),
 		prCommit("m5", "sha-5", "dependabot[bot]", "2026-12-05 00:00"),
 	} {
