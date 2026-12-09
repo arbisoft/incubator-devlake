@@ -118,7 +118,21 @@ func TestDeployFreqPerDay(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(5.0 / 28), n: 5, numerator: ptr(5), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p1", 28, fixedNow))
 
 	requireRow(t, wantRow{value: ptr(1.0 / 28), n: 1, numerator: ptr(1), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p2", 28, fixedNow))
-	requireRow(t, wantRow{value: ptr(0), n: 0, numerator: ptr(0), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p3", 28, fixedNow))
+	// p3 has no deployment source at all
+	requireRow(t, wantRow{}, w.runMetric(models.MetricDeployFreqPerDay, "p3", 28, fixedNow))
+
+	// p5 has deployment rows, but only staging ones; p6 only rows older than the 120-day lookback
+	staging := successfulDeployment("d20", "dep20", "sha-s", "2026-12-01 10:00")
+	staging.CicdScopeId, staging.Environment = "scope-5", "staging"
+	old := successfulDeployment("d21", "dep21", "sha-o", "2026-07-01 10:00")
+	old.CicdScopeId = "scope-6"
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p5", Table: "cicd_scopes", RowId: "scope-5"},
+		&crossdomain.ProjectMapping{ProjectName: "p6", Table: "cicd_scopes", RowId: "scope-6"},
+		staging, old,
+	)
+	requireRow(t, wantRow{value: ptr(0), n: 0, numerator: ptr(0), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p5", 28, fixedNow))
+	requireRow(t, wantRow{}, w.runMetric(models.MetricDeployFreqPerDay, "p6", 28, fixedNow))
 }
 
 func TestLeadTimeHP50(t *testing.T) {
