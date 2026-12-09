@@ -71,29 +71,34 @@ type Metric struct {
 	Timeout    time.Duration // 0 = defaultTimeout
 }
 
-func (m Metric) ID() models.QueryID { return models.QueryID("metric." + string(m.Key)) }
+func (m Metric) ID() models.QueryID {
+	if m.Kind == models.KindFact {
+		return models.QueryID("fact." + string(m.Key))
+	}
+	return models.QueryID("metric." + string(m.Key))
+}
 
 // MetricWindow is the half-open window [From, To) a metric is computed for.
 type MetricWindow struct{ From, To time.Time }
 
 type MetricRegistry struct {
 	metrics []Metric
-	keys    map[models.MetricKey]struct{}
+	ids     map[models.QueryID]struct{}
 }
 
 func NewMetricRegistry(metrics ...Metric) (*MetricRegistry, errors.Error) {
-	registry := &MetricRegistry{keys: make(map[models.MetricKey]struct{}, len(metrics))}
+	registry := &MetricRegistry{ids: make(map[models.QueryID]struct{}, len(metrics))}
 	for _, metric := range metrics {
 		if metric.Key == "" {
 			return nil, errors.Default.New("metric key is empty")
 		}
-		if _, exists := registry.keys[metric.Key]; exists {
+		if _, exists := registry.ids[metric.ID()]; exists {
 			return nil, errors.Default.New(fmt.Sprintf("metric %s: registered twice", metric.ID()))
 		}
 		if reason := validateMetric(metric); reason != "" {
 			return nil, errors.Default.New(fmt.Sprintf("metric %s: %s", metric.ID(), reason))
 		}
-		registry.keys[metric.Key] = struct{}{}
+		registry.ids[metric.ID()] = struct{}{}
 		registry.metrics = append(registry.metrics, metric)
 	}
 	return registry, nil
@@ -108,6 +113,9 @@ func validateMetric(metric Metric) string {
 	}
 	if reason := validateSQL(metric.SQL, nil, optionalMetricNames); reason != "" {
 		return reason
+	}
+	if metric.Kind == models.KindFact {
+		return validateFact(metric)
 	}
 	if !containsAxis(metric.Axis) {
 		return fmt.Sprintf("axis %q is not one of the %d known axes", metric.Axis, len(models.Axes()))
@@ -132,9 +140,37 @@ func validateMetric(metric Metric) string {
 	if reason := validateExtras(metric.Extras); reason != "" {
 		return reason
 	}
-	for name, text := range map[string]string{"formula": metric.Formula, "source": metric.Source, "label": metric.Label} {
-		if strings.TrimSpace(text) == "" {
-			return name + " is empty"
+	return validateText(metric)
+}
+
+// validateFact checks what a fact must not carry: it is not scored.
+func validateFact(fact Metric) string {
+	switch {
+	case fact.Axis != "":
+		return "a fact has no axis"
+	case fact.Direction != 0:
+		return "a fact has no direction"
+	case fact.Weight != 0:
+		return "a fact has no weight"
+	case fact.Anchors != [4]float64{}:
+		return "a fact has no anchors"
+	case len(fact.Gates) > 0:
+		return "a fact has no gates"
+	case fact.MinN != 0:
+		return "a fact has no min n"
+	case fact.WindowDays < 0:
+		return "window days must not be negative"
+	}
+	if reason := validateExtras(fact.Extras); reason != "" {
+		return reason
+	}
+	return validateText(fact)
+}
+
+func validateText(metric Metric) string {
+	for _, field := range []struct{ name, text string }{{"formula", metric.Formula}, {"source", metric.Source}, {"label", metric.Label}} {
+		if strings.TrimSpace(field.text) == "" {
+			return field.name + " is empty"
 		}
 	}
 	return ""
@@ -264,6 +300,17 @@ func DefaultMetrics() []Metric {
 		metrics = append(metrics, metric)
 	}
 	return metrics
+}
+
+// DefaultFacts are the unscored gate facts; keep them out of DefaultMetrics.
+func DefaultFacts() []Metric {
+	definitions := factDefinitions()
+	facts := make([]Metric, 0, len(definitions))
+	for _, fact := range definitions {
+		fact.SQL = mustMetricSQL("sql/facts/" + string(fact.Key) + ".sql")
+		facts = append(facts, fact)
+	}
+	return facts
 }
 
 // ProjectSettingsReader is the part of the settings store the metric reader uses.
@@ -648,6 +695,182 @@ func windowDefinitions() []Metric {
 			Direction: -1, Anchors: [4]float64{1.0, 2.0, 3.5, 5.0}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
 			Formula: "The median review rounds of pull requests merged in the window: one plus the changes-requested reviews from people.",
 			Source:  "pull_requests, pull_request_comments, accounts, project_mapping",
+		},
+		{
+			Key: models.MetricGuardrailCoverage, Axis: models.AxisCIHealth, Label: "Guardrail coverage", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{1.0, 0.75, 0.50, 0.25}, Weight: 0.75, MinN: 1, Kind: models.KindRebuilt,
+			Gates:   []models.Gate{models.GateAWSOnly},
+			Formula: "The share of the project's AWS pipelines that deploy and have both a test action and an approval action. It reads the current pipeline definitions and does not check the order of the actions.",
+			Source:  "_tool_aws_pipeline_actions, project_mapping",
+		},
+		{
+			Key: models.MetricSprintCompletionPct, Axis: models.AxisPredictability, Label: "Sprint completion", Unit: "percent",
+			Direction: 1, Anchors: [4]float64{95, 85, 70, 50}, Weight: 1.0, WindowDays: 90, MinN: 3, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateScrumOnly},
+			Formula: "Of the issues in each sprint when it started, rebuilt from the sprint changes, the share resolved by the sprint's end, summed over the sprints that ended in the window.",
+			Source:  "sprints, board_sprints, sprint_issues, issue_changelogs, issues, project_mapping",
+		},
+		{
+			Key: models.MetricThroughputStability, Axis: models.AxisPredictability, Label: "Throughput stability", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.85, 0.70, 0.50, 0.30}, Weight: 1.0, WindowDays: 56, MinN: 6, Kind: models.KindWindow,
+			Formula: "One minus the spread of issues resolved per week over the last eight weeks, as a share of their mean; weeks with none count as zero.",
+			Source:  "issues, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricVelocityStability, Axis: models.AxisPredictability, Label: "Velocity stability", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.85, 0.70, 0.50, 0.30}, Weight: 0.5, WindowDays: 90, MinN: 3, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateScrumOnly},
+			Formula: "One minus the spread of issues completed per sprint as a share of their mean, over the sprints that ended in the window.",
+			Source:  "sprints, board_sprints, sprint_issues, issues, project_mapping",
+		},
+		{
+			Key: models.MetricScopeChurn, Axis: models.AxisPredictability, Label: "Scope churn", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.05, 0.15, 0.30, 0.50}, Weight: 0.75, WindowDays: 90, MinN: 3, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateScrumOnly},
+			Formula: "The issues added to or removed from a sprint after it started, divided by the issues it started with, over the sprints that ended in the window.",
+			Source:  "sprints, board_sprints, sprint_issues, issue_changelogs, project_mapping",
+		},
+		{
+			Key: models.MetricSleAttainment, Axis: models.AxisPredictability, Label: "Service level attainment", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.85, 0.75, 0.60, 0.40}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The share of issues resolved in the window whose lead time is within the 85th percentile of the issues resolved in the 180 days before it.",
+			Source:  "issues, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricDueDateHitRate, Axis: models.AxisPredictability, Label: "Due date hit rate", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.90, 0.80, 0.65, 0.45}, Weight: 0.75, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The share of issues with a due date, resolved in the window, that were resolved by the end of the day after it.",
+			Source:  "issues, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricCycleTimeSpread, Axis: models.AxisPredictability, Label: "Cycle time spread", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{2.0, 3.0, 5.0, 8.0}, Weight: 1.0, WindowDays: 90, MinN: 20, Kind: models.KindWindow,
+			Formula: "The 85th percentile lead time of the issues resolved in the window divided by their median.",
+			Source:  "issues, board_issues, project_mapping",
+		},
+		{
+			Key: models.MetricKnowledgeConcentration, Axis: models.AxisSustainability, Label: "Knowledge concentration", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.15, 0.30, 0.50, 0.70}, Weight: 1.0, WindowDays: 180, MinN: 3, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateTeamSize},
+			Formula: "The share of repositories with commits in the window where one author, not a bot, made more than half of them.",
+			Source:  "commits, repo_commits, project_mapping",
+		},
+		{
+			Key: models.MetricAfterhoursShare, Axis: models.AxisSustainability, Label: "After-hours commits", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.05, 0.12, 0.25, 0.40}, Weight: 1.0, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The share of commits in the window made outside 9:00 to 17:59 on a weekday, in the project's time zone.",
+			Source:  "commits, repo_commits, project_mapping",
+		},
+		{
+			Key: models.MetricCommitSpreadShare, Axis: models.AxisSustainability, Label: "Commit spread", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.35, 0.25, 0.15, 0.08}, Weight: 1.0, WindowDays: 90, MinN: 20, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateTeamSize},
+			Formula: "The fewest authors who made half of the commits in the window, divided by all active authors; bots are left out.",
+			Source:  "commits, repo_commits, project_mapping",
+		},
+		{
+			Key: models.MetricReviewSpreadShare, Axis: models.AxisSustainability, Label: "Review spread", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.35, 0.25, 0.15, 0.08}, Weight: 0.75, WindowDays: 90, MinN: 20, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateTeamSize},
+			Formula: "The fewest reviewers who made half of the reviews in the window, divided by all active reviewers; bots are left out.",
+			Source:  "pull_request_comments, pull_requests, accounts, project_mapping",
+		},
+		{
+			Key: models.MetricAiPrShare, Axis: models.AxisAILeverage, Label: "AI pull request share", Unit: "ratio",
+			Anchors: [4]float64{}, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The share of pull requests merged in the window that contain a commit reported by an AI coding session.",
+			Source:  "pull_requests, pull_request_commits, ai_commits, project_mapping",
+		},
+		{
+			Key: models.MetricAiAdoptionPct, Axis: models.AxisAILeverage, Label: "AI adoption", Unit: "percent",
+			Anchors: [4]float64{}, WindowDays: 28, MinN: 5, Kind: models.KindWindow,
+			Formula: "The share of people who authored commits on pull requests merged in the window, bots left out, who also had an AI prompt in the window.",
+			Source:  "pull_requests, pull_request_commits, commits, ai_prompts, project_mapping",
+		},
+		{
+			Key: models.MetricAiEditAcceptRate, Axis: models.AxisAILeverage, Label: "AI edit acceptance", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.85, 0.70, 0.55, 0.40}, Weight: 1.0, WindowDays: 28, MinN: 50, Kind: models.KindWindow,
+			Formula: "The edits, writes and multi-edits people accepted divided by those they accepted or rejected, over the project's AI prompts in the window.",
+			Source:  "ai_prompts, ai_prompt_tools, repos, project_mapping",
+		},
+		{
+			Key: models.MetricAiCostPerMergedPr, Axis: models.AxisAILeverage, Label: "AI cost per merged pull request", Unit: "USD",
+			Direction: -1, Anchors: [4]float64{5, 15, 40, 100}, Weight: 0.75, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The estimated cost of the project's AI prompts in the window divided by the pull requests merged in it.",
+			Source:  "ai_prompts, pull_requests, repos, project_mapping",
+		},
+		{
+			Key: models.MetricAiCacheHitRatio, Axis: models.AxisAILeverage, Label: "AI cache hit ratio", Unit: "ratio",
+			Direction: 1, Anchors: [4]float64{0.97, 0.93, 0.85, 0.70}, Weight: 0.5, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Formula: "The cached tokens read divided by all input, cached and cache-creation tokens of the project's AI prompts in the window; the sample is the sessions.",
+			Source:  "ai_prompts, repos, project_mapping",
+		},
+		{
+			Key: models.MetricAiUnmappedRepoShare, Axis: models.AxisAILeverage, Label: "AI prompts outside known repositories", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.05, 0.15, 0.30, 0.50}, Weight: 0.75, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
+			Gates:   []models.Gate{models.GateNeedsRepoURL},
+			Formula: "The share of the project's AI prompts in the window whose repository is not one of the project's repositories.",
+			Source:  "ai_prompts, repos, project_mapping",
+		},
+		{
+			Key: models.MetricMcpErrorRate, Axis: models.AxisAILeverage, Label: "MCP error rate", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.01, 0.03, 0.08, 0.20}, Weight: 0.5, WindowDays: 28, MinN: 50, Kind: models.KindWindow,
+			Formula: "The failed calls divided by all calls to MCP servers, over the project's AI prompts in the window.",
+			Source:  "ai_prompts, ai_prompt_tools, repos, project_mapping",
+		},
+		{
+			Key: models.MetricAiLeadTimeRatio, Axis: models.AxisAILeverage, Label: "AI lead time ratio", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.80, 1.00, 1.20, 1.50}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The median hours from first commit to merge of AI pull requests divided by the same for the other pull requests merged in the window.",
+			Source:  "pull_requests, pull_request_commits, ai_commits, project_pr_metrics, project_mapping",
+		},
+		{
+			Key: models.MetricAiDefectRatio, Axis: models.AxisAILeverage, Label: "AI defect ratio", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{0.80, 1.00, 1.25, 1.60}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "How often AI pull requests merged in the window shipped in a failed production deployment or were later reverted, divided by the same rate for the other pull requests.",
+			Source:  "pull_requests, pull_request_commits, ai_commits, project_pr_metrics, cicd_deployment_commits, project_mapping",
+		},
+		{
+			Key: models.MetricAiQualityDelta, Axis: models.AxisAILeverage, Label: "AI rework ratio", Unit: "ratio",
+			Direction: -1, Anchors: [4]float64{1.0, 1.25, 1.6, 2.2}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
+			Formula: "The rework rate of AI pull requests divided by the rework rate of the other pull requests merged in the window.",
+			Source:  "pull_requests, pull_request_commits, pull_request_comments, ai_commits, accounts, project_mapping",
+		},
+	}
+}
+
+func factDefinitions() []Metric {
+	return []Metric{
+		{
+			Key: models.FactContributors, Label: "Contributors", Unit: "people", WindowDays: 90, Kind: models.KindFact,
+			Formula: "The distinct commit authors in the project's repositories in the window, bots left out.",
+			Source:  "commits, repo_commits, project_mapping",
+		},
+		{
+			Key: models.FactSprintsPresent, Label: "Sprints present", Unit: "sprints", WindowDays: 90, Kind: models.KindFact,
+			Formula: "The sprints on the project's boards that started in the window.",
+			Source:  "sprints, board_sprints, project_mapping",
+		},
+		{
+			Key: models.FactPrsPerDeploy, Label: "Pull requests per deployment", Unit: "ratio", WindowDays: 28, Kind: models.KindFact,
+			Formula: "The pull requests merged in the window divided by the successful production deployments in it.",
+			Source:  "pull_requests, cicd_deployment_commits, project_mapping",
+		},
+		{
+			Key: models.FactActivity, Label: "Activity", Unit: "events", WindowDays: 28, Kind: models.KindFact,
+			Extras:  []string{"commits", "prs", "ci", "deploys", "issues", "prompts"},
+			Formula: "The commits, pull requests created, pipeline runs, production deployments, issues updated and AI prompts in the window, and their sum.",
+			Source:  "commits, pull_requests, cicd_pipelines, cicd_deployment_commits, issues, ai_prompts, project_mapping",
+		},
+		{
+			Key: models.FactCiOnAws, Label: "CI on AWS", Unit: "flag", Kind: models.KindFact,
+			Formula: "One when any of the project's CI scopes is an AWS pipeline, otherwise zero.",
+			Source:  "project_mapping",
+		},
+		{
+			Key: models.FactPromptsWithRepoURL, Label: "Prompts with a repository URL", Unit: "ratio", WindowDays: 28, Kind: models.KindFact,
+			Formula: "The share of the project's AI prompts in the window that report a repository URL.",
+			Source:  "ai_prompts, repos, project_mapping",
 		},
 	}
 }

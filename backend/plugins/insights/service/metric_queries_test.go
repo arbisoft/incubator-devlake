@@ -65,21 +65,37 @@ func TestDefaultMetricsRegister(t *testing.T) {
 	}
 	sort.Strings(keys)
 	require.Equal(t, []string{
+		string(models.MetricAfterhoursShare),
 		string(models.MetricAgingWipShare),
+		string(models.MetricAiAdoptionPct),
+		string(models.MetricAiCacheHitRatio),
+		string(models.MetricAiCostPerMergedPr),
+		string(models.MetricAiDefectRatio),
+		string(models.MetricAiEditAcceptRate),
+		string(models.MetricAiLeadTimeRatio),
+		string(models.MetricAiPrShare),
+		string(models.MetricAiQualityDelta),
+		string(models.MetricAiUnmappedRepoShare),
 		string(models.MetricChangeFailureRate),
 		string(models.MetricCiBeforeMergeShare),
 		string(models.MetricCiCostPerPr),
 		string(models.MetricCiPassRate),
 		string(models.MetricCiQueueP75Min),
 		string(models.MetricCiRerunRate),
+		string(models.MetricCommitSpreadShare),
 		string(models.MetricCriticalVulnOpen),
+		string(models.MetricCycleTimeSpread),
 		string(models.MetricDeployBatchLocP50),
 		string(models.MetricDeployFreqPerDay),
 		string(models.MetricDirectPushShare),
+		string(models.MetricDueDateHitRate),
 		string(models.MetricDuplicationPct),
 		string(models.MetricEscapedDefectRate),
 		string(models.MetricFlowEfficiencyPct),
+		string(models.MetricGuardrailCoverage),
+		string(models.MetricKnowledgeConcentration),
 		string(models.MetricLeadTimeHP50),
+		string(models.MetricMcpErrorRate),
 		string(models.MetricNetFlowRatio),
 		string(models.MetricPickupTimeHP50),
 		string(models.MetricPipelineDurP75Min),
@@ -87,20 +103,27 @@ func TestDefaultMetricsRegister(t *testing.T) {
 		string(models.MetricRecoveryHP50),
 		string(models.MetricReopenRate),
 		string(models.MetricReviewRoundsP50),
+		string(models.MetricReviewSpreadShare),
 		string(models.MetricReworkRate),
 		string(models.MetricRollbackRate),
 		string(models.MetricRubberStampRate),
+		string(models.MetricScopeChurn),
+		string(models.MetricSleAttainment),
 		string(models.MetricSonarBugDensity),
+		string(models.MetricSprintCompletionPct),
 		string(models.MetricStaleBranchShare),
 		string(models.MetricStgToProdLagH),
 		string(models.MetricTechDebtRatio),
 		string(models.MetricTestCoveragePct),
+		string(models.MetricThroughputStability),
 		string(models.MetricUnreviewedMergeRate),
+		string(models.MetricVelocityStability),
 		string(models.MetricVulnAgeP90Days),
 		string(models.MetricWipPerDev),
 	}, keys)
 	require.Equal(t, 5, stored)
 	require.Len(t, registry.Stored(), 5)
+	require.Len(t, metrics, 55)
 	require.Equal(t, models.QueryID("metric.test_coverage_pct"), Metric{Key: models.MetricTestCoveragePct}.ID())
 }
 
@@ -543,4 +566,183 @@ func TestExpandIncludesPanicsOnBadInput(t *testing.T) {
 			require.Panics(t, func() { expandIncludes(tc.in, fsys) })
 		})
 	}
+}
+
+func TestDefaultMetricsPredictabilitySustainabilityAndAIDefinitions(t *testing.T) {
+	type def struct {
+		axis      models.Axis
+		unit      string
+		direction int
+		anchors   [4]float64
+		weight    float64
+		window    int
+		minN      int64
+		kind      models.Kind
+		gates     []models.Gate
+	}
+	pred, sus, ai := models.AxisPredictability, models.AxisSustainability, models.AxisAILeverage
+	scrum, team := []models.Gate{models.GateScrumOnly}, []models.Gate{models.GateTeamSize}
+	zero := [4]float64{}
+	want := map[models.MetricKey]def{
+		models.MetricSprintCompletionPct:    {pred, "percent", 1, [4]float64{95, 85, 70, 50}, 1.0, 90, 3, models.KindWindow, scrum},
+		models.MetricThroughputStability:    {pred, "ratio", 1, [4]float64{0.85, 0.70, 0.50, 0.30}, 1.0, 56, 6, models.KindWindow, nil},
+		models.MetricVelocityStability:      {pred, "ratio", 1, [4]float64{0.85, 0.70, 0.50, 0.30}, 0.5, 90, 3, models.KindWindow, scrum},
+		models.MetricScopeChurn:             {pred, "ratio", -1, [4]float64{0.05, 0.15, 0.30, 0.50}, 0.75, 90, 3, models.KindWindow, scrum},
+		models.MetricSleAttainment:          {pred, "ratio", 1, [4]float64{0.85, 0.75, 0.60, 0.40}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricDueDateHitRate:         {pred, "ratio", 1, [4]float64{0.90, 0.80, 0.65, 0.45}, 0.75, 28, 10, models.KindWindow, nil},
+		models.MetricCycleTimeSpread:        {pred, "ratio", -1, [4]float64{2, 3, 5, 8}, 1.0, 90, 20, models.KindWindow, nil},
+		models.MetricKnowledgeConcentration: {sus, "ratio", -1, [4]float64{0.15, 0.30, 0.50, 0.70}, 1.0, 180, 3, models.KindWindow, team},
+		models.MetricAfterhoursShare:        {sus, "ratio", -1, [4]float64{0.05, 0.12, 0.25, 0.40}, 1.0, 28, 20, models.KindWindow, nil},
+		models.MetricCommitSpreadShare:      {sus, "ratio", 1, [4]float64{0.35, 0.25, 0.15, 0.08}, 1.0, 90, 20, models.KindWindow, team},
+		models.MetricReviewSpreadShare:      {sus, "ratio", 1, [4]float64{0.35, 0.25, 0.15, 0.08}, 0.75, 90, 20, models.KindWindow, team},
+		models.MetricGuardrailCoverage:      {models.AxisCIHealth, "ratio", 1, [4]float64{1.0, 0.75, 0.50, 0.25}, 0.75, 0, 1, models.KindRebuilt, []models.Gate{models.GateAWSOnly}},
+		models.MetricAiPrShare:              {ai, "ratio", 0, zero, 0, 28, 10, models.KindWindow, nil},
+		models.MetricAiAdoptionPct:          {ai, "percent", 0, zero, 0, 28, 5, models.KindWindow, nil},
+		models.MetricAiEditAcceptRate:       {ai, "ratio", 1, [4]float64{0.85, 0.70, 0.55, 0.40}, 1.0, 28, 50, models.KindWindow, nil},
+		models.MetricAiCostPerMergedPr:      {ai, "USD", -1, [4]float64{5, 15, 40, 100}, 0.75, 28, 10, models.KindWindow, nil},
+		models.MetricAiCacheHitRatio:        {ai, "ratio", 1, [4]float64{0.97, 0.93, 0.85, 0.70}, 0.5, 28, 20, models.KindWindow, nil},
+		models.MetricAiUnmappedRepoShare:    {ai, "ratio", -1, [4]float64{0.05, 0.15, 0.30, 0.50}, 0.75, 28, 20, models.KindWindow, []models.Gate{models.GateNeedsRepoURL}},
+		models.MetricMcpErrorRate:           {ai, "ratio", -1, [4]float64{0.01, 0.03, 0.08, 0.20}, 0.5, 28, 50, models.KindWindow, nil},
+		models.MetricAiLeadTimeRatio:        {ai, "ratio", -1, [4]float64{0.80, 1.00, 1.20, 1.50}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricAiDefectRatio:          {ai, "ratio", -1, [4]float64{0.80, 1.00, 1.25, 1.60}, 1.0, 28, 10, models.KindWindow, nil},
+		models.MetricAiQualityDelta:         {ai, "ratio", -1, [4]float64{1.0, 1.25, 1.6, 2.2}, 1.0, 28, 10, models.KindWindow, nil},
+	}
+	for _, metric := range DefaultMetrics() {
+		w, ok := want[metric.Key]
+		if !ok {
+			continue
+		}
+		got := def{metric.Axis, metric.Unit, metric.Direction, metric.Anchors, metric.Weight, metric.WindowDays, metric.MinN, metric.Kind, metric.Gates}
+		require.Equal(t, w, got, metric.Key)
+		require.NotEmpty(t, metric.Formula, metric.Key)
+		require.NotEmpty(t, metric.Source, metric.Key)
+		require.Empty(t, metric.Extras, metric.Key)
+		delete(want, metric.Key)
+	}
+	require.Empty(t, want)
+}
+
+func TestGuardrailCoverageFormulaSaysTheOrderIsNotChecked(t *testing.T) {
+	for _, metric := range DefaultMetrics() {
+		if metric.Key == models.MetricGuardrailCoverage {
+			require.Contains(t, metric.Formula, "order")
+			return
+		}
+	}
+	require.FailNow(t, "guardrail_coverage is not registered")
+}
+
+func TestDefaultFactsDefinitions(t *testing.T) {
+	type def struct {
+		window int
+		extras []string
+	}
+	want := map[models.MetricKey]def{
+		models.FactContributors:       {90, nil},
+		models.FactSprintsPresent:     {90, nil},
+		models.FactPrsPerDeploy:       {28, nil},
+		models.FactActivity:           {28, []string{"commits", "prs", "ci", "deploys", "issues", "prompts"}},
+		models.FactCiOnAws:            {0, nil},
+		models.FactPromptsWithRepoURL: {28, nil},
+	}
+	facts := DefaultFacts()
+	require.Len(t, facts, len(want))
+	for _, fact := range facts {
+		w, ok := want[fact.Key]
+		require.True(t, ok, fact.Key)
+		require.Equal(t, models.KindFact, fact.Kind, fact.Key)
+		require.Equal(t, models.QueryID("fact."+string(fact.Key)), fact.ID())
+		require.Equal(t, w.window, fact.WindowDays, fact.Key)
+		require.Equal(t, w.extras, fact.Extras, fact.Key)
+		require.Empty(t, fact.Axis, fact.Key)
+		require.Zero(t, fact.Direction, fact.Key)
+		require.Zero(t, fact.Weight, fact.Key)
+		require.Zero(t, fact.Anchors, fact.Key)
+		require.Empty(t, fact.Gates, fact.Key)
+		require.Zero(t, fact.MinN, fact.Key)
+		require.NotEmpty(t, fact.Label, fact.Key)
+		require.NotEmpty(t, fact.Formula, fact.Key)
+		require.NotEmpty(t, fact.Source, fact.Key)
+		delete(want, fact.Key)
+	}
+	require.Empty(t, want)
+}
+
+// validFact is a definition that passes fact validation; mutate adjusts it.
+func validFact(key models.MetricKey, mutate ...func(*Metric)) Metric {
+	fact := Metric{
+		Key: key, SQL: validMetricSQL, Label: "Label", Unit: "count", WindowDays: 28,
+		Kind: models.KindFact, Formula: "A sentence.", Source: "commits",
+	}
+	for _, fn := range mutate {
+		fn(&fact)
+	}
+	return fact
+}
+
+func TestNewMetricRegistryRejectsBadFacts(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Metric)
+		reason string
+	}{
+		{"with an axis", func(m *Metric) { m.Axis = models.AxisFlow }, "axis"},
+		{"with a direction", func(m *Metric) { m.Direction = 1 }, "direction"},
+		{"with a weight", func(m *Metric) { m.Weight = 1 }, "weight"},
+		{"with anchors", func(m *Metric) { m.Anchors = [4]float64{4, 3, 2, 1} }, "anchors"},
+		{"with a gate", func(m *Metric) { m.Gates = []models.Gate{models.GateTeamSize} }, "gate"},
+		{"with a min n", func(m *Metric) { m.MinN = 1 }, "min n"},
+		{"negative window", func(m *Metric) { m.WindowDays = -1 }, "window"},
+		{"duplicate extras", func(m *Metric) { m.Extras = []string{"a", "a"} }, "extra"},
+		{"extra named value", func(m *Metric) { m.Extras = []string{"value"} }, "extra"},
+		{"empty formula", func(m *Metric) { m.Formula = "" }, "formula"},
+		{"empty source", func(m *Metric) { m.Source = "" }, "source"},
+		{"empty label", func(m *Metric) { m.Label = "" }, "label"},
+		{"negative timeout", func(m *Metric) { m.Timeout = -1 }, "timeout"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			registry, err := NewMetricRegistry(validFact("a", tc.mutate))
+			require.Error(t, err)
+			require.Nil(t, registry)
+			require.Contains(t, err.Error(), "fact.a")
+			require.Contains(t, err.Error(), tc.reason)
+		})
+	}
+}
+
+func TestNewMetricRegistryAcceptsFacts(t *testing.T) {
+	_, err := NewMetricRegistry(
+		validFact("a"),
+		validFact("b", func(m *Metric) { m.WindowDays = 0 }),
+		validFact("c", func(m *Metric) { m.Extras = []string{"commits", "prs"} }),
+	)
+	require.NoError(t, err)
+}
+
+func TestMetricAndFactIDs(t *testing.T) {
+	require.Equal(t, models.QueryID("metric.a"), validMetric("a").ID())
+	require.Equal(t, models.QueryID("fact.a"), validFact("a").ID())
+}
+
+func TestMetricRegistryKeepsIDsUniqueAcrossMetricsAndFacts(t *testing.T) {
+	_, err := NewMetricRegistry(validMetric("a"), validFact("a"))
+	require.NoError(t, err, "a metric and a fact with one key have different ids")
+	_, err = NewMetricRegistry(validFact("a"), validFact("a"))
+	require.Error(t, err)
+
+	_, err = NewMetricRegistry(append(DefaultMetrics(), DefaultFacts()...)...)
+	require.NoError(t, err)
+}
+
+func TestMetricRegistryStoredExcludesFacts(t *testing.T) {
+	registry, err := NewMetricRegistry(
+		validMetric("a", func(m *Metric) { m.Kind = models.KindStored }),
+		validFact("b"),
+		validMetric("c"),
+	)
+	require.NoError(t, err)
+	stored := registry.Stored()
+	require.Len(t, stored, 1)
+	require.Equal(t, models.MetricKey("a"), stored[0].Key)
 }

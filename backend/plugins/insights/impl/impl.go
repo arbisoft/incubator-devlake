@@ -74,7 +74,7 @@ func (p Insights) Init(basicRes context.BasicRes) errors.Error {
 	if err != nil {
 		return err
 	}
-	registry, err := service.NewMetricRegistry(service.DefaultMetrics()...)
+	registry, err := service.NewMetricRegistry(append(service.DefaultMetrics(), service.DefaultFacts()...)...)
 	if err != nil {
 		return err
 	}

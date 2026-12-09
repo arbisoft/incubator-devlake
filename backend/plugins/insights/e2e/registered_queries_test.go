@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -81,14 +82,20 @@ func TestRegisteredQueryColumns(t *testing.T) {
 
 func TestEveryMetricRunsOnTheMigratedSchema(t *testing.T) {
 	w := newWorld(t)
-	w.flushMetricTables()
+	w.flushAiTables()
+	w.flushSprintTables()
+	w.flushPipelineActions()
 	reader := w.metricReader()
 	window := service.MetricWindow{From: fixedNow.AddDate(0, 0, -28), To: fixedNow}
-	for _, metric := range service.DefaultMetrics() {
+	for _, metric := range append(service.DefaultMetrics(), service.DefaultFacts()...) {
 		t.Run(string(metric.ID()), func(t *testing.T) {
 			row, err := reader.Run(context.Background(), metric, "none", window)
 			require.NoError(t, err)
-			require.Zero(t, row.N)
+			if metric.Key == models.FactCiOnAws {
+				require.EqualValues(t, 1, row.N)
+			} else {
+				require.Zero(t, row.N)
+			}
 			got := make([]string, 0, len(row.Extras))
 			for name := range row.Extras {
 				got = append(got, name)

@@ -56,6 +56,42 @@ const (
 	MetricNetFlowRatio      MetricKey = "net_flow_ratio"
 	MetricStgToProdLagH     MetricKey = "stg_to_prod_lag_h"
 	MetricReviewRoundsP50   MetricKey = "review_rounds_p50"
+
+	MetricGuardrailCoverage MetricKey = "guardrail_coverage"
+
+	MetricSprintCompletionPct MetricKey = "sprint_completion_pct"
+	MetricThroughputStability MetricKey = "throughput_stability"
+	MetricVelocityStability   MetricKey = "velocity_stability"
+	MetricScopeChurn          MetricKey = "scope_churn"
+	MetricSleAttainment       MetricKey = "sle_attainment"
+	MetricDueDateHitRate      MetricKey = "due_date_hit_rate"
+	MetricCycleTimeSpread     MetricKey = "cycle_time_spread"
+
+	MetricKnowledgeConcentration MetricKey = "knowledge_concentration"
+	MetricAfterhoursShare        MetricKey = "afterhours_share"
+	MetricCommitSpreadShare      MetricKey = "commit_spread_share"
+	MetricReviewSpreadShare      MetricKey = "review_spread_share"
+
+	MetricAiPrShare           MetricKey = "ai_pr_share"
+	MetricAiAdoptionPct       MetricKey = "ai_adoption_pct"
+	MetricAiEditAcceptRate    MetricKey = "ai_edit_accept_rate"
+	MetricAiCostPerMergedPr   MetricKey = "ai_cost_per_merged_pr"
+	MetricAiCacheHitRatio     MetricKey = "ai_cache_hit_ratio"
+	MetricAiUnmappedRepoShare MetricKey = "ai_unmapped_repo_share"
+	MetricMcpErrorRate        MetricKey = "mcp_error_rate"
+	MetricAiLeadTimeRatio     MetricKey = "ai_lead_time_ratio"
+	MetricAiDefectRatio       MetricKey = "ai_defect_ratio"
+	MetricAiQualityDelta      MetricKey = "ai_quality_delta"
+)
+
+// Gate facts are not scored; they tell the scorecard whether a gated metric applies to a project.
+const (
+	FactContributors       MetricKey = "contributors"
+	FactSprintsPresent     MetricKey = "sprints_present"
+	FactPrsPerDeploy       MetricKey = "prs_per_deploy"
+	FactActivity           MetricKey = "activity"
+	FactCiOnAws            MetricKey = "ci_on_aws"
+	FactPromptsWithRepoURL MetricKey = "prompts_with_repo_url"
 )
 
 // Axis groups metrics on the health scorecard.
@@ -83,9 +119,10 @@ const (
 	KindWindow  Kind = "window"
 	KindRebuilt Kind = "rebuilt"
 	KindStored  Kind = "stored"
+	KindFact    Kind = "fact"
 )
 
-func Kinds() []Kind { return []Kind{KindWindow, KindRebuilt, KindStored} }
+func Kinds() []Kind { return []Kind{KindWindow, KindRebuilt, KindStored, KindFact} }
 
 // Gate names a precondition a project must meet before a metric is scored.
 type Gate string
