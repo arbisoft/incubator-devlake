@@ -14,7 +14,7 @@ buckets AS (
 resolved AS (
   SELECT k, COUNT(*) AS c
   FROM (
-    SELECT FLOOR(DATEDIFF(@to, i.resolution_date) / 7) AS k
+    SELECT FLOOR(TIMESTAMPDIFF(SECOND, i.resolution_date, @to) / 604800) AS k
     FROM issues i
     JOIN project_issues pi ON pi.issue_id = i.id
     WHERE i.resolution_date >= @from
