@@ -30,7 +30,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const cicdPipelinesIndexVersion = 20261210110000
+const (
+	cicdPipelinesIndexVersion = 20261210110000
+	modelScopeIndex           = "idx_cicd_pipelines_cicd_scope_id"
+)
 
 func indexColumns(t *testing.T, tester *e2ehelper.DataFlowTester, table, index string) []string {
 	var columns []string
@@ -41,8 +44,16 @@ func indexColumns(t *testing.T, tester *e2ehelper.DataFlowTester, table, index s
 	return columns
 }
 
+// The model declares cicd_scope_id as varchar(255), but databases migrated through the core history have longtext.
 func TestCicdPipelinesIndexMigration(t *testing.T) {
+	for _, columnType := range []string{"varchar(255)", "longtext"} {
+		t.Run(columnType, func(t *testing.T) { runCicdPipelinesIndexMigration(t, columnType) })
+	}
+}
+
+func runCicdPipelinesIndexMigration(t *testing.T, columnType string) {
 	tester := e2ehelper.NewDataFlowTester(t, "insights", impl.Insights{})
+	t.Cleanup(func() { closePool(tester.Db) })
 	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
 	require.NoError(t, tester.Dal.AutoMigrate(&devops.CICDPipeline{}))
 	index := migrationscripts.CicdPipelinesScopeFinishedIndex
@@ -52,6 +63,18 @@ func TestCicdPipelinesIndexMigration(t *testing.T) {
 		}
 	}
 	drop()
+	if columnType != "varchar(255)" {
+		// a migrated database has no index on the text column, so drop the model's before changing the type
+		if len(indexColumns(t, tester, "cicd_pipelines", modelScopeIndex)) > 0 {
+			require.NoError(t, tester.Dal.Exec("DROP INDEX "+modelScopeIndex+" ON cicd_pipelines"))
+		}
+		require.NoError(t, tester.Dal.Exec("ALTER TABLE cicd_pipelines MODIFY cicd_scope_id "+columnType))
+		t.Cleanup(func() {
+			drop()
+			require.NoError(t, tester.Dal.Exec("ALTER TABLE cicd_pipelines MODIFY cicd_scope_id varchar(255)"))
+			require.NoError(t, tester.Dal.AutoMigrate(&devops.CICDPipeline{}))
+		})
+	}
 	t.Cleanup(drop)
 
 	var script plugin.MigrationScript

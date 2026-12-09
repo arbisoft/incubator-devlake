@@ -41,7 +41,8 @@ func (*addInsightsCicdPipelinesIndex) Up(basicRes context.BasicRes) errors.Error
 	if existing > 0 {
 		return nil
 	}
-	if err := db.Exec("CREATE INDEX " + CicdPipelinesScopeFinishedIndex + " ON cicd_pipelines (cicd_scope_id, finished_date)"); err != nil {
+	// a prefix length because migrated databases store cicd_scope_id as longtext
+	if err := db.Exec("CREATE INDEX " + CicdPipelinesScopeFinishedIndex + " ON cicd_pipelines (cicd_scope_id(255), finished_date)"); err != nil {
 		return errors.Default.Wrap(err, "add insights cicd pipelines index")
 	}
 	return nil
