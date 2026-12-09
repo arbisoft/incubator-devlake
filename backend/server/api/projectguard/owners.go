@@ -85,6 +85,20 @@ func (o *DBOwners) BlueprintConnections(id uint64) ([]Connection, errors.Error) 
 	return connections, nil
 }
 
+// ConnectionProjects returns the names of the projects whose blueprints use the connection.
+func (o *DBOwners) ConnectionProjects(pluginName string, connectionID uint64) ([]string, errors.Error) {
+	var names []string
+	err := o.db.Pluck("DISTINCT b.project_name", &names,
+		dal.From("_devlake_blueprint_connections bc"),
+		dal.Join("JOIN _devlake_blueprints b ON b.id = bc.blueprint_id"),
+		dal.Where("bc.plugin_name = ? AND bc.connection_id = ? AND b.project_name <> ''", pluginName, connectionID),
+	)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "look up the projects that use a connection")
+	}
+	return names, nil
+}
+
 // BlueprintPlans returns the mode and the hand-written plans of blueprint id, or nil when there is no such blueprint.
 func (o *DBOwners) BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error) {
 	var blueprint models.Blueprint

@@ -79,6 +79,7 @@ func (noOwners) BlueprintConnections(uint64) ([]projectguard.Connection, errors.
 	return nil, nil
 }
 func (noOwners) BlueprintPlans(uint64) (*projectguard.BlueprintPlans, errors.Error) { return nil, nil }
+func (noOwners) ConnectionProjects(string, uint64) ([]string, errors.Error)         { return nil, nil }
 
 // testRoles builds the guard over the package's access service. Editors and Viewers reach only the project "Mine".
 func testRoles(t *testing.T) *projectguard.Guard {
@@ -652,6 +653,75 @@ func TestPluginEndpointFiltersProjectNames(t *testing.T) {
 			}
 			if strings.Join(names, ",") != strings.Join(testCase.wantNames, ",") || body.Count != testCase.wantCount {
 				t.Fatalf("projects = %v count = %v, want %v and %v", names, body.Count, testCase.wantNames, testCase.wantCount)
+			}
+		})
+	}
+}
+
+// connectionUsedBy reports that every connection is used by the projects in it.
+type connectionUsedBy struct {
+	noOwners
+	projects []string
+}
+
+func (o connectionUsedBy) ConnectionProjects(string, uint64) ([]string, errors.Error) {
+	return o.projects, nil
+}
+
+// TestPluginEndpointKeepsASharedConnectionOnItsHost checks the wiring of the host check on the routes that merge the
+// request body over a stored connection: the stored host comes from the plugin's own GET route.
+func TestPluginEndpointKeepsASharedConnectionOnItsHost(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	testCases := []struct {
+		name     string
+		method   string
+		target   string
+		path     string
+		body     string
+		usedBy   []string
+		role     string
+		wantCode int
+	}{
+		{name: "test with a new endpoint on a shared connection", method: http.MethodPost, path: "connections/:connectionId/test", target: "/plugins/github/connections/1/test", body: `{"endpoint":"https://attacker.example"}`, usedBy: []string{"Theirs"}, role: access.RoleEditor, wantCode: http.StatusForbidden},
+		{name: "patch with a new endpoint on a shared connection", method: http.MethodPatch, path: "connections/:connectionId", target: "/plugins/github/connections/1", body: `{"endpoint":"https://attacker.example"}`, usedBy: []string{"Theirs"}, role: access.RoleEditor, wantCode: http.StatusForbidden},
+		{name: "test with the stored endpoint", method: http.MethodPost, path: "connections/:connectionId/test", target: "/plugins/github/connections/1/test", body: `{"endpoint":"https://api.github.com/"}`, usedBy: []string{"Theirs"}, role: access.RoleEditor, wantCode: http.StatusOK},
+		{name: "test with a new endpoint on their own connection", method: http.MethodPost, path: "connections/:connectionId/test", target: "/plugins/github/connections/1/test", body: `{"endpoint":"https://ghe.example.com"}`, usedBy: []string{"Mine"}, role: access.RoleEditor, wantCode: http.StatusOK},
+		{name: "admin tests a new endpoint on a shared connection", method: http.MethodPost, path: "connections/:connectionId/test", target: "/plugins/github/connections/1/test", body: `{"endpoint":"https://ghe.example.com"}`, usedBy: []string{"Theirs"}, role: access.RoleCustomerAdmin, wantCode: http.StatusOK},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, connectionUsedBy{projects: testCase.usedBy})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			router := gin.New()
+			role := testCase.role
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			stored := func(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				if input.Params["connectionId"] != "1" {
+					return nil, errors.NotFound.New("connection not found")
+				}
+				return &plugin.ApiResourceOutput{Body: map[string]interface{}{"endpoint": "https://api.github.com", "token": "secret"}}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, guard, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/:connectionId": {http.MethodGet: stored, http.MethodPatch: ok},
+				testCase.path:               {testCase.method: ok},
+			})
+
+			request := httptest.NewRequest(testCase.method, testCase.target, strings.NewReader(testCase.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != testCase.wantCode {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.wantCode)
 			}
 		})
 	}

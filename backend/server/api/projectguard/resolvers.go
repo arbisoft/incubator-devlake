@@ -123,14 +123,28 @@ var errAmbiguousKeys = errors.BadInput.New("the JSON body has keys that differ o
 // decode with mapstructure, which prefers the key that matches the Go field name exactly. With both keys present,
 // this guard and the handler would read different values.
 func peekJSON(c *gin.Context, out interface{}) error {
-	if c.Request.Body == nil {
-		return io.EOF
-	}
-	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxPeekedBody))
+	raw, err := peekBody(c)
 	if err != nil {
 		return err
 	}
+	return decodePeeked(raw, out)
+}
+
+// peekBody reads the request body and puts it back, so the handler can read it again.
+func peekBody(c *gin.Context) ([]byte, error) {
+	if c.Request.Body == nil {
+		return nil, io.EOF
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxPeekedBody))
+	if err != nil {
+		return nil, err
+	}
 	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	return raw, nil
+}
+
+// decodePeeked decodes a body read by peekBody, with the same refusal of keys that differ only in case as peekJSON.
+func decodePeeked(raw []byte, out interface{}) error {
 	ambiguous, err := hasKeysDifferingInCase(raw)
 	if err != nil {
 		return err

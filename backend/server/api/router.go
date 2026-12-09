@@ -18,8 +18,10 @@ limitations under the License.
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/apache/incubator-devlake/core/context"
@@ -239,12 +241,22 @@ type pluginGate interface {
 	ProjectsInBody(field string) gin.HandlerFunc
 	// Scope stores the projects the caller reaches, for routes whose answer is filtered by project.
 	Scope() gin.HandlerFunc
+	// ConnectionHost admits a change of a stored connection's endpoint or proxy only to callers who reach every
+	// project that uses the connection. param is the URL parameter of the connection id.
+	ConnectionHost(pluginName, param string, stored projectguard.StoredHost) gin.HandlerFunc
 }
 
 var _ pluginGate = (*projectguard.Guard)(nil)
 
 // projectNameParam is the URL parameter by which plugin routes name a project.
 const projectNameParam = "projectName"
+
+// connectionIDParam is the URL parameter by which plugin routes name a connection, and connectionTestResource is the
+// resource path that tests a stored connection.
+const (
+	connectionIDParam      = "connectionId"
+	connectionTestResource = "connections/:connectionId/test"
+)
 
 // adminOnlyPluginRoutes are plugin routes, as "METHOD path", that change or list data across every project. The role
 // gate alone would let Editors call them. The org CSV exports list the whole user directory, whatever project a person
@@ -314,7 +326,7 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 		for method, h := range resourceHandlers {
 			fullPath := fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath)
 			filter := projectFilterFor(method, fullPath, resourcePath)
-			checks := pluginChecks(gate, method, fullPath, resourcePath)
+			checks := pluginChecks(gate, pluginName, apiResources, method, fullPath, resourcePath)
 			if filter != nil {
 				checks = append(checks, gate.Scope())
 			}
@@ -325,7 +337,7 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 }
 
 // pluginChecks returns the middleware in front of one plugin route: the role check first, then the project checks.
-func pluginChecks(gate pluginGate, method, fullPath, resourcePath string) []gin.HandlerFunc {
+func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler, method, fullPath, resourcePath string) []gin.HandlerFunc {
 	// The OTLP ingest paths are public: the collector signs in with its own credential, not a session.
 	if auth.IsClaudeOtelIngestPath(fullPath) {
 		return nil
@@ -346,7 +358,49 @@ func pluginChecks(gate pluginGate, method, fullPath, resourcePath string) []gin.
 	if field, ok := projectListBodyPluginRoutes[route]; ok {
 		checks = append(checks, gate.ProjectsInBody(field))
 	}
+	// editing or testing a stored connection keeps its token, so a new host would receive it
+	if (method == http.MethodPatch && resourcePath == connectionResource) ||
+		(method == http.MethodPost && resourcePath == connectionTestResource) {
+		checks = append(checks, gate.ConnectionHost(pluginName, connectionIDParam, storedHostFrom(pluginName, apiResources)))
+	}
 	return checks
+}
+
+// storedHostFrom reads the endpoint and proxy of a stored connection through the plugin's own GET route for it. A
+// plugin without that route, or a connection that does not exist, is not found. Nothing else of the connection, the
+// token above all, is read.
+func storedHostFrom(pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) projectguard.StoredHost {
+	handler := apiResources[connectionResource][http.MethodGet]
+	return func(connectionID uint64) (projectguard.Host, bool, errors.Error) {
+		if handler == nil {
+			return projectguard.Host{}, false, nil
+		}
+		output, err := handler(&plugin.ApiResourceInput{Params: map[string]string{
+			"plugin":          pluginName,
+			connectionIDParam: strconv.FormatUint(connectionID, 10),
+		}})
+		if err != nil {
+			if err.GetType() == errors.NotFound {
+				return projectguard.Host{}, false, nil
+			}
+			return projectguard.Host{}, false, err
+		}
+		if output == nil || output.Body == nil {
+			return projectguard.Host{}, false, nil
+		}
+		raw, marshalErr := json.Marshal(output.Body)
+		if marshalErr != nil {
+			return projectguard.Host{}, false, errors.Default.Wrap(marshalErr, "read the stored connection")
+		}
+		var stored struct {
+			Endpoint string `json:"endpoint"`
+			Proxy    string `json:"proxy"`
+		}
+		if unmarshalErr := json.Unmarshal(raw, &stored); unmarshalErr != nil {
+			return projectguard.Host{}, false, errors.Default.Wrap(unmarshalErr, "read the stored connection")
+		}
+		return projectguard.Host{Endpoint: stored.Endpoint, Proxy: stored.Proxy}, true, nil
+	}
 }
 
 func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter) func(c *gin.Context) {

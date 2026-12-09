@@ -69,7 +69,9 @@ type fakeOwners struct {
 	projects    map[uint64]string
 	connections []Connection
 	plans       *BlueprintPlans
-	err         errors.Error
+	// connectionProjects are the projects that use every connection.
+	connectionProjects []string
+	err                errors.Error
 }
 
 func (f fakeOwners) BlueprintProject(id uint64) (string, errors.Error) { return f.projects[id], f.err }
@@ -79,6 +81,9 @@ func (f fakeOwners) BlueprintConnections(uint64) ([]Connection, errors.Error) {
 	return f.connections, f.err
 }
 func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error) { return f.plans, f.err }
+func (f fakeOwners) ConnectionProjects(string, uint64) ([]string, errors.Error) {
+	return f.connectionProjects, f.err
+}
 
 var (
 	editor = &access.Principal{UserID: 2, Role: access.RoleEditor, Email: "e@example.com"}
@@ -628,5 +633,62 @@ func TestPrincipalLookupFailureIsNotAMissingSignIn(t *testing.T) {
 	}
 	if message, _ := got.Body["message"].(string); strings.Contains(message, "authentication is required") {
 		t.Errorf("message = %q, want one that does not blame a missing sign-in", message)
+	}
+}
+
+// storedAt returns a StoredHost that finds every connection at the given host.
+func storedAt(endpoint, proxy string) StoredHost {
+	return func(uint64) (Host, bool, errors.Error) { return Host{Endpoint: endpoint, Proxy: proxy}, true, nil }
+}
+
+func TestConnectionHost(t *testing.T) {
+	mine := &fakeProjects{reach: map[string]bool{"Mine": true}}
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		stored    StoredHost
+		users     []string
+		body      string
+		want      int
+		wantCode  string
+	}{
+		{name: "an editor sends the stored host", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusNoContent},
+		{name: "a trailing slash and spaces are not a change", principal: editor, stored: storedAt("https://api.example.com/", ""), users: []string{"Theirs"}, body: `{"endpoint":" https://api.example.com "}`, want: http.StatusNoContent},
+		{name: "a new endpoint on a connection only their project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
+		{name: "a new endpoint on a connection no project uses", principal: editor, stored: storedAt("https://api.example.com", ""), body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
+		{name: "a new endpoint on a connection another project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine", "Theirs"}, body: `{"endpoint":"https://attacker.example"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a new proxy on a connection another project uses", principal: editor, stored: storedAt("", ""), users: []string{"Theirs"}, body: `{"proxy":"http://attacker.example:3128"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a body with neither field", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"name":"renamed","token":"new"}`, want: http.StatusNoContent},
+		{name: "an empty body", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: ``, want: http.StatusNoContent},
+		{name: "an admin changes the host", principal: admin, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
+		{name: "an API key changes the host", apiKey: true, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
+		{name: "the stored host can't be read", principal: editor, stored: func(uint64) (Host, bool, errors.Error) { return Host{}, false, errors.Default.New("db") }, users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "the connection is not found", principal: editor, stored: func(uint64) (Host, bool, errors.Error) { return Host{}, false, nil }, users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a body that is not JSON", principal: editor, stored: storedAt("", ""), body: `{`, want: http.StatusBadRequest},
+		{name: "keys that differ only in case", principal: editor, stored: storedAt("https://api.example.com", ""), body: `{"endpoint":"https://api.example.com","Endpoint":"https://attacker.example"}`, want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, mine, fakeOwners{connectionProjects: tc.users})
+
+			got := serve(t, http.MethodPatch, "/c/:connectionId", "/c/5", tc.body, tc.apiKey, g.ConnectionHost("github", "connectionId", tc.stored))
+
+			code, _ := got.Body["code"].(string)
+			if got.Code != tc.want || code != tc.wantCode || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Errorf("got %d code=%q reached=%v, want %d code=%q", got.Code, code, got.Reached, tc.want, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestConnectionHostStopsOnAProjectLookupFailure(t *testing.T) {
+	g := newGuard(t, editor, &fakeProjects{}, fakeOwners{err: errors.Default.New("db")})
+
+	got := serve(t, http.MethodPatch, "/c/:connectionId", "/c/5", `{"endpoint":"https://x.example.com"}`, false,
+		g.ConnectionHost("github", "connectionId", storedAt("https://api.example.com", "")))
+
+	if got.Code != http.StatusInternalServerError || got.Reached {
+		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
 	}
 }

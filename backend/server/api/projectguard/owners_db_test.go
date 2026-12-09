@@ -19,6 +19,8 @@ package projectguard
 
 import (
 	"os"
+	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/config"
@@ -87,6 +89,8 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 	for _, row := range []interface{}{
 		&models.BlueprintConnection{BlueprintId: 910001, PluginName: "webhook", ConnectionId: 1},
 		&models.BlueprintConnection{BlueprintId: 910001, PluginName: "github", ConnectionId: 2},
+		&models.BlueprintConnection{BlueprintId: 910002, PluginName: "github", ConnectionId: 2},
+		&models.BlueprintConnection{BlueprintId: 910003, PluginName: "github", ConnectionId: 2},
 		&models.UserProjectMapping{UserLogin: "Guard.Editor@Example.invalid", ProjectName: "Guard Test A"},
 		&models.UserProjectMapping{UserLogin: "guard.editor@example.invalid", ProjectName: "Guard Test C"},
 	} {
@@ -123,8 +127,22 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		if err != nil || len(got) != 2 {
 			t.Fatalf("BlueprintConnections() = %+v, %v, want two", got, err)
 		}
-		if none, _ := owners.BlueprintConnections(910002); len(none) != 0 {
-			t.Errorf("a blueprint with no connections gave %+v", none)
+		if got, _ := owners.BlueprintConnections(910002); len(got) != 1 {
+			t.Errorf("a blueprint with one connection gave %+v", got)
+		}
+	})
+
+	t.Run("projects that use a connection", func(t *testing.T) {
+		got, err := owners.ConnectionProjects("github", 2)
+		sort.Strings(got)
+		if err != nil || !reflect.DeepEqual(got, []string{"Guard Test A", "Guard Test B"}) {
+			t.Errorf("ConnectionProjects(github, 2) = %q, %v, want the two named projects, without the blueprint that has none", got, err)
+		}
+		if got, err := owners.ConnectionProjects("webhook", 1); err != nil || !reflect.DeepEqual(got, []string{"Guard Test A"}) {
+			t.Errorf("ConnectionProjects(webhook, 1) = %q, %v, want one project", got, err)
+		}
+		if got, err := owners.ConnectionProjects("github", 999); err != nil || len(got) != 0 {
+			t.Errorf("ConnectionProjects(github, 999) = %q, %v, want none", got, err)
 		}
 	})
 
