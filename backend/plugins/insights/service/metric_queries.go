@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"gorm.io/gorm"
 )
@@ -79,13 +80,23 @@ func DefaultMetrics() []Metric {
 	return metrics
 }
 
-type MetricReader struct{ reader *gorm.DB }
+type MetricReader struct {
+	reader *gorm.DB
+	logger log.Logger
+	now    func() time.Time
+}
 
-func NewMetricReader(reader *gorm.DB) (*MetricReader, errors.Error) {
+func NewMetricReader(reader *gorm.DB, logger log.Logger, now func() time.Time) (*MetricReader, errors.Error) {
 	if reader == nil {
 		return nil, errors.Default.New("metric reader needs a database connection")
 	}
-	return &MetricReader{reader: reader}, nil
+	if logger == nil {
+		return nil, errors.Default.New("metric reader needs a logger")
+	}
+	if now == nil {
+		return nil, errors.Default.New("metric reader needs a clock")
+	}
+	return &MetricReader{reader: reader, logger: logger, now: now}, nil
 }
 
 // Run returns the metric's single row for one project, computed up to the exclusive end time.
@@ -93,6 +104,13 @@ func (r *MetricReader) Run(ctx context.Context, metric Metric, project string, t
 	if strings.TrimSpace(project) == "" {
 		return models.MetricRow{}, errors.BadInput.New("project is required")
 	}
+	start := r.now()
+	row, err := r.run(ctx, metric, project, window)
+	r.logger.Info("insights query %s project=%s took=%dms outcome=%s", metric.ID(), project, r.now().Sub(start).Milliseconds(), runOutcome(err))
+	return row, err
+}
+
+func (r *MetricReader) run(ctx context.Context, metric Metric, project string, window MetricWindow) (models.MetricRow, errors.Error) {
 	args := []interface{}{sql.Named(projectsParam, []string{project})}
 	for _, match := range namedParamPattern.FindAllStringSubmatch(metric.SQL, -1) {
 		if match[1] == toParam {

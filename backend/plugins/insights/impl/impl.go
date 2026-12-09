@@ -24,6 +24,7 @@ import (
 	"github.com/apache/incubator-devlake/core/context"
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	coremodels "github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/plugins/insights/api"
@@ -63,6 +64,7 @@ func (p Insights) RootPkgPath() string {
 type runtime struct {
 	reader   *gorm.DB
 	registry *service.MetricRegistry
+	logger   log.Logger
 }
 
 var shared *runtime
@@ -76,7 +78,7 @@ func (p Insights) Init(basicRes context.BasicRes) errors.Error {
 	if err != nil {
 		return err
 	}
-	shared = &runtime{reader: reader, registry: registry}
+	shared = &runtime{reader: reader, registry: registry, logger: basicRes.GetLogger()}
 	return api.Init(basicRes, reader)
 }
 
@@ -92,7 +94,7 @@ func (p Insights) PrepareTaskData(taskCtx plugin.TaskContext, options map[string
 	if shared == nil {
 		return nil, errors.Default.New("insights plugin is not initialised")
 	}
-	runner, err := service.NewMetricReader(shared.reader)
+	runner, err := service.NewMetricReader(shared.reader, shared.logger, time.Now)
 	if err != nil {
 		return nil, err
 	}
@@ -134,11 +136,17 @@ func (p Insights) MakeMetricPluginPipelinePlanV200(projectName string, _ json.Ra
 }
 
 func (p Insights) BeforeRenameProject(tx dal.Transaction, oldName string, newName string) errors.Error {
-	return service.RenameDailyValuesInTransaction(tx, oldName, newName)
+	if err := service.RenameDailyValuesInTransaction(tx, oldName, newName); err != nil {
+		return err
+	}
+	return service.RenameProjectSettingsInTransaction(tx, oldName, newName)
 }
 
 func (p Insights) BeforeDeleteProject(tx dal.Transaction, projectName string) errors.Error {
-	return service.DeleteDailyValuesInTransaction(tx, projectName)
+	if err := service.DeleteDailyValuesInTransaction(tx, projectName); err != nil {
+		return err
+	}
+	return service.DeleteProjectSettingsInTransaction(tx, projectName)
 }
 
 func (p Insights) GetTablesInfo() []dal.Tabler { return models.GetTablesInfo() }
@@ -150,6 +158,10 @@ func (p Insights) ApiResources() map[string]map[string]plugin.ApiResourceHandler
 		},
 		"query": {
 			"GET": api.RunQuery,
+		},
+		"projects/:project/settings": {
+			"GET": api.GetProjectSettings,
+			"PUT": api.PutProjectSettings,
 		},
 	}
 }
