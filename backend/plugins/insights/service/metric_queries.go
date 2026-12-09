@@ -578,7 +578,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricReworkRate, Axis: models.AxisQuality, Label: "Rework rate", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.05, 0.12, 0.25, 0.40}, Weight: 1.0, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
-			Formula: "The share of commits on reviewed pull requests that were authored after the first human review.",
+			Formula: "The share of human commits on reviewed pull requests that were authored after the first human review. Commits by bots are left out.",
 			Source:  "pull_requests, pull_request_comments, pull_request_commits, accounts, project_mapping",
 		},
 		{

@@ -20,3 +20,5 @@ SELECT
   CAST(COUNT(*) AS DOUBLE) AS denominator
 FROM first_review f
 JOIN pull_request_commits prc ON prc.pull_request_id = f.id
+WHERE COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
+  AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
