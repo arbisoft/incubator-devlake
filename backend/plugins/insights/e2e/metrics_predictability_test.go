@@ -165,14 +165,17 @@ func TestThroughputStabilityCountsEmptyWeeksAsZero(t *testing.T) {
 		resolvedIssue("t-cancelled", "Cancelled", "2026-11-22 12:00", 10),
 		resolvedIssue("t-old", "Done", "2026-10-14 01:00", 10),
 		resolvedIssue("t-other", "Done", "2026-12-05 12:00", 10),
+		// weeks are 7-day steps back from 12:00: 6 days 18 hours before is week 0, and the window's first day after 12:00 is week 7
+		resolvedIssue("t-edge-0", "Done", "2026-12-02 18:00", 10),
+		resolvedIssue("t-edge-7", "Done", "2026-10-14 18:00", 10),
 	)
-	rows = append(rows, onBoard("board-1", "t-cancelled", "t-old")...)
+	rows = append(rows, onBoard("board-1", "t-cancelled", "t-old", "t-edge-0", "t-edge-7")...)
 	rows = append(rows, onBoard("other-board", "t-other")...)
 	w.create(rows...)
 
-	// counts 3, 3, 0, 3, 3, 3, 3, 0
-	want := 1 - math.Sqrt(1.6875)/2.25
-	requireRow(t, wantRow{value: ptr(want), n: 6}, w.runMetric(models.MetricThroughputStability, "p1", 56, fixedNow))
+	// counts 4, 3, 0, 3, 3, 3, 3, 1
+	want := 1 - math.Sqrt(1.5)/2.5
+	requireRow(t, wantRow{value: ptr(want), n: 7}, w.runMetric(models.MetricThroughputStability, "p1", 56, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricThroughputStability, "p3", 56, fixedNow))
 }
 
