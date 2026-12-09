@@ -20,6 +20,7 @@ package access
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -117,5 +118,48 @@ func TestGrafanaSSOSettingsOmitsEmptyURLs(t *testing.T) {
 	}
 	if !strings.Contains(jsonStr, `"useRefreshToken":false`) {
 		t.Fatalf("expected refresh-token policy to be sent explicitly, got %s", jsonStr)
+	}
+}
+
+func TestGrafanaSSOClientMakesGenericOAuthLoginTheEmail(t *testing.T) {
+	testCases := []struct {
+		provider GrafanaProviderKind
+		want     string
+	}{
+		{provider: GrafanaProviderGenericOAuth, want: grafanaEmailLoginPath},
+		{provider: GrafanaProviderGitLab},
+		{provider: GrafanaProviderGoogle},
+		{provider: GrafanaProviderAzureAD},
+		{provider: GrafanaProviderOkta},
+	}
+	for _, testCase := range testCases {
+		t.Run(string(testCase.provider), func(t *testing.T) {
+			var sent struct {
+				Settings map[string]interface{} `json:"settings"`
+			}
+			client, err := NewGrafanaSSOClient("http://grafana.internal", "devlake-system", "machine-password", &http.Client{Transport: grafanaRoundTripper(func(request *http.Request) (*http.Response, error) {
+				body, readErr := io.ReadAll(request.Body)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+				if unmarshalErr := json.Unmarshal(body, &sent); unmarshalErr != nil {
+					t.Fatal(unmarshalErr)
+				}
+				return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody, Header: make(http.Header)}, nil
+			})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := client.PutProvider(context.Background(), testCase.provider, GrafanaSSOSettings{Name: "Provider"}); err != nil {
+				t.Fatal(err)
+			}
+			got, present := sent.Settings["loginAttributePath"]
+			if testCase.want == "" && present {
+				t.Fatalf("loginAttributePath = %v, want it left out", got)
+			}
+			if testCase.want != "" && got != testCase.want {
+				t.Fatalf("loginAttributePath = %v, want %q", got, testCase.want)
+			}
+		})
 	}
 }
