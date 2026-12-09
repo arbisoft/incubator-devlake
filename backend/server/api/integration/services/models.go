@@ -101,6 +101,15 @@ type GitHubStats struct {
 	ByRepo []GitHubBreakdown `json:"byRepo"`
 	// ByTeam splits them by DevLake project.
 	ByTeam []GitHubBreakdown `json:"byTeam"`
+	// PullRequestsWithCommitsIDs lists the pull requests PullRequestsWithCommits counts, as ids. It is there only
+	// when the request has include_ids=true, and then has one id per counted pull request, sorted, with no repeats.
+	// An id is the HMAC-SHA256 (or, with no server key, the SHA-256) of the pull request's URL, or of its id when it
+	// has no URL, in lowercase hex. It is not reversible, and the same pull request has the same id in every window.
+	// Ids of several windows can be merged to count a pull request once.
+	PullRequestsWithCommitsIDs *[]string `json:"pullRequestsWithCommitsIds,omitempty" swaggertype:"array,string"`
+	// PullRequestsReviewedIDs lists the pull requests PullRequestsReviewed counts, in the same form as
+	// PullRequestsWithCommitsIDs.
+	PullRequestsReviewedIDs *[]string `json:"pullRequestsReviewedIds,omitempty" swaggertype:"array,string"`
 }
 
 // GitHubBreakdown is the engineer's GitHub work in one repository or project, next to what everyone did there. It
@@ -119,10 +128,16 @@ type GitHubBreakdown struct {
 	RepoLinesChanged       int64 `json:"repoLinesChanged"`
 	RepoPullRequestsMerged int64 `json:"repoPullRequestsMerged"`
 	// Contributors counts the distinct commit author emails in the group in the window.
-	Contributors               int64   `json:"contributors"`
-	CommitSharePct             float64 `json:"commitSharePct"`
-	LinesSharePct              float64 `json:"linesSharePct"`
-	PullRequestsMergedSharePct float64 `json:"pullRequestsMergedSharePct"`
+	Contributors int64 `json:"contributors"`
+	// ContributorIDs lists those authors as ids. It is there only when the request has include_ids=true, and then
+	// has one id per contributor, sorted, with no repeats, and is [] for a group with no commits. An id is the
+	// HMAC-SHA256 (or, with no server key, the SHA-256) of the lowercased author email in lowercase hex. It is not
+	// reversible, and the same author has the same id in every group, window and request. Ids of several windows can
+	// be merged to count an author once.
+	ContributorIDs             *[]string `json:"contributorIds,omitempty" swaggertype:"array,string"`
+	CommitSharePct             float64   `json:"commitSharePct"`
+	LinesSharePct              float64   `json:"linesSharePct"`
+	PullRequestsMergedSharePct float64   `json:"pullRequestsMergedSharePct"`
 }
 
 // AIProviderUsage is one AI provider's activity for the engineer. AI data is daily, so the window covers the whole
