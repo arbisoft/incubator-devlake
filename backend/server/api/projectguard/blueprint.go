@@ -53,8 +53,26 @@ type handWrittenPlans struct {
 	AfterPlan  *json.RawMessage `json:"afterPlan"`
 }
 
+// requestedConnection is a connection named in the connections list of a blueprint body.
+type requestedConnection struct {
+	PluginName   string `json:"pluginName"`
+	ConnectionId uint64 `json:"connectionId"`
+}
+
+// distinctWebhooks counts the different webhook connections in a list of connections.
+func distinctWebhooks(connections []requestedConnection) int {
+	seen := make(map[uint64]bool)
+	for _, connection := range connections {
+		if connection.PluginName == webhookPlugin {
+			seen[connection.ConnectionId] = true
+		}
+	}
+	return len(seen)
+}
+
 // BlueprintCreate keeps Editors to NORMAL blueprints, whose plan is made from the project's own connections: no
-// ADVANCED mode and no beforePlan or afterPlan. Admins and API keys are not limited. Put it after the project check.
+// ADVANCED mode, no beforePlan or afterPlan, and at most one webhook. Admins and API keys are not limited. Put it
+// after the project check.
 func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -69,7 +87,10 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		var body handWrittenPlans
+		var body struct {
+			handWrittenPlans
+			Connections []requestedConnection `json:"connections"`
+		}
 		if c.ContentType() != binding.MIMEJSON || peekJSON(c, &body) != nil {
 			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
 			return
@@ -80,6 +101,10 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 		}
 		if changesPlan(body.BeforePlan, nil) || changesPlan(body.AfterPlan, nil) {
 			abort(c, http.StatusForbidden, planMessage, CodePlanAdminOnly)
+			return
+		}
+		if distinctWebhooks(body.Connections) > 1 {
+			abort(c, http.StatusForbidden, webhookLimitMessage, CodeWebhookLimit)
 			return
 		}
 		c.Next()
@@ -152,11 +177,8 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 		}
 		var body struct {
 			handWrittenPlans
-			ProjectName *string `json:"projectName"`
-			Connections *[]struct {
-				PluginName   string `json:"pluginName"`
-				ConnectionId uint64 `json:"connectionId"`
-			} `json:"connections"`
+			ProjectName *string                `json:"projectName"`
+			Connections *[]requestedConnection `json:"connections"`
 		}
 		// The handler binds by Content-Type, so a YAML or TOML body would reach it unread by this check. Only JSON
 		// that this guard has read whole goes through.

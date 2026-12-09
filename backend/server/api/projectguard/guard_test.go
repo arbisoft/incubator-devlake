@@ -576,7 +576,12 @@ func TestBlueprintCreate(t *testing.T) {
 		{name: "a beforePlan", principal: editor, body: `{"mode":"NORMAL","beforePlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
 		{name: "an afterPlan", principal: editor, body: `{"mode":"NORMAL","afterPlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
 		{name: "a body that is not JSON", principal: editor, contentType: "application/x-yaml", body: "mode: ADVANCED\n", wantCode: http.StatusBadRequest},
+		{name: "one webhook", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"github","connectionId":1},{"pluginName":"webhook","connectionId":4}]}`, wantCode: http.StatusNoContent},
+		{name: "two different webhooks", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantErr: CodeWebhookLimit},
+		{name: "the same webhook twice", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":4}]}`, wantCode: http.StatusNoContent},
+		{name: "a webhook and a connection of another plugin with the same id", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"github","connectionId":5}]}`, wantCode: http.StatusNoContent},
 		{name: "an admin", principal: admin, body: `{"mode":"ADVANCED","beforePlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusNoContent},
+		{name: "an admin with two webhooks", principal: admin, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusNoContent},
 		{name: "an API key", principal: editor, apiKey: true, body: `{"mode":"ADVANCED"}`, wantCode: http.StatusNoContent},
 	}
 	for _, tc := range cases {

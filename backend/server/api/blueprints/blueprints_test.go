@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -65,4 +66,30 @@ func TestIndexListsNothingForAPersonWithNoProjects(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBindNewBlueprintIgnoresTheID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/blueprints",
+		strings.NewReader(`{"id":7,"name":"mine","projectName":"Mine","mode":"NORMAL"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	blueprint, err := bindNewBlueprint(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, uint64(0), blueprint.ID)
+	assert.Equal(t, "mine", blueprint.Name)
+	assert.Equal(t, "Mine", blueprint.ProjectName)
+}
+
+func TestBindNewBlueprintRejectsABrokenBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/blueprints", strings.NewReader(`{`))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	_, err := bindNewBlueprint(c)
+
+	assert.Error(t, err)
 }

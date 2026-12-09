@@ -34,6 +34,18 @@ type PaginatedBlueprint struct {
 	Count      int64               `json:"count"`
 }
 
+// bindNewBlueprint binds the request body into a new blueprint. It ignores the id in the body: a POST always creates.
+// An id would make the save update that blueprint instead, and rewrite its labels and connections without any of the
+// checks that a patch goes through.
+func bindNewBlueprint(c *gin.Context) (*models.Blueprint, error) {
+	blueprint := &models.Blueprint{}
+	if err := c.ShouldBind(blueprint); err != nil {
+		return nil, err
+	}
+	blueprint.ID = 0
+	return blueprint, nil
+}
+
 // @Summary post blueprints
 // @Description post blueprints
 // @Tags framework/blueprints
@@ -46,8 +58,7 @@ type PaginatedBlueprint struct {
 // @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor sending an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or a plan (code PLAN_ADMIN_ONLY)"
 // @Router /blueprints [post]
 func Post(c *gin.Context) {
-	blueprint := &models.Blueprint{}
-	err := c.ShouldBind(blueprint)
+	blueprint, err := bindNewBlueprint(c)
 	if err != nil {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
