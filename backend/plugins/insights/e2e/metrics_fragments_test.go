@@ -70,6 +70,7 @@ func TestFragmentsRunOnTheMigratedSchema(t *testing.T) {
 	}{
 		{"bots", []string{"bots"}},
 		{"prod_deployments", []string{"prod_deployments"}},
+		{"prod_deployments", []string{"prod_deployments_history"}},
 		{"merged_prs", []string{"merged_prs"}},
 		{"ai_prs", []string{"merged_prs", "ai_prs"}},
 		{"first_human_review", []string{"bots", "merged_prs", "first_human_review"}},

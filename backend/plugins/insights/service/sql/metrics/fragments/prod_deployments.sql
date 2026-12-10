@@ -12,7 +12,7 @@ prod_raw AS (
   JOIN project_mapping pm ON pm.row_id = cdc.cicd_scope_id AND pm.`table` = 'cicd_scopes'
   WHERE pm.project_name IN (@projects)
     AND LOWER(cdc.environment) REGEXP @prod_pattern
-    AND cdc.finished_date >= @from - INTERVAL 120 DAY
+    AND cdc.finished_date >= @from - INTERVAL 1 HOUR
     AND cdc.finished_date < @to
 ),
 prod_deployments AS (

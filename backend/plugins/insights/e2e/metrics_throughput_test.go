@@ -199,3 +199,22 @@ func TestVulnerabilityMetricsAreRebuiltAtTheEnd(t *testing.T) {
 	requireRow(t, wantRow{}, w.runMetric(models.MetricVulnAgeP90Days, "p4", 0, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricCriticalVulnOpen, "p4", 0, fixedNow))
 }
+
+func TestDeployFreqReRunsAtTheWindowBoundary(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	// window opens at 11 November 12:00; a re-run ten minutes after a success from 30 minutes before is the same deployment
+	w.create(
+		prodSuccessIn("scope-7", "b1", "sha-s", "2026-11-11 11:30"),
+		prodSuccessIn("scope-7", "b2", "sha-s", "2026-11-11 12:10"),
+	)
+	requireRow(t, wantRow{value: ptr(0), n: 0, numerator: ptr(0), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+
+	// a re-run 90 minutes after the first success is a new deployment
+	w.create(
+		prodSuccessIn("scope-7", "b3", "sha-t", "2026-11-11 11:30"),
+		prodSuccessIn("scope-7", "b4", "sha-t", "2026-11-11 13:00"),
+	)
+	requireRow(t, wantRow{value: ptr(1.0 / 28), n: 1, numerator: ptr(1), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+}
