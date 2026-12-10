@@ -6,19 +6,26 @@ native AS (
   FROM project_incident_deployment_relationships
   WHERE project_name IN (@projects)
 ),
-successes AS (
-  SELECT scope_id, env, finished FROM prod_deployments WHERE counted = 1
-),
-failures AS (
-  SELECT deployment_commit_id, scope_id, env, finished
+events AS (
+  SELECT
+    deployment_commit_id, scope_id, env, finished, counted,
+    failure_counted = 1 AND finished >= @from AS is_failure,
+    -- successes seen so far, newest first, a failure shares its group with the next success after it
+    SUM(counted) OVER (PARTITION BY scope_id, env ORDER BY finished DESC, counted ROWS UNBOUNDED PRECEDING) AS grp
   FROM prod_deployments
-  WHERE failure_counted = 1 AND finished >= @from
+  WHERE counted = 1 OR failure_counted = 1
+),
+next_success AS (
+  SELECT
+    deployment_commit_id, finished, is_failure,
+    MIN(CASE WHEN counted = 1 THEN finished END) OVER (PARTITION BY scope_id, env, grp) AS next_success
+  FROM events
 ),
 recovered AS (
-  SELECT f.deployment_commit_id, f.finished, MIN(s.finished) AS next_success
-  FROM failures f
-  JOIN successes s ON s.scope_id = f.scope_id AND s.env = f.env AND s.finished > f.finished
-  GROUP BY f.deployment_commit_id, f.finished
+  SELECT deployment_commit_id, finished, MIN(next_success) AS next_success
+  FROM next_success
+  WHERE is_failure = 1 AND next_success IS NOT NULL
+  GROUP BY deployment_commit_id, finished
 ),
 hours AS (
   SELECT TIMESTAMPDIFF(MINUTE, r.finished, r.next_success) / 60 AS h

@@ -15,6 +15,28 @@ revert_prs AS (
     AND p.merged_date < @to
     AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
 ),
+windowed AS (
+  SELECT deployment_id, finished, failure_counted, counted, 0 AS is_revert
+  FROM prod_deployments
+  WHERE finished >= @from
+    AND (counted = 1 OR failure_counted = 1)
+  UNION ALL
+  SELECT NULL, merged_date, 0, 0, 1
+  FROM revert_prs
+),
+revert_groups AS (
+  SELECT
+    w.*,
+    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
+    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
+  FROM windowed w
+),
+next_revert AS (
+  SELECT
+    g.*,
+    MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
+  FROM revert_groups g
+),
 flagged AS (
   SELECT
     CASE
@@ -26,14 +48,12 @@ flagged AS (
         SELECT 1 FROM project_incident_deployment_relationships r
         WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
       )
-      ELSE d.failure_counted = 1 OR (d.counted = 1 AND EXISTS (
-        SELECT 1 FROM revert_prs rv
-        WHERE rv.merged_date > d.finished AND rv.merged_date <= d.finished + INTERVAL 7 DAY
-      ))
+      ELSE d.failure_counted = 1
+        OR (d.counted = 1 AND COALESCE(d.next_revert_at <= d.finished + INTERVAL 7 DAY, 0))
     END AS is_failure
-  FROM prod_deployments d
+  FROM next_revert d
   CROSS JOIN native nt
-  WHERE d.finished >= @from
+  WHERE d.is_revert = 0
 )
 SELECT
   CAST(COALESCE(SUM(is_failure), 0) AS DOUBLE) / NULLIF(SUM(in_denominator), 0) AS value,

@@ -7,16 +7,24 @@ project_issues AS (
   JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'
   WHERE pm.project_name IN (@projects)
 ),
-reopened AS (
-  SELECT DISTINCT c.issue_id
+status_changes AS (
+  -- read once, DISTINCT keeps it materialized (c.id is unique, so no rows are dropped)
+  SELECT DISTINCT
+    c.id, c.issue_id,
+    LOWER(TRIM(c.original_from_value)) AS from_name,
+    LOWER(TRIM(c.original_to_value)) AS to_name
   FROM issue_changelogs c
   JOIN project_issues pi ON pi.issue_id = c.issue_id
   WHERE c.field_name = 'status'
     AND c.created_date >= @from
     AND c.created_date < @to
-    AND LOWER(TRIM(c.original_from_value)) IN (SELECT name FROM done_names)
-    AND LOWER(TRIM(c.original_to_value)) NOT IN (SELECT name FROM done_names)
-    AND LOWER(TRIM(c.original_to_value)) NOT IN (SELECT name FROM excluded_names)
+),
+reopened AS (
+  SELECT DISTINCT issue_id
+  FROM status_changes
+  WHERE from_name IN (SELECT name FROM done_names)
+    AND to_name NOT IN (SELECT name FROM done_names)
+    AND to_name NOT IN (SELECT name FROM excluded_names)
 ),
 resolved AS (
   SELECT i.id

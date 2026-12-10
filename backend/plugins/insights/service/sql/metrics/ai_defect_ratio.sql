@@ -14,14 +14,31 @@ revert_prs AS (
     AND p.merged_date < @to
     AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
 ),
+fd_events AS (
+  SELECT deployment_commit_id, finished, failure_counted, counted, 0 AS is_revert
+  FROM prod_deployments
+  WHERE counted = 1 OR failure_counted = 1
+  UNION ALL
+  SELECT NULL, merged_date, 0, 0, 1
+  FROM revert_prs
+),
+fd_groups AS (
+  SELECT
+    e.*,
+    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
+    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
+  FROM fd_events e
+),
+fd_next AS (
+  SELECT g.*, MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
+  FROM fd_groups g
+),
 failed_deployments AS (
-  SELECT d.deployment_commit_id
-  FROM prod_deployments d
-  WHERE d.failure_counted = 1
-    OR (d.counted = 1 AND EXISTS (
-      SELECT 1 FROM revert_prs rv
-      WHERE rv.merged_date > d.finished AND rv.merged_date <= d.finished + INTERVAL 7 DAY
-    ))
+  SELECT deployment_commit_id
+  FROM fd_next
+  WHERE is_revert = 0
+    AND (failure_counted = 1
+      OR (counted = 1 AND next_revert_at <= finished + INTERVAL 7 DAY))
 ),
 reverted AS (
   SELECT m.id
