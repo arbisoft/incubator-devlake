@@ -167,5 +167,18 @@ func (p Insights) ApiResources() map[string]map[string]plugin.ApiResourceHandler
 			"GET": api.GetProjectSettings,
 			"PUT": api.PutProjectSettings,
 		},
+		"health/projects/:project": {
+			"GET": api.GetHealth,
+		},
+		"health/projects/:project/axes/:axis/trend": {
+			"GET": api.GetAxisTrend,
+		},
+		"health/settings": {
+			"GET": api.GetHealthSettings,
+			"PUT": api.PutHealthSettings,
+		},
+		"health/settings/:kind/:key": {
+			"DELETE": api.DeleteHealthSetting,
+		},
 	}
 }
