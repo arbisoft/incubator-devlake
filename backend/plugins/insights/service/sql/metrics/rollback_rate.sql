@@ -1,5 +1,5 @@
 WITH
--- include: prod_deployments
+-- include: prod_deployments_history
 ,
 successes AS (
   SELECT

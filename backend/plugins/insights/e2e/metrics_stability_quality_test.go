@@ -170,3 +170,44 @@ func TestReopenRate(t *testing.T) {
 	// j3 is cancelled so three issues are resolved
 	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricReopenRate, "p1", 28, fixedNow))
 }
+
+func (w *world) mapProject7() {
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "cicd_scopes", RowId: "scope-7"},
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "boards", RowId: "board-7"},
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "repo-7"},
+	)
+}
+
+func prodSuccessIn(scope, id, sha, finished string) *devops.CicdDeploymentCommit {
+	row := successfulDeployment(id, "dep-"+id, sha, finished)
+	row.CicdScopeId = scope
+	return row
+}
+
+func TestRollbackRateSeesAShaShippedBeforeTheWindow(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	// window is 11 November 12:00 to 9 December 12:00; sha-x first shipped ten days before it opens
+	w.create(
+		prodSuccessIn("scope-7", "r1", "sha-x", "2026-11-01 10:00"),
+		prodSuccessIn("scope-7", "r2", "sha-y", "2026-11-20 10:00"),
+		prodSuccessIn("scope-7", "r3", "sha-x", "2026-11-25 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricRollbackRate, "p7", 28, fixedNow))
+}
+
+func TestEscapedDefectRateSeesADeploymentBeforeTheWindow(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	w.create(
+		// the only counted deployment finished three days before the window opens
+		prodSuccessIn("scope-7", "e1", "sha-z", "2026-11-08 10:00"),
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "m7"}, CreatedDate: at("2026-11-01 00:00"), BaseRepoId: "repo-7", MergedDate: ptrTime("2026-11-20 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i7"}, Type: "BUG", Priority: "High", CreatedDate: ptrTime("2026-11-12 10:00")},
+		&ticket.BoardIssue{BoardId: "board-7", IssueId: "i7"},
+	)
+	requireRow(t, wantRow{value: ptr(100), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+}
