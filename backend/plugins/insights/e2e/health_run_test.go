@@ -77,7 +77,7 @@ func TestHealthWaitForASlotDoesNotCountAgainstTheMetricLimit(t *testing.T) {
 	svc := w.healthService(metrics, []service.Metric{activity}, 1)
 
 	started := time.Now()
-	resp, err := svc.Health(context.Background(), service.Caller{Admin: true}, "Alpha", "")
+	resp, err := svc.Health(context.Background(), service.Caller{Admin: true}, "Alpha", "", "")
 	require.NoError(t, err)
 	require.Greater(t, time.Since(started), 2*time.Second, "the single slot made the metrics queue behind the slow one")
 

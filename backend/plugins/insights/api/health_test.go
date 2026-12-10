@@ -59,10 +59,10 @@ func (f *fakeScoreService) check(project, axis, asOf string) errors.Error {
 	return nil
 }
 
-func (f *fakeScoreService) Health(ctx context.Context, caller service.Caller, project, asOf string) (models.HealthResponse, errors.Error) {
+func (f *fakeScoreService) Health(ctx context.Context, caller service.Caller, project, asOf, axis string) (models.HealthResponse, errors.Error) {
 	f.calls++
-	f.last = healthCall{ctx: ctx, caller: caller, project: project, asOf: asOf}
-	if err := f.check(project, "", asOf); err != nil {
+	f.last = healthCall{ctx: ctx, caller: caller, project: project, axis: axis, asOf: asOf}
+	if err := f.check(project, axis, asOf); err != nil {
 		return models.HealthResponse{}, err
 	}
 	return f.health, nil
@@ -95,6 +95,8 @@ func TestHealthHandlers(t *testing.T) {
 	}{
 		{"health ok", GetHealth, map[string]string{"project": "alpha"}, nil, 200, models.HealthResponse{Project: "alpha"}},
 		{"health with asOf", GetHealth, map[string]string{"project": "alpha"}, url.Values{"asOf": {"2026-12-05"}}, 200, models.HealthResponse{Project: "alpha"}},
+		{"health for one axis", GetHealth, map[string]string{"project": "alpha"}, url.Values{"axis": {"flow"}}, 200, models.HealthResponse{Project: "alpha"}},
+		{"health unknown axis", GetHealth, map[string]string{"project": "alpha"}, url.Values{"axis": {"bogus"}}, 400, nil},
 		{"health out of scope", GetHealth, map[string]string{"project": "beta"}, nil, 404, nil},
 		{"health future asOf", GetHealth, map[string]string{"project": "alpha"}, url.Values{"asOf": {"2999-01-01"}}, 400, nil},
 		{"trend ok", GetAxisTrend, map[string]string{"project": "alpha", "axis": "flow"}, nil, 200, models.TrendResponse{Project: "alpha"}},
@@ -118,7 +120,11 @@ func TestHealthHandlers(t *testing.T) {
 			require.Equal(t, http.StatusOK, out.Status)
 			require.Equal(t, tc.wantBody, out.Body)
 			require.Equal(t, tc.params["project"], fake.last.project)
-			require.Equal(t, tc.params["axis"], fake.last.axis)
+			wantAxis := tc.params["axis"]
+			if wantAxis == "" {
+				wantAxis = tc.query.Get("axis")
+			}
+			require.Equal(t, wantAxis, fake.last.axis)
 			require.Equal(t, tc.query.Get("asOf"), fake.last.asOf)
 			require.Same(t, user, fake.last.caller.User)
 			require.True(t, fake.last.caller.Admin)

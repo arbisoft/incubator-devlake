@@ -150,8 +150,11 @@ func previousEnd(metric Metric, end time.Time) time.Time {
 	return end.AddDate(0, 0, -days)
 }
 
-// Health scores the project at the end of the window, with the previous period beside it.
-func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf string) (models.HealthResponse, errors.Error) {
+// Health scores the project at the end of the window, with the previous period beside it; a non-empty axis scores only that axis.
+func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axis string) (models.HealthResponse, errors.Error) {
+	if axis != "" && !containsAxis(models.Axis(axis)) {
+		return models.HealthResponse{}, errors.BadInput.New(fmt.Sprintf("unknown axis %q", axis))
+	}
 	if err := s.requireProject(ctx, caller, project); err != nil {
 		return models.HealthResponse{}, err
 	}
@@ -164,13 +167,13 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf stri
 		if held, ok := s.held.get(project); ok {
 			held.Refreshing, held.Cached = true, true
 			held.LastRun = lastRunOf(state, stateRead)
-			return redactHealth(held, caller), nil
+			return redactHealth(onlyAxis(held, models.Axis(axis)), caller), nil
 		}
 	}
-	key := fmt.Sprintf("health|%s|%d|%t", project, end.Unix(), asOf != "")
+	key := fmt.Sprintf("health|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
 	ch := s.flights.DoChan(key, func() (interface{}, error) {
 		// detached: one caller leaving must not cancel the run the others wait on
-		resp, err := s.computeHealth(project, asOf, end, live, state, stateRead)
+		resp, err := s.computeHealth(project, asOf, models.Axis(axis), end, live, state, stateRead)
 		return healthFlight{resp: resp, err: err}, nil
 	})
 	select {
@@ -185,14 +188,18 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf stri
 	}
 }
 
-func (s *Insights) computeHealth(project, asOf string, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
+func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
 	start := s.now()
 	settings := s.EffectiveScoringSettings()
 	stored, err := s.settings.Get(project)
 	if err != nil {
 		return models.HealthResponse{}, err
 	}
+	metrics := s.metrics
 	enabled := s.enabled(settings)
+	if axis != "" {
+		metrics, enabled = onAxis(metrics, axis), onAxis(enabled, axis)
+	}
 	tasks := make([]metricTask, 0, 2*len(enabled))
 	for _, metric := range enabled {
 		tasks = append(tasks,
@@ -210,7 +217,7 @@ func (s *Insights) computeHealth(project, asOf string, end time.Time, live bool,
 		current[metric.Key] = results[keyOf(metric.ID(), end)]
 		previous[metric.Key] = results[keyOf(metric.ID(), previousEnd(metric, end))]
 	}
-	scores := Score(s.metrics, settings, current, previous, factsAt(results, end))
+	scores := Score(metrics, settings, current, previous, factsAt(results, end))
 
 	resp := models.HealthResponse{
 		Project:    project,
@@ -221,21 +228,50 @@ func (s *Insights) computeHealth(project, asOf string, end time.Time, live bool,
 		Window:     models.HealthWindow{End: end},
 		Liveness:   string(scores.Liveness),
 		Target:     TargetScore,
-		Overall: models.HealthOverall{
+		Axes:       s.healthAxes(scores, settings, results, end),
+	}
+	if axis == "" {
+		resp.Overall = &models.HealthOverall{
 			Score: round(scores.Overall.Score, 1), Change: round(scores.Overall.Change, 1),
 			AxesScored: scores.Overall.AxesScored, SuppressedReason: scores.Overall.SuppressedReason,
-		},
-		Axes: s.healthAxes(scores, settings, results, end),
+		}
+	} else {
+		resp = onlyAxis(resp, axis)
 	}
 	if asOf != "" {
 		resp.Window.AsOf = &asOf
 	}
 	resp.TookMs = s.now().Sub(start).Milliseconds()
 	s.logger.Info("insights health project=%s took=%dms cached=%t refreshing=%t", project, resp.TookMs, resp.Cached, resp.Refreshing)
-	if asOf == "" && !state.Running && stateRead && isComplete(resp) {
+	if axis == "" && asOf == "" && !state.Running && stateRead && isComplete(resp) {
 		s.held.put(project, resp)
 	}
 	return resp, nil
+}
+
+func onAxis(metrics []Metric, axis models.Axis) []Metric {
+	var out []Metric
+	for _, metric := range metrics {
+		if metric.Axis == axis {
+			out = append(out, metric)
+		}
+	}
+	return out
+}
+
+// onlyAxis cuts a response down to one axis with no overall; an empty axis leaves it whole.
+func onlyAxis(resp models.HealthResponse, axis models.Axis) models.HealthResponse {
+	if axis == "" {
+		return resp
+	}
+	kept := []models.HealthAxis{}
+	for _, a := range resp.Axes {
+		if a.Key == axis {
+			kept = append(kept, a)
+		}
+	}
+	resp.Axes, resp.Overall = kept, nil
+	return resp
 }
 
 func (s *Insights) healthAxes(scores HealthScores, settings ScoringSettings, results map[taskKey]MetricResult, end time.Time) []models.HealthAxis {
@@ -386,17 +422,12 @@ func (s *Insights) computeTrend(project string, axis models.Axis, end time.Time,
 	if err != nil {
 		return models.TrendResponse{}, err
 	}
-	var onAxis []Metric
-	for _, metric := range s.enabled(settings) {
-		if metric.Axis == axis {
-			onAxis = append(onAxis, metric)
-		}
-	}
+	axisMetrics := onAxis(s.enabled(settings), axis)
 	ends := make([]time.Time, trendPoints)
 	var tasks []metricTask
 	for i := range ends {
 		ends[i] = end.AddDate(0, 0, -trendStepDays*i)
-		for _, metric := range onAxis {
+		for _, metric := range axisMetrics {
 			tasks = append(tasks, metricTask{Metric: metric, End: ends[i], Live: live && i == 0})
 		}
 	}
@@ -409,11 +440,11 @@ func (s *Insights) computeTrend(project string, axis models.Axis, end time.Time,
 		LastRun: lastRunOf(state, stateRead), Points: make([]models.TrendPoint, 0, trendPoints),
 	}
 	for _, e := range ends {
-		current := make(map[models.MetricKey]MetricResult, len(onAxis))
-		for _, metric := range onAxis {
+		current := make(map[models.MetricKey]MetricResult, len(axisMetrics))
+		for _, metric := range axisMetrics {
 			current[metric.Key] = results[keyOf(metric.ID(), e)]
 		}
-		scores := Score(onAxis, settings, current, nil, factsAt(results, e))
+		scores := Score(axisMetrics, settings, current, nil, factsAt(results, e))
 		resp.Points = append(resp.Points, trendPoint(scores, axis, e))
 	}
 	resp.TookMs = s.now().Sub(start).Milliseconds()
