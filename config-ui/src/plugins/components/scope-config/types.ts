@@ -48,6 +48,7 @@ export type RelatedProjectsDialogProps = {
   title: string;
   scopeName: string;
   projects: RelatedProject[];
+  otherProjects: number;
   onCancel: () => void;
   onContinue: () => void;
   onDuplicate: () => void;

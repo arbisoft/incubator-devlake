@@ -95,14 +95,14 @@ func TestKeepScopeConfigProjects(t *testing.T) {
 		{
 			name:     "keeps the reached projects and recounts",
 			document: `{"projects":[{"name":"Theirs","blueprintId":1},{"name":"Mine","blueprintId":2}],"count":2}`,
-			want:     `{"count":1,"projects":[{"blueprintId":2,"name":"Mine"}]}`,
+			want:     `{"count":1,"otherProjects":1,"projects":[{"blueprintId":2,"name":"Mine"}]}`,
 		},
 		{
 			name:     "no reached project leaves an empty list",
 			document: `{"projects":[{"name":"Theirs"}],"count":1}`,
-			want:     `{"count":0,"projects":[]}`,
+			want:     `{"count":0,"otherProjects":1,"projects":[]}`,
 		},
-		{name: "a missing list is an empty list", document: `{"count":3}`, want: `{"count":0,"projects":[]}`},
+		{name: "a missing list is an empty list", document: `{"count":3}`, want: `{"count":0,"otherProjects":0,"projects":[]}`},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -154,6 +154,7 @@ func TestProjectFilterFor(t *testing.T) {
 		{"one scope by wildcard", http.MethodGet, "/plugins/x/connections/:connectionId/scopes/*scopeId", "connections/:connectionId/scopes/*scopeId", true},
 		{"scope sync state", http.MethodGet, "/plugins/github/connections/:connectionId/scopes/:scopeId/latest-sync-state", "connections/:connectionId/scopes/:scopeId/latest-sync-state", false},
 		{"scope config projects", http.MethodGet, "/plugins/github/scope-config/:scopeConfigId/projects", "scope-config/:scopeConfigId/projects", true},
+		{"python scope config projects", http.MethodGet, "/plugins/azuredevops/scope-config/:id/projects", "scope-config/:id/projects", true},
 		{"otel connections", http.MethodGet, "/plugins/claude_otel/connections", "connections", true},
 		{"another plugin's connections", http.MethodGet, "/plugins/github/connections", "connections", false},
 		{"scope list put", http.MethodPut, "/plugins/github/connections/:connectionId/scopes", "connections/:connectionId/scopes", false},

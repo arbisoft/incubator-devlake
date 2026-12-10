@@ -33,6 +33,8 @@ type projectFilter func(body interface{}, allows func(string) bool) interface{}
 var projectFilteredPluginResources = map[string]projectFilter{
 	"connections/:connectionId/scopes":     keepScopeBlueprints,
 	"scope-config/:scopeConfigId/projects": keepScopeConfigProjects,
+	// python plugins name the parameter id
+	"scope-config/:id/projects": keepScopeConfigProjects,
 }
 
 // projectFilteredPluginRoutes are the GET routes, as "METHOD path", whose answers name projects.
@@ -113,14 +115,17 @@ func keepBlueprints(holder map[string]interface{}, allows func(string) bool) {
 }
 
 // keepScopeConfigProjects keeps the projects of a scope config that the caller reaches and sets count to match.
+// otherProjects counts the ones left out, so the caller still learns that a change of the config reaches them.
 func keepScopeConfigProjects(body interface{}, allows func(string) bool) interface{} {
 	root, ok := body.(map[string]interface{})
 	if !ok {
 		return nil
 	}
+	all, _ := root["projects"].([]interface{})
 	kept := reachedProjects(root["projects"], allows)
 	root["projects"] = kept
 	root["count"] = len(kept)
+	root["otherProjects"] = len(all) - len(kept)
 	return root
 }
 

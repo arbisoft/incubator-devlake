@@ -32,6 +32,7 @@ export const RelatedProjectsDialog = ({
   title,
   scopeName,
   projects,
+  otherProjects,
   onCancel,
   onContinue,
   onDuplicate,
@@ -45,6 +46,7 @@ export const RelatedProjectsDialog = ({
             {it.name}: {it.scopes.map((sc) => sc.scopeName).join(',')}
           </ProjectItem>
         ))}
+        {otherProjects > 0 && <ProjectItem>{COPY.related.others(otherProjects)}</ProjectItem>}
       </ProjectList>
       <Actions>
         <Button type="primary" onClick={onContinue}>

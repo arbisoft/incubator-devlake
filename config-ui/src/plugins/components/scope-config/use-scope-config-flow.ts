@@ -36,6 +36,7 @@ type Options = Pick<
 export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, scopeConfigId, onSuccess }: Options) => {
   const [dialog, setDialog] = useState<ScopeConfigDialog>();
   const [relatedProjects, setRelatedProjects] = useState<RelatedProject[]>([]);
+  const [otherProjects, setOtherProjects] = useState(0);
   const [savedProjects, setSavedProjects] = useState<ProjectRef[]>();
   const [operating, setOperating] = useState(false);
 
@@ -65,8 +66,10 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
     }
 
     const projects = toRelatedProjects(res.projects);
-    if (projects.length > 1) {
+    const others = res.otherProjects ?? 0;
+    if (projects.length + others > 1) {
       setRelatedProjects(projects);
+      setOtherProjects(others);
       setDialog(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
     } else {
       setDialog(SCOPE_CONFIG_DIALOG.UPDATE);
@@ -118,6 +121,7 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
   return {
     dialog,
     relatedProjects,
+    otherProjects,
     savedProjects,
     operating,
     scopeName,
