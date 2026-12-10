@@ -60,6 +60,14 @@ export type LocalCredentialResponse = {
   temporaryPassword: string;
 };
 
+export type CreateLocalUserRequest = {
+  loginName: string;
+  displayName: string;
+  role: AccessRole;
+  /** Gives an editor or a viewer their projects. Optional for an administrator. */
+  email?: string;
+};
+
 export type AccessDomain = {
   id: ID;
   domain: string;
@@ -141,13 +149,8 @@ export const createUser = (data: { email: string; role: AccessRole }): Promise<A
 export const updateUser = (id: ID, data: { role: AccessRole; status: AccessStatus }): Promise<AccessUser> =>
   request(`${basePath}/users/${id}`, { method: 'PATCH', data });
 export const hideUser = (id: ID): Promise<AccessUser> => request(`${basePath}/users/${id}/hide`, { method: 'POST' });
-export const createLocalUser = (data: {
-  loginName: string;
-  displayName: string;
-  role: AccessRole;
-  /** Gives an editor or a viewer their projects. Optional for an administrator. */
-  email: string;
-}): Promise<LocalCredentialResponse> => request(`${basePath}/local-users`, { method: 'POST', data });
+export const createLocalUser = (data: CreateLocalUserRequest): Promise<LocalCredentialResponse> =>
+  request(`${basePath}/local-users`, { method: 'POST', data });
 export const addLocalCredential = (id: ID, data: { loginName: string }): Promise<LocalCredentialResponse> =>
   request(`${basePath}/users/${id}/local-credential`, { method: 'POST', data });
 export const resetLocalCredential = (id: ID): Promise<LocalCredentialResponse> =>

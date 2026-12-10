@@ -28,6 +28,7 @@ import {
   type AccessStatus,
   type AccessUser,
   type AccessDomain,
+  type CreateLocalUserRequest,
   type OIDCProvider,
   type OIDCProviderInput,
 } from '@/api/access';
@@ -78,6 +79,21 @@ export const isAcceptableEmail = (email: string, role: AccessRole) =>
 export const hasInvalidEmail = (email: string) => email.trim() !== '' && !isValidEmail(email);
 
 export const isValidLocalLoginName = (value: string) => /^[a-z0-9][a-z0-9._-]{2,63}$/i.test(value.trim());
+
+export const toCreateLocalUserRequest = ({
+  loginName,
+  displayName,
+  email,
+  role,
+}: Required<CreateLocalUserRequest>): CreateLocalUserRequest => {
+  const address = email.trim().toLowerCase();
+  return {
+    loginName: loginName.trim(),
+    displayName: displayName.trim(),
+    role,
+    ...(address && { email: address }),
+  };
+};
 
 const BAD_REQUEST_ONLY = [HttpStatusCode.BadRequest];
 const BAD_REQUEST_OR_NOT_FOUND = [HttpStatusCode.BadRequest, HttpStatusCode.NotFound];

@@ -55,6 +55,7 @@ import {
   normalizeOIDCProviderInput,
   canSelectGenericOIDCProvider,
   normalizeDomain,
+  toCreateLocalUserRequest,
   toStatusFilter,
 } from './utils';
 
@@ -131,6 +132,25 @@ describe('routes/settings/utils', () => {
     expect(isAcceptableEmail(email, ACCESS_ROLE.EDITOR)).toBe(member);
     expect(isAcceptableEmail(email, ACCESS_ROLE.VIEWER)).toBe(member);
     expect(hasInvalidEmail(email)).toBe(invalid);
+  });
+
+  it.each([
+    { name: 'no email', email: '' },
+    { name: 'only spaces', email: '   ' },
+  ])('leaves the email out of a new local user given $name', ({ email }) => {
+    const form = { loginName: ' root ', displayName: ' Root ', email, role: ACCESS_ROLE.CUSTOMER_ADMIN };
+
+    expect(toCreateLocalUserRequest(form)).toStrictEqual({
+      loginName: 'root',
+      displayName: 'Root',
+      role: ACCESS_ROLE.CUSTOMER_ADMIN,
+    });
+  });
+
+  it('sends the email of a new local user trimmed and in lower case', () => {
+    const form = { loginName: 'alice', displayName: '', email: ' Alice@Example.COM ', role: ACCESS_ROLE.EDITOR };
+
+    expect(toCreateLocalUserRequest(form).email).toBe('alice@example.com');
   });
 
   it('accepts only supported local usernames', () => {

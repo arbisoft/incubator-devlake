@@ -19,7 +19,7 @@
 import { UserAddOutlined } from '@ant-design/icons';
 
 import API from '@/api';
-import { ACCESS_ROLE, type AccessRole } from '@/api/access';
+import { ACCESS_ROLE, type CreateLocalUserRequest } from '@/api/access';
 import { operator } from '@/utils';
 
 import { AccessFormModal, LoginNameField, TextField } from '../../components';
@@ -30,11 +30,12 @@ import {
   isAcceptableEmail,
   isEmailRequired,
   isValidLocalLoginName,
+  toCreateLocalUserRequest,
 } from '../../utils';
 
 import type { AddLocalUserModalProps } from './types';
 
-const INITIAL_FORM: { loginName: string; displayName: string; email: string; role: AccessRole } = {
+const INITIAL_FORM: Required<CreateLocalUserRequest> = {
   loginName: '',
   displayName: '',
   email: '',
@@ -52,17 +53,11 @@ export const AddLocalUserModal = ({ open, onClose, onCreated }: AddLocalUserModa
     initial={INITIAL_FORM}
     required={['loginName']}
     isValid={({ loginName, email, role }) => isValidLocalLoginName(loginName) && isAcceptableEmail(email, role)}
-    submit={async ({ loginName, displayName, email, role }, setSaving) => {
-      const [success, response] = await operator(
-        () =>
-          API.access.createLocalUser({
-            loginName: loginName.trim(),
-            displayName: displayName.trim(),
-            email: email.trim().toLowerCase(),
-            role,
-          }),
-        { setOperating: setSaving, formatReason: getCreateLocalUserError },
-      );
+    submit={async (form, setSaving) => {
+      const [success, response] = await operator(() => API.access.createLocalUser(toCreateLocalUserRequest(form)), {
+        setOperating: setSaving,
+        formatReason: getCreateLocalUserError,
+      });
       if (success && response) onCreated(response);
       return Boolean(success && response);
     }}
