@@ -48,31 +48,51 @@ var axisLabels = map[models.Axis]string{
 	models.AxisAILeverage:     "AI Leverage",
 }
 
-// heldResults keeps the last complete scorecard of each project.
+// heldResults keeps the last complete one-axis result of each axis of each project.
 type heldResults struct {
 	mu        sync.Mutex
-	byProject map[string]models.HealthResponse
+	byProject map[string]map[models.Axis]models.HealthResponse
 }
 
 func newHeldResults() *heldResults {
-	return &heldResults{byProject: map[string]models.HealthResponse{}}
+	return &heldResults{byProject: map[string]map[models.Axis]models.HealthResponse{}}
 }
 
-func (h *heldResults) get(project string) (models.HealthResponse, bool) {
+func (h *heldResults) get(project string, axis models.Axis) (models.HealthResponse, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	resp, ok := h.byProject[project]
+	resp, ok := h.byProject[project][axis]
 	return resp, ok
 }
 
-// put keeps the response unless the held one is newer.
-func (h *heldResults) put(project string, resp models.HealthResponse) {
+// getAll returns the held result of every axis in the usual order, or false when any axis is missing.
+func (h *heldResults) getAll(project string) ([]models.HealthResponse, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if held, ok := h.byProject[project]; ok && held.ComputedAt.After(resp.ComputedAt) {
+	out := make([]models.HealthResponse, 0, len(models.Axes()))
+	for _, axis := range models.Axes() {
+		resp, ok := h.byProject[project][axis]
+		if !ok {
+			return nil, false
+		}
+		out = append(out, resp)
+	}
+	return out, true
+}
+
+// put keeps the response unless the held one for that axis is newer.
+func (h *heldResults) put(project string, axis models.Axis, resp models.HealthResponse) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	slots := h.byProject[project]
+	if slots == nil {
+		slots = map[models.Axis]models.HealthResponse{}
+		h.byProject[project] = slots
+	}
+	if held, ok := slots[axis]; ok && held.ComputedAt.After(resp.ComputedAt) {
 		return
 	}
-	h.byProject[project] = resp
+	slots[axis] = resp
 }
 
 type healthFlight struct {
@@ -164,10 +184,8 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 	}
 	state, stateRead := s.readPipelineState(ctx, project)
 	if state.Running && asOf == "" {
-		if held, ok := s.held.get(project); ok {
-			held.Refreshing, held.Cached = true, true
-			held.LastRun = lastRunOf(state, stateRead)
-			return redactHealth(onlyAxis(held, models.Axis(axis)), caller), nil
+		if held, ok := s.heldResponse(project, models.Axis(axis), state, stateRead); ok {
+			return redactHealth(held, caller), nil
 		}
 	}
 	key := fmt.Sprintf("health|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
@@ -231,10 +249,7 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 		Axes:       s.healthAxes(scores, settings, results, end),
 	}
 	if axis == "" {
-		resp.Overall = &models.HealthOverall{
-			Score: round(scores.Overall.Score, 1), Change: round(scores.Overall.Change, 1),
-			AxesScored: scores.Overall.AxesScored, SuppressedReason: scores.Overall.SuppressedReason,
-		}
+		resp.Overall = overallOf(scores.Overall)
 	} else {
 		resp = onlyAxis(resp, axis)
 	}
@@ -243,10 +258,62 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 	}
 	resp.TookMs = s.now().Sub(start).Milliseconds()
 	s.logger.Info("insights health project=%s took=%dms cached=%t refreshing=%t", project, resp.TookMs, resp.Cached, resp.Refreshing)
-	if axis == "" && asOf == "" && !state.Running && stateRead && isComplete(resp) {
-		s.held.put(project, resp)
+	if asOf == "" && !state.Running && stateRead {
+		s.holdCompleteAxes(project, resp)
 	}
 	return resp, nil
+}
+
+func overallOf(o OverallScore) *models.HealthOverall {
+	return &models.HealthOverall{
+		Score: round(o.Score, 1), Change: round(o.Change, 1), AxesScored: o.AxesScored, SuppressedReason: o.SuppressedReason,
+	}
+}
+
+// holdCompleteAxes keeps each complete axis of the response as a one-axis result.
+func (s *Insights) holdCompleteAxes(project string, resp models.HealthResponse) {
+	for _, a := range resp.Axes {
+		one := onlyAxis(resp, a.Key)
+		if isAxisComplete(one) {
+			s.held.put(project, a.Key, one)
+		}
+	}
+}
+
+// heldResponse serves the held result of the axis, or of every axis for a full request, as refreshing; false when one is missing.
+func (s *Insights) heldResponse(project string, axis models.Axis, state PipelineState, stateRead bool) (models.HealthResponse, bool) {
+	if axis != "" {
+		resp, ok := s.held.get(project, axis)
+		if !ok {
+			return models.HealthResponse{}, false
+		}
+		resp.Refreshing, resp.Cached, resp.LastRun = true, true, lastRunOf(state, stateRead)
+		return resp, true
+	}
+	slots, ok := s.held.getAll(project)
+	if !ok {
+		return models.HealthResponse{}, false
+	}
+	settings := s.EffectiveScoringSettings()
+	oldest, newest := slots[0], slots[0]
+	axes := make([]models.HealthAxis, 0, len(slots))
+	scored := make([]AxisScore, 0, len(slots))
+	for _, slot := range slots {
+		if slot.ComputedAt.Before(oldest.ComputedAt) {
+			oldest = slot
+		}
+		if slot.ComputedAt.After(newest.ComputedAt) {
+			newest = slot
+		}
+		a := slot.Axes[0]
+		axes = append(axes, a)
+		weight := axisWeightOf(settings, a.Key)
+		scored = append(scored, AxisScore{Axis: a.Key, Weight: weight, Disabled: weight <= 0, Score: a.Score, Change: a.Change})
+	}
+	return models.HealthResponse{
+		Project: project, ComputedAt: oldest.ComputedAt, Cached: true, Refreshing: true, LastRun: lastRunOf(state, stateRead),
+		Window: newest.Window, Liveness: newest.Liveness, Target: TargetScore, Axes: axes, Overall: overallOf(overall(scored)),
+	}, true
 }
 
 func onAxis(metrics []Metric, axis models.Axis) []Metric {
@@ -344,8 +411,8 @@ func roundValue(v float64, places int) float64 {
 	return math.Round(v*scale) / scale
 }
 
-// isComplete is true when no axis is incomplete and no metric timed out or failed.
-func isComplete(resp models.HealthResponse) bool {
+// isAxisComplete is true when the one-axis response has an axis that is not incomplete, no metric that timed out or failed, and a known liveness.
+func isAxisComplete(resp models.HealthResponse) bool {
 	failed := func(state string) bool {
 		return state == string(MetricStateTimedOut) || state == string(MetricStateError)
 	}
