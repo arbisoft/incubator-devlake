@@ -467,7 +467,7 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginN
 			notices.after(principal, pluginName, resourcePath, method, input, output)
 		}
 		// a caller who does not reach every project sees only their own in the answer
-		if err == nil && filter != nil && output != nil && output.Body != nil {
+		if err == nil && filter != nil && !asksSyncState(c, resourcePath) && output != nil && output.Body != nil {
 			if scope := shared.GetProjectScope(c); !scope.All {
 				filtered, filterErr := applyProjectFilter(output.Body, filter, scope.Allows)
 				if filterErr != nil {

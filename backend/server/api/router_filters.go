@@ -22,6 +22,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/gin-gonic/gin"
 )
 
 // projectFilter removes from a plugin's JSON answer every project the caller does not reach. body is the answer
@@ -61,6 +63,14 @@ func projectFilterFor(method, fullPath, resourcePath string) projectFilter {
 		return keepScopeBlueprints
 	}
 	return nil
+}
+
+// asksSyncState reports whether a request on a scope route with a wildcard asks for the sync states of a scope. The
+// route is the one that reads a scope, but its answer is a list that names no project, so it is not filtered. The id
+// is trimmed as the handlers trim it.
+func asksSyncState(c *gin.Context, resourcePath string) bool {
+	param, ok := scopeParamOf(resourcePath)
+	return ok && strings.HasSuffix(strings.TrimLeft(c.Param(param), "/"), "/latest-sync-state")
 }
 
 // applyProjectFilter decodes body into generic JSON, filters it and returns the result. Numbers keep their digits.

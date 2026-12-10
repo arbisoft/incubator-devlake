@@ -20,7 +20,17 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/apache/incubator-devlake/core/config"
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/plugin"
+	contextimpl "github.com/apache/incubator-devlake/impls/context"
+	"github.com/apache/incubator-devlake/impls/logruslog"
 )
 
 func mineOnly(name string) bool { return name == "Mine" }
@@ -108,6 +118,40 @@ func TestKeepScopeConfigProjects(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			if got := filtered(t, keepScopeConfigProjects, testCase.document); got != testCase.want {
 				t.Fatalf("got %s, want %s", got, testCase.want)
+			}
+		})
+	}
+}
+
+// TestPluginEndpointLeavesTheSyncStateOfAWildcardScope checks that the one route that reads a scope and its sync
+// states filters only the scope.
+func TestPluginEndpointLeavesTheSyncStateOfAWildcardScope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		target string
+		want   string
+	}{
+		{target: "org/repo/latest-sync-state", want: `[{"rawDataTable":"x"}]`},
+		// a scope that is named so is a scope: its answer is filtered, and this one is not a scope's
+		{target: "latest-sync-state", want: `"data":null`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.target, func(t *testing.T) {
+			router := gin.New()
+			router.Use(asEditor())
+			states := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Body: []map[string]interface{}{{"rawDataTable": "x"}}, Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "jenkins", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/:connectionId/scopes/*scopeId": {http.MethodGet: states},
+			})
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/plugins/jenkins/connections/1/scopes/"+tc.target, nil))
+
+			if got := response.Body.String(); response.Code != http.StatusOK || !strings.Contains(got, tc.want) {
+				t.Fatalf("status = %d body=%s, want 200 %s", response.Code, got, tc.want)
 			}
 		})
 	}
