@@ -377,9 +377,11 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	if find := scopeFinderFor(pluginName, method, resourcePath); find != nil {
 		checks = append(checks, gate.Scopes(pluginName, find))
 	}
-	// editing or testing a stored connection keeps its token, so a new host would receive it
+	// editing or testing a stored connection keeps its token, so a new host would receive it. Putting scopes is checked
+	// too: a plugin may merge the body over the connection to look the scopes up.
 	if (method == http.MethodPatch && resourcePath == connectionResource) ||
-		(method == http.MethodPost && resourcePath == connectionTestResource) {
+		(method == http.MethodPost && resourcePath == connectionTestResource) ||
+		(method == http.MethodPut && resourcePath == scopesResource) {
 		checks = append(checks, gate.ConnectionHost(pluginName, connectionIDParam, storedHostFrom(pluginName, apiResources)))
 	}
 	return checks
