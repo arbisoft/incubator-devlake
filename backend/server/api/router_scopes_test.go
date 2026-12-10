@@ -105,6 +105,79 @@ func (scopesUsedBy) ScopeProjects(_ string, _ uint64, ids []string) ([]string, e
 	return names, nil
 }
 
+// getScope answers like a GET scope route: it finds "0123" as "123", as the database would, and "0shared" as "shared".
+func getScope(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	switch id := strings.TrimPrefix(input.Params["scopeId"], "0"); id {
+	case "fresh":
+		return nil, errors.NotFound.New("scope not found")
+	case "broken":
+		return nil, errors.Default.New("db")
+	default:
+		return &plugin.ApiResourceOutput{Body: &struct{ Scope fakeScope }{Scope: fakeScope{Key: id}}}, nil
+	}
+}
+
+// TestPluginEndpointFindsAWildcardScope checks the spellings of a scope id that has slashes in it.
+func TestPluginEndpointFindsAWildcardScope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, target := range []string{"org/shared", "/org/shared", "%2Forg%2Fshared"} {
+		t.Run(target, func(t *testing.T) {
+			guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, scopesUsedBy{})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			router := gin.New()
+			router.Use(asEditor())
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			// the stored scope's id is "shared" once the folder and the leading slashes are gone
+			get := func(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				if input.Params["scopeId"] != "org/shared" {
+					return nil, errors.NotFound.New("scope not found")
+				}
+				return &plugin.ApiResourceOutput{Body: map[string]interface{}{"id": "shared"}}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, guard, nil, "jenkins", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/:connectionId/scopes/*scopeId": {http.MethodGet: get, http.MethodPatch: ok},
+			})
+
+			request := httptest.NewRequest(http.MethodPatch, "/plugins/jenkins/connections/1/scopes/"+target, strings.NewReader(`{}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != http.StatusForbidden {
+				t.Fatalf("status = %d body=%s, want 403", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestScopeIDOf(t *testing.T) {
+	cases := []struct {
+		name string
+		body interface{}
+		want string
+		ok   bool
+	}{
+		{name: "a scope detail", body: &struct{ Scope fakeScope }{Scope: fakeScope{Key: "123"}}, want: "123", ok: true},
+		{name: "a python scope", body: map[string]interface{}{"id": "p1"}, want: "p1", ok: true},
+		{name: "a map without an id", body: map[string]interface{}{"name": "x"}},
+		{name: "sync states", body: []interface{}{}},
+		{name: "no body"},
+		{name: "a struct without a scope", body: &struct{ Name string }{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, ok := scopeIDOf(tc.body); got != tc.want || ok != tc.ok {
+				t.Fatalf("scopeIDOf() = %q, %v, want %q, %v", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
 // TestPluginEndpointChecksTheProjectsOfAPatchedScope checks the wiring of the scope check on the PATCH route.
 func TestPluginEndpointChecksTheProjectsOfAPatchedScope(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -118,6 +191,8 @@ func TestPluginEndpointChecksTheProjectsOfAPatchedScope(t *testing.T) {
 		{name: "editor patches a new scope", role: access.RoleEditor, target: "/plugins/github/connections/1/scopes/fresh", want: http.StatusOK},
 		{name: "editor patches a shared scope", role: access.RoleEditor, target: "/plugins/github/connections/1/scopes/shared", want: http.StatusForbidden},
 		{name: "admin patches a shared scope", role: access.RoleCustomerAdmin, target: "/plugins/github/connections/1/scopes/shared", want: http.StatusOK},
+		{name: "editor patches a shared scope by another spelling of its id", role: access.RoleEditor, target: "/plugins/github/connections/1/scopes/0shared", want: http.StatusForbidden},
+		{name: "the scope cannot be read", role: access.RoleEditor, target: "/plugins/github/connections/1/scopes/broken", want: http.StatusInternalServerError},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,7 +211,7 @@ func TestPluginEndpointChecksTheProjectsOfAPatchedScope(t *testing.T) {
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
 			registerPluginEndpoints(router, basicRes, guard, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
-				"connections/:connectionId/scopes/:scopeId": {http.MethodPatch: ok},
+				"connections/:connectionId/scopes/:scopeId": {http.MethodGet: getScope, http.MethodPatch: ok},
 			})
 
 			request := httptest.NewRequest(http.MethodPatch, tc.target, strings.NewReader(`{}`))

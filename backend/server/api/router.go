@@ -374,7 +374,7 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	if field, ok := projectListBodyPluginRoutes[route]; ok {
 		checks = append(checks, gate.ProjectsInBody(field))
 	}
-	if find := scopeFinderFor(pluginName, method, resourcePath); find != nil {
+	if find := scopeFinderFor(pluginName, method, resourcePath, apiResources); find != nil {
 		checks = append(checks, gate.Scopes(pluginName, find))
 	}
 	// editing or testing a stored connection keeps its token, so a new host would receive it. Putting scopes is checked

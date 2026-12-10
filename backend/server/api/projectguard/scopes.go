@@ -18,10 +18,12 @@ limitations under the License.
 package projectguard
 
 import (
+	goerrors "errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/server/api/access"
 )
 
@@ -34,9 +36,16 @@ const (
 // that no blueprint uses yet is not a problem, so it may name new scopes.
 type ScopeFinder func(c *gin.Context) (connectionID uint64, scopeIDs []string, err error)
 
+// LookupFailure is a ScopeFinder error that is the server's fault, not the request's. The guard answers it as Err.
+type LookupFailure struct{ Err errors.Error }
+
+// Error returns the message of Err.
+func (f LookupFailure) Error() string { return f.Err.Error() }
+
 // Scopes admits a request that changes data scopes of a pluginName connection when the caller reaches every project
 // whose blueprint uses one of them, because a change of a scope reaches all those projects. A scope that no blueprint
-// uses is free for any writer. A request whose scopes can't be found gets 400. Admins and API keys are not checked.
+// uses is free for any writer. A request whose scopes can't be found gets 400, or the answer for the cause of a
+// LookupFailure. Admins and API keys are not checked.
 func (g *Guard) Scopes(pluginName string, find ScopeFinder) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -52,6 +61,11 @@ func (g *Guard) Scopes(pluginName string, find ScopeFinder) gin.HandlerFunc {
 			return
 		}
 		connectionID, scopeIDs, findErr := find(c)
+		var failure LookupFailure
+		if goerrors.As(findErr, &failure) {
+			unavailable(c, failure.Err)
+			return
+		}
 		if findErr != nil {
 			abort(c, http.StatusBadRequest, badScopeRequest, "")
 			return

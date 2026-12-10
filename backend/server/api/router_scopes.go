@@ -20,12 +20,14 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
 	"github.com/apache/incubator-devlake/server/api/projectguard"
@@ -36,14 +38,14 @@ import (
 const scopesResource = "connections/:connectionId/scopes"
 
 // scopeFinderFor returns the finder of the data scopes a plugin route puts or patches, or nil when the route changes
-// none.
-func scopeFinderFor(pluginName, method, resourcePath string) projectguard.ScopeFinder {
+// none. apiResources are the routes of the plugin.
+func scopeFinderFor(pluginName, method, resourcePath string, apiResources map[string]map[string]plugin.ApiResourceHandler) projectguard.ScopeFinder {
 	switch {
 	case method == http.MethodPut && resourcePath == scopesResource:
 		return scopesInBody(pluginName)
 	case method == http.MethodPatch:
 		if param, ok := scopeParamOf(resourcePath); ok {
-			return scopeInURL(param)
+			return scopeInURL(pluginName, param, apiResources[resourcePath][http.MethodGet])
 		}
 	}
 	return nil
@@ -63,16 +65,64 @@ func connectionIDOf(c *gin.Context) (uint64, error) {
 	return strconv.ParseUint(c.Param(connectionIDParam), 10, 64)
 }
 
-// scopeInURL finds the one scope named by the URL parameter param.
-func scopeInURL(param string) projectguard.ScopeFinder {
+// scopeInURL finds the one scope named by the URL parameter param. The database matches "0123" or "//org/repo" to a
+// scope whose id is written otherwise, so the id is not taken from the URL. It is read from what get, the plugin's own
+// GET route for a scope, answers. A scope that does not exist is used by no project.
+func scopeInURL(pluginName, param string, get plugin.ApiResourceHandler) projectguard.ScopeFinder {
 	return func(c *gin.Context) (uint64, []string, error) {
 		connectionID, err := connectionIDOf(c)
 		if err != nil {
 			return 0, nil, err
 		}
-		// a wildcard parameter keeps its leading slash
-		return connectionID, []string{strings.TrimPrefix(c.Param(param), "/")}, nil
+		// a wildcard parameter keeps its leading slash, and the handlers trim every one of them
+		scopeID := strings.TrimLeft(c.Param(param), "/")
+		if scopeID == "" {
+			return connectionID, nil, nil
+		}
+		if get == nil {
+			return 0, nil, fmt.Errorf("%s has no route that reads a scope", pluginName)
+		}
+		input := &plugin.ApiResourceInput{Params: map[string]string{"plugin": pluginName}, Query: url.Values{}}
+		for _, p := range c.Params {
+			input.Params[p.Key] = p.Value
+		}
+		input.Params[param] = scopeID
+		output, getErr := get(input)
+		if getErr != nil {
+			if getErr.GetType() == errors.NotFound {
+				return connectionID, nil, nil
+			}
+			return 0, nil, projectguard.LookupFailure{Err: getErr}
+		}
+		if output != nil {
+			if id, ok := scopeIDOf(output.Body); ok {
+				return connectionID, []string{id}, nil
+			}
+		}
+		return 0, nil, fmt.Errorf("%s answered with no scope id", pluginName)
 	}
+}
+
+// scopeIDOf reads the scope id from the answer of a GET scope route: a map with the scope's fields, which python
+// plugins return, or a struct whose Scope field is the scope.
+func scopeIDOf(body interface{}) (string, bool) {
+	if fields, ok := body.(map[string]interface{}); ok {
+		id, ok := fields["id"].(string)
+		return id, ok && id != ""
+	}
+	detail := reflect.Indirect(reflect.ValueOf(body))
+	if detail.Kind() != reflect.Struct {
+		return "", false
+	}
+	field := detail.FieldByName("Scope")
+	if !field.IsValid() || !field.CanInterface() {
+		return "", false
+	}
+	scope, ok := field.Interface().(plugin.ToolLayerScope)
+	if !ok {
+		return "", false
+	}
+	return scope.ScopeId(), true
 }
 
 // scopesInBody finds the scopes in the data list of the body, with the scope type of the plugin. A plugin that is
