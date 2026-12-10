@@ -1,5 +1,5 @@
 WITH
--- include: prod_deployments_history
+-- include: prod_deployments_14d
 ,
 -- include: merged_prs
 ,

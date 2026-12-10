@@ -13,11 +13,11 @@ staging_first AS (
   JOIN cicd_deployment_commits cdc ON cdc.cicd_scope_id = pm.row_id
   WHERE pm.project_name IN (@projects)
     AND pm.`table` = 'cicd_scopes'
+    AND cdc.finished_date >= @from - INTERVAL 60 DAY
+    AND cdc.finished_date < @to
     AND cdc.result = 'SUCCESS'
     AND LOWER(cdc.environment) REGEXP 'stag|dev|qa|uat|test|demo'
     AND NOT (LOWER(cdc.environment) REGEXP @prod_pattern)
-    AND cdc.finished_date >= @from - INTERVAL 60 DAY
-    AND cdc.finished_date < @to
   GROUP BY cdc.commit_sha
 ),
 ranked AS (
