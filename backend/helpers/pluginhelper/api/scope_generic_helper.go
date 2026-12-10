@@ -207,9 +207,15 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) UpdateScope(input *pl
 	if err != nil {
 		return nil, err
 	}
-	err = DecodeMapStruct(input.Body, scope, true)
+	// the scope is saved by its primary key, so the body must not move the write to another scope
+	err = KeepPrimaryKey(scope, func() errors.Error {
+		if err := DecodeMapStruct(input.Body, scope, true); err != nil {
+			return errors.Default.Wrap(err, "patch scope error")
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, errors.Default.Wrap(err, "patch scope error")
+		return nil, err
 	}
 	err = gs.verifyScope(scope, gs.validator)
 	if err != nil {

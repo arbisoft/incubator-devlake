@@ -92,7 +92,7 @@ func (c *ConnectionApiHelper) Patch(connection interface{}, input *plugin.ApiRes
 	if err != nil {
 		return err
 	}
-	err = c.merge(connection, input.Body)
+	err = c.mergeKeepingID(connection, input.Body)
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (c *ConnectionApiHelper) PatchByName(connection interface{}, input *plugin.
 	if err != nil {
 		return err
 	}
-	err = c.merge(connection, input.Body)
+	err = c.mergeKeepingID(connection, input.Body)
 	if err != nil {
 		return err
 	}
@@ -218,6 +218,14 @@ func (c *ConnectionApiHelper) merge(connection interface{}, body map[string]inte
 		return connectionValidator.ValidateConnection(connection, c.validator)
 	}
 	return Decode(body, connection, c.validator)
+}
+
+// mergeKeepingID merges body into a stored connection without changing its id, so the save that follows can't
+// overwrite another connection.
+func (c *ConnectionApiHelper) mergeKeepingID(connection interface{}, body map[string]interface{}) errors.Error {
+	return KeepPrimaryKey(connection, func() errors.Error {
+		return c.merge(connection, body)
+	})
 }
 
 func (c *ConnectionApiHelper) SaveWithCreateOrUpdate(connection interface{}) errors.Error {

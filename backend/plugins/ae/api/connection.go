@@ -168,8 +168,12 @@ func PatchConnection(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput,
 	if err := connectionHelper.First(&connection, input.Params); err != nil {
 		return nil, err
 	}
-	if err := (&models.AeConnection{}).MergeFromRequest(connection, input.Body); err != nil {
-		return nil, errors.Convert(err)
+	// the connection is saved by its id, so the body must not move the write to another connection
+	merge := func() errors.Error {
+		return errors.Convert((&models.AeConnection{}).MergeFromRequest(connection, input.Body))
+	}
+	if err := api.KeepPrimaryKey(connection, merge); err != nil {
+		return nil, err
 	}
 	if err := connectionHelper.SaveWithCreateOrUpdate(connection); err != nil {
 		return nil, err
