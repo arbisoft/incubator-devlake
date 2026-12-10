@@ -44,6 +44,7 @@ import {
   CREATE_INTENT_PARAM,
   LIFECYCLE_ACTION,
   LIFECYCLE_ERROR_MAP,
+  MEMBER_APPLY_ERROR_MAP,
   OTEL_ATTENTION_CHANGED_EVENT,
   PROJECT_ERROR_MAP,
   RESTART_HINT_MARKER,
@@ -184,12 +185,15 @@ export const getOtelProjectError = (error: unknown) => toUserMessage(error, PROJ
 export const getOtelLifecycleError = (error: unknown) =>
   toUserMessage(error, LIFECYCLE_ERROR_MAP, COPY.errors.lifecycle);
 
-export const getOtelApplyError = (response: Pick<OtelConnectionResponse, 'restartHint'>) => {
+export const getOtelApplyError = (response: Pick<OtelConnectionResponse, 'restartHint'>, isAdmin: boolean) => {
   const hint = response.restartHint?.toLowerCase() ?? '';
   let status: HttpStatusCode | undefined;
   if (hint.includes(RESTART_HINT_MARKER.COOLDOWN)) status = HttpStatusCode.TooManyRequests;
   else if (hint.includes(RESTART_HINT_MARKER.IN_PROGRESS)) status = HttpStatusCode.Conflict;
-  return toUserMessage({ response: { status } }, APPLY_ERROR_MAP, COPY.errors.apply);
+  const [errorMap, fallback] = isAdmin
+    ? [APPLY_ERROR_MAP, COPY.errors.apply]
+    : [MEMBER_APPLY_ERROR_MAP, COPY.errors.memberApply];
+  return toUserMessage({ response: { status } }, errorMap, fallback);
 };
 
 export const getCreateIntent = (params: URLSearchParams) => {

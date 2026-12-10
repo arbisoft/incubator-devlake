@@ -24,7 +24,7 @@ import { useNavigate } from 'react-router-dom';
 import API from '@/api';
 import type { OtelConnectionResponse } from '@/api/otel';
 import { PATHS } from '@/config';
-import { useRefreshData } from '@/hooks';
+import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { DataTable, SectionCard, buildListEmpty, useRefreshVersion } from '@/ui';
 
 import { getClaudeCodeOtelProjectColumns } from './claude-code-otel-columns';
@@ -34,6 +34,7 @@ import type { ClaudeCodeOtelPanelProps } from './types';
 
 export const ClaudeCodeOtelPanel = ({ projectName }: ClaudeCodeOtelPanelProps) => {
   const navigate = useNavigate();
+  const { canWrite } = useAccessPermissions();
   const { version, refresh } = useRefreshVersion();
   const { data, ready, error } = useRefreshData(
     (signal) => API.otel.listForProject(projectName, signal),
@@ -47,13 +48,15 @@ export const ClaudeCodeOtelPanel = ({ projectName }: ClaudeCodeOtelPanelProps) =
       title={COPY.otel.title}
       count={ready ? connections.length : undefined}
       actions={
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => navigate(`${PATHS.OTEL()}?project=${encodeURIComponent(projectName)}&create=true`)}
-        >
-          {COPY.otel.add}
-        </Button>
+        canWrite && (
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => navigate(`${PATHS.OTEL()}?project=${encodeURIComponent(projectName)}&create=true`)}
+          >
+            {COPY.otel.add}
+          </Button>
+        )
       }
     >
       <DataTable<OtelConnectionResponse>

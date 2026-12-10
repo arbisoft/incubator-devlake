@@ -215,6 +215,11 @@ export const COPY = {
     applyCooldown: 'The telemetry endpoint restarted recently. Retry Apply shortly.',
     applyInProgress: 'A telemetry endpoint restart is already in progress. Retry Apply shortly.',
     apply: 'Credential changes were saved, but the telemetry endpoint could not apply them. Retry Apply shortly.',
+    // only an administrator may apply, so everyone else is told who to ask
+    memberApplyCooldown: 'The telemetry endpoint restarted recently. Ask an administrator to apply it.',
+    memberApplyInProgress: 'A telemetry endpoint restart is already in progress. Ask an administrator to apply it.',
+    memberApply:
+      'Credential changes were saved, but the telemetry endpoint could not apply them. Ask an administrator to apply it.',
   },
 };
 
@@ -244,4 +249,9 @@ export const APPLY_ERROR_MAP: Record<string, string> = {
   ...LIFECYCLE_ERROR_MAP,
   [HttpStatusCode.TooManyRequests]: COPY.errors.applyCooldown,
   [HttpStatusCode.Conflict]: COPY.errors.applyInProgress,
+};
+
+export const MEMBER_APPLY_ERROR_MAP: Record<string, string> = {
+  [HttpStatusCode.TooManyRequests]: COPY.errors.memberApplyCooldown,
+  [HttpStatusCode.Conflict]: COPY.errors.memberApplyInProgress,
 };

@@ -21,6 +21,7 @@ import { useCallback } from 'react';
 
 import API from '@/api';
 import type { OtelConnectionResponse } from '@/api/otel';
+import { useAccessPermissions } from '@/hooks';
 import { useConfirmFlow } from '@/ui/hooks';
 import { operator } from '@/utils';
 
@@ -42,6 +43,7 @@ const resolve = ({ action, connection }: PendingOtelAction) => ({
 });
 
 export const useOtelAction = ({ onDone, onCredential }: OtelActionCallbacks) => {
+  const { isAdmin } = useAccessPermissions();
   const run = useCallback(
     async ({ action, connection }: PendingOtelAction, setLoading: (loading: boolean) => void) => {
       const { id, teamName } = connection.connection;
@@ -58,14 +60,14 @@ export const useOtelAction = ({ onDone, onCredential }: OtelActionCallbacks) => 
       onDone();
       notifyOtelAttentionChanged();
       if (action === LIFECYCLE_ACTION.APPLY && response.restartRequired) {
-        message.error(getOtelApplyError(response));
+        message.error(getOtelApplyError(response, isAdmin));
         return false;
       }
       message.success(COPY.done[action](teamName));
       if (response.managedSettings) onCredential(response);
       return true;
     },
-    [onCredential, onDone],
+    [isAdmin, onCredential, onDone],
   );
 
   const { request, confirmProps } = useConfirmFlow({ resolve, run });

@@ -74,7 +74,7 @@ export const Otel = () => {
   const connections = useAutoRefresh((signal) => API.otel.list(signal), [version], OTEL_POLL);
   const ingestion = useAutoRefresh((signal) => API.otel.ingestionStatus(signal), [version], OTEL_POLL);
   const preferences = useAutoRefresh((signal) => API.otel.listSourcePreferences(signal), [version], OTEL_POLL);
-  const { isAdmin } = useAccessPermissions();
+  const { isAdmin, canWrite } = useAccessPermissions();
   // Every project is listed for admins only. Editors pick from their own projects, which /projects already limits.
   const projectOptionsQuery = useRefreshData(
     (signal) => (isAdmin ? API.otel.listProjects(signal) : listOwnProjects(signal)),
@@ -164,14 +164,16 @@ export const Otel = () => {
       <PageHeader title={COPY.title} description={COPY.description} breadcrumbs={BREADCRUMBS} />
       <Toolbar
         end={
-          <Button
-            ref={generateButtonRef}
-            type="primary"
-            icon={<PlusOutlined aria-hidden />}
-            onClick={() => setModal(OTEL_MODAL.CREATE)}
-          >
-            {COPY.generate}
-          </Button>
+          canWrite && (
+            <Button
+              ref={generateButtonRef}
+              type="primary"
+              icon={<PlusOutlined aria-hidden />}
+              onClick={() => setModal(OTEL_MODAL.CREATE)}
+            >
+              {COPY.generate}
+            </Button>
+          )
         }
       />
       {hasRecoveryRequired(rows) && <Alert type="error" showIcon title={COPY.notices.recovery} />}
@@ -210,7 +212,8 @@ export const Otel = () => {
         />
       )}
       <CreateModal
-        open={modal === OTEL_MODAL.CREATE}
+        // a link can ask for the dialog, so the role is checked here too
+        open={canWrite && modal === OTEL_MODAL.CREATE}
         presetProject={presetProject}
         projectOptions={projectOptions ?? []}
         onClose={closeModal}

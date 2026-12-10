@@ -113,14 +113,13 @@ describe('routes/otel/utils', () => {
     expect(COPY.errors.lifecycle).not.toBe(COMMON_COPY.genericError);
   });
 
-  it('maps restart hints to safe cooldown copy', () => {
-    expect(getOtelApplyError({ restartHint: 'Collector is cooling down. Retry Apply in about 9 seconds.' })).toBe(
-      COPY.errors.applyCooldown,
-    );
-    expect(getOtelApplyError({ restartHint: 'Collector restart is already in progress.' })).toBe(
-      COPY.errors.applyInProgress,
-    );
-    expect(getOtelApplyError({ restartHint: 'internal helper details /etc/secret' })).toBe(COPY.errors.apply);
+  it.each([
+    ['Collector is cooling down. Retry Apply in about 9 seconds.', 'applyCooldown', 'memberApplyCooldown'],
+    ['Collector restart is already in progress.', 'applyInProgress', 'memberApplyInProgress'],
+    ['internal helper details /etc/secret', 'apply', 'memberApply'],
+  ] as const)('maps the restart hint "%s" to safe copy for the role', (restartHint, admin, member) => {
+    expect(getOtelApplyError({ restartHint }, true)).toBe(COPY.errors[admin]);
+    expect(getOtelApplyError({ restartHint }, false)).toBe(COPY.errors[member]);
   });
 
   it('derives a consistent OTel connection display state', () => {
