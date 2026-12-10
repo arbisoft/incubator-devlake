@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest';
 import type { IWebhook } from '@/types';
 
 import { API_KEY_PLACEHOLDER } from './constants';
-import { buildCommands, getApiPrefix, keepSelection } from './utils';
+import { buildCommands, getApiPrefix } from './utils';
 
 const WEBHOOK = {
   id: 7,
@@ -74,17 +74,5 @@ describe('buildCommands', () => {
   it('leaves the key placeholder in place until a key is known', () => {
     expect(buildCommands(PREFIX, WEBHOOK, '').closeIssuesEndpoint).toContain(`Bearer ${API_KEY_PLACEHOLDER}'`);
     expect(buildCommands(PREFIX, WEBHOOK).closeIssuesEndpoint).toContain(`Bearer ${API_KEY_PLACEHOLDER}'`);
-  });
-});
-
-describe('keepSelection', () => {
-  it('keeps every pick when several may be selected', () => {
-    expect(keepSelection([1, 2, 3], true)).toEqual([1, 2, 3]);
-  });
-
-  it('keeps only the last pick when one may be selected', () => {
-    expect(keepSelection([1, 2], false)).toEqual([2]);
-    expect(keepSelection([4], false)).toEqual([4]);
-    expect(keepSelection([], false)).toEqual([]);
   });
 });

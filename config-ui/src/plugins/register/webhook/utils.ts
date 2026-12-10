@@ -87,6 +87,3 @@ export const buildCommands = (prefix: string, webhook: IWebhook, apiKey?: string
 };
 
 export const getApiPrefix = (origin: string) => `${origin}/api`;
-
-// A single-select list keeps only the item picked last, because the list reports every pick as the new selection.
-export const keepSelection = (ids: ID[], multiple: boolean): ID[] => (multiple ? ids : ids.slice(-1));

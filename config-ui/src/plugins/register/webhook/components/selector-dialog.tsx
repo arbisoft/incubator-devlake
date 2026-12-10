@@ -27,7 +27,6 @@ import { FormModal, MODAL_WIDTH } from '@/ui';
 
 import { COPY, SELECT_COLUMN_HEIGHT } from '../constants';
 import { LoadingRow } from '../styled';
-import { keepSelection } from '../utils';
 
 import { WebhookIcon } from './webhook-icon';
 
@@ -62,6 +61,7 @@ export const SelectorDialog = ({ open, saving, multiple = true, onCancel, onSubm
     >
       <Block title={COPY.select.label} description={COPY.select.description}>
         <MillerColumnsSelect
+          mode={multiple ? 'multiple' : 'single'}
           columnCount={1}
           columnHeight={SELECT_COLUMN_HEIGHT}
           getHasMore={() => false}
@@ -77,7 +77,7 @@ export const SelectorDialog = ({ open, saving, multiple = true, onCancel, onSubm
             name: it.name,
           }))}
           selectedIds={selectedIds}
-          onSelectItemIds={(ids) => setSelectedIds(keepSelection(ids, multiple))}
+          onSelectItemIds={setSelectedIds}
         />
       </Block>
     </FormModal>
