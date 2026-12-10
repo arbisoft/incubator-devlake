@@ -37,6 +37,13 @@ type SettingsStore interface {
 	Put(project string, settings ProjectSettings, updatedBy string) errors.Error
 }
 
+// HealthSettingsBackend is the part of the health settings store the service uses.
+type HealthSettingsBackend interface {
+	List() ([]models.HealthSetting, errors.Error)
+	Apply(overrides []models.HealthSetting, updatedBy string) errors.Error
+	Delete(kind, key string) errors.Error
+}
+
 type Deps struct {
 	Scope    ProjectScope
 	Reader   *gorm.DB
@@ -45,6 +52,15 @@ type Deps struct {
 	Now      func() time.Time
 	Settings SettingsStore
 	Logger   log.Logger
+
+	HealthSettings HealthSettingsBackend
+	Metrics        []Metric
+	Facts          []Metric
+	MetricRunner   MetricRunner
+	StoredValues   StoredValues
+	Gate           *HealthGate
+	PipelineState  PipelineStateReader
+	HealthDeadline time.Duration // 0 means defaultHealthDeadline
 }
 
 type Insights struct {
@@ -56,6 +72,13 @@ type Insights struct {
 	settings SettingsStore
 	logger   log.Logger
 	flights  singleflight.Group
+
+	healthSettings HealthSettingsBackend
+	metrics        []Metric
+	healthRunner   *HealthRunner
+	pipeline       PipelineStateReader
+	deadline       time.Duration
+	held           *heldResults
 }
 
 type flight[T any] struct {
@@ -106,6 +129,31 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 	if deps.Logger == nil {
 		return nil, errors.Default.New("insights logger is required")
 	}
+	if deps.HealthSettings == nil {
+		return nil, errors.Default.New("insights health settings store is required")
+	}
+	if len(deps.Metrics) == 0 {
+		return nil, errors.Default.New("insights metrics are required")
+	}
+	if len(deps.Facts) == 0 {
+		return nil, errors.Default.New("insights gate facts are required")
+	}
+	if deps.MetricRunner == nil {
+		return nil, errors.Default.New("insights metric runner is required")
+	}
+	if deps.StoredValues == nil {
+		return nil, errors.Default.New("insights stored values are required")
+	}
+	if deps.Gate == nil {
+		return nil, errors.Default.New("insights health gate is required")
+	}
+	if deps.PipelineState == nil {
+		return nil, errors.Default.New("insights pipeline state reader is required")
+	}
+	deadline := deps.HealthDeadline
+	if deadline == 0 {
+		deadline = defaultHealthDeadline
+	}
 	return &Insights{
 		scope:    deps.Scope,
 		reader:   deps.Reader,
@@ -114,6 +162,15 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 		now:      deps.Now,
 		settings: deps.Settings,
 		logger:   deps.Logger,
+
+		healthSettings: deps.HealthSettings,
+		metrics:        deps.Metrics,
+		healthRunner: newHealthRunner(healthRunnerDeps{
+			Gate: deps.Gate, Runner: deps.MetricRunner, Stored: deps.StoredValues, Facts: deps.Facts, Now: deps.Now, Logger: deps.Logger,
+		}),
+		pipeline: deps.PipelineState,
+		deadline: deadline,
+		held:     newHeldResults(),
 	}, nil
 }
 
