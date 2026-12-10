@@ -31,6 +31,7 @@ const (
 	// project uses.
 	CodeConnectionHostForbidden = "CONNECTION_HOST_FORBIDDEN"
 	connectionHostMessage       = "Only an administrator can change the address of a connection that another project uses."
+	badConnectionIDMessage      = "The connection id must be a number."
 )
 
 // Host is where a connection sends its requests, together with its stored credential.
@@ -48,8 +49,9 @@ type StoredHost func(connectionID uint64) (host Host, found bool, err errors.Err
 //
 // The check applies only when the body sets an endpoint or proxy that differs from the stored one, ignoring spaces and
 // trailing slashes. A host that can't be read counts as a change. The caller must then reach every project that uses
-// the connection. A body that is not JSON gets 400. Admins and API keys are not checked. param is the URL parameter
-// that holds the connection id.
+// the connection. A body that is not JSON gets 400, and so does a new address for a connection id that is not a
+// number: the database would still match "5abc" to connection 5. Admins and API keys are not checked. param is the
+// URL parameter that holds the connection id.
 func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -87,7 +89,7 @@ func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.
 		}
 		id, found := parseID(c.Param(param))
 		if !found {
-			c.Next()
+			abort(c, http.StatusBadRequest, badConnectionIDMessage, "")
 			return
 		}
 		if !hostChanged(stored, id, sent.Endpoint, sent.Proxy) {

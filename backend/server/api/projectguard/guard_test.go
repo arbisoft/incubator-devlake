@@ -758,3 +758,28 @@ func TestScopesStopsOnALookupFailure(t *testing.T) {
 		t.Errorf("got %d reached=%v, want 500 and the handler not run", got.Code, got.Reached)
 	}
 }
+
+// TestConnectionHostRefusesAnIDThatIsNotANumber checks ids that the database would still match to a connection.
+func TestConnectionHostRefusesAnIDThatIsNotANumber(t *testing.T) {
+	cases := []struct {
+		name   string
+		route  string
+		target string
+	}{
+		{name: "digits then letters", route: "/c/:connectionId", target: "/c/5abc"},
+		{name: "a plus sign", route: "/c/:connectionId", target: "/c/+5"},
+		{name: "no id", route: "/c", target: "/c"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, editor, &fakeProjects{}, fakeOwners{})
+
+			got := serve(t, http.MethodPatch, tc.route, tc.target, `{"endpoint":"https://x.example.com"}`, false,
+				g.ConnectionHost("github", "connectionId", storedAt("https://api.example.com", "")))
+
+			if got.Code != http.StatusBadRequest || got.Reached {
+				t.Errorf("got %d reached=%v, want 400 and the handler not run", got.Code, got.Reached)
+			}
+		})
+	}
+}
