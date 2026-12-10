@@ -18,6 +18,7 @@ limitations under the License.
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -133,8 +134,8 @@ func scopesInBody(pluginName string) projectguard.ScopeFinder {
 		if err != nil {
 			return 0, nil, err
 		}
-		scopeType := scopeTypeOf(pluginName)
-		if scopeType == nil {
+		newScope := scopeMakerOf(pluginName)
+		if newScope == nil {
 			return connectionID, nil, nil
 		}
 		var body struct {
@@ -143,42 +144,47 @@ func scopesInBody(pluginName string) projectguard.ScopeFinder {
 		if err := projectguard.PeekJSON(c, &body); err != nil {
 			return 0, nil, err
 		}
-		ids, err := scopeIDsFor(scopeType, body.Data)
+		ids, err := scopeIDsFor(newScope, body.Data)
 		return connectionID, ids, err
 	}
 }
 
-// scopeTypeOf returns the struct type of the data scopes of a plugin, or nil when the plugin has none.
-func scopeTypeOf(pluginName string) reflect.Type {
+// scopeMakerOf returns a function that makes an empty data scope of a plugin, or nil when the plugin has none. The
+// plugin makes the scope itself, because a python plugin's scope is a struct built at run time that a new value of its
+// Go type would not hold.
+func scopeMakerOf(pluginName string) func() plugin.ToolLayerScope {
 	meta, err := plugin.GetPlugin(pluginName)
 	if err != nil {
 		return nil
 	}
 	source, ok := meta.(plugin.PluginSource)
-	if !ok {
+	if !ok || source.Scope() == nil {
 		return nil
 	}
-	scopeType := reflect.TypeOf(source.Scope())
-	for scopeType != nil && scopeType.Kind() == reflect.Ptr {
-		scopeType = scopeType.Elem()
-	}
-	return scopeType
+	return source.Scope
 }
 
-// scopeIDsFor decodes each item of a PUT body into a new value of scopeType, the way the plugin's handler does, and
-// returns the scope ids.
-func scopeIDsFor(scopeType reflect.Type, items []map[string]interface{}) ([]string, error) {
+// scopeIDsFor decodes each item of a PUT body into a scope made by newScope, the way the plugin's handler does, and
+// returns the scope ids. A python plugin's scope reads JSON; the others are decoded with mapstructure.
+func scopeIDsFor(newScope func() plugin.ToolLayerScope, items []map[string]interface{}) ([]string, error) {
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
-		scope := reflect.New(scopeType)
-		if err := api.DecodeMapStruct(item, scope.Interface(), true); err != nil {
+		scope := newScope()
+		if err := decodeScope(item, scope); err != nil {
 			return nil, err
 		}
-		typed, ok := scope.Interface().(plugin.ToolLayerScope)
-		if !ok {
-			return nil, fmt.Errorf("%s is not a data scope", scopeType)
-		}
-		ids = append(ids, typed.ScopeId())
+		ids = append(ids, scope.ScopeId())
 	}
 	return ids, nil
+}
+
+func decodeScope(item map[string]interface{}, scope plugin.ToolLayerScope) error {
+	if _, readsJSON := scope.(json.Unmarshaler); !readsJSON {
+		return api.DecodeMapStruct(item, scope, true)
+	}
+	raw, err := json.Marshal(item)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, scope)
 }

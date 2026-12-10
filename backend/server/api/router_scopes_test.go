@@ -25,7 +25,9 @@ import (
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/config"
+	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/plugin"
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
@@ -33,6 +35,7 @@ import (
 	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/projectguard"
 	"github.com/apache/incubator-devlake/server/api/shared"
+	remotemodels "github.com/apache/incubator-devlake/server/services/remote/models"
 	"github.com/gin-gonic/gin"
 )
 
@@ -50,8 +53,10 @@ func (fakeScope) ScopeParams() interface{}   { return nil }
 func (fakeScope) ScopeConnectionId() uint64  { return 0 }
 func (fakeScope) ScopeScopeConfigId() uint64 { return 0 }
 
+func newFakeScope() plugin.ToolLayerScope { return &fakeScope{} }
+
 func TestScopeIDsFor(t *testing.T) {
-	got, err := scopeIDsFor(reflect.TypeOf(fakeScope{}), []map[string]interface{}{
+	got, err := scopeIDsFor(newFakeScope, []map[string]interface{}{
 		{"key": "a", "name": "A"},
 		{"Key": "b"},
 		{"name": "no key"},
@@ -59,11 +64,71 @@ func TestScopeIDsFor(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, []string{"a", "b", ""}) {
 		t.Fatalf("scopeIDsFor() = %q, %v, want a, b and an empty id", got, err)
 	}
-	if got, err := scopeIDsFor(reflect.TypeOf(fakeScope{}), nil); err != nil || len(got) != 0 {
+	if got, err := scopeIDsFor(newFakeScope, nil); err != nil || len(got) != 0 {
 		t.Fatalf("scopeIDsFor(nil) = %q, %v, want none", got, err)
 	}
-	if _, err := scopeIDsFor(reflect.TypeOf(fakeScope{}), []map[string]interface{}{{"key": []string{"x"}}}); err == nil {
+	if _, err := scopeIDsFor(newFakeScope, []map[string]interface{}{{"key": []string{"x"}}}); err == nil {
 		t.Fatal("scopeIDsFor() with a list as the key: error = nil, want a decode error")
+	}
+}
+
+// fakeRemotePlugin is a data source whose scope is built at run time, as a python plugin's is.
+type fakeRemotePlugin struct{ scope models.DynamicTabler }
+
+func (fakeRemotePlugin) Description() string     { return "" }
+func (fakeRemotePlugin) RootPkgPath() string     { return "" }
+func (fakeRemotePlugin) Name() string            { return "fake_remote" }
+func (fakeRemotePlugin) Connection() dal.Tabler  { return nil }
+func (fakeRemotePlugin) ScopeConfig() dal.Tabler { return nil }
+func (p fakeRemotePlugin) Scope() plugin.ToolLayerScope {
+	return remotemodels.NewDynamicScopeModel(p.scope)
+}
+
+// TestPluginEndpointChecksTheScopesOfAPythonPlugin checks the scope check on a PUT to a python plugin.
+func TestPluginEndpointChecksTheScopesOfAPythonPlugin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tabler, loadErr := remotemodels.LoadTableModel("_tool_fake_remote_scopes", map[string]interface{}{
+		"properties": map[string]interface{}{"url": map[string]interface{}{"type": "string"}},
+	}, remotemodels.ScopeModel{})
+	if loadErr != nil {
+		t.Fatalf("LoadTableModel() error = %v", loadErr)
+	}
+	if err := plugin.RegisterPlugin("fake_remote", fakeRemotePlugin{scope: tabler}); err != nil {
+		t.Fatalf("RegisterPlugin() error = %v", err)
+	}
+	cases := []struct {
+		id   string
+		want int
+	}{
+		{id: "own", want: http.StatusOK},
+		{id: "shared", want: http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, scopesUsedBy{})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			router := gin.New()
+			router.Use(asEditor())
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, guard, nil, "fake_remote", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/:connectionId/scopes": {http.MethodPut: ok},
+			})
+
+			request := httptest.NewRequest(http.MethodPut, "/plugins/fake_remote/connections/1/scopes",
+				strings.NewReader(`{"data":[{"id":"`+tc.id+`","name":"n","url":"https://x"}]}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != tc.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), tc.want)
+			}
+		})
 	}
 }
 
