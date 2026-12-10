@@ -64,3 +64,26 @@ func DeleteDailyValuesInTransaction(tx dal.Transaction, projectName string) erro
 	}
 	return nil
 }
+
+// LatestAtOrBefore returns the newest row on or before end's UTC date and within maxAge of it, or nil.
+func (s *DailyValueStore) LatestAtOrBefore(project string, key models.MetricKey, end time.Time, maxAge time.Duration) (*models.DailyValue, errors.Error) {
+	latest := utcDate(end)
+	oldest := utcDate(end.Add(-maxAge))
+	var row models.DailyValue
+	err := s.db.First(&row,
+		dal.Where("project_name = ? AND metric_key = ? AND day <= ? AND day >= ?", project, key, latest, oldest),
+		dal.Orderby("day DESC"),
+	)
+	if err != nil {
+		if s.db.IsErrorNotFound(err) {
+			return nil, nil
+		}
+		return nil, errors.Default.Wrap(err, "load the latest daily value")
+	}
+	return &row, nil
+}
+
+func utcDate(t time.Time) time.Time {
+	t = t.UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}

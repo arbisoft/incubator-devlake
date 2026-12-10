@@ -181,3 +181,50 @@ func TestDailyValueHooks(t *testing.T) {
 	require.EqualValues(t, 0, w.countDailyValues("alpha"))
 	require.EqualValues(t, 2, w.countDailyValues("beta"))
 }
+
+func TestLatestAtOrBefore(t *testing.T) {
+	w := newWorld(t)
+	w.tester.FlushTabler(&models.DailyValue{})
+	store, err := service.NewDailyValueStore(w.tester.Dal)
+	require.NoError(t, err)
+	end := time.Date(2026, 12, 9, 15, 30, 0, 0, time.UTC)
+	day := func(age int) time.Time { return time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -age) }
+	seed := func(project string, key models.MetricKey, age int, value float64) {
+		v := value
+		require.NoError(t, w.tester.Dal.Create(&models.DailyValue{ProjectName: project, MetricKey: key, Day: day(age), Value: &v, N: 3}))
+	}
+	seed("alpha", models.MetricDuplicationPct, 8, 8)
+	seed("alpha", models.MetricDuplicationPct, 7, 7)
+	seed("alpha", models.MetricDuplicationPct, 2, 2)
+	seed("alpha", models.MetricDuplicationPct, -1, 99)
+	seed("alpha", models.MetricTechDebtRatio, 8, 1)
+	seed("alpha", models.MetricSonarBugDensity, 7, 4)
+	seed("beta", models.MetricDuplicationPct, 0, 5)
+
+	cases := []struct {
+		name    string
+		project string
+		key     models.MetricKey
+		end     time.Time
+		want    *float64
+	}{
+		{"latest inside the range wins", "alpha", models.MetricDuplicationPct, end, ptr(2)},
+		{"a row after the end is ignored", "alpha", models.MetricDuplicationPct, day(3).Add(5 * time.Hour), ptr(7)},
+		{"the row on the oldest allowed day counts", "alpha", models.MetricSonarBugDensity, end, ptr(4)},
+		{"a row one day too old does not", "alpha", models.MetricTechDebtRatio, end, nil},
+		{"another project's row does not", "gamma", models.MetricDuplicationPct, end, nil},
+		{"the end's own day counts", "beta", models.MetricDuplicationPct, end, ptr(5)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := store.LatestAtOrBefore(tc.project, tc.key, tc.end, 7*24*time.Hour)
+			require.NoError(t, err)
+			if tc.want == nil {
+				require.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			require.Equal(t, *tc.want, *got.Value)
+		})
+	}
+}

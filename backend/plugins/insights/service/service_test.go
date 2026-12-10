@@ -43,14 +43,27 @@ func (f fakeScope) Allowed(_ context.Context, _ Caller) ([]string, errors.Error)
 // recordingLogger keeps the Info lines; any other Logger method panics on the nil embed.
 type recordingLogger struct {
 	log.Logger
-	mu    sync.Mutex
-	lines []string
+	mu        sync.Mutex
+	lines     []string
+	warnLines []string
 }
 
 func (r *recordingLogger) Info(format string, a ...interface{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.lines = append(r.lines, fmt.Sprintf(format, a...))
+}
+
+func (r *recordingLogger) Warn(_ error, format string, a ...interface{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.warnLines = append(r.warnLines, fmt.Sprintf(format, a...))
+}
+
+func (r *recordingLogger) warned() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.warnLines...)
 }
 
 func (r *recordingLogger) recorded() []string {
@@ -109,6 +122,36 @@ func (f *fakeSettings) Put(project string, settings ProjectSettings, updatedBy s
 	return nil
 }
 
+type fakeHealthStore struct {
+	rows       []models.HealthSetting
+	applied    [][]models.HealthSetting
+	appliedBy  []string
+	deleted    [][2]string
+	applyError errors.Error
+	listError  errors.Error
+}
+
+func (f *fakeHealthStore) List() ([]models.HealthSetting, errors.Error) {
+	if f.listError != nil {
+		return nil, f.listError
+	}
+	return append([]models.HealthSetting{}, f.rows...), nil
+}
+
+func (f *fakeHealthStore) Apply(overrides []models.HealthSetting, updatedBy string) errors.Error {
+	if f.applyError != nil {
+		return f.applyError
+	}
+	f.applied = append(f.applied, overrides)
+	f.appliedBy = append(f.appliedBy, updatedBy)
+	return nil
+}
+
+func (f *fakeHealthStore) Delete(kind, key string) errors.Error {
+	f.deleted = append(f.deleted, [2]string{kind, key})
+	return nil
+}
+
 func newService(t *testing.T, allowed []string) (*Insights, *fakeRunner) {
 	svc, runner, _ := newServiceWithClock(t, allowed, time.Now)
 	return svc, runner
@@ -133,6 +176,14 @@ func newServiceWithClock(t *testing.T, allowed []string, now func() time.Time) (
 		Now:      now,
 		Settings: &fakeSettings{},
 		Logger:   logger,
+
+		HealthSettings: &fakeHealthStore{},
+		Metrics:        DefaultMetrics(),
+		Facts:          DefaultFacts(),
+		MetricRunner:   &fakeMetricRunner{},
+		StoredValues:   &fakeStoredValues{},
+		Gate:           NewHealthGate(1),
+		PipelineState:  &fakePipeline{},
 	})
 	require.NoError(t, err)
 	return svc, runner, logger
@@ -205,7 +256,8 @@ func TestRunQuery(t *testing.T) {
 
 func TestNewInsightsRequiresDeps(t *testing.T) {
 	svc, _ := newService(t, nil)
-	full := Deps{Scope: svc.scope, Reader: svc.reader, Registry: svc.registry, Cache: svc.cache, Now: svc.now, Settings: svc.settings, Logger: svc.logger}
+	full := Deps{Scope: svc.scope, Reader: svc.reader, Registry: svc.registry, Cache: svc.cache, Now: svc.now, Settings: svc.settings, Logger: svc.logger, HealthSettings: svc.healthSettings, Metrics: svc.metrics,
+		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), PipelineState: &fakePipeline{}}
 	cases := []struct {
 		name   string
 		mutate func(d *Deps)
@@ -217,6 +269,13 @@ func TestNewInsightsRequiresDeps(t *testing.T) {
 		{"clock", func(d *Deps) { d.Now = nil }},
 		{"settings", func(d *Deps) { d.Settings = nil }},
 		{"logger", func(d *Deps) { d.Logger = nil }},
+		{"health settings", func(d *Deps) { d.HealthSettings = nil }},
+		{"metrics", func(d *Deps) { d.Metrics = nil }},
+		{"facts", func(d *Deps) { d.Facts = nil }},
+		{"metric runner", func(d *Deps) { d.MetricRunner = nil }},
+		{"stored values", func(d *Deps) { d.StoredValues = nil }},
+		{"gate", func(d *Deps) { d.Gate = nil }},
+		{"pipeline state", func(d *Deps) { d.PipelineState = nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -417,4 +476,237 @@ func TestRunQueryLogsDuration(t *testing.T) {
 		wg.Wait()
 		require.Len(t, logger.recorded(), 1)
 	})
+}
+
+func newHealthService(t *testing.T, store *fakeHealthStore) *Insights {
+	svc, _ := newService(t, nil)
+	svc.healthSettings = store
+	return svc
+}
+
+func axisEntry(t *testing.T, resp models.HealthSettingsResponse, axis models.Axis) models.HealthAxisSetting {
+	for _, a := range resp.Axes {
+		if a.Key == axis {
+			return a
+		}
+	}
+	require.FailNow(t, "axis missing", string(axis))
+	return models.HealthAxisSetting{}
+}
+
+func TestGetHealthSettingsMergesStoredOverrides(t *testing.T) {
+	store := &fakeHealthStore{rows: []models.HealthSetting{
+		hrow(models.HealthKindAxisWeight, "flow", "1.2"),
+		hrow(models.HealthKindMetricAnchors, "lead_time_h_p50", "[1,2,3,4]"),
+		hrow(models.HealthKindGateThreshold, "team_size", "4"),
+	}}
+	svc := newHealthService(t, store)
+	resp, err := svc.GetHealthSettings(context.Background(), Caller{})
+	require.NoError(t, err)
+
+	require.Len(t, resp.Axes, len(models.Axes()))
+	require.Equal(t, models.HealthAxisSetting{Key: models.AxisFlow, Weight: 1.2, DefaultWeight: 1, Overridden: true}, axisEntry(t, resp, models.AxisFlow))
+	require.False(t, axisEntry(t, resp, models.AxisThroughput).Overridden)
+
+	require.Len(t, resp.Metrics, len(DefaultMetrics()))
+	var lead models.HealthMetricSetting
+	for _, m := range resp.Metrics {
+		if m.Key == models.MetricLeadTimeHP50 {
+			lead = m
+		}
+	}
+	require.Equal(t, [4]float64{1, 2, 3, 4}, lead.Anchors)
+	require.Equal(t, [4]float64{24, 168, 720, 4320}, lead.Defaults.Anchors)
+	require.Equal(t, models.HealthMetricOverridden{Anchors: true}, lead.Overridden)
+	require.True(t, lead.Enabled)
+	require.Equal(t, models.AxisThroughput, lead.Axis)
+	require.Equal(t, -1, lead.Direction)
+	require.NotEmpty(t, lead.Label)
+
+	require.Len(t, resp.GateThresholds, 4)
+	require.Equal(t, models.HealthGateThreshold{Key: "team_size", Value: 4, Default: 6, Min: 1, Max: 50, Overridden: true}, resp.GateThresholds[0])
+	require.False(t, resp.GateThresholds[1].Overridden)
+}
+
+func TestPutHealthSettings(t *testing.T) {
+	admin := func(email string) Caller {
+		return Caller{Admin: true, User: &common.User{Email: email}}
+	}
+	cases := []struct {
+		name       string
+		caller     Caller
+		req        models.HealthSettingsRequest
+		wantStatus int
+		wantRows   int
+		wantBy     string
+	}{
+		{
+			name:       "not an admin",
+			caller:     Caller{User: &common.User{Email: "dev@example.test"}},
+			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}},
+			wantStatus: 403,
+		},
+		{
+			name:     "an admin applies the rows",
+			caller:   admin("  Boss@Example.test "),
+			req:      models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}, GateThresholds: map[string]float64{"team_size": 4}},
+			wantRows: 2,
+			wantBy:   "boss@example.test",
+		},
+		{
+			name:     "no email falls back to customer-admin",
+			caller:   Caller{Admin: true},
+			req:      models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}},
+			wantRows: 1,
+			wantBy:   "customer-admin",
+		},
+		{
+			name:   "a metric patch writes only the fields it carries",
+			caller: admin("boss@example.test"),
+			req: models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{
+				"lead_time_h_p50": {Weight: fp(1), Anchors: &[]float64{1, 2, 3, 4}},
+			}},
+			wantRows: 2,
+			wantBy:   "boss@example.test",
+		},
+		{
+			name:       "part of the request is invalid",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}, GateThresholds: map[string]float64{"team_size": 99}},
+			wantStatus: 400,
+		},
+		{
+			name:       "an unknown axis",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"bogus": 1}},
+			wantStatus: 400,
+		},
+		{
+			name:       "an unknown metric",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"bogus": {Weight: fp(1)}}},
+			wantStatus: 400,
+		},
+		{
+			name:       "an unknown threshold",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{GateThresholds: map[string]float64{"bogus": 1}},
+			wantStatus: 400,
+		},
+		{
+			name:       "anchors of the wrong length",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {Anchors: &[]float64{1, 2, 3}}}},
+			wantStatus: 400,
+		},
+		{
+			name:       "a fractional min n",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {MinN: fp(2.5)}}},
+			wantStatus: 400,
+		},
+		{
+			name:       "anchors out of order",
+			caller:     admin("boss@example.test"),
+			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {Anchors: &[]float64{4, 3, 2, 1}}}},
+			wantStatus: 400,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeHealthStore{}
+			svc := newHealthService(t, store)
+			resp, err := svc.PutHealthSettings(context.Background(), tc.caller, tc.req)
+			if tc.wantStatus != 0 {
+				require.Error(t, err)
+				require.Equal(t, tc.wantStatus, err.GetType().GetHttpCode())
+				require.Empty(t, store.applied)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, store.applied, 1)
+			require.Len(t, store.applied[0], tc.wantRows)
+			require.Equal(t, []string{tc.wantBy}, store.appliedBy)
+			require.Len(t, resp.Axes, len(models.Axes()))
+		})
+	}
+}
+
+func TestPutHealthSettingsReturnsTheMergedSettings(t *testing.T) {
+	store := &fakeHealthStore{rows: []models.HealthSetting{hrow(models.HealthKindGateThreshold, "team_size", "4")}}
+	svc := newHealthService(t, store)
+	resp, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}})
+	require.NoError(t, err)
+	require.Equal(t, 1.2, axisEntry(t, resp, models.AxisFlow).Weight)
+	require.Equal(t, 4.0, resp.GateThresholds[0].Value)
+	require.True(t, resp.GateThresholds[0].Overridden)
+}
+
+func TestPutHealthSettingsChecksTheMergeWithStoredRows(t *testing.T) {
+	store := &fakeHealthStore{rows: []models.HealthSetting{
+		hrow(models.HealthKindAxisWeight, "throughput", "0"),
+		hrow(models.HealthKindAxisWeight, "stability", "0"),
+		hrow(models.HealthKindAxisWeight, "quality", "0"),
+	}}
+	svc := newHealthService(t, store)
+	_, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 0}})
+	require.Error(t, err)
+	require.Equal(t, 400, err.GetType().GetHttpCode())
+	require.Empty(t, store.applied)
+}
+
+func TestResetHealthSetting(t *testing.T) {
+	zeroed := func(axes ...string) []models.HealthSetting {
+		var rows []models.HealthSetting
+		for _, axis := range axes {
+			rows = append(rows, hrow(models.HealthKindAxisWeight, axis, "0"))
+		}
+		return rows
+	}
+	cases := []struct {
+		name       string
+		caller     Caller
+		rows       []models.HealthSetting
+		kind, key  string
+		wantStatus int
+		wantDelete bool
+	}{
+		{name: "not an admin", caller: Caller{}, kind: models.HealthKindAxisWeight, key: "flow", wantStatus: 403},
+		{name: "an unknown kind", caller: Caller{Admin: true}, kind: "bogus", key: "flow", wantStatus: 400},
+		{name: "an unknown axis", caller: Caller{Admin: true}, kind: models.HealthKindAxisWeight, key: "bogus", wantStatus: 400},
+		{name: "an unknown metric", caller: Caller{Admin: true}, kind: models.HealthKindMetricWeight, key: "bogus", wantStatus: 400},
+		{name: "an unknown threshold", caller: Caller{Admin: true}, kind: models.HealthKindGateThreshold, key: "bogus", wantStatus: 400},
+		{
+			name: "removes an override", caller: Caller{Admin: true},
+			rows: []models.HealthSetting{hrow(models.HealthKindAxisWeight, "flow", "1.2")},
+			kind: models.HealthKindAxisWeight, key: "flow", wantDelete: true,
+		},
+		{name: "an override that does not exist is not an error", caller: Caller{Admin: true}, kind: models.HealthKindAxisWeight, key: "flow", wantDelete: true},
+		{
+			name: "refused when fewer than 5 axes would stay enabled", caller: Caller{Admin: true},
+			rows: zeroed("throughput", "stability", "quality", "ci_health", "flow"),
+			kind: models.HealthKindAxisWeight, key: "flow", wantStatus: 400,
+		},
+		{
+			name: "allowed when 5 axes would stay enabled", caller: Caller{Admin: true},
+			rows: zeroed("throughput", "stability", "quality", "ci_health"),
+			kind: models.HealthKindAxisWeight, key: "ci_health", wantDelete: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeHealthStore{rows: tc.rows}
+			svc := newHealthService(t, store)
+			resp, err := svc.ResetHealthSetting(context.Background(), tc.caller, tc.kind, tc.key)
+			if tc.wantStatus != 0 {
+				require.Error(t, err)
+				require.Equal(t, tc.wantStatus, err.GetType().GetHttpCode())
+				require.Empty(t, store.deleted)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, [][2]string{{tc.kind, tc.key}}, store.deleted)
+			require.False(t, axisEntry(t, resp, models.Axis(tc.key)).Overridden)
+		})
+	}
 }

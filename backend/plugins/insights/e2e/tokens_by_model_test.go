@@ -126,6 +126,12 @@ func (w *world) tokensService() *service.Insights {
 	require.NoError(w.t, err)
 	settingsStore, err := service.NewProjectSettingsStore(w.tester.Dal)
 	require.NoError(w.t, err)
+	healthStore, err := service.NewHealthSettingsStore(w.tester.Dal)
+	require.NoError(w.t, err)
+	metricReader, err := service.NewMetricReader(w.reader(), w.tester.Log, time.Now, settingsStore)
+	require.NoError(w.t, err)
+	dailyValues, err := service.NewDailyValueStore(w.tester.Dal)
+	require.NoError(w.t, err)
 	svc, err := service.NewInsights(service.Deps{
 		Scope:    service.NewMappingScope(w.tester.Dal),
 		Reader:   w.reader(),
@@ -134,6 +140,14 @@ func (w *world) tokensService() *service.Insights {
 		Now:      time.Now,
 		Settings: settingsStore,
 		Logger:   w.tester.Log,
+
+		HealthSettings: healthStore,
+		Metrics:        service.DefaultMetrics(),
+		Facts:          service.DefaultFacts(),
+		MetricRunner:   metricReader,
+		StoredValues:   dailyValues,
+		Gate:           service.NewHealthGate(1),
+		PipelineState:  service.NewPipelineStateReader(w.reader()),
 	})
 	require.NoError(w.t, err)
 	return svc
