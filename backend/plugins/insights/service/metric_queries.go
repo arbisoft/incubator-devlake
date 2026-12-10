@@ -858,6 +858,8 @@ func factDefinitions() []Metric {
 		},
 		{
 			Key: models.FactActivity, Label: "Activity", Unit: "events", WindowDays: 28, Kind: models.KindFact,
+			// runs at every window end, and its commit count can take over 10 s on a cold cache
+			Timeout: 30 * time.Second,
 			Extras:  []string{"commits", "prs", "ci", "deploys", "issues", "prompts"},
 			Formula: "The commits, pull requests created, pipeline runs, production deployments, issues updated and AI prompts in the window, and their sum.",
 			Source:  "commits, pull_requests, cicd_pipelines, cicd_deployment_commits, issues, ai_prompts, project_mapping",
