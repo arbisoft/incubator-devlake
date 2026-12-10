@@ -11,20 +11,31 @@ prod_raw AS (
   FROM cicd_deployment_commits cdc
   JOIN project_mapping pm ON pm.row_id = cdc.cicd_scope_id AND pm.`table` = 'cicd_scopes'
   WHERE pm.project_name IN (@projects)
-    AND LOWER(cdc.environment) REGEXP @prod_pattern
     AND cdc.finished_date >= @from - INTERVAL 120 DAY
     AND cdc.finished_date < @to
+    AND LOWER(cdc.environment) REGEXP @prod_pattern
+),
+prod_lag AS (
+  SELECT
+    r.*,
+    -- a success is only compared with earlier successes, a real failure with earlier real failures
+    LAG(r.finished) OVER (PARTITION BY r.scope_id, r.env, r.sha, CASE WHEN r.result = 'SUCCESS' THEN 1 WHEN r.result = 'FAILURE' AND r.cancelled = 0 THEN 2 ELSE 0 END ORDER BY r.finished, r.deployment_commit_id) AS prev_finished
+  FROM prod_raw r
 ),
 prod_deployments AS (
   SELECT
-    r.scope_id, r.env, r.sha, r.deployment_id, r.deployment_commit_id, r.finished, r.result, r.cancelled,
+    scope_id, env, sha, deployment_id, deployment_commit_id, finished, result, cancelled,
     CASE
-      WHEN r.result <> 'SUCCESS' THEN 0
-      WHEN LAG(r.finished) OVER same_sha IS NULL THEN 1
-      WHEN r.finished >= LAG(r.finished) OVER same_sha + INTERVAL 1 HOUR THEN 1
+      WHEN result <> 'SUCCESS' THEN 0
+      WHEN prev_finished IS NULL THEN 1
+      WHEN finished >= prev_finished + INTERVAL 1 HOUR THEN 1
       ELSE 0
-    END AS counted
-  FROM prod_raw r
-  -- result is in the partition so a success is only compared with earlier successes
-  WINDOW same_sha AS (PARTITION BY r.scope_id, r.env, r.sha, r.result ORDER BY r.finished, r.deployment_commit_id)
+    END AS counted,
+    CASE
+      WHEN result <> 'FAILURE' OR cancelled = 1 THEN 0
+      WHEN prev_finished IS NULL THEN 1
+      WHEN finished >= prev_finished + INTERVAL 1 HOUR THEN 1
+      ELSE 0
+    END AS failure_counted
+  FROM prod_lag
 )

@@ -14,17 +14,22 @@ sp AS (
     AND COALESCE(s.completed_date, s.ended_date) >= @from
     AND COALESCE(s.completed_date, s.ended_date) < @to
 ),
+sprint_changes AS (
+  -- read once, DISTINCT keeps it materialized (c.id is unique, so no rows are dropped)
+  SELECT DISTINCT c.id, c.issue_id, c.created_date, c.original_to_value, c.original_from_value
+  FROM issue_changelogs c
+  JOIN project_issues pi ON pi.id = c.issue_id
+  WHERE c.field_name = 'Sprint'
+),
 changes AS (
   SELECT
     sp.id AS sprint_id, sp.st, sp.en, c.id AS change_id, c.issue_id, c.created_date,
     FIND_IN_SET(sp.id, REPLACE(c.original_to_value, ' ', '')) > 0 AS in_to,
     FIND_IN_SET(sp.id, REPLACE(c.original_from_value, ' ', '')) > 0 AS in_from
   FROM sp
-  JOIN issue_changelogs c
-    ON c.field_name = 'Sprint'
-    AND (FIND_IN_SET(sp.id, REPLACE(c.original_to_value, ' ', '')) > 0
+  JOIN sprint_changes c
+    ON (FIND_IN_SET(sp.id, REPLACE(c.original_to_value, ' ', '')) > 0
       OR FIND_IN_SET(sp.id, REPLACE(c.original_from_value, ' ', '')) > 0)
-  JOIN project_issues pi ON pi.id = c.issue_id
 ),
 last_before_start AS (
   SELECT sprint_id, issue_id, in_to
@@ -38,10 +43,7 @@ last_before_start AS (
   WHERE rn = 1
 ),
 changed_issues AS (
-  SELECT DISTINCT c.issue_id
-  FROM issue_changelogs c
-  JOIN project_issues pi ON pi.id = c.issue_id
-  WHERE c.field_name = 'Sprint'
+  SELECT DISTINCT issue_id FROM sprint_changes
 ),
 committed AS (
   SELECT sprint_id, issue_id FROM last_before_start WHERE in_to = 1
