@@ -542,6 +542,10 @@ func TestBlueprintPatchKeepsHandWrittenPlans(t *testing.T) {
 		{name: "a changed afterPlan", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL", AfterPlan: stored}, body: `{"afterPlan":[[{"plugin":"dora"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
 		{name: "an advanced blueprint", principal: editor, plans: &BlueprintPlans{Mode: "ADVANCED"}, body: `{"name":"x"}`, wantCode: http.StatusForbidden, wantErr: CodeAdvancedBlueprint},
 		{name: "an admin changes the plans", principal: admin, plans: &BlueprintPlans{Mode: "ADVANCED"}, body: `{"beforePlan":[[{"plugin":"dora"}]]}`, wantCode: http.StatusNoContent},
+		{name: "a null beforePlan that clears the stored one", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL", BeforePlan: stored}, body: `{"beforePlan":null}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
+		{name: "a null afterPlan that clears the stored one", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL", AfterPlan: stored}, body: `{"AfterPlan":null}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
+		{name: "a null projectName", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL"}, body: `{"projectName":null}`, wantCode: http.StatusForbidden, wantErr: access.ErrCodeProjectForbidden},
+		{name: "a projectName that is not a string", principal: editor, plans: &BlueprintPlans{Mode: "NORMAL"}, body: `{"projectName":5}`, wantCode: http.StatusBadRequest},
 		{name: "a missing blueprint is left to the handler", principal: editor, body: `{"beforePlan":[[{"plugin":"dora"}]]}`, wantCode: http.StatusNoContent},
 	}
 	for _, tc := range cases {

@@ -46,11 +46,12 @@ const (
 	planMessage       = "Only an administrator can change the plans run before and after a blueprint."
 )
 
-// handWrittenPlans is the part of a blueprint body that can name any task on any connection.
+// handWrittenPlans is the part of a blueprint body that can name any task on any connection. The plans are raw, not
+// pointers, so that a JSON null, which makes the handler clear the field, is told apart from a missing field.
 type handWrittenPlans struct {
-	Mode       *string          `json:"mode"`
-	BeforePlan *json.RawMessage `json:"beforePlan"`
-	AfterPlan  *json.RawMessage `json:"afterPlan"`
+	Mode       *string         `json:"mode"`
+	BeforePlan json.RawMessage `json:"beforePlan"`
+	AfterPlan  json.RawMessage `json:"afterPlan"`
 }
 
 // requestedConnection is a connection named in the connections list of a blueprint body.
@@ -113,12 +114,12 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 
 // changesPlan reports whether sent, a plan from a request body, differs from stored. A missing field changes
 // nothing, and every empty form (null, [], [[]]) is the same plan. A plan that can't be compared counts as a change.
-func changesPlan(sent *json.RawMessage, stored models.PipelinePlan) bool {
-	if sent == nil {
+func changesPlan(sent json.RawMessage, stored models.PipelinePlan) bool {
+	if len(sent) == 0 {
 		return false
 	}
 	var got interface{}
-	if err := json.Unmarshal(*sent, &got); err != nil {
+	if err := json.Unmarshal(sent, &got); err != nil {
 		return true
 	}
 	storedJSON, err := json.Marshal(stored)
@@ -157,10 +158,10 @@ func planIsEmpty(plan interface{}) bool {
 }
 
 // BlueprintPatch limits what an Editor may change when it patches the blueprint whose id is in the URL parameter
-// param. The blueprint can't be moved to a project the Editor can't reach, and a webhook can be added only while the
-// blueprint has none. An ADVANCED blueprint can't be changed at all, and the beforePlan and afterPlan of any
-// blueprint stay as they are, because those plans can run any task on any connection. Admins and API keys are not
-// limited.
+// param. The blueprint can't be moved to a project the Editor can't reach, or out of its project with a null name,
+// and a webhook can be added only while the blueprint has none. An ADVANCED blueprint can't be changed at all, and the
+// beforePlan and afterPlan of any blueprint stay as they are, because those plans can run any task on any connection.
+// Admins and API keys are not limited.
 func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -177,7 +178,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 		}
 		var body struct {
 			handWrittenPlans
-			ProjectName *string                `json:"projectName"`
+			ProjectName json.RawMessage        `json:"projectName"`
 			Connections *[]requestedConnection `json:"connections"`
 		}
 		// The handler binds by Content-Type, so a YAML or TOML body would reach it unread by this check. Only JSON
@@ -210,14 +211,20 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 				return
 			}
 		}
-		if body.ProjectName != nil {
+		if len(body.ProjectName) > 0 {
+			// a null leaves the name empty, which is how the handler reads it
+			var projectName string
+			if json.Unmarshal(body.ProjectName, &projectName) != nil {
+				abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+				return
+			}
 			current, err := g.owners.BlueprintProject(id)
 			if err != nil {
 				unavailable(c, err)
 				return
 			}
-			if *body.ProjectName != current {
-				allowed, accessErr := g.projects.CanAccessProject(principal, *body.ProjectName)
+			if projectName != current {
+				allowed, accessErr := g.projects.CanAccessProject(principal, projectName)
 				if accessErr != nil {
 					unavailable(c, accessErr)
 					return

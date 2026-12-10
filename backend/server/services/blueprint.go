@@ -225,6 +225,28 @@ func saveBlueprint(blueprint *models.Blueprint) (*models.Blueprint, errors.Error
 	return blueprint, nil
 }
 
+// applyBlueprintPatch merges a PATCH body into the stored blueprint. The mode can't change, and the id and the
+// timestamps stay as stored whatever the body says: a body that set another id would save over that blueprint.
+func applyBlueprintPatch(blueprint *models.Blueprint, body map[string]interface{}) errors.Error {
+	originMode, originModel := blueprint.Mode, blueprint.Model
+	if err := helper.DecodeMapStruct(body, blueprint, true); err != nil {
+		return err
+	}
+	// make sure mode is not being updated
+	if originMode != blueprint.Mode {
+		return errors.Default.New("mode is not updatable")
+	}
+	// syncPolicy can be updated, so we need to decode it again
+	if err := helper.DecodeMapStruct(body, &blueprint.SyncPolicy, true); err != nil {
+		return err
+	}
+	if blueprint.SyncPolicy.TimeAfter != nil && blueprint.SyncPolicy.TimeAfter.IsZero() {
+		blueprint.SyncPolicy.TimeAfter = nil
+	}
+	blueprint.Model = originModel
+	return nil
+}
+
 // PatchBlueprint FIXME ...
 func PatchBlueprint(id uint64, body map[string]interface{}) (*models.Blueprint, errors.Error) {
 	// load record from db
@@ -233,23 +255,8 @@ func PatchBlueprint(id uint64, body map[string]interface{}) (*models.Blueprint, 
 		return nil, err
 	}
 
-	originMode := blueprint.Mode
-	err = helper.DecodeMapStruct(body, blueprint, true)
-	if err != nil {
+	if err := applyBlueprintPatch(blueprint, body); err != nil {
 		return nil, err
-	}
-
-	// make sure mode is not being updated
-	if originMode != blueprint.Mode {
-		return nil, errors.Default.New("mode is not updatable")
-	}
-	// syncPolicy can be updated, so we need to decode it again
-	err = helper.DecodeMapStruct(body, &blueprint.SyncPolicy, true)
-	if err != nil {
-		return nil, err
-	}
-	if blueprint.SyncPolicy.TimeAfter != nil && blueprint.SyncPolicy.TimeAfter.IsZero() {
-		blueprint.SyncPolicy.TimeAfter = nil
 	}
 
 	blueprint, err = saveBlueprint(blueprint)
