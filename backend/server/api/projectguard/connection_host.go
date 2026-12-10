@@ -28,9 +28,10 @@ import (
 
 const (
 	// CodeConnectionHostForbidden is the error code of a non-admin changing the address of a connection that another
-	// project uses.
+	// project, a blueprint with no project, or no project at all uses.
 	CodeConnectionHostForbidden = "CONNECTION_HOST_FORBIDDEN"
 	connectionHostMessage       = "Only an administrator can change the address of a connection that another project uses."
+	unusedConnectionHostMessage = "Only an administrator can change the address of a connection that no project uses. Add it to your project first."
 	badConnectionIDMessage      = "The connection id must be a number."
 )
 
@@ -49,7 +50,8 @@ type StoredHost func(connectionID uint64) (host Host, found bool, err errors.Err
 //
 // The check applies only when the body sets an endpoint or proxy that differs from the stored one, ignoring spaces and
 // trailing slashes. A host that can't be read counts as a change. The caller must then reach every project that uses
-// the connection. A body that is not JSON gets 400, and so does a new address for a connection id that is not a
+// the connection. A connection that no blueprint uses, or that a blueprint with no project uses, belongs to the
+// admins, so its host is theirs to change. A body that is not JSON gets 400, and so does a new address for a connection id that is not a
 // number: the database would still match "5abc" to connection 5. Admins and API keys are not checked. param is the
 // URL parameter that holds the connection id.
 func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.HandlerFunc {
@@ -101,7 +103,16 @@ func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.
 			unavailable(c, err)
 			return
 		}
+		if len(users) == 0 {
+			abort(c, http.StatusForbidden, unusedConnectionHostMessage, CodeConnectionHostForbidden)
+			return
+		}
 		for _, name := range users {
+			if name == "" {
+				// a blueprint with no project is an admin's
+				abort(c, http.StatusForbidden, connectionHostMessage, CodeConnectionHostForbidden)
+				return
+			}
 			allowed, accessErr := g.projects.CanAccessProject(principal, name)
 			if accessErr != nil {
 				unavailable(c, accessErr)

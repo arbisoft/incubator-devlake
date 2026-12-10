@@ -139,8 +139,8 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 	t.Run("projects that use a connection", func(t *testing.T) {
 		got, err := owners.ConnectionProjects("github", 2)
 		sort.Strings(got)
-		if err != nil || !reflect.DeepEqual(got, []string{"Guard Test A", "Guard Test B"}) {
-			t.Errorf("ConnectionProjects(github, 2) = %q, %v, want the two named projects, without the blueprint that has none", got, err)
+		if err != nil || !reflect.DeepEqual(got, []string{"", "Guard Test A", "Guard Test B"}) {
+			t.Errorf("ConnectionProjects(github, 2) = %q, %v, want the two named projects and an empty name for the blueprint that has none", got, err)
 		}
 		if got, err := owners.ConnectionProjects("webhook", 1); err != nil || !reflect.DeepEqual(got, []string{"Guard Test A"}) {
 			t.Errorf("ConnectionProjects(webhook, 1) = %q, %v, want one project", got, err)

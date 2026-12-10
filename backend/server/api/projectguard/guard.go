@@ -59,7 +59,8 @@ type owners interface {
 	BlueprintConnections(id uint64) ([]Connection, errors.Error)
 	// BlueprintPlans returns nil when the blueprint does not exist.
 	BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error)
-	// ConnectionProjects returns the names of the projects whose blueprints use the connection.
+	// ConnectionProjects returns the names of the projects whose blueprints use the connection, with an empty name for
+	// a blueprint that has no project.
 	ConnectionProjects(pluginName string, connectionID uint64) ([]string, errors.Error)
 	// ScopeProjects returns the names of the projects whose blueprints use any of the connection's data scopes.
 	ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error)
