@@ -98,6 +98,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
           }
           onCreateAfter={handleCreate}
           onDetach={(webhook) => handleDetach(webhook.id)}
+          detaching={operating}
           onDeleteAfter={handleDetach}
         />
       </SectionCard>

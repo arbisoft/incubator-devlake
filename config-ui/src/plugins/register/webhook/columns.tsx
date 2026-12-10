@@ -31,9 +31,16 @@ type ColumnOptions = {
   canRemove: boolean;
   /** When set, each row offers to detach the webhook from the project, which leaves the webhook itself alone. */
   onDetach?: (webhook: IWebhook) => void;
+  detachDisabled?: boolean;
 };
 
-export const getColumns = ({ onOpen, canEdit, canRemove, onDetach }: ColumnOptions): TableColumnsType<IWebhook> => [
+export const getColumns = ({
+  onOpen,
+  canEdit,
+  canRemove,
+  onDetach,
+  detachDisabled,
+}: ColumnOptions): TableColumnsType<IWebhook> => [
   { key: COLUMN_KEY.ID, title: COPY.columns.id, dataIndex: 'id' },
   {
     key: COLUMN_KEY.NAME,
@@ -64,6 +71,7 @@ export const getColumns = ({ onOpen, canEdit, canRemove, onDetach }: ColumnOptio
           <IconButton
             icon={<DisconnectOutlined />}
             label={COPY.actions.detach(webhook.name)}
+            disabled={detachDisabled}
             onClick={() => onDetach(webhook)}
           />
         )}

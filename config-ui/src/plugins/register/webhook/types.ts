@@ -42,6 +42,12 @@ export type WebhookDialogProps = {
   afterClose: () => void;
 };
 
+export type DetachDialogProps = WebhookDialogProps & {
+  operating: boolean;
+  /** Resolves to whether the webhook was detached. The dialog stays open when it was not. */
+  onConfirm: (webhook: IWebhook) => Promise<boolean>;
+};
+
 export type WebhookDialogKind = (typeof WEBHOOK_DIALOG)[keyof typeof WEBHOOK_DIALOG];
 
 export type WebHookConnectionProps = {
@@ -51,5 +57,7 @@ export type WebHookConnectionProps = {
   onCreateAfter?: (id: ID) => void;
   onDeleteAfter?: (id: ID) => void;
   /** Offers each row a Detach action, for a project's list. It is shown only to someone who can edit. */
-  onDetach?: (webhook: IWebhook) => void;
+  onDetach?: (webhook: IWebhook) => Promise<boolean>;
+  /** True while the project is being updated, so that Detach can't be asked for again. */
+  detaching?: boolean;
 };

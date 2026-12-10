@@ -20,7 +20,7 @@ const NAME_LABEL = 'Webhook Name';
 
 export const API_KEY_PLACEHOLDER = '{API_KEY}';
 
-export const WEBHOOK_DIALOG = { ADD: 'add', VIEW: 'view', EDIT: 'edit', DELETE: 'delete' } as const;
+export const WEBHOOK_DIALOG = { ADD: 'add', VIEW: 'view', EDIT: 'edit', DETACH: 'detach', DELETE: 'delete' } as const;
 
 export const COLUMN_KEY = { ID: 'id', NAME: 'name', ACTIONS: 'actions' } as const;
 
@@ -62,6 +62,11 @@ export const COPY = {
     title: 'Edit Webhook Name',
     submit: 'Save',
     success: 'Webhook renamed.',
+  },
+  detach: {
+    title: (name: string) => `Detach webhook "${name}" from this project?`,
+    description: 'Its data stops counting for this project. The webhook itself is kept and can be added again.',
+    confirm: 'Detach',
   },
   remove: {
     title: (name: string) => `Delete webhook "${name}"?`,

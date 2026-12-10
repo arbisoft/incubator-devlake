@@ -26,7 +26,7 @@ import type { IWebhook } from '@/types';
 import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 
 import { getColumns } from './columns';
-import { CreateDialog, DeleteDialog, EditDialog, ViewDialog } from './components';
+import { CreateDialog, DeleteDialog, DetachDialog, EditDialog, ViewDialog } from './components';
 import { COPY, WEBHOOK_DIALOG } from './constants';
 import { Actions, Stack } from './styled';
 import type { WebHookConnectionProps, WebhookDialogKind } from './types';
@@ -38,6 +38,7 @@ export const WebHookConnection = ({
   onCreateAfter,
   onDeleteAfter,
   onDetach,
+  detaching = false,
 }: WebHookConnectionProps) => {
   const [kind, setKind] = useState<WebhookDialogKind>();
   const [target, setTarget] = useState<IWebhook>();
@@ -48,19 +49,21 @@ export const WebHookConnection = ({
     () => webhooks.filter((webhook) => (filterIds ? filterIds.includes(webhook.id) : true)),
     [webhooks, filterIds],
   );
-  const columns = useMemo(
-    () =>
-      getColumns({
-        onOpen: (next, webhook) => {
-          setTarget(webhook);
-          setKind(next);
-        },
-        canEdit: canWrite,
-        canRemove: canDelete,
-        onDetach: canWrite ? onDetach : undefined,
-      }),
-    [canWrite, canDelete, onDetach],
-  );
+  const canDetach = canWrite && onDetach !== undefined;
+  const columns = useMemo(() => {
+    const open = (next: WebhookDialogKind, webhook: IWebhook) => {
+      setTarget(webhook);
+      setKind(next);
+    };
+
+    return getColumns({
+      onOpen: open,
+      canEdit: canWrite,
+      canRemove: canDelete,
+      onDetach: canDetach ? (webhook) => open(WEBHOOK_DIALOG.DETACH, webhook) : undefined,
+      detachDisabled: detaching,
+    });
+  }, [canWrite, canDelete, canDetach, detaching]);
 
   const hide = () => setKind(undefined);
   const forget = () => setTarget(undefined);
@@ -108,6 +111,17 @@ export const WebHookConnection = ({
             onCancel={hide}
             afterClose={forget}
           />
+          {onDetach && (
+            <DetachDialog
+              key={`detach-${target.id}`}
+              open={kind === WEBHOOK_DIALOG.DETACH}
+              webhook={target}
+              operating={detaching}
+              onConfirm={onDetach}
+              onCancel={hide}
+              afterClose={forget}
+            />
+          )}
           <DeleteDialog
             key={`delete-${target.id}`}
             open={kind === WEBHOOK_DIALOG.DELETE}
