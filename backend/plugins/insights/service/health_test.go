@@ -140,8 +140,8 @@ func respMetric(t *testing.T, resp models.HealthResponse, axis models.Axis, key 
 }
 
 func (f *healthFixture) heldComputedAt(axis models.Axis) (time.Time, bool) {
-	resp, ok := f.svc.held.get("alpha", axis)
-	return resp.ComputedAt, ok
+	slot, ok := f.svc.held.byProject["alpha"][axis]
+	return slot.resp.ComputedAt, ok
 }
 
 func (f *healthFixture) heldAxes() []models.Axis {
@@ -707,7 +707,7 @@ func TestHealthAnOlderResultDoesNotReplaceANewerOne(t *testing.T) {
 	f := newHealthFixture(t)
 	f.healthAxis(t, models.AxisFlow)
 	newer, _ := f.heldComputedAt(models.AxisFlow)
-	f.svc.held.put("alpha", models.AxisFlow, models.HealthResponse{ComputedAt: newer.Add(-time.Hour)})
+	f.svc.held.put("alpha", models.AxisFlow, "", models.HealthResponse{ComputedAt: newer.Add(-time.Hour)})
 	got, _ := f.heldComputedAt(models.AxisFlow)
 	require.Equal(t, newer, got)
 }
@@ -749,4 +749,42 @@ func TestHealthAxisRequestWhileRefreshingWithNothingHeldComputesLive(t *testing.
 	require.Len(t, resp.Axes, 1)
 	require.Greater(t, f.calls.total(), 0)
 	require.Empty(t, f.svc.healthRunner.cache.entries)
+}
+
+func TestHealthWhileRefreshingAScoringSettingsChangeIsNotServedFromTheHeldAxes(t *testing.T) {
+	f, _ := refreshingAfterAxisRequests(t)
+	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
+		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+	})
+	require.NoError(t, err)
+	f.store.rows = append(f.store.rows, f.store.applied[0]...)
+
+	before := f.calls.total()
+	axis := f.healthAxis(t, models.AxisThroughput)
+	require.Greater(t, f.calls.total(), before, "the held axis was scored with the old settings")
+	require.False(t, axis.Cached)
+	require.True(t, axis.Refreshing)
+	require.Equal(t, 0.0, axis.Axes[0].Weight)
+
+	before = f.calls.total()
+	full := f.health(t, "")
+	require.Greater(t, f.calls.total(), before)
+	require.False(t, full.Cached)
+	require.Equal(t, 0.0, respAxis(t, full, models.AxisThroughput).Weight)
+	require.Len(t, f.heldAxes(), len(models.Axes()), "the old slots stay until a complete run replaces them")
+}
+
+func TestHealthWhileRefreshingAProjectSettingsChangeIsNotServedFromTheHeldAxes(t *testing.T) {
+	f, _ := refreshingAfterAxisRequests(t)
+	f.project.stored.Settings.Timezone = "America/New_York"
+
+	before := f.calls.total()
+	axis := f.healthAxis(t, models.AxisFlow)
+	require.Greater(t, f.calls.total(), before, "the held axis was scored with the old project settings")
+	require.False(t, axis.Cached)
+
+	before = f.calls.total()
+	full := f.health(t, "")
+	require.Greater(t, f.calls.total(), before)
+	require.False(t, full.Cached)
 }
