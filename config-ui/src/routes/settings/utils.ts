@@ -20,9 +20,11 @@ import axios, { HttpStatusCode } from 'axios';
 
 import {
   ACCESS_ERROR_CODE,
+  ACCESS_ROLE,
   ACCESS_STATUS,
   GRAFANA_PROVIDER_KIND,
   OIDC_PROVIDER_SYNC_STATUS,
+  type AccessRole,
   type AccessStatus,
   type AccessUser,
   type AccessDomain,
@@ -65,6 +67,15 @@ export const isValidEmail = (value: string) => {
   const at = email.indexOf('@');
   return at > 0 && at === email.lastIndexOf('@') && isValidDomain(email.slice(at + 1)) && !/\s/.test(email);
 };
+
+// An editor or a viewer gets their projects through their email, so it is required for them. An administrator may
+// leave it out, but an email they give must be valid.
+export const isEmailRequired = (role: AccessRole) => role !== ACCESS_ROLE.CUSTOMER_ADMIN;
+
+export const isAcceptableEmail = (email: string, role: AccessRole) =>
+  email.trim() === '' ? !isEmailRequired(role) : isValidEmail(email);
+
+export const hasInvalidEmail = (email: string) => email.trim() !== '' && !isValidEmail(email);
 
 export const isValidLocalLoginName = (value: string) => /^[a-z0-9][a-z0-9._-]{2,63}$/i.test(value.trim());
 

@@ -25,6 +25,7 @@ import { STATUS_TONE } from '@/ui';
 
 import {
   ACCESS_ERROR_CODE,
+  ACCESS_ROLE,
   ACCESS_STATUS,
   GRAFANA_PROVIDER_KIND,
   OIDC_PROVIDER_SYNC_STATUS,
@@ -44,6 +45,9 @@ import {
   getOIDCProviderError,
   getOIDCProviderStatus,
   getUpdateAccessError,
+  hasInvalidEmail,
+  isAcceptableEmail,
+  isEmailRequired,
   isValidDomain,
   isValidEmail,
   isValidLocalLoginName,
@@ -106,6 +110,27 @@ describe('routes/settings/utils', () => {
     expect(isValidEmail('person@example.com ')).toBe(true);
     expect(isValidEmail('person @example.com')).toBe(false);
     expect(isValidEmail('person@example..com')).toBe(false);
+  });
+
+  it.each([
+    [ACCESS_ROLE.CUSTOMER_ADMIN, false],
+    [ACCESS_ROLE.EDITOR, true],
+    [ACCESS_ROLE.VIEWER, true],
+  ])('requires an email for the %s role: %s', (role, required) => {
+    expect(isEmailRequired(role)).toBe(required);
+  });
+
+  it.each([
+    { name: 'empty', email: '', admin: true, member: false, invalid: false },
+    { name: 'only spaces', email: '   ', admin: true, member: false, invalid: false },
+    { name: 'invalid', email: 'not-an-email', admin: false, member: false, invalid: true },
+    { name: 'valid', email: 'alice@example.com', admin: true, member: true, invalid: false },
+    { name: 'padded valid', email: ' alice@example.com ', admin: true, member: true, invalid: false },
+  ])('checks an email that is $name', ({ email, admin, member, invalid }) => {
+    expect(isAcceptableEmail(email, ACCESS_ROLE.CUSTOMER_ADMIN)).toBe(admin);
+    expect(isAcceptableEmail(email, ACCESS_ROLE.EDITOR)).toBe(member);
+    expect(isAcceptableEmail(email, ACCESS_ROLE.VIEWER)).toBe(member);
+    expect(hasInvalidEmail(email)).toBe(invalid);
   });
 
   it('accepts only supported local usernames', () => {

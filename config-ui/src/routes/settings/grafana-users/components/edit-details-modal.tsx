@@ -23,7 +23,7 @@ import API from '@/api';
 import { ConfirmModal, FormModal, useModalForm } from '@/ui';
 
 import { Fields, FormNote, TextField } from '../../components';
-import { isValidEmail } from '../../utils';
+import { hasInvalidEmail, isValidEmail } from '../../utils';
 import { COPY, GRAFANA_FLOW_ERRORS } from '../constants';
 import { buildDetailsPatch, getFlowError, getUserDisplayName, hasPatchChanges, normalizeEmail } from '../utils';
 
@@ -80,7 +80,7 @@ export const EditDetailsModal = ({ open, user, onClose, onChanged }: UserDialogP
           <TextField
             label={COPY.add.email.label}
             value={values.email}
-            error={values.email.length > 0 && !isValidEmail(values.email) ? COPY.add.invalidEmail : undefined}
+            error={hasInvalidEmail(values.email) ? COPY.add.invalidEmail : undefined}
             required
             disabled={readOnly}
             onChange={(value) => setField('email', value)}

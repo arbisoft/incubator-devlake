@@ -20,7 +20,7 @@ import { Alert, Input, message } from 'antd';
 
 import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access/constants';
-import { isValidEmail } from '@/routes/settings/utils';
+import { hasInvalidEmail, isValidEmail } from '@/routes/settings/utils';
 import { FormField, FormModal, toUserMessage, useModalForm } from '@/ui';
 
 import { COPY } from '../constants';
@@ -69,13 +69,13 @@ export const AddUserModal = ({ open, projectName, onClose, onAdded }: AddUserMod
       <FormField
         label={COPY.addUser.email.label}
         required
-        description={values.email.length > 0 && !validEmail ? COPY.addUser.email.invalid : undefined}
+        description={hasInvalidEmail(values.email) ? COPY.addUser.email.invalid : undefined}
       >
         {(control) => (
           <Input
             {...control}
             size="large"
-            status={values.email.length > 0 && !validEmail ? 'error' : undefined}
+            status={hasInvalidEmail(values.email) ? 'error' : undefined}
             type="email"
             placeholder={COPY.addUser.email.placeholder}
             value={values.email}

@@ -24,7 +24,13 @@ import { operator } from '@/utils';
 
 import { AccessFormModal, LoginNameField, TextField } from '../../components';
 import { COPY } from '../../constants';
-import { getCreateLocalUserError, isValidEmail, isValidLocalLoginName } from '../../utils';
+import {
+  getCreateLocalUserError,
+  hasInvalidEmail,
+  isAcceptableEmail,
+  isEmailRequired,
+  isValidLocalLoginName,
+} from '../../utils';
 
 import type { AddLocalUserModalProps } from './types';
 
@@ -37,11 +43,6 @@ const INITIAL_FORM: { loginName: string; displayName: string; email: string; rol
 const copy = COPY.modals.addLocalUser;
 const addUserCopy = COPY.modals.addUser;
 
-// An editor or a viewer gets their projects through their email, so it is required for them. An administrator may
-// leave it out, but an email they give must be valid.
-const isValidLocalUserEmail = (email: string, role: AccessRole) =>
-  email.trim().length === 0 ? role === ACCESS_ROLE.CUSTOMER_ADMIN : isValidEmail(email);
-
 export const AddLocalUserModal = ({ open, onClose, onCreated }: AddLocalUserModalProps) => (
   <AccessFormModal
     open={open}
@@ -50,7 +51,7 @@ export const AddLocalUserModal = ({ open, onClose, onCreated }: AddLocalUserModa
     icon={<UserAddOutlined aria-hidden />}
     initial={INITIAL_FORM}
     required={['loginName']}
-    isValid={({ loginName, email, role }) => isValidLocalLoginName(loginName) && isValidLocalUserEmail(email, role)}
+    isValid={({ loginName, email, role }) => isValidLocalLoginName(loginName) && isAcceptableEmail(email, role)}
     submit={async ({ loginName, displayName, email, role }, setSaving) => {
       const [success, response] = await operator(
         () =>
@@ -75,8 +76,8 @@ export const AddLocalUserModal = ({ open, onClose, onCreated }: AddLocalUserModa
           description={copy.emailHelp}
           placeholder={addUserCopy.email.placeholder}
           value={email}
-          error={email.trim().length > 0 && !isValidEmail(email) ? addUserCopy.invalidEmail : undefined}
-          required={role !== ACCESS_ROLE.CUSTOMER_ADMIN}
+          error={hasInvalidEmail(email) ? addUserCopy.invalidEmail : undefined}
+          required={isEmailRequired(role)}
           onChange={(value) => setField('email', value)}
         />
       </>
