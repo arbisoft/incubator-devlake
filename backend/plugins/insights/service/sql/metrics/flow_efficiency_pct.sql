@@ -16,7 +16,7 @@ shares AS (
   WHERE ppm.first_commit_authored_date < m.merged_date
 )
 SELECT
-  AVG(active_s / cycle_s * 100) AS value,
+  AVG(LEAST(active_s, cycle_s) / cycle_s * 100) AS value,
   CAST(COUNT(*) AS SIGNED) AS n,
   NULL AS numerator,
   NULL AS denominator

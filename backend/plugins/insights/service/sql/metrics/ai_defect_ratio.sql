@@ -17,7 +17,7 @@ revert_prs AS (
 failed_deployments AS (
   SELECT d.deployment_commit_id
   FROM prod_deployments d
-  WHERE (d.result = 'FAILURE' AND d.cancelled = 0)
+  WHERE d.failure_counted = 1
     OR (d.counted = 1 AND EXISTS (
       SELECT 1 FROM revert_prs rv
       WHERE rv.merged_date > d.finished AND rv.merged_date <= d.finished + INTERVAL 7 DAY
