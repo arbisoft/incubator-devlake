@@ -19,6 +19,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sync"
@@ -48,51 +49,74 @@ var axisLabels = map[models.Axis]string{
 	models.AxisAILeverage:     "AI Leverage",
 }
 
+// heldSlot is one held axis result with the fingerprint of the settings it was scored under.
+type heldSlot struct {
+	resp        models.HealthResponse
+	fingerprint string
+}
+
 // heldResults keeps the last complete one-axis result of each axis of each project.
 type heldResults struct {
 	mu        sync.Mutex
-	byProject map[string]map[models.Axis]models.HealthResponse
+	byProject map[string]map[models.Axis]heldSlot
 }
 
 func newHeldResults() *heldResults {
-	return &heldResults{byProject: map[string]map[models.Axis]models.HealthResponse{}}
+	return &heldResults{byProject: map[string]map[models.Axis]heldSlot{}}
 }
 
-func (h *heldResults) get(project string, axis models.Axis) (models.HealthResponse, bool) {
+// get returns the held result of the axis when it was scored under the given settings fingerprint.
+func (h *heldResults) get(project string, axis models.Axis, fingerprint string) (models.HealthResponse, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	resp, ok := h.byProject[project][axis]
-	return resp, ok
+	slot, ok := h.byProject[project][axis]
+	if !ok || slot.fingerprint != fingerprint {
+		return models.HealthResponse{}, false
+	}
+	return slot.resp, true
 }
 
-// getAll returns the held result of every axis in the usual order, or false when any axis is missing.
-func (h *heldResults) getAll(project string) ([]models.HealthResponse, bool) {
+// getAll returns the held result of every axis in the usual order, or false when any axis is missing or stale.
+func (h *heldResults) getAll(project, fingerprint string) ([]models.HealthResponse, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := make([]models.HealthResponse, 0, len(models.Axes()))
 	for _, axis := range models.Axes() {
-		resp, ok := h.byProject[project][axis]
-		if !ok {
+		slot, ok := h.byProject[project][axis]
+		if !ok || slot.fingerprint != fingerprint {
 			return nil, false
 		}
-		out = append(out, resp)
+		out = append(out, slot.resp)
 	}
 	return out, true
 }
 
 // put keeps the response unless the held one for that axis is newer.
-func (h *heldResults) put(project string, axis models.Axis, resp models.HealthResponse) {
+func (h *heldResults) put(project string, axis models.Axis, fingerprint string, resp models.HealthResponse) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	slots := h.byProject[project]
 	if slots == nil {
-		slots = map[models.Axis]models.HealthResponse{}
+		slots = map[models.Axis]heldSlot{}
 		h.byProject[project] = slots
 	}
-	if held, ok := slots[axis]; ok && held.ComputedAt.After(resp.ComputedAt) {
+	if held, ok := slots[axis]; ok && held.resp.ComputedAt.After(resp.ComputedAt) {
 		return
 	}
-	slots[axis] = resp
+	slots[axis] = heldSlot{resp: resp, fingerprint: fingerprint}
+}
+
+// settingsFingerprint changes whenever the scoring settings or the project settings change.
+func settingsFingerprint(scoring ScoringSettings, project ProjectSettings) string {
+	raw, err := json.Marshal(struct {
+		AxisWeights map[models.Axis]float64
+		Metrics     map[models.MetricKey]MetricSettings
+		Thresholds  map[string]float64
+	}{scoring.AxisWeights, scoring.Metrics, scoring.Thresholds})
+	if err != nil {
+		return ""
+	}
+	return shortHash(string(raw), settingsHash(project))
 }
 
 type healthFlight struct {
@@ -213,6 +237,7 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 	if err != nil {
 		return models.HealthResponse{}, err
 	}
+	fingerprint := settingsFingerprint(settings, stored.Settings)
 	metrics := s.metrics
 	enabled := s.enabled(settings)
 	if axis != "" {
@@ -259,7 +284,7 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 	resp.TookMs = s.now().Sub(start).Milliseconds()
 	s.logger.Info("insights health project=%s took=%dms cached=%t refreshing=%t", project, resp.TookMs, resp.Cached, resp.Refreshing)
 	if asOf == "" && !state.Running && stateRead {
-		s.holdCompleteAxes(project, resp)
+		s.holdCompleteAxes(project, fingerprint, resp)
 	}
 	return resp, nil
 }
@@ -271,30 +296,35 @@ func overallOf(o OverallScore) *models.HealthOverall {
 }
 
 // holdCompleteAxes keeps each complete axis of the response as a one-axis result.
-func (s *Insights) holdCompleteAxes(project string, resp models.HealthResponse) {
+func (s *Insights) holdCompleteAxes(project, fingerprint string, resp models.HealthResponse) {
 	for _, a := range resp.Axes {
 		one := onlyAxis(resp, a.Key)
 		if isAxisComplete(one) {
-			s.held.put(project, a.Key, one)
+			s.held.put(project, a.Key, fingerprint, one)
 		}
 	}
 }
 
 // heldResponse serves the held result of the axis, or of every axis for a full request, as refreshing; false when one is missing.
 func (s *Insights) heldResponse(project string, axis models.Axis, state PipelineState, stateRead bool) (models.HealthResponse, bool) {
+	settings := s.EffectiveScoringSettings()
+	stored, err := s.settings.Get(project)
+	if err != nil {
+		return models.HealthResponse{}, false
+	}
+	fingerprint := settingsFingerprint(settings, stored.Settings)
 	if axis != "" {
-		resp, ok := s.held.get(project, axis)
+		resp, ok := s.held.get(project, axis, fingerprint)
 		if !ok {
 			return models.HealthResponse{}, false
 		}
 		resp.Refreshing, resp.Cached, resp.LastRun = true, true, lastRunOf(state, stateRead)
 		return resp, true
 	}
-	slots, ok := s.held.getAll(project)
+	slots, ok := s.held.getAll(project, fingerprint)
 	if !ok {
 		return models.HealthResponse{}, false
 	}
-	settings := s.EffectiveScoringSettings()
 	oldest, newest := slots[0], slots[0]
 	axes := make([]models.HealthAxis, 0, len(slots))
 	scored := make([]AxisScore, 0, len(slots))
