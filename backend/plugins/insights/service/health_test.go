@@ -139,9 +139,19 @@ func respMetric(t *testing.T, resp models.HealthResponse, axis models.Axis, key 
 	return models.HealthMetric{}
 }
 
-func (f *healthFixture) heldComputedAt() (time.Time, bool) {
-	resp, ok := f.svc.held.get("alpha")
+func (f *healthFixture) heldComputedAt(axis models.Axis) (time.Time, bool) {
+	resp, ok := f.svc.held.get("alpha", axis)
 	return resp.ComputedAt, ok
+}
+
+func (f *healthFixture) heldAxes() []models.Axis {
+	var out []models.Axis
+	for _, axis := range models.Axes() {
+		if _, ok := f.heldComputedAt(axis); ok {
+			out = append(out, axis)
+		}
+	}
+	return out
 }
 
 func TestHealthTimedOutAndFailedMetricsAreNotHeld(t *testing.T) {
@@ -157,8 +167,10 @@ func TestHealthTimedOutAndFailedMetricsAreNotHeld(t *testing.T) {
 	require.Equal(t, "error", respMetric(t, resp, models.AxisFlow, "flow").Current.State)
 	require.True(t, respAxis(t, resp, models.AxisThroughput).Incomplete)
 	require.True(t, respAxis(t, resp, models.AxisFlow).Incomplete)
-	_, held := f.heldComputedAt()
-	require.False(t, held)
+	require.NotContains(t, f.heldAxes(), models.AxisThroughput)
+	require.NotContains(t, f.heldAxes(), models.AxisFlow)
+	require.Contains(t, f.heldAxes(), models.AxisStability, "the complete axes of the same request are held")
+	require.Contains(t, f.heldAxes(), models.AxisQuality)
 
 	before := len(f.calls.callsOf("metric.tp"))
 	f.health(t, "")
@@ -197,8 +209,7 @@ func TestHealthDeadlineOnlyCoversTheWaitForASlot(t *testing.T) {
 		}
 	}
 	require.GreaterOrEqual(t, timedOut, 3)
-	_, held := f.heldComputedAt()
-	require.False(t, held)
+	require.Empty(t, f.heldAxes())
 }
 
 func TestHealthConcurrentRequestsShareTheRun(t *testing.T) {
@@ -269,8 +280,7 @@ func TestHealthWhileARunIsInFlight(t *testing.T) {
 		require.False(t, resp.Cached)
 		require.NotZero(t, f.calls.total())
 		require.Empty(t, f.svc.healthRunner.cache.entries)
-		_, held := f.heldComputedAt()
-		require.False(t, held)
+		require.Empty(t, f.heldAxes())
 	})
 
 	t.Run("an asOf request never takes the held result", func(t *testing.T) {
@@ -295,9 +305,11 @@ func TestHealthCancelledRunKeepsTheHeldResult(t *testing.T) {
 	require.True(t, respAxis(t, incomplete, models.AxisThroughput).Incomplete)
 	require.NotNil(t, incomplete.LastRun)
 	require.Equal(t, "TASK_CANCELLED", incomplete.LastRun.Status)
-	computedAt, held := f.heldComputedAt()
+	computedAt, held := f.heldComputedAt(models.AxisThroughput)
 	require.True(t, held)
-	require.Equal(t, first.ComputedAt, computedAt)
+	require.Equal(t, first.ComputedAt, computedAt, "the failed axis keeps its older slot")
+	computedAt, _ = f.heldComputedAt(models.AxisStability)
+	require.Equal(t, incomplete.ComputedAt, computedAt, "the complete axes move forward")
 
 	f.pipeline.set(PipelineState{Running: true})
 	served := f.health(t, "")
@@ -308,7 +320,7 @@ func TestHealthCancelledRunKeepsTheHeldResult(t *testing.T) {
 	f.clock.Advance(10 * time.Minute)
 	fresh := f.health(t, "")
 	require.True(t, fresh.ComputedAt.After(first.ComputedAt))
-	computedAt, _ = f.heldComputedAt()
+	computedAt, _ = f.heldComputedAt(models.AxisThroughput)
 	require.Equal(t, fresh.ComputedAt, computedAt)
 }
 
@@ -319,8 +331,7 @@ func TestHealthPipelineStateFailureIsNotRefreshingAndNotHeld(t *testing.T) {
 	resp := f.health(t, "")
 	require.False(t, resp.Refreshing)
 	require.Nil(t, resp.LastRun)
-	_, held := f.heldComputedAt()
-	require.False(t, held)
+	require.Empty(t, f.heldAxes())
 	require.Len(t, f.logger.warned(), 1)
 }
 
@@ -409,7 +420,7 @@ func TestHealthAsOf(t *testing.T) {
 	}
 }
 
-func TestHealthFactFailureGatesTheMetricAndIsNotHeld(t *testing.T) {
+func TestHealthFactFailureGatesTheMetricAndItsAxisIsNotHeld(t *testing.T) {
 	f := newHealthFixture(t)
 	f.calls.errs = map[models.QueryID]errors.Error{"fact.contributors": errors.Default.New("boom")}
 	resp := f.health(t, "")
@@ -417,8 +428,8 @@ func TestHealthFactFailureGatesTheMetricAndIsNotHeld(t *testing.T) {
 	require.NotNil(t, team.Current.Gate)
 	require.Equal(t, "gate fact unavailable", team.Current.Gate.Reason)
 	require.True(t, respAxis(t, resp, models.AxisStability).Incomplete)
-	_, held := f.heldComputedAt()
-	require.False(t, held)
+	require.NotContains(t, f.heldAxes(), models.AxisStability)
+	require.Contains(t, f.heldAxes(), models.AxisThroughput)
 }
 
 func TestHealthActivityFailureIsNotHeld(t *testing.T) {
@@ -426,8 +437,7 @@ func TestHealthActivityFailureIsNotHeld(t *testing.T) {
 	f.calls.errs = map[models.QueryID]errors.Error{"fact.activity": errors.Default.New("boom")}
 	resp := f.health(t, "")
 	require.Equal(t, string(LivenessUnknown), resp.Liveness)
-	_, held := f.heldComputedAt()
-	require.False(t, held)
+	require.Empty(t, f.heldAxes())
 }
 
 func TestHealthRequiresAnAllowedProject(t *testing.T) {
@@ -586,31 +596,150 @@ func TestHealthFullRequestAfterAllAxisRequestsRunsNoQuery(t *testing.T) {
 	require.Len(t, resp.Axes, len(models.Axes()))
 }
 
-func TestHealthAxisRequestIsNotHeld(t *testing.T) {
-	f := newHealthFixture(t)
-	f.healthAxis(t, models.AxisThroughput)
-	_, held := f.heldComputedAt()
-	require.False(t, held)
+func TestHealthAxisRequestsHoldTheirAxes(t *testing.T) {
+	f := allAxesFixture(t)
+	for i, axis := range models.Axes() {
+		f.healthAxis(t, axis)
+		require.Len(t, f.heldAxes(), i+1)
+		_, ok := f.heldComputedAt(axis)
+		require.True(t, ok, axis)
+	}
 }
 
-func TestHealthAxisRequestWhileRefreshingServesTheHeldAxis(t *testing.T) {
-	f := newHealthFixture(t)
-	f.health(t, "")
-	before := f.calls.total()
-	f.pipeline.set(PipelineState{Running: true})
+// allAxesFixture has one metric on each axis, each with its own value, so an overall is scored.
+func allAxesFixture(t *testing.T) *healthFixture {
+	var metrics []Metric
+	for _, axis := range models.Axes() {
+		metrics = append(metrics, hmetric(models.MetricKey("m_"+string(axis)), axis, models.KindWindow, 28))
+	}
+	f := newHealthFixture(t, func(d *Deps) { d.Metrics = metrics })
+	for i, axis := range models.Axes() {
+		f.calls.rows[models.QueryID("metric.m_"+string(axis))] = models.MetricRow{Value: fp(float64(50 + 7*i)), N: 10}
+	}
+	return f
+}
 
-	resp := f.healthAxis(t, models.AxisFlow)
+// refreshingAfterAxisRequests holds every axis from its own request, one minute apart, then starts a run.
+func refreshingAfterAxisRequests(t *testing.T) (*healthFixture, map[models.Axis]models.HealthResponse) {
+	f := allAxesFixture(t)
+	first := map[models.Axis]models.HealthResponse{}
+	for _, axis := range models.Axes() {
+		first[axis] = f.healthAxis(t, axis)
+		f.clock.Advance(time.Minute)
+	}
+	finished := f.clock.Now().Add(-time.Hour)
+	f.pipeline.set(PipelineState{Running: true, LastFinishedAt: &finished, LastStatus: "TASK_COMPLETED"})
+	return f, first
+}
+
+func TestHealthWhileRefreshingAnAxisRequestServesItsHeldAxis(t *testing.T) {
+	f, first := refreshingAfterAxisRequests(t)
+	before := f.calls.total()
+	for _, axis := range models.Axes() {
+		resp := f.healthAxis(t, axis)
+		require.True(t, resp.Refreshing, axis)
+		require.True(t, resp.Cached, axis)
+		require.Nil(t, resp.Overall)
+		require.Len(t, resp.Axes, 1)
+		require.Equal(t, axis, resp.Axes[0].Key)
+		require.Equal(t, first[axis].ComputedAt, resp.ComputedAt, axis)
+		require.Equal(t, first[axis].Axes, resp.Axes)
+		require.NotNil(t, resp.LastRun)
+		require.Equal(t, "TASK_COMPLETED", resp.LastRun.Status)
+	}
+	require.Equal(t, before, f.calls.total())
+}
+
+func TestHealthWhileRefreshingAFullRequestIsAssembledFromTheHeldAxes(t *testing.T) {
+	f, first := refreshingAfterAxisRequests(t)
+	before := f.calls.total()
+	resp := f.health(t, "")
 	require.Equal(t, before, f.calls.total())
 	require.True(t, resp.Refreshing)
 	require.True(t, resp.Cached)
-	require.Nil(t, resp.Overall)
-	require.Len(t, resp.Axes, 1)
-	require.Equal(t, models.AxisFlow, resp.Axes[0].Key)
-	_, ok := f.svc.held.get("alpha")
-	require.True(t, ok)
-	held, _ := f.svc.held.get("alpha")
-	require.NotNil(t, held.Overall, "the held scorecard keeps its overall")
-	require.Len(t, held.Axes, len(models.Axes()))
+	require.NotNil(t, resp.LastRun)
+	require.Len(t, resp.Axes, len(models.Axes()))
+	for i, axis := range models.Axes() {
+		require.Equal(t, axis, resp.Axes[i].Key)
+		require.Equal(t, first[axis].Axes[0], resp.Axes[i])
+	}
+	require.Equal(t, first[models.Axes()[0]].ComputedAt, resp.ComputedAt, "the oldest slot")
+	newest := first[models.Axes()[len(models.Axes())-1]]
+	require.Equal(t, newest.Window, resp.Window)
+	require.Equal(t, newest.Liveness, resp.Liveness)
+
+	f.pipeline.set(PipelineState{})
+	f.clock.Advance(10 * time.Minute)
+	live := f.health(t, "")
+	require.NotNil(t, live.Overall.Score)
+	require.Equal(t, live.Overall, resp.Overall)
+}
+
+func TestHealthWhileRefreshingOverallFollowsTheCurrentAxisWeights(t *testing.T) {
+	f, _ := refreshingAfterAxisRequests(t)
+	held := f.health(t, "")
+	require.NotNil(t, held.Overall)
+
+	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
+		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+	})
+	require.NoError(t, err)
+	f.store.rows = append(f.store.rows, f.store.applied[0]...)
+	reweighted := f.health(t, "")
+	require.Equal(t, held.Overall.AxesScored-1, reweighted.Overall.AxesScored)
+}
+
+func TestHealthWhileRefreshingWithSomeAxesHeldAFullRequestComputesLive(t *testing.T) {
+	f := allAxesFixture(t)
+	f.healthAxis(t, models.AxisFlow)
+	f.healthAxis(t, models.AxisQuality)
+	f.pipeline.set(PipelineState{Running: true})
+	before := f.calls.total()
+
+	resp := f.health(t, "")
+	require.Greater(t, f.calls.total(), before)
+	require.False(t, resp.Cached)
+	require.True(t, resp.Refreshing)
+	require.Len(t, f.heldAxes(), 2, "a live run during a pipeline run stores nothing")
+}
+
+func TestHealthAnOlderResultDoesNotReplaceANewerOne(t *testing.T) {
+	f := newHealthFixture(t)
+	f.healthAxis(t, models.AxisFlow)
+	newer, _ := f.heldComputedAt(models.AxisFlow)
+	f.svc.held.put("alpha", models.AxisFlow, models.HealthResponse{ComputedAt: newer.Add(-time.Hour)})
+	got, _ := f.heldComputedAt(models.AxisFlow)
+	require.Equal(t, newer, got)
+}
+
+func TestHealthAnAxisThatTimedOutDoesNotReplaceItsHeldSlot(t *testing.T) {
+	f := newHealthFixture(t)
+	first := f.healthAxis(t, models.AxisThroughput)
+	f.clock.Advance(10 * time.Minute)
+	f.calls.errs = map[models.QueryID]errors.Error{"metric.tp": errors.Timeout.New("the query took too long")}
+	failed := f.healthAxis(t, models.AxisThroughput)
+	require.Equal(t, "timed_out", failed.Axes[0].Metrics[0].Current.State)
+	got, _ := f.heldComputedAt(models.AxisThroughput)
+	require.Equal(t, first.ComputedAt, got)
+}
+
+func TestHealthAHeldAxisSurvivesACancelledRun(t *testing.T) {
+	f := newHealthFixture(t)
+	first := f.healthAxis(t, models.AxisFlow)
+	f.pipeline.set(PipelineState{Running: true})
+	require.Equal(t, first.ComputedAt, f.healthAxis(t, models.AxisFlow).ComputedAt)
+
+	f.clock.Advance(10 * time.Minute)
+	finished := f.clock.Now()
+	f.pipeline.set(PipelineState{LastFinishedAt: &finished, LastStatus: "TASK_CANCELLED"})
+	f.calls.errs = map[models.QueryID]errors.Error{"metric.flow": errors.Default.New("boom")}
+	require.True(t, f.healthAxis(t, models.AxisFlow).Axes[0].Incomplete)
+
+	f.pipeline.set(PipelineState{Running: true, LastFinishedAt: &finished, LastStatus: "TASK_CANCELLED"})
+	again := f.healthAxis(t, models.AxisFlow)
+	require.True(t, again.Cached)
+	require.Equal(t, first.ComputedAt, again.ComputedAt)
+	require.Equal(t, "TASK_CANCELLED", again.LastRun.Status)
 }
 
 func TestHealthAxisRequestWhileRefreshingWithNothingHeldComputesLive(t *testing.T) {
