@@ -20,6 +20,7 @@ package e2e
 import (
 	"testing"
 
+	"github.com/apache/incubator-devlake/core/plugin"
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/apache/incubator-devlake/plugins/insights/models/migrationscripts"
@@ -43,8 +44,13 @@ func TestHealthSettingsMigrationCreatesTheTable(t *testing.T) {
 	require.NoError(t, w.tester.Db.Migrator().DropTable(&models.HealthSetting{}))
 	require.False(t, w.tester.Db.Migrator().HasTable(&models.HealthSetting{}))
 
-	var script = migrationscripts.All()[len(migrationscripts.All())-1]
-	require.Equal(t, uint64(20261211100000), script.Version())
+	var script plugin.MigrationScript
+	for _, candidate := range migrationscripts.All() {
+		if candidate.Version() == 20261211100000 {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "migration 20261211100000 is not registered")
 	basicRes := contextimpl.NewDefaultBasicRes(w.tester.Cfg, w.tester.Log, w.tester.Dal)
 	require.NoError(t, script.Up(basicRes))
 	require.True(t, w.tester.Db.Migrator().HasTable(&models.HealthSetting{}))
