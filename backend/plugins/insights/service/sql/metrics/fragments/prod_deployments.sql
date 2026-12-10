@@ -23,8 +23,16 @@ prod_deployments AS (
       WHEN LAG(r.finished) OVER same_sha IS NULL THEN 1
       WHEN r.finished >= LAG(r.finished) OVER same_sha + INTERVAL 1 HOUR THEN 1
       ELSE 0
-    END AS counted
+    END AS counted,
+    CASE
+      WHEN r.result <> 'FAILURE' OR r.cancelled = 1 THEN 0
+      WHEN LAG(r.finished) OVER failure_run IS NULL THEN 1
+      WHEN r.finished >= LAG(r.finished) OVER failure_run + INTERVAL 1 HOUR THEN 1
+      ELSE 0
+    END AS failure_counted
   FROM prod_raw r
   -- result is in the partition so a success is only compared with earlier successes
-  WINDOW same_sha AS (PARTITION BY r.scope_id, r.env, r.sha, r.result ORDER BY r.finished, r.deployment_commit_id)
+  WINDOW same_sha AS (PARTITION BY r.scope_id, r.env, r.sha, r.result ORDER BY r.finished, r.deployment_commit_id),
+  -- cancelled rows are partitioned apart so only real failures are compared
+  failure_run AS (PARTITION BY r.scope_id, r.env, r.sha, r.result, r.cancelled ORDER BY r.finished, r.deployment_commit_id)
 )

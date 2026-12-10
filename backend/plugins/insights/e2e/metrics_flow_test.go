@@ -96,6 +96,26 @@ func TestFlowEfficiencyIsTheMeanOfThePullRequestShares(t *testing.T) {
 	requireRow(t, wantRow{}, w.runMetric(models.MetricFlowEfficiencyPct, "p2", 28, fixedNow))
 }
 
+func TestFlowEfficiencyCapsEachShareAtOneHundred(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	metric := func(id, firstCommit string) *crossdomain.ProjectPrMetric {
+		return &crossdomain.ProjectPrMetric{DomainEntity: domainlayer.DomainEntity{Id: id}, ProjectName: "p1", FirstCommitAuthoredDate: ptrTime(firstCommit)}
+	}
+	w.create(
+		botAccount(),
+		// g1 took 24 hours: 4 coding and 14 in review, so 75%
+		mergedPR("g1", "repo-1", "acct:1", "2026-12-01 04:00", "2026-12-02 00:00", 10),
+		prComment("c1", "g1", "acct:2", "NORMAL", "", "2026-12-01 10:00"),
+		metric("g1", "2026-12-01 00:00"),
+		// g2's first commit was authored after its first review, so 22 active hours of a 12 hour cycle count as 100%
+		mergedPR("g2", "repo-1", "acct:1", "2026-12-05 00:00", "2026-12-06 00:00", 10),
+		prComment("c2", "g2", "acct:2", "NORMAL", "", "2026-12-05 02:00"),
+		metric("g2", "2026-12-05 12:00"),
+	)
+	requireRow(t, wantRow{value: ptr(87.5), n: 2}, w.runMetric(models.MetricFlowEfficiencyPct, "p1", 28, fixedNow))
+}
+
 func TestWipPerDevIsRebuiltAtTheEnd(t *testing.T) {
 	w := newWorld(t)
 	w.flushCiFlowTables()

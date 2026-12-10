@@ -155,6 +155,7 @@ func TestUnreviewedMergeRate(t *testing.T) {
 		mergedPR("u2", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
 		mergedPR("u3", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
 		mergedPR("u4", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("u6", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
 		mergedPR("u5", "repo-2", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
 		// the author's own review, a bot by name and a bot by id each leave a pull request unreviewed
 		prComment("r1", "u1", "acct:1", "REVIEW", "APPROVED", "2026-12-01 10:00"),
@@ -162,8 +163,10 @@ func TestUnreviewedMergeRate(t *testing.T) {
 		prComment("r3", "u3", "github:GithubAccount:1:0", "REVIEW", "APPROVED", "2026-12-01 10:00"),
 		// a GitLab approval from another person counts
 		prComment("r4", "u4", "gitlab:GitlabAccount:1:77", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		// u6's only review arrives after the window end
+		prComment("r5", "u6", "acct:2", "REVIEW", "APPROVED", "2026-12-10 10:00"),
 	)
-	requireRow(t, wantRow{value: ptr(0.75), n: 4, numerator: ptr(3), denominator: ptr(4)}, w.runMetric(models.MetricUnreviewedMergeRate, "p1", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(0.8), n: 5, numerator: ptr(4), denominator: ptr(5)}, w.runMetric(models.MetricUnreviewedMergeRate, "p1", 28, fixedNow))
 	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricUnreviewedMergeRate, "p2", 28, fixedNow))
 }
 
@@ -179,6 +182,9 @@ func TestDirectPushShare(t *testing.T) {
 	rows := []interface{}{
 		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "dp1"}, BaseRepoId: "repo-1", CreatedDate: at("2026-12-01 00:00"), MergedDate: ptrTime("2026-12-05 00:00"), MergeCommitSha: "c4"},
 		&code.PullRequestCommit{PullRequestId: "dp1", CommitSha: "c3", CommitAuthoredDate: at("2026-12-04 10:00")},
+		// c8 only reaches a pull request created after the window end
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "dp2"}, BaseRepoId: "repo-1", CreatedDate: at("2026-12-10 00:00")},
+		&code.PullRequestCommit{PullRequestId: "dp2", CommitSha: "c8", CommitAuthoredDate: at("2026-12-06 10:00")},
 	}
 	for _, c := range [][]interface{}{
 		commit("c1", "repo-1", "dev", "2026-12-02 10:00"),
@@ -190,11 +196,12 @@ func TestDirectPushShare(t *testing.T) {
 		// another project's, and one before the window
 		commit("c6", "repo-2", "dev", "2026-12-04 10:00"),
 		commit("c7", "repo-1", "dev", "2026-10-01 10:00"),
+		commit("c8", "repo-1", "dev", "2026-12-06 10:00"),
 	} {
 		rows = append(rows, c...)
 	}
 	w.create(rows...)
-	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricDirectPushShare, "p1", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(0.6), n: 5, numerator: ptr(3), denominator: ptr(5)}, w.runMetric(models.MetricDirectPushShare, "p1", 28, fixedNow))
 }
 
 func TestRubberStampRate(t *testing.T) {

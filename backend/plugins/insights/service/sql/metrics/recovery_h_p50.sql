@@ -12,7 +12,7 @@ successes AS (
 failures AS (
   SELECT deployment_commit_id, scope_id, env, finished
   FROM prod_deployments
-  WHERE result = 'FAILURE' AND cancelled = 0 AND finished >= @from
+  WHERE failure_counted = 1 AND finished >= @from
 ),
 recovered AS (
   SELECT f.deployment_commit_id, f.finished, MIN(s.finished) AS next_success

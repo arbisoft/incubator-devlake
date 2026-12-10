@@ -17,6 +17,7 @@ in_pr AS (
   WHERE pm.project_name IN (@projects)
     AND pm.`table` = 'repos'
     AND p.created_date >= @from - INTERVAL 180 DAY
+    AND p.created_date < @to
   GROUP BY prc.commit_sha
 ),
 merge_commits AS (
@@ -26,6 +27,7 @@ merge_commits AS (
   WHERE pm.project_name IN (@projects)
     AND pm.`table` = 'repos'
     AND p.merged_date >= @from - INTERVAL 7 DAY
+    AND p.merged_date < @to
     AND p.merge_commit_sha <> ''
   GROUP BY p.merge_commit_sha
 )

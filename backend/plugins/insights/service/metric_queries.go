@@ -554,13 +554,13 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricChangeFailureRate, Axis: models.AxisStability, Label: "Change failure rate", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.05, 0.10, 0.15, 0.40}, Weight: 1.0, WindowDays: 90, MinN: 5, Kind: models.KindWindow,
-			Formula: "Every failed production run that was not cancelled counts as a failure, and only a successful re-run of the same commit and environment within an hour is merged into the first. A success followed within 7 days by a revert or hotfix pull request also counts, divided by all production runs; projects with linked incidents count the successes that have one instead.",
+			Formula: "Every failed production run that was not cancelled counts as a failure, and a failed or successful re-run of the same commit and environment within an hour of the previous one is merged into the first. A success followed within 7 days by a revert or hotfix pull request also counts, divided by all production runs; projects with linked incidents count the successes that have one instead.",
 			Source:  "cicd_deployment_commits, pull_requests, project_incident_deployment_relationships, project_mapping",
 		},
 		{
 			Key: models.MetricRecoveryHP50, Axis: models.AxisStability, Label: "Time to recover", Unit: "hours",
 			Direction: -1, Anchors: [4]float64{1, 24, 168, 720}, Weight: 1.0, WindowDays: 90, MinN: 3, Kind: models.KindWindow,
-			Formula: "The median hours from a failed production deployment to the next successful one, or from a linked incident's creation to its resolution.",
+			Formula: "The median hours from a failed production deployment, counting repeat failures of one commit within an hour once, to the next successful one, or from a linked incident's creation to its resolution.",
 			Source:  "cicd_deployment_commits, incidents, project_incident_deployment_relationships, project_mapping",
 		},
 		{

@@ -159,6 +159,25 @@ func TestChangeFailureRate(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(0.2), n: 5, numerator: ptr(1), denominator: ptr(5)}, w.runMetric(models.MetricChangeFailureRate, "p1", 90, fixedNow))
 }
 
+func TestFailedRetriesOfOneShaCountOnce(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	failure := func(id, finished string) *devops.CicdDeploymentCommit {
+		row := successfulDeployment(id, "dep-"+id, "sha-r", finished)
+		row.Result, row.OriginalResult = "FAILURE", "FAILURE"
+		return row
+	}
+	w.create(
+		// three failures 10 minutes apart merge into one, the fourth comes two hours later
+		failure("x1", "2026-12-06 10:00"), failure("x2", "2026-12-06 10:10"), failure("x3", "2026-12-06 10:20"), failure("x4", "2026-12-06 12:30"),
+		successfulDeployment("x5", "dep-x5", "sha-r", "2026-12-06 13:00"),
+	)
+	// two failures and the success make three runs
+	requireRow(t, wantRow{value: ptr(2.0 / 3), n: 3, numerator: ptr(2), denominator: ptr(3)}, w.runMetric(models.MetricChangeFailureRate, "p1", 90, fixedNow))
+	// recovery takes 3 hours from the first failure and 30 minutes from the second
+	requireRow(t, wantRow{value: ptr(0.5), n: 2}, w.runMetric(models.MetricRecoveryHP50, "p1", 90, fixedNow))
+}
+
 func TestVulnerabilityMetricsAreRebuiltAtTheEnd(t *testing.T) {
 	w := newWorld(t)
 	w.importThroughputFixtures()

@@ -8,6 +8,7 @@ rounds AS (
   FROM merged_prs m
   LEFT JOIN pull_request_comments c
     ON c.pull_request_id = m.id
+    AND c.created_date < @to
     AND c.type = 'REVIEW'
     AND c.status = 'CHANGES_REQUESTED'
     AND c.account_id NOT LIKE '%:0'

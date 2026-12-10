@@ -13,7 +13,7 @@ signals AS (
     MAX(c.type IN ('DIFF', 'NORMAL') AND c.account_id <> l.author_id AND c.account_id NOT LIKE '%:0' AND c.account_id NOT IN (SELECT id FROM bots)) AS has_comment,
     MAX(c.type = 'REVIEW' AND c.status IN ('COMMENTED', 'CHANGES_REQUESTED') AND c.account_id <> l.author_id AND c.account_id NOT LIKE '%:0' AND c.account_id NOT IN (SELECT id FROM bots)) AS has_review_comment
   FROM large_prs l
-  JOIN pull_request_comments c ON c.pull_request_id = l.id
+  JOIN pull_request_comments c ON c.pull_request_id = l.id AND c.created_date < @to
   GROUP BY l.id
 )
 SELECT

@@ -19,14 +19,14 @@ flagged AS (
   SELECT
     CASE
       WHEN nt.c > 0 THEN d.counted = 1
-      ELSE d.counted = 1 OR (d.result = 'FAILURE' AND d.cancelled = 0)
+      ELSE d.counted = 1 OR d.failure_counted = 1
     END AS in_denominator,
     CASE
       WHEN nt.c > 0 THEN d.counted = 1 AND EXISTS (
         SELECT 1 FROM project_incident_deployment_relationships r
         WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
       )
-      ELSE (d.result = 'FAILURE' AND d.cancelled = 0) OR (d.counted = 1 AND EXISTS (
+      ELSE d.failure_counted = 1 OR (d.counted = 1 AND EXISTS (
         SELECT 1 FROM revert_prs rv
         WHERE rv.merged_date > d.finished AND rv.merged_date <= d.finished + INTERVAL 7 DAY
       ))
