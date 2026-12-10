@@ -163,7 +163,7 @@ type HealthResponse struct {
 	Window     HealthWindow   `json:"window"`
 	Liveness   string         `json:"liveness"`
 	Target     float64        `json:"target"`
-	Overall    HealthOverall  `json:"overall"`
+	Overall    *HealthOverall `json:"overall"`
 	Axes       []HealthAxis   `json:"axes"`
 }
 

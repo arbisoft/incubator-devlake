@@ -25,7 +25,7 @@ import (
 )
 
 func GetHealth(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	resp, err := scoreSvc.Health(requestContext(input), healthCaller(input), input.Params["project"], input.Query.Get("asOf"))
+	resp, err := scoreSvc.Health(requestContext(input), healthCaller(input), input.Params["project"], input.Query.Get("asOf"), input.Query.Get("axis"))
 	if err != nil {
 		return nil, err
 	}

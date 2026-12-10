@@ -495,3 +495,90 @@ func TestFactsAtTreatsFailedFactsAsUnknown(t *testing.T) {
 	require.Nil(t, got.Contributors)
 	require.False(t, got.Activity.Known)
 }
+
+func waitForCalls(t *testing.T, f *fakeMetricRunner, n int) {
+	require.Eventually(t, func() bool { return f.total() >= n }, 5*time.Second, time.Millisecond)
+}
+
+func TestRunSharesRowsThatAreInFlight(t *testing.T) {
+	f := newRunnerFixture(t, 8)
+	release := make(chan struct{})
+	f.calls.hold = map[models.QueryID]chan struct{}{"metric.a": release, "metric.b": release, "metric.c": release}
+	a, b, c := windowMetric("a", 28), windowMetric("b", 28), windowMetric("c", 28)
+
+	type outcome struct {
+		results map[taskKey]MetricResult
+		ran     bool
+	}
+	first, second := make(chan outcome, 1), make(chan outcome, 1)
+	go func() {
+		results, ran := f.runner.Run("alpha", "h", []metricTask{{Metric: a, End: baseEnd}, {Metric: b, End: baseEnd}}, opts(t))
+		first <- outcome{results, ran}
+	}()
+	waitForCalls(t, f.calls, 2)
+	go func() {
+		results, ran := f.runner.Run("alpha", "h", []metricTask{{Metric: b, End: baseEnd}, {Metric: c, End: baseEnd}}, opts(t))
+		second <- outcome{results, ran}
+	}()
+	waitForCalls(t, f.calls, 3)
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	one, two := <-first, <-second
+	require.Equal(t, 3, f.calls.total(), "the shared row ran once")
+	require.Len(t, f.calls.callsOf("metric.b"), 1)
+	require.Equal(t, MetricStateOK, one.results[taskKey{ID: "metric.b", End: baseEnd}].State)
+	require.Equal(t, MetricStateOK, two.results[taskKey{ID: "metric.b", End: baseEnd}].State)
+	require.True(t, one.ran)
+	require.True(t, two.ran)
+}
+
+func TestRunJoiningAnInFlightRowIsNotQuerying(t *testing.T) {
+	f := newRunnerFixture(t, 8)
+	release := make(chan struct{})
+	f.calls.hold = map[models.QueryID]chan struct{}{"metric.a": release}
+	a := windowMetric("a", 28)
+	tasks := []metricTask{{Metric: a, End: baseEnd}}
+
+	first, second := make(chan bool, 1), make(chan bool, 1)
+	go func() {
+		_, ran := f.runner.Run("alpha", "h", tasks, opts(t))
+		first <- ran
+	}()
+	waitForCalls(t, f.calls, 1)
+	go func() {
+		_, ran := f.runner.Run("alpha", "h", tasks, opts(t))
+		second <- ran
+	}()
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	require.True(t, <-first)
+	require.False(t, <-second, "the joiner did not query")
+	require.Equal(t, 1, f.calls.total())
+}
+
+func TestRunSharesInFlightRowsWithoutCaching(t *testing.T) {
+	f := newRunnerFixture(t, 8)
+	release := make(chan struct{})
+	f.calls.hold = map[models.QueryID]chan struct{}{"metric.a": release}
+	tasks := []metricTask{{Metric: windowMetric("a", 28), End: baseEnd}}
+	noCache := runOptions{Deadline: deadlineCtx(t, time.Minute), NoCache: true}
+
+	done := make(chan struct{}, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			f.runner.Run("alpha", "h", tasks, noCache)
+			done <- struct{}{}
+		}()
+		if i == 0 {
+			waitForCalls(t, f.calls, 1)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	<-done
+	<-done
+	require.Equal(t, 1, f.calls.total())
+	require.Empty(t, f.runner.cache.entries, "NoCache still stores nothing")
+}

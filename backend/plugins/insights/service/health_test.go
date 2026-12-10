@@ -114,7 +114,7 @@ func newHealthFixture(t *testing.T, edit ...func(*Deps)) *healthFixture {
 }
 
 func (f *healthFixture) health(t *testing.T, asOf string) models.HealthResponse {
-	resp, err := f.svc.Health(context.Background(), Caller{Admin: true}, "alpha", asOf)
+	resp, err := f.svc.Health(context.Background(), Caller{Admin: true}, "alpha", asOf, "")
 	require.NoError(t, err)
 	return resp
 }
@@ -401,7 +401,7 @@ func TestHealthAsOf(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name+" is a 400", func(t *testing.T) {
 			f := newHealthFixture(t)
-			_, err := f.svc.Health(context.Background(), Caller{}, "alpha", tc.asOf)
+			_, err := f.svc.Health(context.Background(), Caller{}, "alpha", tc.asOf, "")
 			require.Error(t, err)
 			require.Equal(t, 400, err.GetType().GetHttpCode())
 			require.Zero(t, f.calls.total())
@@ -432,7 +432,7 @@ func TestHealthActivityFailureIsNotHeld(t *testing.T) {
 
 func TestHealthRequiresAnAllowedProject(t *testing.T) {
 	f := newHealthFixture(t)
-	_, err := f.svc.Health(context.Background(), Caller{}, "other", "")
+	_, err := f.svc.Health(context.Background(), Caller{}, "other", "", "")
 	require.Error(t, err)
 	require.Equal(t, 404, err.GetType().GetHttpCode())
 	_, err = f.svc.Trend(context.Background(), Caller{}, "other", "flow", "")
@@ -446,12 +446,12 @@ func TestHealthRedactsErrorsForNonAdmins(t *testing.T) {
 	f.calls.errs = map[models.QueryID]errors.Error{"metric.tp": errors.Default.New("secret table name")}
 	ctx := context.Background()
 
-	nonAdmin, err := f.svc.Health(ctx, Caller{}, "alpha", "")
+	nonAdmin, err := f.svc.Health(ctx, Caller{}, "alpha", "", "")
 	require.NoError(t, err)
 	require.Empty(t, respMetric(t, nonAdmin, models.AxisThroughput, "tp").Current.Error)
 	require.Equal(t, "error", respMetric(t, nonAdmin, models.AxisThroughput, "tp").Current.State)
 
-	admin, err := f.svc.Health(ctx, Caller{Admin: true}, "alpha", "")
+	admin, err := f.svc.Health(ctx, Caller{Admin: true}, "alpha", "", "")
 	require.NoError(t, err)
 	require.Contains(t, respMetric(t, admin, models.AxisThroughput, "tp").Current.Error, "secret table name")
 
@@ -532,5 +532,92 @@ func TestTrendWhileARunIsInFlightDoesNotCache(t *testing.T) {
 	resp, err := f.svc.Trend(context.Background(), Caller{}, "alpha", "throughput", "")
 	require.NoError(t, err)
 	require.True(t, resp.Refreshing)
+	require.Empty(t, f.svc.healthRunner.cache.entries)
+}
+
+func (f *healthFixture) healthAxis(t *testing.T, axis models.Axis) models.HealthResponse {
+	resp, err := f.svc.Health(context.Background(), Caller{Admin: true}, "alpha", "", string(axis))
+	require.NoError(t, err)
+	return resp
+}
+
+func TestHealthAxisRequestReturnsOneAxisAndNoOverall(t *testing.T) {
+	f := newHealthFixture(t)
+	resp := f.healthAxis(t, models.AxisStability)
+
+	require.Nil(t, resp.Overall)
+	require.Len(t, resp.Axes, 1)
+	require.Equal(t, models.AxisStability, resp.Axes[0].Key)
+	require.Equal(t, "team", string(resp.Axes[0].Metrics[0].Key))
+	require.NotEqual(t, string(LivenessUnknown), resp.Liveness)
+	require.Equal(t, baseEnd, resp.Window.End)
+	require.False(t, resp.Cached)
+	require.NotNil(t, f.health(t, "").Overall, "a full request still has an overall")
+}
+
+func TestHealthAxisRequestRunsOnlyThatAxisAndItsFacts(t *testing.T) {
+	f := newHealthFixture(t)
+	f.healthAxis(t, models.AxisStability)
+
+	require.Len(t, f.calls.callsOf("metric.team"), 2)
+	require.Len(t, f.calls.callsOf("fact.contributors"), 2)
+	require.Len(t, f.calls.callsOf("fact.activity"), 2)
+	require.Equal(t, 6, f.calls.total(), "no other metric or fact ran")
+}
+
+func TestHealthRejectsAnUnknownAxis(t *testing.T) {
+	f := newHealthFixture(t)
+	_, err := f.svc.Health(context.Background(), Caller{}, "alpha", "", "bogus")
+	require.Error(t, err)
+	require.Equal(t, errors.BadInput.GetHttpCode(), err.GetType().GetHttpCode())
+	require.Zero(t, f.calls.total())
+}
+
+func TestHealthFullRequestAfterAllAxisRequestsRunsNoQuery(t *testing.T) {
+	f := newHealthFixture(t)
+	for _, axis := range models.Axes() {
+		f.healthAxis(t, axis)
+	}
+	before := f.calls.total()
+	resp := f.health(t, "")
+	require.Equal(t, before, f.calls.total())
+	require.True(t, resp.Cached)
+	require.NotNil(t, resp.Overall)
+	require.Len(t, resp.Axes, len(models.Axes()))
+}
+
+func TestHealthAxisRequestIsNotHeld(t *testing.T) {
+	f := newHealthFixture(t)
+	f.healthAxis(t, models.AxisThroughput)
+	_, held := f.heldComputedAt()
+	require.False(t, held)
+}
+
+func TestHealthAxisRequestWhileRefreshingServesTheHeldAxis(t *testing.T) {
+	f := newHealthFixture(t)
+	f.health(t, "")
+	before := f.calls.total()
+	f.pipeline.set(PipelineState{Running: true})
+
+	resp := f.healthAxis(t, models.AxisFlow)
+	require.Equal(t, before, f.calls.total())
+	require.True(t, resp.Refreshing)
+	require.True(t, resp.Cached)
+	require.Nil(t, resp.Overall)
+	require.Len(t, resp.Axes, 1)
+	require.Equal(t, models.AxisFlow, resp.Axes[0].Key)
+	_, ok := f.svc.held.get("alpha")
+	require.True(t, ok)
+	held, _ := f.svc.held.get("alpha")
+	require.NotNil(t, held.Overall, "the held scorecard keeps its overall")
+	require.Len(t, held.Axes, len(models.Axes()))
+}
+
+func TestHealthAxisRequestWhileRefreshingWithNothingHeldComputesLive(t *testing.T) {
+	f := newHealthFixture(t)
+	f.pipeline.set(PipelineState{Running: true})
+	resp := f.healthAxis(t, models.AxisFlow)
+	require.Len(t, resp.Axes, 1)
+	require.Greater(t, f.calls.total(), 0)
 	require.Empty(t, f.svc.healthRunner.cache.entries)
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -186,6 +187,12 @@ type HealthRunner struct {
 	facts  map[models.MetricKey]Metric
 	cache  *metricRowCache
 	logger log.Logger
+	flying singleflight.Group
+}
+
+type rowFlight struct {
+	result  MetricResult
+	queried bool
 }
 
 func newHealthRunner(deps healthRunnerDeps) *HealthRunner {
@@ -289,6 +296,17 @@ func (r *HealthRunner) runTask(project, hash string, task metricTask, opts runOp
 			return cached, false
 		}
 	}
+	led := false
+	v, _, _ := r.flying.Do(key, func() (interface{}, error) {
+		led = true
+		result, queried := r.queryRow(key, project, task, window, opts)
+		return rowFlight{result: result, queried: queried}, nil
+	})
+	out := v.(rowFlight)
+	return out.result, out.queried && led
+}
+
+func (r *HealthRunner) queryRow(key, project string, task metricTask, window MetricWindow, opts runOptions) (MetricResult, bool) {
 	if err := r.gate.Acquire(opts.Deadline); err != nil {
 		return MetricResult{State: MetricStateTimedOut, Err: noSlotMessage}, false
 	}
