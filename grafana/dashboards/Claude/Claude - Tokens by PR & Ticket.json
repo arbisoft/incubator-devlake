@@ -1,0 +1,1410 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "datasource",
+          "uid": "grafana"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "preload": false,
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "claude",
+    "anthropic",
+    "devlake",
+    "ai"
+  ],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "browser",
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "uid": "claude_token_attribution_mysql",
+  "title": "Claude Tokens by PR & Ticket",
+  "id": null,
+  "description": "Each developer's Claude Code tokens and cost, and the pull requests and tickets they went into.",
+  "links": [
+    {
+      "title": "Claude Team Activity",
+      "type": "link",
+      "icon": "dashboard",
+      "tooltip": "When each developer worked in Claude Code and on what kind of work",
+      "url": "/d/claude_team_activity_mysql",
+      "tags": [],
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": true
+    },
+    {
+      "title": "Claude Session Timeline",
+      "type": "link",
+      "icon": "dashboard",
+      "tooltip": "One developer's sessions, commits, pull requests and tool calls",
+      "url": "/d/claude_session_timeline_mysql",
+      "tags": [],
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Project",
+        "multi": true,
+        "name": "project",
+        "options": [],
+        "query": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT\n    c.team_slug AS __text,\n    c.team_slug AS __value\nFROM _tool_claude_code_otel_connections AS c\nINNER JOIN _tool_claude_code_otel_connection_projects AS cp\n    ON cp.connection_id = c.id\nWHERE c.status = 'active'\n  AND (('__all__' IN (${project:sqlstring}) OR cp.project_name IN (${project:sqlstring})) AND cp.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring}))\nORDER BY c.team_slug;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Claude Code OTel teams",
+        "multi": true,
+        "name": "otel_teams",
+        "options": [],
+        "query": "SELECT DISTINCT\n    c.team_slug AS __text,\n    c.team_slug AS __value\nFROM _tool_claude_code_otel_connections AS c\nINNER JOIN _tool_claude_code_otel_connection_projects AS cp\n    ON cp.connection_id = c.id\nWHERE c.status = 'active'\n  AND (('__all__' IN (${project:sqlstring}) OR cp.project_name IN (${project:sqlstring})) AND cp.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring}))\nORDER BY c.team_slug;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code prompts in the time range, under the Project and Team filters and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Developers",
+        "multi": true,
+        "name": "developers",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code prompts in the time range, under the Project and Team filters and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "datasource": "mysql",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "Claude Code tokens per developer, and the pull requests and tickets they went into. A session is linked to a pull request when one of its commits is in it, or it committed to the pull request's branch while it was open; to a ticket when one of those pull requests is linked to it, or a branch it committed to names it. A session's tokens are split evenly among its pull requests, and among its tickets, so the totals add up. Tokens count input, output and cache tokens of prompts that started in the time range.<br><span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#2a78d6;vertical-align:middle;margin:0 4px 0 12px\"></span>PR and ticket<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#7f6fe0;vertical-align:middle;margin:0 4px 0 12px\"></span>PR only<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#eda100;vertical-align:middle;margin:0 4px 0 12px\"></span>Ticket only<span style=\"display:inline-block;width:12px;height:12px;border-radius:3px;background:#8e8c84;vertical-align:middle;margin:0 4px 0 12px\"></span>Not linked",
+        "mode": "html"
+      },
+      "pluginVersion": "13.2.2",
+      "title": "",
+      "transparent": true,
+      "type": "text"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Totals for the developers shown. Tokens on a PR and Tokens on a ticket are the shares of tokens from sessions linked to at least one pull request or ticket. Tokens / PR and Cost / PR divide the linked sessions' tokens and cost by the pull requests they worked on.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens / PR"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost / PR"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens on a PR"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens on a ticket"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 3
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH sessions AS (\n  -- Tokens and cost of the prompts that started in the range, per session.\n  SELECT p.workspace_key, p.session_id, MAX(p.source_connection_id) AS source_connection_id,\n    COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    SUBSTRING_INDEX(GROUP_CONCAT(p.repository_url ORDER BY p.started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(p.started_at) AS first_prompt, MAX(p.started_at) AS last_prompt, COUNT(*) AS prompts,\n    SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) AS tokens,\n    SUM(p.estimated_cost_usd) AS cost\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${developers:sqlstring}))\n  GROUP BY p.workspace_key, p.session_id, user\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same pull requests whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), session_prs AS (\n  -- Pull requests in repositories you can see that hold one of the session's commits, or whose head branch the\n  -- session committed to before the pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Issues on boards of projects you can see, with the projects, so a branch key only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, and an issue\n  -- number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, or Plane's at the end of the issue URL) among issues of the session's projects, and issue\n  -- numbers among the issues of the branch's repository, which GitHub and GitLab number per repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), pr_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_prs GROUP BY workspace_key, session_id\n), ticket_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_tickets GROUP BY workspace_key, session_id\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM sessions)\n  GROUP BY a.email\n)\nSELECT\n  SUM(s.tokens) AS `Tokens`,\n  SUM(s.cost) AS `Cost`,\n  SUM(IF(pc.n IS NULL, 0, s.tokens)) / NULLIF(SUM(s.tokens), 0) AS `Tokens on a PR`,\n  SUM(IF(tc.n IS NULL, 0, s.tokens)) / NULLIF(SUM(s.tokens), 0) AS `Tokens on a ticket`,\n  (SELECT COUNT(DISTINCT pull_request_id) FROM session_prs) AS `Pull requests`,\n  (SELECT COUNT(DISTINCT issue_id) FROM session_tickets) AS `Tickets`,\n  SUM(IF(pc.n IS NULL, 0, s.tokens)) / NULLIF((SELECT COUNT(DISTINCT pull_request_id) FROM session_prs), 0) AS `Tokens / PR`,\n  SUM(IF(pc.n IS NULL, 0, s.cost)) / NULLIF((SELECT COUNT(DISTINCT pull_request_id) FROM session_prs), 0) AS `Cost / PR`\nFROM sessions s\nLEFT JOIN pr_counts pc ON pc.workspace_key = s.workspace_key AND pc.session_id = s.session_id\nLEFT JOIN ticket_counts tc ON tc.workspace_key = s.workspace_key AND tc.session_id = s.session_id"
+        }
+      ],
+      "title": "Totals",
+      "type": "stat"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Each developer's tokens by what their sessions were linked to, most tokens first. Not linked is sessions with no pull request or ticket: exploration, reviews, or work not yet pushed or collected.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "fillOpacity": 85,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 0,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PR and ticket"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#2a78d6",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PR only"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#7f6fe0",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket only"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#eda100",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not linked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#8e8c84",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 7
+      },
+      "id": 3,
+      "options": {
+        "barRadius": 0,
+        "barWidth": 0.9,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "horizontal",
+        "showValue": "never",
+        "stacking": "normal",
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "Developer",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH sessions AS (\n  -- Tokens and cost of the prompts that started in the range, per session.\n  SELECT p.workspace_key, p.session_id, MAX(p.source_connection_id) AS source_connection_id,\n    COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    SUBSTRING_INDEX(GROUP_CONCAT(p.repository_url ORDER BY p.started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(p.started_at) AS first_prompt, MAX(p.started_at) AS last_prompt, COUNT(*) AS prompts,\n    SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) AS tokens,\n    SUM(p.estimated_cost_usd) AS cost\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${developers:sqlstring}))\n  GROUP BY p.workspace_key, p.session_id, user\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same pull requests whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), session_prs AS (\n  -- Pull requests in repositories you can see that hold one of the session's commits, or whose head branch the\n  -- session committed to before the pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Issues on boards of projects you can see, with the projects, so a branch key only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, and an issue\n  -- number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, or Plane's at the end of the issue URL) among issues of the session's projects, and issue\n  -- numbers among the issues of the branch's repository, which GitHub and GitLab number per repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), pr_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_prs GROUP BY workspace_key, session_id\n), ticket_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_tickets GROUP BY workspace_key, session_id\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM sessions)\n  GROUP BY a.email\n)\nSELECT\n  COALESCE(n.full_name, s.user) AS `Developer`,\n  SUM(IF(pc.n IS NOT NULL AND tc.n IS NOT NULL, s.tokens, 0)) AS `PR and ticket`,\n  SUM(IF(pc.n IS NOT NULL AND tc.n IS NULL, s.tokens, 0)) AS `PR only`,\n  SUM(IF(pc.n IS NULL AND tc.n IS NOT NULL, s.tokens, 0)) AS `Ticket only`,\n  SUM(IF(pc.n IS NULL AND tc.n IS NULL, s.tokens, 0)) AS `Not linked`\nFROM sessions s\nLEFT JOIN pr_counts pc ON pc.workspace_key = s.workspace_key AND pc.session_id = s.session_id\nLEFT JOIN ticket_counts tc ON tc.workspace_key = s.workspace_key AND tc.session_id = s.session_id\nLEFT JOIN names n ON n.email = s.user\nGROUP BY s.user, n.full_name\nORDER BY SUM(s.tokens) DESC, 1"
+        }
+      ],
+      "title": "Tokens by Developer",
+      "type": "barchart"
+    },
+    {
+      "datasource": "mysql",
+      "description": "One row per developer, most tokens first. On a PR and On a ticket are the shares of their tokens from sessions linked to one. PRs counts the pull requests their sessions worked on, Merged those of them merged by now. Tokens / PR and Cost / PR divide their linked sessions' tokens and cost by those pull requests. Click a name to show only that developer on this dashboard.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false,
+            "footer": {
+              "reducers": []
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Developer"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show only this developer",
+                    "url": "/d/claude_token_attribution_mysql?var-developers=${__data.fields.developer_key:percentencode}&${project:queryparam}&${otel_teams:queryparam}&${__url_time_range}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens / PR"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost / PR"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "On a PR"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "On a ticket"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sessions"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prompts"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PRs"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Merged"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tickets"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "developer_key"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "id": 4,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH sessions AS (\n  -- Tokens and cost of the prompts that started in the range, per session.\n  SELECT p.workspace_key, p.session_id, MAX(p.source_connection_id) AS source_connection_id,\n    COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    SUBSTRING_INDEX(GROUP_CONCAT(p.repository_url ORDER BY p.started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(p.started_at) AS first_prompt, MAX(p.started_at) AS last_prompt, COUNT(*) AS prompts,\n    SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) AS tokens,\n    SUM(p.estimated_cost_usd) AS cost\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${developers:sqlstring}))\n  GROUP BY p.workspace_key, p.session_id, user\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same pull requests whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), session_prs AS (\n  -- Pull requests in repositories you can see that hold one of the session's commits, or whose head branch the\n  -- session committed to before the pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Issues on boards of projects you can see, with the projects, so a branch key only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, and an issue\n  -- number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, or Plane's at the end of the issue URL) among issues of the session's projects, and issue\n  -- numbers among the issues of the branch's repository, which GitHub and GitLab number per repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), pr_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_prs GROUP BY workspace_key, session_id\n), ticket_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_tickets GROUP BY workspace_key, session_id\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM sessions)\n  GROUP BY a.email\n), dev_prs AS (\n  -- STRAIGHT_JOIN keeps MySQL from pairing every session with every pull request before the session_prs lookup.\n  SELECT STRAIGHT_JOIN s.user, COUNT(DISTINCT sp.pull_request_id) AS prs, COUNT(DISTINCT IF(pr.status = 'MERGED', pr.id, NULL)) AS merged\n  FROM sessions s\n  JOIN session_prs sp ON sp.workspace_key = s.workspace_key AND sp.session_id = s.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id\n  GROUP BY s.user\n), dev_tickets AS (\n  SELECT s.user, COUNT(DISTINCT st.issue_id) AS tickets\n  FROM sessions s\n  JOIN session_tickets st ON st.workspace_key = s.workspace_key AND st.session_id = s.session_id\n  GROUP BY s.user\n), totals AS (\n  SELECT s.user, COUNT(*) AS sessions, SUM(s.prompts) AS prompts, SUM(s.tokens) AS tokens, SUM(s.cost) AS cost,\n    SUM(IF(pc.n IS NULL, 0, s.tokens)) AS pr_tokens, SUM(IF(pc.n IS NULL, 0, s.cost)) AS pr_cost,\n    SUM(IF(tc.n IS NULL, 0, s.tokens)) AS ticket_tokens\n  FROM sessions s\n  LEFT JOIN pr_counts pc ON pc.workspace_key = s.workspace_key AND pc.session_id = s.session_id\n  LEFT JOIN ticket_counts tc ON tc.workspace_key = s.workspace_key AND tc.session_id = s.session_id\n  GROUP BY s.user\n)\nSELECT\n  COALESCE(n.full_name, t.user) AS `Developer`,\n  t.sessions AS `Sessions`,\n  t.prompts AS `Prompts`,\n  t.tokens AS `Tokens`,\n  t.cost AS `Cost`,\n  t.pr_tokens / NULLIF(t.tokens, 0) AS `On a PR`,\n  t.ticket_tokens / NULLIF(t.tokens, 0) AS `On a ticket`,\n  COALESCE(dp.prs, 0) AS `PRs`,\n  COALESCE(dp.merged, 0) AS `Merged`,\n  COALESCE(dt.tickets, 0) AS `Tickets`,\n  t.pr_tokens / NULLIF(dp.prs, 0) AS `Tokens / PR`,\n  t.pr_cost / NULLIF(dp.prs, 0) AS `Cost / PR`,\n  -- The email or user key the Developer link filters on; hidden in the table.\n  t.user AS developer_key\nFROM totals t\nLEFT JOIN dev_prs dp ON dp.user = t.user\nLEFT JOIN dev_tickets dt ON dt.user = t.user\nLEFT JOIN names n ON n.email = t.user\nORDER BY t.tokens DESC, 1"
+        }
+      ],
+      "title": "Developers",
+      "type": "table"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Pull requests the sessions in range worked on, most tokens first (up to 500). Tokens and Cost are the linked sessions' tokens, each session's split evenly among its pull requests. Developers shows each one's share. Tickets are the issues DevLake links to the pull request, or that its branch names.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false,
+            "footer": {
+              "reducers": []
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pull request"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 340
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "targetBlank": true,
+                    "title": "Open the pull request",
+                    "url": "${__data.fields.pr_url}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Repository"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tickets"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "targetBlank": true,
+                    "title": "Open the first ticket",
+                    "url": "${__data.fields.ticket_url}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Developers"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sessions"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Created"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, YYYY"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Merged"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, YYYY"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pr_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ticket_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "id": 5,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH sessions AS (\n  -- Tokens and cost of the prompts that started in the range, per session.\n  SELECT p.workspace_key, p.session_id, MAX(p.source_connection_id) AS source_connection_id,\n    COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    SUBSTRING_INDEX(GROUP_CONCAT(p.repository_url ORDER BY p.started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(p.started_at) AS first_prompt, MAX(p.started_at) AS last_prompt, COUNT(*) AS prompts,\n    SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) AS tokens,\n    SUM(p.estimated_cost_usd) AS cost\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${developers:sqlstring}))\n  GROUP BY p.workspace_key, p.session_id, user\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same pull requests whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), session_prs AS (\n  -- Pull requests in repositories you can see that hold one of the session's commits, or whose head branch the\n  -- session committed to before the pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Issues on boards of projects you can see, with the projects, so a branch key only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, and an issue\n  -- number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, or Plane's at the end of the issue URL) among issues of the session's projects, and issue\n  -- numbers among the issues of the branch's repository, which GitHub and GitLab number per repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), pr_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_prs GROUP BY workspace_key, session_id\n), ticket_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_tickets GROUP BY workspace_key, session_id\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM sessions)\n  GROUP BY a.email\n), pr_dev AS (\n  -- Each developer's share of the pull request: their sessions' tokens, split evenly among each session's pull requests.\n  SELECT sp.pull_request_id, s.user, COUNT(*) AS sessions, SUM(s.tokens / pc.n) AS tokens, SUM(s.cost / pc.n) AS cost\n  FROM session_prs sp\n  JOIN sessions s ON s.workspace_key = sp.workspace_key AND s.session_id = sp.session_id\n  JOIN pr_counts pc ON pc.workspace_key = sp.workspace_key AND pc.session_id = sp.session_id\n  GROUP BY sp.pull_request_id, s.user\n), pr_totals AS (\n  SELECT d.pull_request_id, SUM(d.sessions) AS sessions, SUM(d.tokens) AS tokens, SUM(d.cost) AS cost,\n    GROUP_CONCAT(CONCAT(COALESCE(n.full_name, d.user), ' ', ROUND(100 * d.tokens / t.tokens), '%') ORDER BY d.tokens DESC SEPARATOR ' · ') AS developers\n  FROM pr_dev d\n  JOIN (SELECT pull_request_id, SUM(tokens) AS tokens FROM pr_dev GROUP BY pull_request_id) t ON t.pull_request_id = d.pull_request_id\n  LEFT JOIN names n ON n.email = d.user\n  GROUP BY d.pull_request_id\n), pr_ticket_names AS (\n  SELECT tp.pull_request_id, -- GitHub and GitLab issue keys are plain numbers, shown as #123.\n    GROUP_CONCAT(DISTINCT CONCAT(IF(i.issue_key REGEXP '^[0-9]+$', '#', ''), i.issue_key) ORDER BY i.issue_key SEPARATOR ', ') AS tickets,\n    MIN(i.url) AS ticket_url\n  FROM ticket_prs tp\n  JOIN issues i ON i.id = tp.issue_id\n  GROUP BY tp.pull_request_id\n)\nSELECT\n  CONCAT('#', pr.pull_request_key, ' ', LEFT(pr.title, 80)) AS `Pull request`,\n  CASE\n        WHEN vr.url IS NULL THEN 'Unknown'\n        WHEN vr.url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(vr.url, '^https?://[^/]+/', 'GH: ')\n        WHEN vr.url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(vr.url, '^https?://[^/]+/', 'GL: ')\n        WHEN vr.url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(vr.url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN vr.url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(vr.url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(vr.url, '^https?://', '')\n      END AS `Repository`,\n  pr.status AS `Status`,\n  tn.tickets AS `Tickets`,\n  t.developers AS `Developers`,\n  t.sessions AS `Sessions`,\n  t.tokens AS `Tokens`,\n  t.cost AS `Cost`,\n  pr.created_date AS `Created`,\n  pr.merged_date AS `Merged`,\n  pr.url AS pr_url,\n  tn.ticket_url\nFROM pr_totals t\nJOIN pull_requests pr ON pr.id = t.pull_request_id\nLEFT JOIN visible_repos vr ON vr.id = pr.base_repo_id\nLEFT JOIN pr_ticket_names tn ON tn.pull_request_id = t.pull_request_id\nORDER BY t.tokens DESC, pr.created_date DESC\nLIMIT 500"
+        }
+      ],
+      "title": "Pull Requests",
+      "type": "table"
+    },
+    {
+      "datasource": "mysql",
+      "description": "Tickets the sessions in range worked on, most tokens first (up to 500): linked to one of their pull requests, or named by a branch they committed to. Tokens and Cost split each session's evenly among its tickets. Only tickets on boards of projects you can see are shown.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false,
+            "footer": {
+              "reducers": []
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 360
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "targetBlank": true,
+                    "title": "Open the ticket",
+                    "url": "${__data.fields.ticket_url}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Type"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pull requests"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Developers"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 280
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sessions"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ticket_url"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "id": 6,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH sessions AS (\n  -- Tokens and cost of the prompts that started in the range, per session.\n  SELECT p.workspace_key, p.session_id, MAX(p.source_connection_id) AS source_connection_id,\n    COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    SUBSTRING_INDEX(GROUP_CONCAT(p.repository_url ORDER BY p.started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(p.started_at) AS first_prompt, MAX(p.started_at) AS last_prompt, COUNT(*) AS prompts,\n    SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) AS tokens,\n    SUM(p.estimated_cost_usd) AS cost\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${developers:sqlstring}))\n  GROUP BY p.workspace_key, p.session_id, user\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same pull requests whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), session_prs AS (\n  -- Pull requests in repositories you can see that hold one of the session's commits, or whose head branch the\n  -- session committed to before the pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Issues on boards of projects you can see, with the projects, so a branch key only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, and an issue\n  -- number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, or Plane's at the end of the issue URL) among issues of the session's projects, and issue\n  -- numbers among the issues of the branch's repository, which GitHub and GitLab number per repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), pr_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_prs GROUP BY workspace_key, session_id\n), ticket_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_tickets GROUP BY workspace_key, session_id\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM sessions)\n  GROUP BY a.email\n), ticket_dev AS (\n  -- Each developer's share of the ticket: their sessions' tokens, split evenly among each session's tickets.\n  SELECT st.issue_id, s.user, COUNT(*) AS sessions, SUM(s.tokens / tc.n) AS tokens, SUM(s.cost / tc.n) AS cost\n  FROM session_tickets st\n  JOIN sessions s ON s.workspace_key = st.workspace_key AND s.session_id = st.session_id\n  JOIN ticket_counts tc ON tc.workspace_key = st.workspace_key AND tc.session_id = st.session_id\n  GROUP BY st.issue_id, s.user\n), ticket_totals AS (\n  SELECT d.issue_id, SUM(d.sessions) AS sessions, SUM(d.tokens) AS tokens, SUM(d.cost) AS cost,\n    GROUP_CONCAT(CONCAT(COALESCE(n.full_name, d.user), ' ', ROUND(100 * d.tokens / t.tokens), '%') ORDER BY d.tokens DESC SEPARATOR ' · ') AS developers\n  FROM ticket_dev d\n  JOIN (SELECT issue_id, SUM(tokens) AS tokens FROM ticket_dev GROUP BY issue_id) t ON t.issue_id = d.issue_id\n  LEFT JOIN names n ON n.email = d.user\n  GROUP BY d.issue_id\n), ticket_pr_names AS (\n  SELECT tp.issue_id, GROUP_CONCAT(DISTINCT CONCAT('#', pr.pull_request_key) ORDER BY pr.pull_request_key SEPARATOR ', ') AS prs\n  FROM ticket_prs tp\n  JOIN pull_requests pr ON pr.id = tp.pull_request_id\n  GROUP BY tp.issue_id\n)\nSELECT\n  CONCAT(IF(i.issue_key REGEXP '^[0-9]+$', '#', ''), i.issue_key, ' ', LEFT(i.title, 80)) AS `Ticket`,\n  i.type AS `Type`,\n  i.status AS `Status`,\n  tp.prs AS `Pull requests`,\n  t.developers AS `Developers`,\n  t.sessions AS `Sessions`,\n  t.tokens AS `Tokens`,\n  t.cost AS `Cost`,\n  i.url AS ticket_url\nFROM ticket_totals t\nJOIN issues i ON i.id = t.issue_id\nLEFT JOIN ticket_pr_names tp ON tp.issue_id = t.issue_id\nORDER BY t.tokens DESC, i.issue_key\nLIMIT 500"
+        }
+      ],
+      "title": "Tickets",
+      "type": "table"
+    },
+    {
+      "datasource": "mysql",
+      "description": "The 50 sessions with the most tokens and no pull request or ticket. A session with commits here pushed to a branch with no pull request yet, or one DevLake hasn't collected. Click one to open it on Claude Session Timeline.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false,
+            "footer": {
+              "reducers": []
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Session"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this session's tool calls",
+                    "url": "/d/claude_session_timeline_mysql?var-user=${__data.fields.developer_key:percentencode}&${project:queryparam}&${otel_teams:queryparam}&var-session=${__data.fields.session_id}&${__url_time_range}&viewPanel=panel-6"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Developer"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "First prompt"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, HH:mm"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last prompt"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MMM D, HH:mm"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prompts"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Commits"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "developer_key"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "session_id"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 51
+      },
+      "id": 7,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "showHeader": true
+      },
+      "pluginVersion": "13.2.2",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A",
+          "rawSql": "WITH sessions AS (\n  -- Tokens and cost of the prompts that started in the range, per session.\n  SELECT p.workspace_key, p.session_id, MAX(p.source_connection_id) AS source_connection_id,\n    COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user,\n    SUBSTRING_INDEX(GROUP_CONCAT(p.repository_url ORDER BY p.started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(p.started_at) AS first_prompt, MAX(p.started_at) AS last_prompt, COUNT(*) AS prompts,\n    SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) AS tokens,\n    SUM(p.estimated_cost_usd) AS cost\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${otel_teams:sqlstring}) OR c_g.team_slug IN (${otel_teams:sqlstring})) AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND ('__all__' IN (${developers:sqlstring}) OR COALESCE(NULLIF(p.user_email, ''), p.user_key) IN (${developers:sqlstring}))\n  GROUP BY p.workspace_key, p.session_id, user\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same pull requests whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), session_prs AS (\n  -- Pull requests in repositories you can see that hold one of the session's commits, or whose head branch the\n  -- session committed to before the pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Issues on boards of projects you can see, with the projects, so a branch key only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, and an issue\n  -- number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+')) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, or Plane's at the end of the issue URL) among issues of the session's projects, and issue\n  -- numbers among the issues of the branch's repository, which GitHub and GitLab number per repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), pr_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_prs GROUP BY workspace_key, session_id\n), ticket_counts AS (\n  SELECT workspace_key, session_id, COUNT(*) AS n FROM session_tickets GROUP BY workspace_key, session_id\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM sessions)\n  GROUP BY a.email\n)\nSELECT\n  CONCAT(CASE\n        WHEN s.repository_url IS NULL THEN 'Unknown'\n        WHEN s.repository_url REGEXP '^https?://([^/]*[.])?github[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(s.repository_url, '^https?://[^/]+/', 'GH: ')\n        WHEN s.repository_url REGEXP '^https?://([^/]*[.])?gitlab[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(s.repository_url, '^https?://[^/]+/', 'GL: ')\n        WHEN s.repository_url REGEXP '^https?://(www[.])?bitbucket[.]org/' THEN REGEXP_REPLACE(s.repository_url, '^https?://[^/]+/', 'BB: ')\n        -- Bitbucket Server clone URLs carry an scm/ prefix that the SSH remote of the same repository lacks.\n        WHEN s.repository_url REGEXP '^https?://([^/]*[.])?bitbucket[^/.]*[.][^/]+/' THEN REGEXP_REPLACE(s.repository_url, '^https?://[^/]+/(scm/)?', 'BB: ')\n        ELSE REGEXP_REPLACE(s.repository_url, '^https?://', '')\n      END, ' · ', LEFT(s.session_id, 8)) AS `Session`,\n  COALESCE(n.full_name, s.user) AS `Developer`,\n  s.first_prompt AS `First prompt`,\n  s.last_prompt AS `Last prompt`,\n  s.prompts AS `Prompts`,\n  (SELECT COUNT(DISTINCT sc.commit_sha) FROM session_commits sc WHERE sc.workspace_key = s.workspace_key AND sc.session_id = s.session_id) AS `Commits`,\n  s.tokens AS `Tokens`,\n  s.cost AS `Cost`,\n  s.user AS developer_key,\n  s.session_id\nFROM sessions s\nLEFT JOIN pr_counts pc ON pc.workspace_key = s.workspace_key AND pc.session_id = s.session_id\nLEFT JOIN ticket_counts tc ON tc.workspace_key = s.workspace_key AND tc.session_id = s.session_id\nLEFT JOIN names n ON n.email = s.user\nWHERE pc.n IS NULL AND tc.n IS NULL\nORDER BY s.tokens DESC\nLIMIT 50"
+        }
+      ],
+      "title": "Largest Sessions Not Linked",
+      "type": "table"
+    }
+  ]
+}
