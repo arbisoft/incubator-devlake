@@ -1,0 +1,6 @@
+"id","project_key","lines_to_cover","uncovered_lines","coverage","num_of_lines","duplicated_lines","ncloc","sqale_index","bugs"
+"f1","sq-a1",100,20,80,200,20,150,300,3
+"f2","sq-a1",100,30,70,100,10,100,200,1
+"f3","sq-a2",40,40,0,400,30,200,1000,4
+"f4","sq-a2",10,10,0,100,0,50,0,0
+"f5","sq-b1",1000,0,100,5000,500,4000,9000,40

@@ -1,0 +1,183 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
+)
+
+const testQueryID models.QueryID = "test.query"
+
+func bindSpec() Spec {
+	return Spec{
+		ID:      testQueryID,
+		SQL:     "SELECT 1 WHERE x IN @projects AND a >= @from AND b = @bucket AND c < @limit",
+		Params:  []Param{TimeParam("from"), EnumParam("bucket", "week", "month"), IntParam("limit", 1, 100)},
+		MaxRows: 10,
+	}
+}
+
+func validParams() map[string]string {
+	return map[string]string{"from": "2026-11-02", "bucket": "week", "limit": "5"}
+}
+
+func withParam(name, value string) map[string]string {
+	params := validParams()
+	params[name] = value
+	return params
+}
+
+func TestBind(t *testing.T) {
+	cases := []struct {
+		name    string
+		params  map[string]string
+		mention string
+	}{
+		{"unknown param", withParam("extra", "1"), "extra"},
+		{"missing param", map[string]string{"from": "2026-11-02", "bucket": "week"}, "limit"},
+		{"empty value", withParam("bucket", ""), "bucket"},
+		{"bad date", withParam("from", "02/11/2026"), "from"},
+		{"enum outside the list", withParam("bucket", "day"), "bucket"},
+		{"non-number int", withParam("limit", "many"), "limit"},
+		{"int out of range", withParam("limit", "101"), "limit"},
+		{"int below range", withParam("limit", "0"), "limit"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Bind(bindSpec(), tc.params, []string{"Alpha"})
+			require.Error(t, err)
+			require.Equal(t, 400, err.GetType().GetHttpCode())
+			require.Contains(t, err.Error(), tc.mention)
+		})
+	}
+}
+
+func namedValue(t *testing.T, args BoundArgs, name string) interface{} {
+	for _, raw := range args.Named() {
+		arg, ok := raw.(sql.NamedArg)
+		require.True(t, ok)
+		if arg.Name == name {
+			return arg.Value
+		}
+	}
+	require.Failf(t, "missing named arg", "%s", name)
+	return nil
+}
+
+func TestBindValues(t *testing.T) {
+	t.Run("date and RFC3339 bind to the same UTC time", func(t *testing.T) {
+		a, err := Bind(bindSpec(), validParams(), []string{"Alpha"})
+		require.NoError(t, err)
+		b, err := Bind(bindSpec(), withParam("from", "2026-11-02T00:00:00Z"), []string{"Alpha"})
+		require.NoError(t, err)
+		want := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+		require.Equal(t, want, namedValue(t, a, "from"))
+		require.Equal(t, want, namedValue(t, b, "from"))
+	})
+	t.Run("offset time converts to UTC", func(t *testing.T) {
+		a, err := Bind(bindSpec(), withParam("from", "2026-11-02T02:00:00+02:00"), nil)
+		require.NoError(t, err)
+		got, ok := namedValue(t, a, "from").(time.Time)
+		require.True(t, ok)
+		require.Equal(t, time.UTC, got.Location())
+		require.True(t, got.Equal(time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)))
+	})
+	t.Run("enum, int and projects bind with their types", func(t *testing.T) {
+		a, err := Bind(bindSpec(), validParams(), []string{"Alpha", "Beta"})
+		require.NoError(t, err)
+		require.Equal(t, "week", namedValue(t, a, "bucket"))
+		require.Equal(t, int64(5), namedValue(t, a, "limit"))
+		require.Equal(t, []string{"Alpha", "Beta"}, namedValue(t, a, "projects"))
+	})
+}
+
+func TestBindKey(t *testing.T) {
+	key := func(params map[string]string, projects []string) string {
+		args, err := Bind(bindSpec(), params, projects)
+		require.NoError(t, err)
+		return args.Key()
+	}
+	base := key(validParams(), []string{"Alpha", "Beta"})
+	require.Equal(t, base, key(validParams(), []string{"Beta", "Alpha"}))
+	require.Equal(t, base, key(withParam("from", "2026-11-02T00:00:00Z"), []string{"Alpha", "Beta"}))
+	require.NotEqual(t, base, key(withParam("bucket", "month"), []string{"Alpha", "Beta"}))
+	require.NotEqual(t, base, key(validParams(), []string{"Alpha"}))
+}
+
+func rangeSpec() Spec {
+	return Spec{
+		ID:      testQueryID,
+		SQL:     "SELECT 1 WHERE x IN @projects AND a >= @from AND a < @to AND b = @bucket",
+		Params:  []Param{TimeParam("from"), TimeParam("to"), EnumParam("bucket", "week", "month")},
+		MaxRows: 10,
+		Range:   &RangeRule{From: "from", To: "to", Bucket: "bucket", MaxSpan: 366 * 24 * time.Hour},
+	}
+}
+
+func rangeParams(from, to, bucket string) map[string]string {
+	return map[string]string{"from": from, "to": to, "bucket": bucket}
+}
+
+func day(year int, month time.Month, d int) time.Time {
+	return time.Date(year, month, d, 0, 0, 0, 0, time.UTC)
+}
+
+func TestBindRange(t *testing.T) {
+	cases := []struct {
+		name     string
+		params   map[string]string
+		wantFrom time.Time
+		wantTo   time.Time
+		badInput bool
+	}{
+		{"week from and to snap", rangeParams("2026-11-04", "2026-11-11", "week"), day(2026, 11, 2), day(2026, 11, 16), false},
+		{"week to already on a Monday stays", rangeParams("2026-11-04", "2026-11-16", "week"), day(2026, 11, 2), day(2026, 11, 16), false},
+		{"month from and to snap", rangeParams("2026-11-15", "2026-12-15", "month"), day(2026, 11, 1), day(2027, 1, 1), false},
+		{"month to already on the 1st stays", rangeParams("2026-11-15", "2026-12-01", "month"), day(2026, 11, 1), day(2026, 12, 1), false},
+		{"span of 366 days is accepted", rangeParams("2026-01-01", "2027-01-02", "week"), day(2025, 12, 29), day(2027, 1, 4), false},
+		{"from equal to to", rangeParams("2026-11-02", "2026-11-02", "week"), time.Time{}, time.Time{}, true},
+		{"from after to", rangeParams("2026-11-09", "2026-11-02", "week"), time.Time{}, time.Time{}, true},
+		{"span of 367 days", rangeParams("2026-01-01", "2027-01-03", "week"), time.Time{}, time.Time{}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			args, err := Bind(rangeSpec(), tc.params, []string{"Alpha"})
+			if tc.badInput {
+				require.Error(t, err)
+				require.Equal(t, 400, err.GetType().GetHttpCode())
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.wantFrom, namedValue(t, args, "from"))
+			require.Equal(t, tc.wantTo, namedValue(t, args, "to"))
+		})
+	}
+
+	t.Run("different to values in one week share a key", func(t *testing.T) {
+		a, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-11", "week"), []string{"Alpha"})
+		require.NoError(t, err)
+		b, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-13", "week"), []string{"Alpha"})
+		require.NoError(t, err)
+		require.Equal(t, a.Key(), b.Key())
+	})
+}
