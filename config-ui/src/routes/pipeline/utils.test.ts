@@ -102,6 +102,10 @@ describe('getPipelineActions', () => {
   ])('offers the valid actions for %s', (status, expected) => {
     expect(getPipelineActions(status)).toEqual(expected);
   });
+
+  it.each(Object.values(IPipelineStatus))('offers a viewer no action for %s', (status) => {
+    expect(getPipelineActions(status, false)).toEqual({ cancel: false, rerun: false });
+  });
 });
 
 describe('isPipelineFinished and canRerunTask', () => {

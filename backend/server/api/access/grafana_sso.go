@@ -30,6 +30,11 @@ import (
 
 const grafanaSSOSettingsPathPrefix = "/api/v1/sso-settings/"
 
+// grafanaEmailLoginPath makes generic OAuth take the Grafana login from the "email" claim. Project access in DevLake
+// matches the email, and dashboards and the Grafana users page match the Grafana login, so the two must be the same.
+// The other connectors already use the email as the login, and Grafana's GitLab connector has no such setting.
+const grafanaEmailLoginPath = "email"
+
 type GrafanaSSOSettings struct {
 	Name            string `json:"name"`
 	ClientID        string `json:"clientId"`
@@ -42,6 +47,8 @@ type GrafanaSSOSettings struct {
 	AllowSignUp     bool   `json:"allowSignUp"`
 	AutoLogin       bool   `json:"autoLogin"`
 	UseRefreshToken bool   `json:"useRefreshToken"`
+	// LoginAttributePath is set by PutProvider for generic OAuth only.
+	LoginAttributePath string `json:"loginAttributePath,omitempty"`
 }
 
 type GrafanaSSOClient struct {
@@ -64,10 +71,14 @@ func NewGrafanaSSOClient(baseURL, username, password string, client *http.Client
 
 // PutProvider uses Grafana's documented SSO Settings API. Its errors are
 // deliberately classified without returning Grafana response bodies, which can
-// contain sensitive deployment details.
+// contain sensitive deployment details. For generic OAuth it also sets the login attribute path to the email, so the
+// Grafana login is the email that DevLake matches projects by.
 func (c *GrafanaSSOClient) PutProvider(ctx context.Context, provider GrafanaProviderKind, settings GrafanaSSOSettings) error {
 	if !isGrafanaSSOProvider(provider) {
 		return fmt.Errorf("unsupported Grafana SSO provider")
+	}
+	if provider == GrafanaProviderGenericOAuth {
+		settings.LoginAttributePath = grafanaEmailLoginPath
 	}
 	body, err := json.Marshal(struct {
 		Settings GrafanaSSOSettings `json:"settings"`

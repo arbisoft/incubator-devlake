@@ -18,8 +18,6 @@ limitations under the License.
 package api
 
 import (
-	"crypto/subtle"
-	"encoding/base64"
 	"fmt"
 	"net/http"
 	"strings"
@@ -27,97 +25,12 @@ import (
 
 	"github.com/apache/incubator-devlake/core/context"
 	"github.com/apache/incubator-devlake/core/dal"
-	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/helpers/apikeyhelper"
 	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/gin-gonic/gin"
 )
-
-const (
-	forwardedUserHeader       = "X-Forwarded-User"
-	forwardedEmailHeader      = "X-Forwarded-Email"
-	forwardedUserSecretHeader = "X-Forwarded-User-Secret"
-)
-
-func getOAuthUserInfo(c *gin.Context, forwardedUserSecret string) (*common.User, error) {
-	if c == nil {
-		return nil, errors.Default.New("request is nil")
-	}
-	user := strings.TrimSpace(c.GetHeader(forwardedUserHeader))
-	if user == "" {
-		return nil, nil
-	}
-	if forwardedUserSecret == "" {
-		return nil, errors.Default.New("ignoring forwarded user headers because FORWARDED_USER_SECRET is not configured")
-	}
-	providedSecret := strings.TrimSpace(c.GetHeader(forwardedUserSecretHeader))
-	if subtle.ConstantTimeCompare([]byte(providedSecret), []byte(forwardedUserSecret)) != 1 {
-		return nil, errors.Default.New("ignoring forwarded user headers because X-Forwarded-User-Secret did not match")
-	}
-	email := strings.TrimSpace(c.GetHeader(forwardedEmailHeader))
-	return &common.User{
-		Name:  user,
-		Email: email,
-	}, nil
-}
-
-func getBasicAuthUserInfo(c *gin.Context, basicRes context.BasicRes) (*common.User, error) {
-	if c == nil {
-		return nil, errors.Default.New("request is nil")
-	}
-	authHeader := c.GetHeader("Authorization")
-	if authHeader == "" {
-		basicRes.GetLogger().Debug("Authorization is empty")
-		return nil, nil
-	}
-	basicAuth := strings.TrimPrefix(authHeader, "Basic ")
-	if basicAuth == authHeader || basicAuth == "" {
-		return nil, errors.Default.New("invalid basic auth")
-	}
-	userInfoData, err := base64.StdEncoding.DecodeString(basicAuth)
-	if err != nil {
-		return nil, errors.Default.Wrap(err, "base64 decode")
-	}
-	userInfo := strings.Split(string(userInfoData), ":")
-	if len(userInfo) != 2 {
-		return nil, errors.Default.New("invalid user info data")
-	}
-	return &common.User{
-		Name: userInfo[0],
-	}, nil
-}
-
-func OAuth2ProxyAuthentication(basicRes context.BasicRes) gin.HandlerFunc {
-	logger := basicRes.GetLogger()
-	configReader := basicRes.GetConfigReader()
-	forwardedUserSecret := strings.TrimSpace(configReader.GetString("FORWARDED_USER_SECRET"))
-	accessDirectoryEnabled := configReader.GetBool("AUTH_ACCESS_ENABLED")
-	return func(c *gin.Context) {
-		if accessDirectoryEnabled {
-			c.Next()
-			return
-		}
-		if _, exists := shared.GetUser(c); !exists {
-			user, err := getOAuthUserInfo(c, forwardedUserSecret)
-			if err != nil {
-				logger.Warn(err, "rejected forwarded user headers")
-			}
-			if user == nil || user.Name == "" {
-				// fetch with basic auth header
-				user, err = getBasicAuthUserInfo(c, basicRes)
-				if err != nil {
-					logger.Debug("getBasicAuthUserInfo")
-				}
-			}
-			if user != nil && user.Name != "" {
-				c.Set(common.USER, user)
-			}
-		}
-		c.Next()
-	}
-}
 
 type apiBody struct {
 	Success bool   `json:"success"`

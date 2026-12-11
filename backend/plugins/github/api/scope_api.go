@@ -42,8 +42,9 @@ type ScopeDetail api.ScopeDetail[models.GithubRepo, models.GithubScopeConfig]
 // @Failure 500  {object} shared.ApiBody "Internal Error"
 // @Router /plugins/github/connections/{connectionId}/scopes [PUT]
 func PutScopes(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	// Enrich missing URL fields by fetching from GitHub API
-	connection, err := dsHelper.ConnApi.GetMergedConnection(input)
+	// Enrich missing URL fields by fetching from GitHub API. The stored connection is used as it is: the body holds
+	// scopes, and merging it would let an endpoint in it receive the stored token.
+	connection, err := dsHelper.ConnApi.FindByPk(input)
 	if err != nil {
 		return nil, err
 	}

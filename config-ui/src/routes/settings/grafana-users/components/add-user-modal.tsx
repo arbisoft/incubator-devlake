@@ -27,7 +27,7 @@ import type { GrafanaRole, GrafanaUser } from '@/api/grafana-users/types';
 import { FormField, FormModal, useModalForm } from '@/ui';
 
 import { Fields, TextField } from '../../components';
-import { isValidEmail } from '../../utils';
+import { hasInvalidEmail } from '../../utils';
 import { COPY, GRAFANA_FLOW_ERRORS, GRAFANA_ROLE_OPTIONS } from '../constants';
 import type { DevlakeUserOption } from '../types';
 import {
@@ -147,7 +147,7 @@ export const AddUserModal = ({ open, onClose, onChanged, onPassword }: AddUserMo
           label={copy.email.label}
           placeholder={copy.email.placeholder}
           value={values.email}
-          error={values.email.length > 0 && !isValidEmail(values.email) ? copy.invalidEmail : undefined}
+          error={hasInvalidEmail(values.email) ? copy.invalidEmail : undefined}
           required
           disabled={retrying}
           onChange={(value) => handleIdentityChange('email', value)}

@@ -24,7 +24,7 @@ import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { getConnectionColumns } from './columns';
-import { COPY } from './constants';
+import { COPY, LIFECYCLE_ACTION } from './constants';
 import { REPLAY_COPY } from './replay-constants';
 
 const revoked: OtelConnectionResponse = {
@@ -56,13 +56,14 @@ const boundTo = (organizationId: string): OtelConnectionResponse => ({
   connection: { ...revoked.connection, organizationId },
 });
 
-const table = (row: OtelConnectionResponse, onRebind = vi.fn()) => (
+const table = (row: OtelConnectionResponse, onRebind = vi.fn(), canManage = true) => (
   <DataTable
     rowKey={({ connection }) => connection.id}
     ariaLabel={COPY.connections.tableLabel}
     loading={false}
     columns={getConnectionColumns({
       onManageProjects: vi.fn(),
+      canManage,
       onRebind,
       onAction: vi.fn(),
       onActionButtonRef: vi.fn(),
@@ -90,5 +91,22 @@ describe('getConnectionColumns', () => {
     expect(rebind).toHaveProperty('disabled', false);
     fireEvent.click(rebind);
     expect(onRebind).toHaveBeenCalledWith(revoked);
+  });
+
+  it('shows the row actions only to someone who may manage connections', () => {
+    const names = [
+      COPY.actions[LIFECYCLE_ACTION.ROTATE]('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.APPLY]('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.FINALIZE]('Platform'),
+      REPLAY_COPY.rebindAction('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.REVOKE]('Platform'),
+      COPY.actions[LIFECYCLE_ACTION.HIDE]('Platform'),
+    ];
+
+    const { rerender } = renderWithTheme(table(revoked, vi.fn(), false));
+    names.forEach((name) => expect(screen.queryByRole('button', { name })).toBeNull());
+
+    rerender(table(revoked, vi.fn(), true));
+    names.forEach((name) => expect(screen.getByRole('button', { name })).toBeTruthy());
   });
 });

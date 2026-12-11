@@ -20,7 +20,8 @@ import type { SortParams } from '../types';
 
 export type EmailStatus = 'QUEUED' | 'SENT' | 'FAILED';
 
-export type EmailTemplate = 'alert' | 'report' | 'project_invite';
+export type EmailTemplate =
+  'alert' | 'report' | 'project_invite' | 'viewer_invite' | 'connection_changed' | 'scope_config_changed';
 
 export type MailStatus = {
   enabled: boolean;

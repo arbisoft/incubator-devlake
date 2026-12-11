@@ -22,6 +22,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { ACCESS_ROLE, type AccessRole } from '@/api/access';
+import { AccessPermissionsContext, getAccessPermissions } from '@/hooks';
 import type { IBlueprint } from '@/types';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
@@ -52,15 +54,42 @@ const SECOND_BLUEPRINT_ID = 8;
 
 const hookWrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>;
 
-const setup = (context: BlueprintContext, blueprint: Partial<IBlueprint> = {}) => {
+const setup = (
+  context: BlueprintContext,
+  blueprint: Partial<IBlueprint> = {},
+  role: AccessRole = ACCESS_ROLE.CUSTOMER_ADMIN,
+) => {
   const onRefresh = vi.fn();
   renderWithTheme(
-    <MemoryRouter>
-      <StatusActions context={context} blueprint={{ ...BLUEPRINT, ...blueprint }} onRefresh={onRefresh} />
-    </MemoryRouter>,
+    <AccessPermissionsContext.Provider value={getAccessPermissions({ role })}>
+      <MemoryRouter>
+        <StatusActions context={context} blueprint={{ ...BLUEPRINT, ...blueprint }} onRefresh={onRefresh} />
+      </MemoryRouter>
+    </AccessPermissionsContext.Provider>,
   );
   return { onRefresh };
 };
+
+describe('StatusActions by role', () => {
+  it('shows a viewer the schedule and no action', () => {
+    setup(BLUEPRINT_CONTEXT.PROJECT, {}, ACCESS_ROLE.VIEWER);
+    expect(screen.getByText(COPY.actions.manual)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COPY.actions.collect })).toBeNull();
+    expect(screen.queryByRole('button', { name: COPY.actions.reTransform })).toBeNull();
+    expect(screen.queryByRole('button', { name: COPY.actions.more })).toBeNull();
+  });
+
+  it('shows an editor the run buttons but no delete', () => {
+    setup(BLUEPRINT_CONTEXT.ADVANCED, {}, ACCESS_ROLE.EDITOR);
+    expect(screen.getByRole('button', { name: COPY.actions.runNow })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COPY.actions.delete })).toBeNull();
+  });
+
+  it('shows an administrator the delete button', () => {
+    setup(BLUEPRINT_CONTEXT.ADVANCED, {}, ACCESS_ROLE.CUSTOMER_ADMIN);
+    expect(screen.getByRole('button', { name: COPY.actions.delete })).toBeTruthy();
+  });
+});
 
 describe('StatusActions', () => {
   beforeEach(() => {

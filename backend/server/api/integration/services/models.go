@@ -213,6 +213,8 @@ type ProjectUserMapping struct {
 	NameIgnored bool `json:"nameIgnored"`
 	// AccessCreated is true when the user_project_mapping row was created.
 	AccessCreated bool `json:"accessCreated"`
+	// Role is the user's access role: editor or viewer for a user added by this call, or the role they already had.
+	Role string `json:"role" example:"editor"`
 }
 
 // InviteEmail identifies the project invite in the email history.

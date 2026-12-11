@@ -24,6 +24,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
+	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
@@ -39,7 +42,7 @@ const (
 
 // projectAccessGranter is what the handlers need from services.ProjectAccess.
 type projectAccessGranter interface {
-	Map(projectName, email, name string) (*services.ProjectUserMapping, errors.Error)
+	Map(projectName, email, name, role, actor string, opts ...repositories.MapOption) (*services.ProjectUserMapping, errors.Error)
 }
 
 // inviteQueuer is what the handlers need from services.InviteSender.
@@ -71,19 +74,20 @@ type SendInviteEmailRequest struct {
 type OnboardingHandlers struct {
 	access  projectAccessGranter
 	invites inviteQueuer
+	logger  log.Logger
 }
 
-// NewOnboardingHandlers returns the handlers. Neither dependency may be nil.
-func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*OnboardingHandlers, errors.Error) {
-	if access == nil || invites == nil {
+// NewOnboardingHandlers returns the handlers. No dependency may be nil.
+func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer, logger log.Logger) (*OnboardingHandlers, errors.Error) {
+	if access == nil || invites == nil || logger == nil {
 		return nil, errors.Default.New("onboarding handlers: nil dependency")
 	}
-	return &OnboardingHandlers{access: access, invites: invites}, nil
+	return &OnboardingHandlers{access: access, invites: invites, logger: logger}, nil
 }
 
 // PostMapProjectUser gives a user access to a project.
 // @Summary Give a user access to a project
-// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. A name that is too long or has characters a name can't have (only letters, spaces and . ' ’ - are allowed) is ignored: access is still granted, a stored name is kept, and nameIgnored is true. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
+// @Description Creates the user in DevLake's users table, or updates their name when a different one is given, and gives them access to the project, in one transaction. A user who has no DevLake sign-in entry yet gets one with the editor role, which they claim at their first sign-in; a user who already has a role keeps it. A user an administrator disabled or hid cannot be added: the call changes nothing and returns 403 with the code USER_BLOCKED. name is optional: an empty one never replaces a stored name. Calling it again is safe. The flags describe this call's view of what it changed: when calls for the same user run at once, more than one may report created, and only one of their names is kept, so don't decide whether to invite from them. If the users row is removed later (for example by the org plugin's users.csv upload), send-invite-email returns 404 'user not found': call this again. Any email domain is accepted. A name that is too long or has characters a name can't have (only letters, spaces and . ' ’ - are allowed) is ignored: access is still granted, a stored name is kept, and nameIgnored is true. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/map-project-user.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -92,8 +96,9 @@ func NewOnboardingHandlers(access projectAccessGranter, invites inviteQueuer) (*
 // @Success 201 {object} services.ProjectUserMapping
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
+// @Failure 403 {object} access.ApiErrorResponse "API key invalid or out of scope, its allowed path does not name this route (a catch-all key), or the user is blocked (code USER_BLOCKED)"
 // @Failure 404 {object} shared.ApiBody "Project not found"
+// @Failure 409 {object} access.ApiErrorResponse "Another request added the user at the same moment; try again (code USER_ADDED_CONCURRENTLY)"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Router /integration/map-project-user [post]
 func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
@@ -101,9 +106,9 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 	if !bindBody(c, &req) {
 		return
 	}
-	result, err := h.access.Map(req.ProjectName, req.Email, req.Name)
+	result, err := h.access.Map(req.ProjectName, req.Email, req.Name, access.RoleEditor, callerName(c))
 	if err != nil {
-		shared.ApiOutputError(c, err)
+		outputError(c, h.logger, err)
 		return
 	}
 	shared.ApiOutputSuccess(c, result, http.StatusCreated)
@@ -111,7 +116,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 
 // PostSendInviteEmail queues a project invite email, unless one was queued recently.
 // @Summary Send a project invite email
-// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. The user must have access to the project and a users row from map-project-user; the email greets the name stored there, or says Hi there when it is empty. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
+// @Description Queues an email telling the user their project is ready, with its compliance scorecard: ticketing, version control and AI usage visibility. A user an administrator disabled or hid gets no email: the answer is 403 with the code USER_BLOCKED. The user must have access to the project and a users row from map-project-user; the email greets the name stored there, or says Hi there when it is empty. The email is sent in the background and recorded in the email history, with api-key:<key name> as its sender. Retrying is safe: when an invite to this email for this project was queued in the last 15 minutes, none is queued and that one is returned with 200 and duplicate true, whatever its status. A later call sends a new one. Calls made at the same moment can still both queue. Only a DevLake API key whose allowed path names this route can call it, so a catch-all key such as .* is refused: call /rest/integration/send-invite-email.
 // @Tags framework/integration
 // @Accept json
 // @Produce json
@@ -121,7 +126,7 @@ func (h *OnboardingHandlers) PostMapProjectUser(c *gin.Context) {
 // @Success 202 {object} services.InviteEmail "A new invite was queued"
 // @Failure 400 {object} shared.ApiBody "Missing or invalid projectName or email, or the email is outside MAIL_ALLOWED_RECIPIENT_DOMAINS"
 // @Failure 401 {object} shared.ApiBody "Not called with a DevLake API key"
-// @Failure 403 {object} shared.ApiBody "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key)"
+// @Failure 403 {object} access.ApiErrorResponse "API key invalid or out of scope, or its allowed path does not name this route (a catch-all key), or an administrator blocked the user (code USER_BLOCKED)"
 // @Failure 404 {object} shared.ApiBody "Project, project access or user not found"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Failure 503 {object} shared.ApiBody "Mail is disabled"
@@ -138,7 +143,8 @@ func (h *OnboardingHandlers) PostSendInviteEmail(c *gin.Context) {
 		if err.GetType() == errors.Conflict {
 			err = errors.Unavailable.New(shared.SafeErrorMessage(err))
 		}
-		shared.ApiOutputError(c, err)
+		// outputError keeps the access error code, so the caller can tell a blocked user from any other refusal.
+		outputError(c, h.logger, err)
 		return
 	}
 	status := http.StatusAccepted

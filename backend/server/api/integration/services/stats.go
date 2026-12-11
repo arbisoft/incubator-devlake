@@ -158,6 +158,12 @@ func (s *StatsService) sinceWindow(email string, p utils.Period) (StatsWindow, e
 }
 
 // normalizeEmail accepts a bare address only and lowercases it, because the stored emails are case-sensitive.
+// NormalizeEmail checks that email is one plain address, as every Integration Service route does, and returns it
+// trimmed and in lower case. Anything else is a BadInput error that says the email must be valid.
+func NormalizeEmail(email string) (string, errors.Error) {
+	return normalizeEmail(email)
+}
+
 func normalizeEmail(email string) (string, errors.Error) {
 	trimmed := strings.TrimSpace(email)
 	address, err := mail.ParseAddress(trimmed)

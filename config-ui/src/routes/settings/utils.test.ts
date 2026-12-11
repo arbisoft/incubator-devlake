@@ -25,6 +25,7 @@ import { STATUS_TONE } from '@/ui';
 
 import {
   ACCESS_ERROR_CODE,
+  ACCESS_ROLE,
   ACCESS_STATUS,
   GRAFANA_PROVIDER_KIND,
   OIDC_PROVIDER_SYNC_STATUS,
@@ -39,10 +40,14 @@ import {
   formFromOIDCProvider,
   getCreateDomainError,
   getCreateUserError,
+  getCreateLocalUserError,
   getLocalCredentialError,
   getOIDCProviderError,
   getOIDCProviderStatus,
   getUpdateAccessError,
+  hasInvalidEmail,
+  isAcceptableEmail,
+  isEmailRequired,
   isValidDomain,
   isValidEmail,
   isValidLocalLoginName,
@@ -50,6 +55,7 @@ import {
   normalizeOIDCProviderInput,
   canSelectGenericOIDCProvider,
   normalizeDomain,
+  toCreateLocalUserRequest,
   toStatusFilter,
 } from './utils';
 
@@ -105,6 +111,46 @@ describe('routes/settings/utils', () => {
     expect(isValidEmail('person@example.com ')).toBe(true);
     expect(isValidEmail('person @example.com')).toBe(false);
     expect(isValidEmail('person@example..com')).toBe(false);
+  });
+
+  it.each([
+    [ACCESS_ROLE.CUSTOMER_ADMIN, false],
+    [ACCESS_ROLE.EDITOR, true],
+    [ACCESS_ROLE.VIEWER, true],
+  ])('requires an email for the %s role: %s', (role, required) => {
+    expect(isEmailRequired(role)).toBe(required);
+  });
+
+  it.each([
+    { name: 'empty', email: '', admin: true, member: false, invalid: false },
+    { name: 'only spaces', email: '   ', admin: true, member: false, invalid: false },
+    { name: 'invalid', email: 'not-an-email', admin: false, member: false, invalid: true },
+    { name: 'valid', email: 'alice@example.com', admin: true, member: true, invalid: false },
+    { name: 'padded valid', email: ' alice@example.com ', admin: true, member: true, invalid: false },
+  ])('checks an email that is $name', ({ email, admin, member, invalid }) => {
+    expect(isAcceptableEmail(email, ACCESS_ROLE.CUSTOMER_ADMIN)).toBe(admin);
+    expect(isAcceptableEmail(email, ACCESS_ROLE.EDITOR)).toBe(member);
+    expect(isAcceptableEmail(email, ACCESS_ROLE.VIEWER)).toBe(member);
+    expect(hasInvalidEmail(email)).toBe(invalid);
+  });
+
+  it.each([
+    { name: 'no email', email: '' },
+    { name: 'only spaces', email: '   ' },
+  ])('leaves the email out of a new local user given $name', ({ email }) => {
+    const form = { loginName: ' root ', displayName: ' Root ', email, role: ACCESS_ROLE.CUSTOMER_ADMIN };
+
+    expect(toCreateLocalUserRequest(form)).toStrictEqual({
+      loginName: 'root',
+      displayName: 'Root',
+      role: ACCESS_ROLE.CUSTOMER_ADMIN,
+    });
+  });
+
+  it('sends the email of a new local user trimmed and in lower case', () => {
+    const form = { loginName: 'alice', displayName: '', email: ' Alice@Example.COM ', role: ACCESS_ROLE.EDITOR };
+
+    expect(toCreateLocalUserRequest(form).email).toBe('alice@example.com');
   });
 
   it('accepts only supported local usernames', () => {
@@ -182,6 +228,14 @@ describe('routes/settings/utils', () => {
 
     expect(getLocalCredentialError(duplicate)).toBe('This username already has a DevLake local password.');
     expect(getLocalCredentialError(invalid)).toBe('Enter a valid username, then try again.');
+  });
+
+  it('maps create-local-user errors with username and email copy', () => {
+    const duplicate = createAxiosError(HttpStatusCode.BadRequest, { code: ACCESS_ERROR_CODE.DUPLICATE_USER });
+    const invalid = createAxiosError(HttpStatusCode.BadRequest, { code: ACCESS_ERROR_CODE.INVALID_USER });
+
+    expect(getCreateLocalUserError(duplicate)).toBe('This username or email already has a DevLake entry.');
+    expect(getCreateLocalUserError(invalid)).toBe('Enter a valid username and email, then try again.');
   });
 
   it('maps create-domain error codes to safe UI copy', () => {

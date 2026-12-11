@@ -26,6 +26,9 @@ import { HEALTH_COPY } from './health-copy';
 
 export const OTEL_ATTENTION_CHANGED_EVENT = 'devlake:otel-attention-changed';
 export const OTEL_REFRESH_INTERVAL_MS = 30_000;
+/** The most projects an Editor's project picker lists: an Editor is mapped to a handful of projects. */
+export const OWN_PROJECTS_LIMIT = 100;
+
 export const OTEL_POLL = { interval: OTEL_REFRESH_INTERVAL_MS } as const;
 export const OTEL_VISIBILITY_THROTTLE_MS = 10_000;
 export const PROJECT_CHIP_LIMIT = 3;
@@ -212,6 +215,11 @@ export const COPY = {
     applyCooldown: 'The telemetry endpoint restarted recently. Retry Apply shortly.',
     applyInProgress: 'A telemetry endpoint restart is already in progress. Retry Apply shortly.',
     apply: 'Credential changes were saved, but the telemetry endpoint could not apply them. Retry Apply shortly.',
+    // only an administrator may apply, so everyone else is told who to ask
+    memberApplyCooldown: 'The telemetry endpoint restarted recently. Ask an administrator to apply it.',
+    memberApplyInProgress: 'A telemetry endpoint restart is already in progress. Ask an administrator to apply it.',
+    memberApply:
+      'Credential changes were saved, but the telemetry endpoint could not apply them. Ask an administrator to apply it.',
   },
 };
 
@@ -241,4 +249,9 @@ export const APPLY_ERROR_MAP: Record<string, string> = {
   ...LIFECYCLE_ERROR_MAP,
   [HttpStatusCode.TooManyRequests]: COPY.errors.applyCooldown,
   [HttpStatusCode.Conflict]: COPY.errors.applyInProgress,
+};
+
+export const MEMBER_APPLY_ERROR_MAP: Record<string, string> = {
+  [HttpStatusCode.TooManyRequests]: COPY.errors.memberApplyCooldown,
+  [HttpStatusCode.Conflict]: COPY.errors.memberApplyInProgress,
 };

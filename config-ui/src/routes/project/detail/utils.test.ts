@@ -32,6 +32,7 @@ import {
   getProjectDeleteError,
   getOtelPlacementState,
   getProjectTabs,
+  getWebhookAddBlocker,
   getWebhookIds,
   readSettingsForm,
   toProjectTab,
@@ -40,19 +41,27 @@ import {
 describe('getProjectTabs', () => {
   it('lists the four tabs in order with their URLs', () => {
     expect(getProjectTabs('a b')).toEqual([
-      { key: PROJECT_TAB.BLUEPRINT, label: COPY.tabs.blueprint, path: '/projects/a%20b/blueprint' },
-      { key: PROJECT_TAB.WEBHOOKS, label: COPY.tabs.webhooks, path: '/projects/a%20b/webhooks' },
+      { key: PROJECT_TAB.BLUEPRINT, label: COPY.tabs.blueprint, path: '/projects/a%20b/blueprint', visible: true },
+      { key: PROJECT_TAB.WEBHOOKS, label: COPY.tabs.webhooks, path: '/projects/a%20b/webhooks', visible: true },
       {
         key: PROJECT_TAB.CLAUDE_CODE_OTEL,
         label: COPY.tabs['claude-code-otel'],
         path: '/projects/a%20b/claude-code-otel',
+        visible: true,
       },
-      { key: PROJECT_TAB.SETTINGS, label: COPY.tabs.settings, path: '/projects/a%20b/settings' },
+      { key: PROJECT_TAB.SETTINGS, label: COPY.tabs.settings, path: '/projects/a%20b/settings', visible: true },
     ]);
   });
 
-  it('hides no tab', () => {
+  it('hides no tab from an administrator', () => {
     expect(getProjectTabs('a').every(({ visible }) => visible !== false)).toBe(true);
+    expect(getProjectTabs('a', true).every(({ visible }) => visible !== false)).toBe(true);
+  });
+
+  it('hides only the settings tab from everyone else', () => {
+    const hidden = getProjectTabs('a', false).filter(({ visible }) => visible === false);
+
+    expect(hidden.map(({ key }) => key)).toEqual([PROJECT_TAB.SETTINGS]);
   });
 });
 
@@ -233,5 +242,27 @@ describe('getProjectDeleteError', () => {
     expect(getProjectDeleteError({ response: { status: HttpStatusCode.Conflict, data: {} } })).toBe(
       COPY.settings.delete.unfinishedPipelines,
     );
+  });
+});
+
+describe('getWebhookAddBlocker', () => {
+  it('blocks every role while the project has no blueprint', () => {
+    expect(getWebhookAddBlocker({ hasBlueprint: false, webhookCount: 0, isAdmin: true })).toBe(
+      COPY.webhooks.noBlueprint,
+    );
+    expect(getWebhookAddBlocker({ hasBlueprint: false, webhookCount: 0, isAdmin: false })).toBe(
+      COPY.webhooks.noBlueprint,
+    );
+  });
+
+  it('lets an editor add a webhook only while the project has none', () => {
+    expect(getWebhookAddBlocker({ hasBlueprint: true, webhookCount: 0, isAdmin: false })).toBeUndefined();
+    expect(getWebhookAddBlocker({ hasBlueprint: true, webhookCount: 1, isAdmin: false })).toBe(
+      COPY.webhooks.limitReached,
+    );
+  });
+
+  it('never limits an administrator', () => {
+    expect(getWebhookAddBlocker({ hasBlueprint: true, webhookCount: 3, isAdmin: true })).toBeUndefined();
   });
 });

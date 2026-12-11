@@ -69,7 +69,7 @@ func RequirePasswordChange() gin.HandlerFunc { return defaultService.RequirePass
 func (s *Service) OIDCAuthentication() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg, _ := s.providerState()
-		if cfg == nil || !cfg.AuthEnabled {
+		if cfg == nil {
 			c.Next()
 			return
 		}
@@ -135,41 +135,42 @@ func (s *Service) OIDCAuthentication() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		if s.access != nil && s.access.Enabled() {
-			provider := cfg.Providers[claims.Provider]
-			if provider == nil {
-				s.logger.Info("native session denied: unknown provider=%s jti=%s", claims.Provider, claims.ID)
+		if s.access == nil {
+			// Without the access directory no session can be checked, so none is admitted, as for local sessions.
+			s.logger.Error(errors.Default.New("access directory unavailable"), "native session denied")
+			oidchelper.ClearSessionCookie(c, cfg)
+			c.Next()
+			return
+		}
+		provider := cfg.Providers[claims.Provider]
+		if provider == nil {
+			s.logger.Info("native session denied: unknown provider=%s jti=%s", claims.Provider, claims.ID)
+			oidchelper.ClearSessionCookie(c, cfg)
+			c.Next()
+			return
+		}
+		identity := access.Identity{
+			Issuer: provider.IssuerURL, Subject: claims.Subject, Email: claims.Email, DisplayName: claims.Name,
+		}
+		principal, accessErr := s.access.AuthorizeSession(identity)
+		if accessErr != nil {
+			if accessErr.GetType() == errors.Unauthorized || accessErr.GetType() == errors.Forbidden {
+				s.logger.Info("native session denied: provider=%s email=%s", claims.Provider, claims.Email)
 				oidchelper.ClearSessionCookie(c, cfg)
 				c.Next()
 				return
 			}
-			identity := access.Identity{
-				Issuer: provider.IssuerURL, Subject: claims.Subject, Email: claims.Email, DisplayName: claims.Name,
-			}
-			principal, accessErr := s.access.AuthorizeSession(identity)
-			if accessErr != nil {
-				if accessErr.GetType() == errors.Unauthorized || accessErr.GetType() == errors.Forbidden {
-					s.logger.Info("native session denied: provider=%s email=%s", claims.Provider, claims.Email)
-					oidchelper.ClearSessionCookie(c, cfg)
-					c.Next()
-					return
-				}
-				s.logger.Error(accessErr, "native session authorization failed provider=%s email=%s", claims.Provider, claims.Email)
-				s.abortSessionVerificationUnavailable(c, accessErr)
-				return
-			}
-			access.SetPrincipal(c, principal)
+			s.logger.Error(accessErr, "native session authorization failed provider=%s email=%s", claims.Provider, claims.Email)
+			s.abortSessionVerificationUnavailable(c, accessErr)
+			return
 		}
+		access.SetPrincipal(c, principal)
 		c.Set(common.USER, &common.User{
 			Name:  claims.Name,
 			Email: claims.Email,
 		})
 		c.Set(sessionClaimsContextKey, claims)
-		if provider := cfg.Providers[claims.Provider]; provider != nil {
-			access.SetIdentity(c, access.Identity{
-				Issuer: provider.IssuerURL, Subject: claims.Subject, Email: claims.Email, DisplayName: claims.Name,
-			})
-		}
+		access.SetIdentity(c, identity)
 		s.bumpLastSeen(claims.ID)
 		c.Next()
 	}
@@ -271,7 +272,7 @@ func (s *Service) CacheRevokedSessions(ids []string) {
 func (s *Service) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg, _ := s.providerState()
-		if cfg == nil || !cfg.AuthEnabled {
+		if cfg == nil {
 			c.Next()
 			return
 		}
@@ -328,7 +329,7 @@ func isPublicPath(path string) bool {
 func (s *Service) CSRFProtect() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cfg, _ := s.providerState()
-		if cfg == nil || !cfg.AuthEnabled {
+		if cfg == nil {
 			c.Next()
 			return
 		}

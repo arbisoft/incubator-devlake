@@ -23,7 +23,7 @@ import API from '@/api';
 import { PATHS } from '@/config';
 import { getRegisterPlugins } from '@/plugins';
 
-import { parseEnvPlugins } from './utils';
+import { parseEnvPlugins, shouldOnboard } from './utils';
 
 type Props = {
   request: Request;
@@ -36,20 +36,16 @@ export const layoutLoader = async ({ request }: Props) => {
     return redirect(PATHS.CHANGE_PASSWORD());
   }
 
-  const onboard = await API.store.get('onboard');
+  const [onboard, access] = await Promise.all([API.store.get('onboard'), API.access.current().catch(() => null)]);
 
-  if (!onboard) {
+  if (shouldOnboard(onboard, access)) {
     return redirect(PATHS.ONBOARD());
   }
 
   const envPlugins = parseEnvPlugins(import.meta.env.DEVLAKE_PLUGINS);
   const fePlugins = getRegisterPlugins().filter((plugin) => !envPlugins.length || envPlugins.includes(plugin));
 
-  const [bePlugins, res, access] = await Promise.all([
-    API.plugin.list(),
-    API.version(request.signal),
-    API.access.current().catch(() => null),
-  ]);
+  const [bePlugins, res] = await Promise.all([API.plugin.list(), API.version(request.signal)]);
 
   return {
     version: res.version,

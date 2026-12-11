@@ -107,7 +107,6 @@ type Service struct {
 }
 
 type accessAuthorizer interface {
-	Enabled() bool
 	Authorize(identity access.Identity) (*access.Principal, errors.Error)
 	AuthorizeSession(identity access.Identity) (*access.Principal, errors.Error)
 	BeginIdentityLink(userID uint64, providerKey string) (string, errors.Error)
@@ -123,7 +122,8 @@ var (
 )
 
 // Init builds the default Service from env config and starts the background
-// loops. Panics if AUTH_ENABLED=true but the config is incomplete.
+// loops. Panics when the config is incomplete: DevLake needs AUTH_ENABLED=true
+// and at least one sign-in method, OIDC or local passwords.
 func Init(basicRes corectx.BasicRes) {
 	initOnce.Do(func() {
 		s, err := NewService(stdctx.Background(), basicRes)
@@ -153,12 +153,8 @@ func NewService(ctx stdctx.Context, basicRes corectx.BasicRes) (*Service, error)
 	if cfg.AuthEnabled && cfg.OIDCEnabled && len(cfg.Providers) == 0 {
 		return nil, fmt.Errorf("OIDC_ENABLED=true but neither OIDC_PROVIDERS nor an activated database provider is configured")
 	}
-	if access.Default() != nil && access.Default().Enabled() {
-		if err := access.ValidateConfiguration(cfg.AuthEnabled, cfg.OIDCEnabled, localConfig.Enabled, basicRes.GetConfigReader().GetString("FORWARDED_USER_SECRET")); err != nil {
-			return nil, err
-		}
-	} else if localConfig.Enabled {
-		return nil, fmt.Errorf("AUTH_LOCAL_ENABLED=true requires AUTH_ACCESS_ENABLED=true")
+	if err := access.ValidateConfiguration(cfg.AuthEnabled, cfg.OIDCEnabled, localConfig.Enabled, basicRes.GetConfigReader().GetString("FORWARDED_USER_SECRET")); err != nil {
+		return nil, err
 	}
 	localRuntime, err := newLocalAuthRuntime(localConfig)
 	if err != nil {
@@ -174,18 +170,19 @@ func NewService(ctx stdctx.Context, basicRes corectx.BasicRes) (*Service, error)
 		db:           basicRes.GetDal(),
 		revoked:      newRevocationCache(),
 		lastSeen:     map[string]time.Time{},
-		access:       access.Default(),
 		local:        localRuntime,
+	}
+	if directory := access.Default(); directory != nil {
+		s.access = directory
 	}
 	for _, warning := range providerWarnings {
 		s.logger.Warn(warning, "auth: database OIDC provider omitted from runtime")
 	}
-	if cfg.AuthEnabled {
-		startRefresher(ctx, s.revoked, s.db, s.logger)
-		startSessionCleanup(ctx, s.db, s.logger)
-		access.SetSessionRevoker(s)
-		access.SetOIDCMethodChecker(s)
-	}
+	// access.ValidateConfiguration above refused AUTH_ENABLED=false, so sign-in is always on here
+	startRefresher(ctx, s.revoked, s.db, s.logger)
+	startSessionCleanup(ctx, s.db, s.logger)
+	access.SetSessionRevoker(s)
+	access.SetOIDCMethodChecker(s)
 	if localRuntime != nil {
 		access.SetLocalCredentialGenerator(s)
 		access.SetLocalMethodChecker(s)
@@ -198,8 +195,6 @@ func NewService(ctx stdctx.Context, basicRes corectx.BasicRes) (*Service, error)
 		for name, pc := range cfg.Providers {
 			s.logger.Info("OIDC provider %q enabled (issuer=%s, client=%s)", name, pc.IssuerURL, pc.ClientID)
 		}
-	} else if cfg.AuthEnabled && localRuntime == nil {
-		s.logger.Info("AUTH_ENABLED but OIDC_ENABLED=false: only API-key/proxy auth will work")
 	}
 	access.SetOIDCProviderRuntime(s)
 	return s, nil
@@ -323,7 +318,7 @@ func (s *Service) LinkIdentityInit(c *gin.Context) {
 	if !s.ensureOIDC(c) {
 		return
 	}
-	if s.access == nil || !s.access.Enabled() {
+	if s.access == nil {
 		shared.ApiOutputError(c, errors.HttpStatus(http.StatusNotFound).New("identity linking is not enabled"))
 		return
 	}
@@ -476,7 +471,7 @@ func (s *Service) Callback(c *gin.Context) {
 	}
 	identity := access.Identity{Issuer: cfg.Providers[state.Provider].IssuerURL, Subject: sub, Email: email, DisplayName: name}
 	if state.IdentityLinkStateID != "" {
-		if s.access == nil || !s.access.Enabled() {
+		if s.access == nil {
 			c.Redirect(http.StatusSeeOther, identityLinkReturnURL(state.ReturnURL, "failed"))
 			return
 		}
@@ -489,18 +484,17 @@ func (s *Service) Callback(c *gin.Context) {
 		c.Redirect(http.StatusSeeOther, identityLinkReturnURL(state.ReturnURL, "linked"))
 		return
 	}
-	if accessService := s.access; accessService != nil && accessService.Enabled() {
-		if _, accessErr := accessService.Authorize(identity); accessErr != nil {
-			if accessErr.GetType() == errors.Unauthorized || accessErr.GetType() == errors.Forbidden {
-				s.logger.Info("oidc login denied: provider=%s email=%s", state.Provider, email)
-			} else {
-				s.logger.Error(accessErr, "oidc login authorization failed: provider=%s email=%s", state.Provider, email)
-			}
-			c.Redirect(http.StatusSeeOther, "/login?error=access_denied")
-			return
+	if s.access == nil {
+		fail(c, http.StatusServiceUnavailable, "access directory unavailable", nil)
+		return
+	}
+	if _, accessErr := s.access.Authorize(identity); accessErr != nil {
+		if accessErr.GetType() == errors.Unauthorized || accessErr.GetType() == errors.Forbidden {
+			s.logger.Info("oidc login denied: provider=%s email=%s", state.Provider, email)
+		} else {
+			s.logger.Error(accessErr, "oidc login authorization failed: provider=%s email=%s", state.Provider, email)
 		}
-	} else if !cfg.IsUserAllowed(email) {
-		fail(c, http.StatusForbidden, "user is not allowed", nil)
+		c.Redirect(http.StatusSeeOther, "/login?error=access_denied")
 		return
 	}
 	issued, issueErr := s.issueBrowserSession(s.db, state.Provider, sub, email, name, false)
@@ -538,12 +532,8 @@ func Logout(c *gin.Context) { defaultService.Logout(c) }
 // @Router /auth/logout [post]
 func (s *Service) Logout(c *gin.Context) {
 	cfg, providers := s.providerState()
-	if cfg == nil || !cfg.AuthEnabled {
-		out := logoutResponse{OK: true}
-		if cfg != nil {
-			out.LogoutURL = cfg.AuthProxyLogoutURL
-		}
-		shared.ApiOutputSuccess(c, out, http.StatusOK)
+	if cfg == nil {
+		shared.ApiOutputSuccess(c, logoutResponse{OK: true}, http.StatusOK)
 		return
 	}
 

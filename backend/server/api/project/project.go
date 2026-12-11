@@ -41,6 +41,8 @@ type PaginatedProjects struct {
 // @Success 200  {object} models.ApiOutputProject
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /projects/{projectName} [get]
 func GetProject(c *gin.Context) {
 	projectName := c.Param("projectName")
@@ -61,6 +63,8 @@ func GetProject(c *gin.Context) {
 // @Success 200  {object} models.ApiOutputProject
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /projects/{projectName}/check [get]
 func GetProjectCheck(c *gin.Context) {
 	projectName := c.Param("projectName")
@@ -90,6 +94,7 @@ func GetProjectCheck(c *gin.Context) {
 // @Success 200  {object} PaginatedProjects
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
 // @Router /projects [get]
 func GetProjects(c *gin.Context) {
 	var query services.ProjectQuery
@@ -97,6 +102,9 @@ func GetProjects(c *gin.Context) {
 	if err != nil {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
+	}
+	if scope := shared.GetProjectScope(c); !scope.All {
+		query.Restricted, query.OnlyNames = true, scope.Names
 	}
 	projects, count, err := services.GetProjects(&query)
 	if err != nil {
@@ -122,6 +130,8 @@ func GetProjects(c *gin.Context) {
 // @Success 200  {object} models.ApiOutputProject
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /projects [post]
 func PostProject(c *gin.Context) {
 	projectInput := &models.ApiInputProject{}
@@ -152,6 +162,8 @@ func PostProject(c *gin.Context) {
 // @Success 200  {object} models.ApiOutputProject
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /projects/:projectName [patch]
 func PatchProject(c *gin.Context) {
 	projectName := c.Param("projectName")
@@ -179,6 +191,8 @@ func PatchProject(c *gin.Context) {
 // @Success 200
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /projects/:projectName [delete]
 func DeleteProject(c *gin.Context) {
 	projectName := c.Param("projectName")

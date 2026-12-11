@@ -19,7 +19,27 @@
 import { PROJECT_TAB } from '@/config/route-keys';
 import type { ProjectTab } from '@/config/types';
 
+export const ADD_USER_LOOKUP_DELAY_MS = 300;
+
 export const COPY = {
+  addUser: {
+    action: 'Add user',
+    title: 'Add a user to this project',
+    submit: 'Add user',
+    disabledReason: 'Enter a valid email address',
+    email: { label: 'Email', placeholder: 'name@company.com', invalid: 'Enter a valid email address.' },
+    name: { label: 'Full name', placeholder: 'Optional. It greets the person in the invite email.' },
+    lookupFailed: 'The role of this person could not be checked. You can still add them.',
+    blocked: 'This user cannot be added to the project. Contact your administrator.',
+    newPerson: 'This person has no DevLake access yet. They will join as a Viewer and get an invite email.',
+    existingRoleHidden:
+      'This person already has DevLake access. Adding them keeps their role, and gives them access to this project.',
+    existing: (role: string) =>
+      `This person is already ${role}. Adding them keeps that role, and gives them access to this project.`,
+    added: 'The user was added to the project.',
+    addedNoEmail: 'The user was added to the project, but the invite email could not be queued.',
+    failed: 'The user could not be added. Please try again.',
+  },
   breadcrumbProjects: 'Projects',
   loadFailed: 'The project could not be loaded.',
   notFound: (name: string) => `Project not found with project name: ${name}`,
@@ -38,6 +58,7 @@ export const COPY = {
     },
     selectExisting: 'Select Existing Webhooks',
     noBlueprint: 'This project has no blueprint to attach webhooks to.',
+    limitReached: 'A project can take a new webhook only while it has none. Ask an administrator to add another.',
     attached: 'Webhooks added to this project.',
     detached: 'Webhook removed from this project.',
     updateFailed: 'The project webhooks could not be updated. Try again.',

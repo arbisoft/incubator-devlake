@@ -30,8 +30,12 @@ import (
 )
 
 const (
+	// RoleCustomerAdmin sees and edits every project and manages access.
 	RoleCustomerAdmin = "customer_admin"
-	RoleMember        = "member"
+	// RoleEditor configures the projects mapped to the user. It cannot delete anything.
+	RoleEditor = "editor"
+	// RoleViewer reads the projects mapped to the user and changes nothing.
+	RoleViewer = "viewer"
 
 	StatusActive   = "active"
 	StatusDisabled = "disabled"
@@ -45,7 +49,10 @@ const (
 	invalidPageSizeMessage = "pageSize must be 10, 25, or 50"
 	invalidStatusMessage   = "status must be active or disabled"
 
-	ErrCodeDuplicateUser            = "DUPLICATE_USER"
+	ErrCodeDuplicateUser = "DUPLICATE_USER"
+	// ErrCodeUserAddedConcurrently means another request added the same person at the same moment. Retrying the
+	// whole call in a new transaction finds that person's row.
+	ErrCodeUserAddedConcurrently    = "USER_ADDED_CONCURRENTLY"
 	ErrCodeDuplicateDomain          = "DUPLICATE_DOMAIN"
 	ErrCodeInvalidUser              = "INVALID_USER"
 	ErrCodeInvalidDomain            = "INVALID_DOMAIN"
@@ -57,6 +64,9 @@ const (
 	ErrCodeIdentityLinked           = "OIDC_IDENTITY_LINKED"
 	ErrCodeLocalCredentialMissing   = "LOCAL_CREDENTIAL_MISSING"
 	ErrCodeLastLoginMethod          = "LAST_LOGIN_METHOD"
+	ErrCodeProjectForbidden         = "PROJECT_FORBIDDEN"
+	ErrCodeRoleForbidden            = "ROLE_FORBIDDEN"
+	ErrCodeUserBlocked              = "USER_BLOCKED"
 
 	OIDCProviderSourceKey                = "default"
 	OIDCProviderStatusPending            = "pending"
@@ -308,9 +318,11 @@ type Identity struct {
 	DisplayName string
 }
 
+// Principal is an admitted session user. Email is lowercase and matches user_project_mapping.user_login.
 type Principal struct {
 	UserID uint64
 	Role   string
+	Email  string
 }
 
 // PageQuery is the bounded, page-number query accepted by access-directory
@@ -380,6 +392,8 @@ type CreateLocalUserInput struct {
 	LoginName   string `json:"loginName"`
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
+	// Email gives an editor or a viewer their projects, which are matched by email. An admin may leave it out.
+	Email string `json:"email"`
 }
 
 type LocalCredentialInput struct {

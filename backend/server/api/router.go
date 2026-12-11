@@ -18,8 +18,10 @@ limitations under the License.
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/apache/incubator-devlake/core/context"
@@ -29,6 +31,7 @@ import (
 	"github.com/apache/incubator-devlake/server/api/adminonly"
 	"github.com/apache/incubator-devlake/server/api/apikeys"
 	"github.com/apache/incubator-devlake/server/api/auth"
+	"github.com/apache/incubator-devlake/server/api/projectguard"
 	"github.com/apache/incubator-devlake/server/api/store"
 
 	"github.com/apache/incubator-devlake/core/plugin"
@@ -53,45 +56,8 @@ import (
 )
 
 func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
-	r.GET("/pipelines", pipelines.Index)
-	r.POST("/pipelines", pipelines.Post)
-	r.GET("/pipelines/:pipelineId", pipelines.Get)
-	r.DELETE("/pipelines/:pipelineId", pipelines.Delete)
-	r.GET("/pipelines/:pipelineId/tasks", task.GetTaskByPipeline)
-	r.GET("/pipelines/:pipelineId/subtasks", task.GetSubtaskByPipeline)
-	r.POST("/pipelines/:pipelineId/rerun", pipelines.PostRerun)
-	r.GET("/pipelines/:pipelineId/logging.tar.gz", pipelines.DownloadLogs)
-
-	r.GET("/blueprints", blueprints.Index)
-	r.POST("/blueprints", blueprints.Post)
-	r.PATCH("/blueprints/:blueprintId", blueprints.Patch)
-	r.DELETE("/blueprints/:blueprintId", blueprints.Delete)
-	r.GET("/blueprints/:blueprintId", blueprints.Get)
-	r.POST("/blueprints/:blueprintId/trigger", blueprints.Trigger)
-	r.GET("/blueprints/:blueprintId/pipelines", blueprints.GetBlueprintPipelines)
-
-	r.POST("/tasks/:taskId/rerun", task.PostRerun)
-
-	r.POST("/push/:tableName", push.Post)
-	r.GET("/domainlayer/repos", domainlayer.ReposIndex)
-
-	// compliance scorecard api
-	r.GET("/compliance-scorecard", compliancescorecard.Get)
-
-	// plugin api
-	r.GET("/plugininfo", plugininfo.Get)
-	r.GET("/plugins", plugininfo.GetPluginMetas)
-
-	// project api
-	r.GET("/projects/:projectName", project.GetProject)
-	r.GET("/projects/:projectName/check", project.GetProjectCheck)
-	r.PATCH("/projects/:projectName", project.PatchProject)
-	r.DELETE("/projects/:projectName", project.DeleteProject)
-	r.POST("/projects", project.PostProject)
-	r.GET("/projects", project.GetProjects)
-	// on board api
-	r.GET("/store/:storeKey", store.GetStore)
-	r.PUT("/store/:storeKey", store.PutStore)
+	guard := newProjectGuard(basicRes)
+	registerCoreRoutes(r, guard)
 
 	// api keys api (admin-only)
 	admin := adminonly.Require()
@@ -111,7 +77,7 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	grafanausers.RegisterRoutes(r)
 
 	// Integration Service endpoints, reachable only through /rest/... with a DevLake API key.
-	registerIntegrationRoutes(r, basicRes, mailService, mailLinkBaseURL)
+	registerIntegrationRoutes(r, basicRes, guard, mailService, mailLinkBaseURL)
 
 	// user project mapping api
 	// admin-only: customer-admin sessions. API keys can't manage keys, or project access through these routes. The
@@ -126,15 +92,80 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	if err != nil {
 		panic(err)
 	}
+	notices := newChangeNotices(basicRes, resources, mailService)
 	// mount all api resources for all plugins
 	for pluginName, apiResources := range resources {
-		registerPluginEndpoints(r, basicRes, pluginName, apiResources)
+		registerPluginEndpoints(r, basicRes, guard, notices, pluginName, apiResources)
 	}
+}
+
+// newProjectGuard is the composition root of the project access checks.
+func newProjectGuard(basicRes context.BasicRes) *projectguard.Guard {
+	db := basicRes.GetDal()
+	projects := errors.Must1(access.NewProjectAccess(db))
+	owners := errors.Must1(projectguard.NewDBOwners(db))
+	return errors.Must1(projectguard.New(access.Default(), projects, owners))
 }
 
 // registerIntegrationRoutes is the composition root for the Integration Service endpoints. Project invites are
 // sent through mailService, with links that start with mailLinkBaseURL (none when it is empty).
-func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailService *mailsvc.Service, mailLinkBaseURL string) {
+// registerCoreRoutes registers the framework's own routes, each behind the project guard checks it needs.
+func registerCoreRoutes(r gin.IRoutes, guard *projectguard.Guard) {
+	scope, writers, adminOrKey := guard.Scope(), guard.Writers(), guard.Admins()
+	byProject := guard.Project(projectguard.ByName("projectName"))
+	byBlueprint := guard.Project(guard.ByBlueprint("blueprintId"))
+	byPipeline := guard.Project(guard.ByPipeline("pipelineId"))
+	byTask := guard.Project(guard.ByTask("taskId"))
+
+	// On write routes the role check runs first, so a Viewer is refused without a project lookup.
+	// Editors and Viewers reach only the projects mapped to them: every route that names a project, blueprint, pipeline
+	// or task is checked, and every list route returns only their own projects. Viewers change nothing. Admins and API
+	// keys pass these checks.
+	r.GET("/pipelines", scope, pipelines.Index)
+	// a pipeline's plan is free-form and can run any task on any connection, so only admins and API keys post one;
+	// Editors run their project through /blueprints/:blueprintId/trigger
+	r.POST("/pipelines", adminOrKey, pipelines.Post)
+	r.GET("/pipelines/:pipelineId", byPipeline, pipelines.Get)
+	r.DELETE("/pipelines/:pipelineId", writers, byPipeline, pipelines.Delete)
+	r.GET("/pipelines/:pipelineId/tasks", byPipeline, task.GetTaskByPipeline)
+	r.GET("/pipelines/:pipelineId/subtasks", byPipeline, task.GetSubtaskByPipeline)
+	r.POST("/pipelines/:pipelineId/rerun", writers, byPipeline, pipelines.PostRerun)
+	r.GET("/pipelines/:pipelineId/logging.tar.gz", byPipeline, pipelines.DownloadLogs)
+
+	r.GET("/blueprints", scope, blueprints.Index)
+	r.POST("/blueprints", writers, guard.Project(projectguard.ByBodyProject()), guard.BlueprintCreate(), blueprints.Post)
+	r.PATCH("/blueprints/:blueprintId", writers, byBlueprint, guard.BlueprintPatch("blueprintId"), blueprints.Patch)
+	r.DELETE("/blueprints/:blueprintId", adminOrKey, blueprints.Delete)
+	r.GET("/blueprints/:blueprintId", byBlueprint, blueprints.Get)
+	r.POST("/blueprints/:blueprintId/trigger", writers, byBlueprint, blueprints.Trigger)
+	r.GET("/blueprints/:blueprintId/pipelines", byBlueprint, blueprints.GetBlueprintPipelines)
+
+	r.POST("/tasks/:taskId/rerun", writers, byTask, task.PostRerun)
+
+	// not tied to a project: admins only
+	r.POST("/push/:tableName", adminOrKey, push.Post)
+	r.GET("/domainlayer/repos", scope, domainlayer.ReposIndex)
+
+	// compliance scorecard api
+	r.GET("/compliance-scorecard", scope, compliancescorecard.Get)
+
+	// plugin api
+	r.GET("/plugininfo", plugininfo.Get)
+	r.GET("/plugins", plugininfo.GetPluginMetas)
+
+	// project api: creating, renaming and deleting a project is for admins
+	r.GET("/projects/:projectName", byProject, project.GetProject)
+	r.GET("/projects/:projectName/check", byProject, project.GetProjectCheck)
+	r.PATCH("/projects/:projectName", adminOrKey, project.PatchProject)
+	r.DELETE("/projects/:projectName", adminOrKey, project.DeleteProject)
+	r.POST("/projects", adminOrKey, project.PostProject)
+	r.GET("/projects", scope, project.GetProjects)
+	// on board api: anyone reads it, only admins write it
+	r.GET("/store/:storeKey", store.GetStore)
+	r.PUT("/store/:storeKey", adminOrKey, store.PutStore)
+}
+
+func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, guard *projectguard.Guard, mailService *mailsvc.Service, mailLinkBaseURL string) {
 	db := basicRes.GetDal()
 	activity, err := statsrepositories.NewActivity(db)
 	if err != nil {
@@ -171,7 +202,7 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	access, err := statsservices.NewProjectAccess(onboarding)
+	projectAccess, err := statsservices.NewProjectAccess(onboarding)
 	if err != nil {
 		panic(err)
 	}
@@ -179,7 +210,11 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	onboardingHandlers, err := integration.NewOnboardingHandlers(access, invites)
+	onboardingHandlers, err := integration.NewOnboardingHandlers(projectAccess, invites, basicRes.GetLogger())
+	if err != nil {
+		panic(err)
+	}
+	projectUserHandlers, err := integration.NewProjectUserHandlers(projectAccess, invites, onboarding, basicRes.GetLogger())
 	if err != nil {
 		panic(err)
 	}
@@ -187,21 +222,209 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	scopedKeyOnly := integration.RequireScopedAPIKey()
 	r.POST("/integration/map-project-user", scopedKeyOnly, onboardingHandlers.PostMapProjectUser)
 	r.POST("/integration/send-invite-email", scopedKeyOnly, onboardingHandlers.PostSendInviteEmail)
+
+	// An Editor adds people to their own project, as Viewers. These are for signed-in users, not API keys.
+	byProject := guard.Project(projectguard.ByName(integration.ProjectNameParam))
+	r.POST("/projects/:projectName/users/role", integration.RequireSession(), guard.Writers(), byProject, projectUserHandlers.LookupUserRole)
+	r.POST("/projects/:projectName/users", integration.RequireSession(), guard.Writers(), byProject, projectUserHandlers.PostUser)
 }
 
-func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
+// pluginGate is the role and project check in front of every plugin route. projectguard.Guard satisfies it.
+type pluginGate interface {
+	// Writers admits admins and editors.
+	Writers() gin.HandlerFunc
+	// Admins admits admins and API keys.
+	Admins() gin.HandlerFunc
+	// ProjectByName admits callers who reach the project named by the URL parameter param.
+	ProjectByName(param string) gin.HandlerFunc
+	// ProjectsInBody admits callers who reach every project named in the list field of the JSON body.
+	ProjectsInBody(field string) gin.HandlerFunc
+	// Scope stores the projects the caller reaches, for routes whose answer is filtered by project.
+	Scope() gin.HandlerFunc
+	// ConnectionHost admits a change of a stored connection's endpoint or proxy only to callers who reach every
+	// project that uses the connection. param is the URL parameter of the connection id.
+	ConnectionHost(pluginName, param string, stored projectguard.StoredHost) gin.HandlerFunc
+	// Scopes admits a change of data scopes only to callers who reach every project that uses them.
+	Scopes(pluginName string, find projectguard.ScopeFinder) gin.HandlerFunc
+}
+
+var _ pluginGate = (*projectguard.Guard)(nil)
+
+// projectNameParam is the URL parameter by which plugin routes name a project.
+const projectNameParam = "projectName"
+
+// connectionIDParam is the URL parameter by which plugin routes name a connection, and connectionTestResource is the
+// resource path that tests a stored connection.
+const (
+	connectionIDParam      = "connectionId"
+	connectionTestResource = "connections/:connectionId/test"
+)
+
+// adminOnlyPluginRoutes are plugin routes, as "METHOD path", that change or list data across every project. The role
+// gate alone would let Editors call them. The org CSV exports list the whole user directory, whatever project a person
+// belongs to.
+var adminOnlyPluginRoutes = map[string]bool{
+	"PUT /plugins/org/users.csv":                                  true,
+	"PUT /plugins/org/teams.csv":                                  true,
+	"PUT /plugins/org/user_account_mapping.csv":                   true,
+	"GET /plugins/org/users.csv":                                  true,
+	"GET /plugins/org/teams.csv":                                  true,
+	"GET /plugins/org/user_account_mapping.csv":                   true,
+	"PUT /plugins/org/project_mapping.csv":                        true,
+	"GET /plugins/org/project_mapping.csv":                        true,
+	"GET /plugins/claude_otel/projects":                           true,
+	"PUT /plugins/claude_otel/connections/:connectionId/projects": true,
+	// revoking stops a connection's data for every project it is placed in, and hide removes the revoked connection
+	"POST /plugins/claude_otel/connections/:connectionId/revoke": true,
+	"POST /plugins/claude_otel/connections/:connectionId/hide":   true,
+	// each of these changes a connection for every project it is placed in, or reprocesses data across projects, and
+	// none of them checks the caller's projects
+	"POST /plugins/claude_otel/connections/:connectionId/rotate":            true,
+	"POST /plugins/claude_otel/connections/:connectionId/finalize-rotation": true,
+	"POST /plugins/claude_otel/connections/:connectionId/apply":             true,
+	"PATCH /plugins/claude_otel/connections/:connectionId/organization":     true,
+	"POST /plugins/claude_otel/replays":                                     true,
+	"POST /plugins/claude_otel/replays/:replayId/cancel":                    true,
+	"GET /plugins/claude_otel/replays":                                      true,
+	// CI pushes with the webhook's API key, which Admins still admits, and the UI never pushes with a session. An Editor
+	// pushes for their own project through projects/:projectName/deployments, which checks the project.
+	"POST /plugins/webhook/connections/:connectionId/deployments":                     true,
+	"POST /plugins/webhook/connections/:connectionId/pull_requests":                   true,
+	"POST /plugins/webhook/connections/:connectionId/issues":                          true,
+	"POST /plugins/webhook/connections/:connectionId/issue/:issueKey/close":           true,
+	"POST /plugins/webhook/:connectionId/deployments":                                 true,
+	"POST /plugins/webhook/:connectionId/pull_requests":                               true,
+	"POST /plugins/webhook/:connectionId/issues":                                      true,
+	"POST /plugins/webhook/:connectionId/issue/:issueKey/close":                       true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/deployments":           true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/pull_requests":         true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/issues":                true,
+	"POST /plugins/webhook/connections/by-name/:connectionName/issue/:issueKey/close": true,
+	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
+	// whatever project they belong to
+	"POST /plugins/customize/:table/fields":                        true,
+	"POST /plugins/customize/csvfiles/issues.csv":                  true,
+	"POST /plugins/customize/csvfiles/issue_commits.csv":           true,
+	"POST /plugins/customize/csvfiles/issue_repo_commits.csv":      true,
+	"POST /plugins/customize/csvfiles/issue_changelogs.csv":        true,
+	"POST /plugins/customize/csvfiles/issue_worklogs.csv":          true,
+	"POST /plugins/customize/csvfiles/sprints.csv":                 true,
+	"POST /plugins/customize/csvfiles/qa_apis.csv":                 true,
+	"POST /plugins/customize/csvfiles/qa_test_cases.csv":           true,
+	"POST /plugins/customize/csvfiles/qa_test_case_executions.csv": true,
+}
+
+// credentialReadPluginResources are the GET resources that call the source system with a connection's stored
+// credential, so any caller of them reads whatever that credential reaches. Viewers must not call them. The proxy
+// routes have a wildcard tail and are matched by usesStoredCredential.
+var credentialReadPluginResources = map[string]bool{
+	"connections/:connectionId/remote-scopes":        true,
+	"connections/:connectionId/search-remote-scopes": true,
+	"connections/:connectionId/dev-panel-commits":    true,
+	"connections/:connectionId/application-types":    true,
+}
+
+// credentialProxyPrefix starts the resource paths that forward a request to the source system.
+const credentialProxyPrefix = "connections/:connectionId/proxy/"
+
+// usesStoredCredential reports whether a plugin resource calls the source system with a connection's stored credential.
+func usesStoredCredential(resourcePath string) bool {
+	return credentialReadPluginResources[resourcePath] || strings.HasPrefix(resourcePath, credentialProxyPrefix)
+}
+
+// projectListBodyPluginRoutes are plugin routes, as "METHOD path", whose JSON body names projects in a list field.
+var projectListBodyPluginRoutes = map[string]string{
+	"POST /plugins/claude_otel/connections": "projectNames",
+}
+
+func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate pluginGate, notices *changeNotices, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
 	for resourcePath, resourceHandlers := range apiResources {
 		for method, h := range resourceHandlers {
-			r.Handle(
-				method,
-				fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath),
-				handlePluginCall(basicRes, pluginName, h),
-			)
+			fullPath := fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath)
+			filter := projectFilterFor(method, fullPath, resourcePath)
+			checks := pluginChecks(gate, pluginName, apiResources, method, fullPath, resourcePath)
+			if filter != nil {
+				checks = append(checks, gate.Scope())
+			}
+			r.Handle(method, fullPath, append(checks,
+				handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h, filter))...)
 		}
 	}
 }
 
-func handlePluginCall(basicRes context.BasicRes, pluginName string, handler plugin.ApiResourceHandler) func(c *gin.Context) {
+// pluginChecks returns the middleware in front of one plugin route: the role check first, then the project checks.
+func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler, method, fullPath, resourcePath string) []gin.HandlerFunc {
+	// The OTLP ingest paths are public: the collector signs in with its own credential, not a session.
+	if auth.IsClaudeOtelIngestPath(fullPath) {
+		return nil
+	}
+	var checks []gin.HandlerFunc
+	route := method + " " + fullPath
+	switch {
+	case adminOnlyPluginRoutes[route], method == http.MethodDelete:
+		checks = append(checks, gate.Admins())
+	case method == http.MethodPost, method == http.MethodPut, method == http.MethodPatch:
+		checks = append(checks, gate.Writers())
+	case method == http.MethodGet && usesStoredCredential(resourcePath):
+		checks = append(checks, gate.Writers())
+	}
+	if strings.Contains(resourcePath, ":"+projectNameParam) {
+		checks = append(checks, gate.ProjectByName(projectNameParam))
+	}
+	if field, ok := projectListBodyPluginRoutes[route]; ok {
+		checks = append(checks, gate.ProjectsInBody(field))
+	}
+	if find := scopeFinderFor(pluginName, method, resourcePath, apiResources); find != nil {
+		checks = append(checks, gate.Scopes(pluginName, find))
+	}
+	// editing or testing a stored connection keeps its token, so a new host would receive it. Putting scopes is checked
+	// too: a plugin may merge the body over the connection to look the scopes up.
+	if (method == http.MethodPatch && resourcePath == connectionResource) ||
+		(method == http.MethodPost && resourcePath == connectionTestResource) ||
+		(method == http.MethodPut && resourcePath == scopesResource) {
+		checks = append(checks, gate.ConnectionHost(pluginName, connectionIDParam, storedHostFrom(pluginName, apiResources)))
+	}
+	return checks
+}
+
+// storedHostFrom reads the endpoint and proxy of a stored connection through the plugin's own GET route for it. A
+// plugin without that route, or a connection that does not exist, is not found. Nothing else of the connection, the
+// token above all, is read.
+func storedHostFrom(pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) projectguard.StoredHost {
+	handler := apiResources[connectionResource][http.MethodGet]
+	return func(connectionID uint64) (projectguard.Host, bool, errors.Error) {
+		if handler == nil {
+			return projectguard.Host{}, false, nil
+		}
+		output, err := handler(&plugin.ApiResourceInput{Params: map[string]string{
+			"plugin":          pluginName,
+			connectionIDParam: strconv.FormatUint(connectionID, 10),
+		}})
+		if err != nil {
+			if err.GetType() == errors.NotFound {
+				return projectguard.Host{}, false, nil
+			}
+			return projectguard.Host{}, false, err
+		}
+		if output == nil || output.Body == nil {
+			return projectguard.Host{}, false, nil
+		}
+		raw, marshalErr := json.Marshal(output.Body)
+		if marshalErr != nil {
+			return projectguard.Host{}, false, errors.Default.Wrap(marshalErr, "read the stored connection")
+		}
+		var stored struct {
+			Endpoint string `json:"endpoint"`
+			Proxy    string `json:"proxy"`
+		}
+		if unmarshalErr := json.Unmarshal(raw, &stored); unmarshalErr != nil {
+			return projectguard.Host{}, false, errors.Default.Wrap(unmarshalErr, "read the stored connection")
+		}
+		return projectguard.Host{Endpoint: stored.Endpoint, Proxy: stored.Proxy}, true, nil
+	}
+}
+
+func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter) func(c *gin.Context) {
 	return func(c *gin.Context) {
 		var err errors.Error
 		input := &plugin.ApiResourceInput{}
@@ -219,15 +442,14 @@ func handlePluginCall(basicRes context.BasicRes, pluginName string, handler plug
 		} else {
 			input.User = user
 		}
-		// When access management is disabled, IsCustomerAdmin stays false for every
-		// request, so every plugin endpoint gated on it is permanently forbidden rather
-		// than left unrestricted. This is deliberate: there is no role source of truth
-		// to consult otherwise, and failing closed on a data-access boundary is correct
-		// even though it makes such an endpoint unreachable.
-		if accessService := access.Default(); accessService != nil && accessService.Enabled() {
-			principal, principalErr := accessService.CurrentPrincipal(c)
-			input.IsCustomerAdmin = principalErr == nil && principal.Role == access.RoleCustomerAdmin
+		// An API key has no principal, so IsCustomerAdmin stays false for it and every plugin endpoint gated on it
+		// stays forbidden. This is deliberate: failing closed on a data-access boundary is correct, even though it
+		// makes such an endpoint unreachable by key.
+		principal, principalErr := access.Default().CurrentPrincipal(c)
+		if principalErr != nil {
+			principal = nil
 		}
+		input.IsCustomerAdmin = principal.IsAdmin()
 		if c.Request.Body != nil {
 			contentType := c.Request.Header.Get("Content-Type")
 			if strings.HasPrefix(contentType, "multipart/form-data;") || strings.HasPrefix(contentType, "application/x-protobuf") {
@@ -241,6 +463,20 @@ func handlePluginCall(basicRes context.BasicRes, pluginName string, handler plug
 			}
 		}
 		output, err := handler(input)
+		if err == nil && principal != nil {
+			notices.after(principal, pluginName, resourcePath, method, input, output)
+		}
+		// a caller who does not reach every project sees only their own in the answer
+		if err == nil && filter != nil && !asksSyncState(c, resourcePath) && output != nil && output.Body != nil {
+			if scope := shared.GetProjectScope(c); !scope.All {
+				filtered, filterErr := applyProjectFilter(output.Body, filter, scope.Allows)
+				if filterErr != nil {
+					shared.ApiOutputError(c, errors.Default.Wrap(filterErr, "error filtering the answer by project"))
+					return
+				}
+				output.Body = filtered
+			}
+		}
 		if err != nil {
 			err = shared.NormalizeError(err)
 			if output != nil && output.Body != nil {

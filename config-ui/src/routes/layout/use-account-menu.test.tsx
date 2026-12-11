@@ -24,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Load the routes barrel first so the config/routes import cycle resolves as it does in the app.
 import '@/routes';
 
-import { ACCESS_ROLE } from '@/api/access';
+import { ACCESS_ROLE, type AccessCurrent } from '@/api/access';
 import { THEME_MODE } from '@/theme/constants';
 
 import { ACCOUNT_MENU_KEY, COPY, FAILURE_COOLDOWN_MS, LINK_IDENTITY } from './constants';
@@ -53,14 +53,14 @@ vi.mock('antd', async (importOriginal) => ({
 }));
 
 const USER: LayoutUser = { authenticated: true, name: 'Ada', email: 'ada@example.com', authenticationMethod: 'oidc' };
-const ACCESS = { enabled: true, role: ACCESS_ROLE.MEMBER };
+const ACCESS = { role: ACCESS_ROLE.EDITOR };
 const StrictBrowserRouter = ({ children }: { children: ReactNode }) => (
   <StrictMode>
     <BrowserRouter>{children}</BrowserRouter>
   </StrictMode>
 );
 
-const setup = (props: { user?: LayoutUser | null; access?: { enabled: boolean } | null } = {}) =>
+const setup = (props: { user?: LayoutUser | null; access?: AccessCurrent | null } = {}) =>
   renderHook(() =>
     useAccountMenu({
       version: 'v1',
@@ -90,12 +90,12 @@ describe('useAccountMenu', () => {
     expect(providers.calls).toBe(1);
   });
 
-  it('does not load when the menu closes, nobody is signed in or access control is off', () => {
+  it('does not load when the menu closes, nobody is signed in or the access lookup failed', () => {
     const { result } = setup();
     act(() => result.current.loadLinkableProviders(false));
     const anonymous = setup({ user: null });
     act(() => anonymous.result.current.loadLinkableProviders(true));
-    const noAccess = setup({ access: { enabled: false } });
+    const noAccess = setup({ access: null });
     act(() => noAccess.result.current.loadLinkableProviders(true));
     expect(providers.calls).toBe(0);
   });

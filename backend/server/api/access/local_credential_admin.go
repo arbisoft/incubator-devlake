@@ -32,6 +32,10 @@ func (s *Service) CreateLocalUser(actor string, input CreateLocalUserInput) (*Lo
 	if !validRole(input.Role) {
 		return nil, errors.BadInput.New("provide a valid role", errors.WithData(ErrCodeInvalidUser))
 	}
+	email, err := localUserEmail(input.Role, input.Email)
+	if err != nil {
+		return nil, err
+	}
 	material, err := s.prepareLocalCredential(input.LoginName)
 	if err != nil {
 		return nil, err
@@ -51,6 +55,14 @@ func (s *Service) CreateLocalUser(actor string, input CreateLocalUserInput) (*Lo
 	} else if !tx.IsErrorNotFound(err) {
 		return nil, errors.Default.Wrap(err, "error looking up local username")
 	}
+	if email != "" {
+		// a hidden row counts too: an invitation row for this email would otherwise stand next to the new user
+		if err := tx.First(&AccessUser{}, dal.Where("email = ?", email)); err == nil {
+			return nil, errors.BadInput.New("a user with this email already exists", errors.WithData(ErrCodeDuplicateUser))
+		} else if !tx.IsErrorNotFound(err) {
+			return nil, errors.Default.Wrap(err, "error looking up the email")
+		}
+	}
 	displayName := strings.TrimSpace(input.DisplayName)
 	if displayName == "" {
 		displayName = material.LoginName
@@ -58,6 +70,7 @@ func (s *Service) CreateLocalUser(actor string, input CreateLocalUserInput) (*Lo
 	user := &AccessUser{
 		Issuer:      localAccessIdentityIssuer,
 		Subject:     localUserSubject(material.LoginName),
+		Email:       email,
 		DisplayName: displayName,
 		Role:        input.Role,
 		Status:      StatusActive,

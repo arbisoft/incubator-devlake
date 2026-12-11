@@ -45,6 +45,8 @@ import (
 // @Success 200  {object} gin.H "{"rowsAffected": rowsAffected}"
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /push/{tableName} [post]
 func Post(c *gin.Context) {
 	var err error

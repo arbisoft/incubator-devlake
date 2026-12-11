@@ -57,6 +57,8 @@ type getTaskResponse struct {
 // @Success 200  {object} getTaskResponse
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /pipelines/{pipelineId}/tasks [get]
 func GetTaskByPipeline(c *gin.Context) {
 	pipelineId, err := strconv.ParseUint(c.Param("pipelineId"), 10, 64)
@@ -80,6 +82,8 @@ func GetTaskByPipeline(c *gin.Context) {
 // @Success 200  {object} models.SubTasksOuput
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /pipelines/{pipelineId}/subtasks [get]
 func GetSubtaskByPipeline(c *gin.Context) {
 	pipelineId, err := strconv.ParseUint(c.Param("pipelineId"), 10, 64)
@@ -103,6 +107,8 @@ func GetSubtaskByPipeline(c *gin.Context) {
 // @Success 200  {object} models.Task
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), or a Viewer (code ROLE_FORBIDDEN)"
 // @Router /tasks/{taskId}/rerun [post]
 func PostRerun(c *gin.Context) {
 	taskId := c.Param("taskId")

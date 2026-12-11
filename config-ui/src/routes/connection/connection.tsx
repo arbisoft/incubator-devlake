@@ -23,7 +23,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { PATHS } from '@/config';
 import { selectConnection, useHealthChecks } from '@/features/connections';
-import { useAppSelector } from '@/hooks';
+import { useAccessPermissions, useAppSelector } from '@/hooks';
 import { ConnectionStatus, getPluginConfig } from '@/plugins';
 import { ConfirmModal, ListPage, ListToolbar, PageHeader, buildListEmpty } from '@/ui';
 
@@ -39,6 +39,7 @@ export const Connection = () => {
   const { plugin, id } = useParams() as { plugin: string; id: string };
   const connectionId = +id;
   const navigate = useNavigate();
+  const { canWrite, canDelete } = useAccessPermissions();
   const { check } = useHealthChecks();
 
   const connection = useAppSelector((state) => selectConnection(state, `${plugin}-${connectionId}`));
@@ -105,11 +106,12 @@ export const Connection = () => {
   const canAssociate = plugin !== SCOPE_CONFIG_UNSUPPORTED_PLUGIN && supportsScopeConfig;
   const noSelection = selected.length === 0;
 
-  const addButton = (
+  // Viewers only read. Editors add and change scopes, and only administrators delete.
+  const addButton = canWrite ? (
     <Button type="primary" icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>
       {DETAIL_COPY.addScope}
     </Button>
-  );
+  ) : undefined;
 
   const empty = buildListEmpty({
     failed,
@@ -131,9 +133,15 @@ export const Connection = () => {
         ]}
         status={<ConnectionStatus connection={connection} />}
         actions={
-          <Button danger icon={<DeleteOutlined />} onClick={() => flow.request({ kind: DELETE_KIND.CONNECTION, name })}>
-            {DETAIL_COPY.deleteConnection}
-          </Button>
+          canDelete && (
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => flow.request({ kind: DELETE_KIND.CONNECTION, name })}
+            >
+              {DETAIL_COPY.deleteConnection}
+            </Button>
+          )
         }
       />
       <ListToolbar
@@ -141,19 +149,21 @@ export const Connection = () => {
         searchPlaceholder={DETAIL_COPY.searchPlaceholder}
         end={
           <>
-            {canAssociate && (
+            {canWrite && canAssociate && (
               <Button icon={<LinkOutlined />} disabled={noSelection} onClick={() => setAssociateOpen(true)}>
                 {DETAIL_COPY.associate}
               </Button>
             )}
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              disabled={noSelection}
-              onClick={() => flow.request({ kind: DELETE_KIND.SCOPES_BULK, scopes: selected })}
-            >
-              {DETAIL_COPY.deleteScopes}
-            </Button>
+            {canDelete && (
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                disabled={noSelection}
+                onClick={() => flow.request({ kind: DELETE_KIND.SCOPES_BULK, scopes: selected })}
+              >
+                {DETAIL_COPY.deleteScopes}
+              </Button>
+            )}
             {addButton}
           </>
         }
@@ -168,8 +178,8 @@ export const Connection = () => {
         empty={empty}
         selection={selection}
         onScopeConfigChange={refresh}
-        onClear={(scope) => flow.request({ kind: DELETE_KIND.SCOPE_CLEAR, scope })}
-        onDelete={(scope) => flow.request({ kind: DELETE_KIND.SCOPE_DELETE, scope })}
+        onClear={canDelete ? (scope) => flow.request({ kind: DELETE_KIND.SCOPE_CLEAR, scope }) : undefined}
+        onDelete={canDelete ? (scope) => flow.request({ kind: DELETE_KIND.SCOPE_DELETE, scope }) : undefined}
       />
       <ConfirmModal {...flow.confirmProps} />
       <ConflictModal open={flow.conflictOpen} conflict={flow.conflict} onClose={flow.closeConflict} />

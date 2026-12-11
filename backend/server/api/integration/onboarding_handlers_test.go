@@ -29,6 +29,8 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/impls/logruslog"
+	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	"github.com/apache/incubator-devlake/server/api/integration/services"
 	"github.com/apache/incubator-devlake/server/api/shared"
 )
@@ -40,16 +42,18 @@ const (
 
 // fakeAccess records what Map got and returns err or a canned result.
 type fakeAccess struct {
-	args []string
-	err  errors.Error
+	args    []string
+	options int
+	err     errors.Error
 }
 
-func (f *fakeAccess) Map(projectName, email, name string) (*services.ProjectUserMapping, errors.Error) {
-	f.args = []string{projectName, email, name}
+func (f *fakeAccess) Map(projectName, email, name, role, actor string, opts ...repositories.MapOption) (*services.ProjectUserMapping, errors.Error) {
+	f.args = []string{projectName, email, name, role, actor}
+	f.options = len(opts)
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &services.ProjectUserMapping{ProjectName: projectName, Email: email, UserCreated: true, AccessCreated: true}, nil
+	return &services.ProjectUserMapping{ProjectName: projectName, Email: email, UserCreated: true, AccessCreated: true, Role: role}, nil
 }
 
 // fakeInvites records what Send got and returns err or a queued email.
@@ -75,7 +79,7 @@ var scopedKey = shared.RestAPIKey{Name: "integration-service", AllowedPath: "^/i
 func newOnboardingRouter(t *testing.T, access projectAccessGranter, invites inviteQueuer, caller *common.User, key ...shared.RestAPIKey) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	h, err := NewOnboardingHandlers(access, invites)
+	h, err := NewOnboardingHandlers(access, invites, logruslog.Global)
 	if err != nil {
 		t.Fatalf("NewOnboardingHandlers() error = %v", err)
 	}
@@ -107,11 +111,14 @@ func post(r *gin.Engine, path, body string) *httptest.ResponseRecorder {
 var apiKeyCaller = &common.User{Name: "Integration Bot", Email: "bot@arbisoft.com"}
 
 func TestNewOnboardingHandlersRejectsNil(t *testing.T) {
-	if _, err := NewOnboardingHandlers(nil, &fakeInvites{}); err == nil {
+	if _, err := NewOnboardingHandlers(nil, &fakeInvites{}, logruslog.Global); err == nil {
 		t.Error("NewOnboardingHandlers(nil access) error = nil, want an error")
 	}
-	if _, err := NewOnboardingHandlers(&fakeAccess{}, nil); err == nil {
+	if _, err := NewOnboardingHandlers(&fakeAccess{}, nil, logruslog.Global); err == nil {
 		t.Error("NewOnboardingHandlers(nil invites) error = nil, want an error")
+	}
+	if _, err := NewOnboardingHandlers(&fakeAccess{}, &fakeInvites{}, nil); err == nil {
+		t.Error("NewOnboardingHandlers(nil logger) error = nil, want an error")
 	}
 }
 
@@ -188,12 +195,47 @@ func TestPostMapProjectUser(t *testing.T) {
 	if resp.Code != http.StatusCreated {
 		t.Fatalf("status = %d %s, want 201", resp.Code, resp.Body.String())
 	}
-	if want := []string{"Payments", "lead@arbisoft.com", "Ali Khan"}; !reflect.DeepEqual(access.args, want) {
-		t.Errorf("Map got %q, want %q", access.args, want)
+	if want := []string{"Payments", "lead@arbisoft.com", "Ali Khan", "editor", "api-key:integration-service"}; !reflect.DeepEqual(access.args, want) {
+		t.Errorf("Map got %q, want %q: the API maps a new user as an editor", access.args, want)
 	}
 	var body services.ProjectUserMapping
-	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || !body.UserCreated || !body.AccessCreated || body.ProjectName != "Payments" {
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || !body.UserCreated || !body.AccessCreated || body.ProjectName != "Payments" || body.Role != "editor" {
 		t.Errorf("body = %s (%v), want the mapping result", resp.Body.String(), err)
+	}
+}
+
+func TestPostMapProjectUserRefusesABlockedUserWithItsCode(t *testing.T) {
+	blocked := errors.Forbidden.New("This user cannot be added to the project. Contact your administrator.", errors.WithData("USER_BLOCKED"))
+
+	resp := post(newOnboardingRouter(t, &fakeAccess{err: blocked}, &fakeInvites{}, apiKeyCaller), mapPath,
+		`{"projectName":"Payments","email":"lead@arbisoft.com"}`)
+
+	var body struct {
+		Message string `json:"message"`
+		Code    string `json:"code"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not JSON: %v", resp.Body.String(), err)
+	}
+	if resp.Code != http.StatusForbidden || body.Code != "USER_BLOCKED" || body.Message != "This user cannot be added to the project. Contact your administrator." {
+		t.Errorf("got %d %+v, want 403 with the code USER_BLOCKED and the contact-your-administrator message", resp.Code, body)
+	}
+}
+
+func TestPostSendInviteEmailRefusesABlockedUserWithItsCode(t *testing.T) {
+	blocked := errors.Forbidden.New("This user cannot be added to the project. Contact your administrator.", errors.WithData("USER_BLOCKED"))
+
+	resp := post(newOnboardingRouter(t, &fakeAccess{}, &fakeInvites{err: blocked}, apiKeyCaller), invitePath,
+		`{"projectName":"Payments","email":"lead@arbisoft.com"}`)
+
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not JSON: %v", resp.Body.String(), err)
+	}
+	if resp.Code != http.StatusForbidden || body.Code != "USER_BLOCKED" {
+		t.Errorf("got %d %+v, want 403 with the code USER_BLOCKED", resp.Code, body)
 	}
 }
 

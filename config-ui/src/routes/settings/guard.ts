@@ -18,9 +18,10 @@
 
 import { ACCESS_ROLE, type AccessCurrent } from '../../api/access';
 
-// The backend enforces the same rule on the admin-only endpoints.
-export const canManageAdminFeatures = (access: AccessCurrent | null) =>
-  access !== null && (access.enabled !== true || access.role === ACCESS_ROLE.CUSTOMER_ADMIN);
+const isCustomerAdmin = (access: AccessCurrent | null) => access?.role === ACCESS_ROLE.CUSTOMER_ADMIN;
 
-export const canManageAccess = (access: AccessCurrent | null) =>
-  access?.enabled === true && access.role === ACCESS_ROLE.CUSTOMER_ADMIN;
+// The backend enforces the same rule on the admin-only endpoints.
+export const canManageAccess = (access: AccessCurrent | null) => isCustomerAdmin(access);
+
+// Access management and the other admin features are open to the same people today, but they are separate gates.
+export const canManageAdminFeatures = (access: AccessCurrent | null) => isCustomerAdmin(access);

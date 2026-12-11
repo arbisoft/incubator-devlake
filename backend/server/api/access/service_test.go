@@ -136,8 +136,15 @@ func TestEmailDomain(t *testing.T) {
 }
 
 func TestAccessConstants(t *testing.T) {
-	if !validRole(RoleCustomerAdmin) || !validRole(RoleMember) || validRole("admin") {
-		t.Fatal("role validation does not match the supported access roles")
+	for _, role := range []string{RoleCustomerAdmin, RoleEditor, RoleViewer} {
+		if !validRole(role) {
+			t.Fatalf("validRole(%q) = false, want true", role)
+		}
+	}
+	for _, role := range []string{"admin", "member", ""} {
+		if validRole(role) {
+			t.Fatalf("validRole(%q) = true, want false: member was renamed to editor", role)
+		}
 	}
 	if !validStatus(StatusActive) || !validStatus(StatusDisabled) || validStatus("pending") {
 		t.Fatal("status validation does not match the supported access statuses")

@@ -57,6 +57,8 @@ func GetStore(c *gin.Context) {
 // @Success 200  {object} interface{}
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /store/{storeKey} [PUT]
 func PutStore(c *gin.Context) {
 	storeKey := c.Param("storeKey")

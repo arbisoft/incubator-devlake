@@ -42,7 +42,7 @@ func TestAuthorizeExistingUserPreservesParentDirectoryEmail(t *testing.T) {
 	parentUser := &AccessUser{
 		Email:       "alice@company.com",
 		DisplayName: "Alice Smith",
-		Role:        RoleMember,
+		Role:        RoleEditor,
 		Status:      StatusActive,
 	}
 	parentUser.ID = 42
@@ -66,8 +66,8 @@ func TestAuthorizeExistingUserPreservesParentDirectoryEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authorizeExistingUser() error = %v", err)
 	}
-	if principal.UserID != 42 || principal.Role != RoleMember {
-		t.Fatalf("principal = %+v, want UserID 42, Role %s", principal, RoleMember)
+	if principal.UserID != 42 || principal.Role != RoleEditor {
+		t.Fatalf("principal = %+v, want UserID 42, Role %s", principal, RoleEditor)
 	}
 
 	// Critical Invariant: Parent AccessUser directory email and display name MUST NOT be overwritten
@@ -140,7 +140,7 @@ func TestUserDisablementRevokesAllIssuerProviderSessions(t *testing.T) {
 	tx.On("Rollback").Return(nil)
 	tx.On("Commit").Return(nil)
 
-	user := &AccessUser{Role: RoleMember, Status: StatusActive}
+	user := &AccessUser{Role: RoleEditor, Status: StatusActive}
 	user.ID = 50
 	tx.On("First", mock.AnythingOfType("*access.AccessUser"), mock.Anything).Run(func(args mock.Arguments) {
 		arg := args.Get(0).(*AccessUser)
@@ -173,7 +173,7 @@ func TestUserDisablementRevokesAllIssuerProviderSessions(t *testing.T) {
 		sessionRevoker: revoker,
 	}
 
-	updated, err := service.UpdateUser("admin@company.com", 50, RoleMember, StatusDisabled)
+	updated, err := service.UpdateUser("admin@company.com", 50, RoleEditor, StatusDisabled)
 	if err != nil {
 		t.Fatalf("UpdateUser() error = %v", err)
 	}

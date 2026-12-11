@@ -19,7 +19,7 @@ import { useCallback } from 'react';
 import { useStore } from 'react-redux';
 
 import type { RootState } from '@/app/store';
-import { useAppDispatch } from '@/hooks';
+import { useAccessPermissions, useAppDispatch } from '@/hooks';
 import type { IConnection } from '@/types';
 import { useConcurrencyQueue } from '@/ui/hooks';
 
@@ -34,9 +34,13 @@ export const useHealthChecks = () => {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const { enqueue } = useConcurrencyQueue(HEALTH_CONCURRENCY);
+  const { canWrite } = useAccessPermissions();
 
   const check = useCallback(
     (connections: IConnection[]) => {
+      // Testing a connection is a writer action: a Viewer's test is refused with 403, which would show as rejected
+      // credentials. A Viewer's connections keep an unknown status instead.
+      if (!canWrite) return;
       const healthNow = () => store.getState().connections.health;
       for (const connection of findStaleConnections(connections, healthNow(), Date.now())) {
         void enqueue(connection.unique, async () => {
@@ -50,7 +54,7 @@ export const useHealthChecks = () => {
         });
       }
     },
-    [dispatch, enqueue, store],
+    [canWrite, dispatch, enqueue, store],
   );
 
   return { check };

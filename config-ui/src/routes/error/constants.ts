@@ -23,5 +23,10 @@ export const COPY = {
   description:
     'Please try again, if the problem persists include the above error message when filing a bug report on GitHub. You can also message us on Slack to engage with community members for solutions to common issues.',
   continue: 'Continue',
+  unauthorized: {
+    title: 'Unauthorized',
+    description: 'You do not have access to this project. Ask an administrator to add you to it.',
+    back: 'Back to projects',
+  },
   github: 'Visit GitHub',
 };

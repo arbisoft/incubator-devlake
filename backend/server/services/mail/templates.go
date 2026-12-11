@@ -35,6 +35,12 @@ const (
 	TemplateAlert         = "alert"
 	TemplateReport        = "report"
 	TemplateProjectInvite = "project_invite"
+	// TemplateViewerInvite invites a Viewer to a project, without the compliance checklist.
+	TemplateViewerInvite = "viewer_invite"
+	// TemplateConnectionChanged tells the people who use a data connection that someone edited it.
+	TemplateConnectionChanged = "connection_changed"
+	// TemplateScopeConfigChanged tells the people who use a scope config that someone edited it.
+	TemplateScopeConfigChanged = "scope_config_changed"
 )
 
 const (
@@ -46,7 +52,10 @@ const (
 )
 
 // templateNames is every template LoadRenderer parses. Never written after init.
-var templateNames = []string{TemplateAlert, TemplateReport, TemplateProjectInvite}
+var templateNames = []string{
+	TemplateAlert, TemplateReport, TemplateProjectInvite,
+	TemplateViewerInvite, TemplateConnectionChanged, TemplateScopeConfigChanged,
+}
 
 //go:embed templates/*.html templates/*.txt
 var builtinFS embed.FS
@@ -98,6 +107,33 @@ type ProjectInviteData struct {
 	Link        string // the project's page in config-ui; optional. html/template blocks unsafe schemes
 }
 
+// ViewerInviteData fills the viewer_invite template, sent when a user is given read-only access to a project.
+type ViewerInviteData struct {
+	Title       string // the heading of the shared layout
+	Name        string // the recipient's full name; empty greets them as "there"
+	ProjectName string
+	Link        string // the project's page in config-ui; optional. html/template blocks unsafe schemes
+}
+
+// ConnectionChangedData fills the connection_changed template. It has no field for the connection's token on
+// purpose: nothing secret can reach the email.
+type ConnectionChangedData struct {
+	Title          string   // the heading of the shared layout
+	Plugin         string   // for example "github"
+	ConnectionName string   // the connection's display name
+	ChangedBy      string   // who edited it
+	Projects       []string // the recipient's projects that use the connection
+}
+
+// ScopeConfigChangedData fills the scope_config_changed template.
+type ScopeConfigChangedData struct {
+	Title           string   // the heading of the shared layout
+	Plugin          string   // for example "github"
+	ScopeConfigName string   // the scope config's name
+	ChangedBy       string   // who edited it
+	Projects        []string // the recipient's projects that use the scope config
+}
+
 // Rendered is a rendered email.
 type Rendered struct {
 	Subject string
@@ -110,7 +146,7 @@ type parsedTemplate struct {
 	text *texttemplate.Template
 }
 
-// Renderer renders the alert, report and project invite templates. It is safe for concurrent use.
+// Renderer renders the built-in email templates. It is safe for concurrent use.
 type Renderer struct {
 	templates map[string]parsedTemplate
 }

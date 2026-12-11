@@ -39,6 +39,8 @@ import (
 // @Success 200  {object} models.Pipeline
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /pipelines [post]
 func Post(c *gin.Context) {
 	newPipeline := &models.NewPipeline{}
@@ -72,6 +74,7 @@ func Post(c *gin.Context) {
 // @Success 200  {object} shared.ResponsePipelines
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
 // @Router /pipelines [get]
 func Index(c *gin.Context) {
 	var query services.PipelineQuery
@@ -79,6 +82,9 @@ func Index(c *gin.Context) {
 	if err != nil {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
+	}
+	if scope := shared.GetProjectScope(c); !scope.All {
+		query.Restricted, query.OnlyProjects = true, scope.Names
 	}
 	pipelines, count, err := services.GetPipelines(&query, true)
 	if err != nil {
@@ -105,6 +111,8 @@ func Index(c *gin.Context) {
 // @Success 200  {object} models.Pipeline
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /pipelines/{pipelineId} [get]
 func Get(c *gin.Context) {
 	pipelineId := c.Param("pipelineId")
@@ -128,6 +136,8 @@ func Get(c *gin.Context) {
 // @Success 200
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), or a Viewer (code ROLE_FORBIDDEN)"
 // @Router /pipelines/{pipelineId} [delete]
 func Delete(c *gin.Context) {
 	pipelineId := c.Param("pipelineId")
@@ -152,6 +162,8 @@ func Delete(c *gin.Context) {
 // @Failure 400  {string} errcode.Error "Bad Request"
 // @Failure 404  {string} errcode.Error "Pipeline or Log files not found"
 // @Failure 500  {string} errcode.Error "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /pipelines/{pipelineId}/logging.tar.gz [get]
 func DownloadLogs(c *gin.Context) {
 	pipelineId := c.Param("pipelineId")
@@ -182,6 +194,8 @@ func DownloadLogs(c *gin.Context) {
 // @Success 200  {object} []models.Task
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), or a Viewer (code ROLE_FORBIDDEN)"
 // @Router /pipelines/{pipelineId}/rerun [post]
 func PostRerun(c *gin.Context) {
 	pipelineId := c.Param("pipelineId")

@@ -63,12 +63,12 @@ func TestListLinkableOIDCProvidersAcceptsLocalSessionPrincipal(t *testing.T) {
 	}).Return(nil).Once()
 
 	previous := defaultService
-	defaultService = &Service{cfg: Config{Enabled: true}, db: db}
+	defaultService = &Service{db: db}
 	t.Cleanup(func() { defaultService = previous })
 
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
-		SetPrincipal(c, &Principal{UserID: 42, Role: RoleMember})
+		SetPrincipal(c, &Principal{UserID: 42, Role: RoleEditor})
 	})
 	router.GET("/access/oidc-providers/linkable", ListLinkableOIDCProviders)
 	response := httptest.NewRecorder()
@@ -95,7 +95,7 @@ func TestPostDomainAuditsLocalAdministrator(t *testing.T) {
 	})).Return(nil).Once()
 
 	previous := defaultService
-	defaultService = &Service{cfg: Config{Enabled: true}, db: db}
+	defaultService = &Service{db: db}
 	t.Cleanup(func() { defaultService = previous })
 
 	router := gin.New()
@@ -104,7 +104,7 @@ func TestPostDomainAuditsLocalAdministrator(t *testing.T) {
 	})
 	router.POST("/access/domains", PostDomain)
 	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/access/domains", bytes.NewBufferString(`{"domain":"example.com","defaultRole":"member"}`))
+	request := httptest.NewRequest(http.MethodPost, "/access/domains", bytes.NewBufferString(`{"domain":"example.com","defaultRole":"editor"}`))
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
 

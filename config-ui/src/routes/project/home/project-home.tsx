@@ -24,7 +24,7 @@ import { useNavigate } from 'react-router-dom';
 import API from '@/api';
 import type { ComplianceScorecardRow } from '@/api/compliance-scorecard';
 import { BLUEPRINT_VIEW, PATHS } from '@/config';
-import { useRefreshData } from '@/hooks';
+import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { useConnectionFilterOptions } from '@/routes/connection/use-connection-filter-options';
 import { OnboardTour } from '@/routes/onboard/components';
 import {
@@ -57,6 +57,7 @@ export const ProjectHomePage = () => {
   const list = useListState<ProjectSortKey, ProjectFilters>({ filters: DEFAULT_FILTERS });
   const { filters } = list;
   const { version, refresh } = useRefreshVersion();
+  const { isAdmin } = useAccessPermissions();
   const [creating, setCreating] = useState(false);
 
   const navigate = useNavigate();
@@ -89,18 +90,19 @@ export const ProjectHomePage = () => {
     refresh();
   };
 
-  const newProjectButton = (
+  // Only administrators create projects. Everyone else sees the projects they were given.
+  const newProjectButton = isAdmin ? (
     <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
       {COPY.newProject}
     </Button>
-  );
+  ) : undefined;
 
   const empty = buildListEmpty({
     failed: error !== undefined,
     onRetry: refresh,
     filtered: list.isFiltered,
     empty: {
-      ...COPY.empty,
+      ...(isAdmin ? COPY.empty : COPY.emptyRestricted),
       action: newProjectButton,
     },
     noResults: COPY.noResults,

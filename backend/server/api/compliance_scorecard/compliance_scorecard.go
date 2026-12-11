@@ -40,5 +40,20 @@ func Get(c *gin.Context) {
 		shared.ApiOutputError(c, errors.Default.Wrap(err, "error getting compliance scorecard"))
 		return
 	}
+	rows = inScope(rows, shared.GetProjectScope(c))
 	shared.ApiOutputSuccess(c, gin.H{"rows": rows, "count": len(rows)}, http.StatusOK)
+}
+
+// inScope keeps the rows of the projects the scope lists.
+func inScope(rows []services.ComplianceScorecardRow, scope shared.ProjectScope) []services.ComplianceScorecardRow {
+	if scope.All {
+		return rows
+	}
+	allowed := make([]services.ComplianceScorecardRow, 0, len(rows))
+	for _, row := range rows {
+		if scope.Allows(row.Project) {
+			allowed = append(allowed, row)
+		}
+	}
+	return allowed
 }

@@ -28,8 +28,8 @@ vi.mock('@/api', () => ({ default: { access: { current: vi.fn() } } }));
 
 const current = vi.mocked(API.access.current);
 
-const ADMIN: AccessCurrent = { enabled: true, role: ACCESS_ROLE.CUSTOMER_ADMIN };
-const MEMBER: AccessCurrent = { enabled: true, role: ACCESS_ROLE.MEMBER };
+const ADMIN: AccessCurrent = { role: ACCESS_ROLE.CUSTOMER_ADMIN };
+const EDITOR: AccessCurrent = { role: ACCESS_ROLE.EDITOR };
 
 const redirectLocation = (result: unknown) => (result instanceof Response ? result.headers.get('Location') : undefined);
 
@@ -38,16 +38,18 @@ describe('adminFeaturesLoader', () => {
     current.mockReset();
   });
 
-  it('redirects an enabled member to the root', async () => {
-    current.mockResolvedValue(MEMBER);
+  it('redirects an editor to the root', async () => {
+    current.mockResolvedValue(EDITOR);
     expect(redirectLocation(await adminFeaturesLoader())).toBe(PATHS.ROOT());
   });
 
-  it.each([
-    ['an administrator', ADMIN],
-    ['disabled access', { enabled: false }],
-  ])('lets %s through', async (_name, access) => {
-    current.mockResolvedValue(access);
+  it('redirects a viewer to the root', async () => {
+    current.mockResolvedValue({ role: ACCESS_ROLE.VIEWER });
+    expect(redirectLocation(await adminFeaturesLoader())).toBe(PATHS.ROOT());
+  });
+
+  it('lets an administrator through', async () => {
+    current.mockResolvedValue(ADMIN);
     expect(await adminFeaturesLoader()).toBeNull();
   });
 
@@ -62,10 +64,10 @@ describe('accessLoader', () => {
     current.mockReset();
   });
 
-  it('still redirects disabled access and a member, and admits an administrator', async () => {
-    current.mockResolvedValue({ enabled: false });
+  it('redirects a person with no role and an editor, and admits an administrator', async () => {
+    current.mockResolvedValue({});
     expect(redirectLocation(await accessLoader())).toBe(PATHS.ROOT());
-    current.mockResolvedValue(MEMBER);
+    current.mockResolvedValue(EDITOR);
     expect(redirectLocation(await accessLoader())).toBe(PATHS.ROOT());
     current.mockResolvedValue(ADMIN);
     expect(await accessLoader()).toBeNull();

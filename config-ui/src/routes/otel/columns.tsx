@@ -125,88 +125,100 @@ const renderCredentials = ({ credentials }: OtelConnectionResponse) => {
 
 export const getConnectionColumns = ({
   onManageProjects,
+  canManage = false,
   onRebind,
   onAction,
   onActionButtonRef,
-}: ConnectionColumnActions): TableColumnsType<OtelConnectionResponse> => [
-  {
-    key: CONNECTION_COLUMN.TEAM,
-    title: COPY.connections.columns.team,
-    width: LAYOUT.otelTeamColumnWidth,
-    render: (_, { connection }) => <IdentityCell primary={connection.teamName} secondary={connection.teamSlug} />,
-  },
-  {
-    key: CONNECTION_COLUMN.STATUS,
-    title: COPY.connections.columns.status,
-    width: LAYOUT.otelStatusColumnWidth,
-    render: (_, record) => {
-      const state = getOtelConnectionStatus(record);
-      return (
-        <StatusBadge tone={CONNECTION_STATE_TONE[state]} label={COPY.state[state]} variant={STATUS_BADGE_VARIANT.DOT} />
-      );
+}: ConnectionColumnActions): TableColumnsType<OtelConnectionResponse> => {
+  const columns: TableColumnsType<OtelConnectionResponse> = [
+    {
+      key: CONNECTION_COLUMN.TEAM,
+      title: COPY.connections.columns.team,
+      width: LAYOUT.otelTeamColumnWidth,
+      render: (_, { connection }) => <IdentityCell primary={connection.teamName} secondary={connection.teamSlug} />,
     },
-  },
-  {
-    key: CONNECTION_COLUMN.CREDENTIALS,
-    title: COPY.connections.columns.credentials,
-    width: LAYOUT.otelCredentialsColumnWidth,
-    render: (_, record) => renderCredentials(record),
-  },
-  {
-    key: CONNECTION_COLUMN.PROJECTS,
-    title: COPY.connections.columns.projects,
-    width: LAYOUT.otelProjectsColumnWidth,
-    render: (_, record) => renderProjects(record),
-  },
-  {
-    key: CONNECTION_COLUMN.ORGANIZATION,
-    title: COPY.connections.columns.organization,
-    width: LAYOUT.otelOrganizationColumnWidth,
-    render: (_, record) => renderOrganization(record),
-  },
-  {
-    key: CONNECTION_COLUMN.ENDPOINT,
-    title: COPY.connections.columns.endpoint,
-    width: LAYOUT.otelEndpointColumnWidth,
-    dataIndex: ['connection', 'collectorEndpoint'],
-    ellipsis: true,
-  },
-  {
-    key: CONNECTION_COLUMN.UPDATED,
-    title: COPY.connections.columns.updated,
-    width: LAYOUT.otelUpdatedColumnWidth,
-    dataIndex: ['connection', 'updatedAt'],
-    render: (value: string) => formatDateTime(value),
-  },
-  {
-    key: CONNECTION_COLUMN.ACTIONS,
-    title: COPY.connections.columns.actions,
-    width: LAYOUT.otelActionsColumnWidth,
-    align: 'center',
-    render: (_, record) => (
-      <ActionRow>
-        <IconButton
-          icon={<ApartmentOutlined aria-hidden />}
-          label={COPY.actions.projects(record.connection.teamName)}
-          onClick={() => onManageProjects(record)}
-        />
-        <IconButton
-          icon={<SwapOutlined aria-hidden />}
-          label={REPLAY_COPY.rebindAction(record.connection.teamName)}
-          onClick={() => onRebind(record)}
-        />
-        {ACTION_BUTTONS.map(({ action, icon, tone }) => (
-          <IconButton
-            key={action}
-            icon={icon}
-            tone={tone}
-            label={COPY.actions[action](record.connection.teamName)}
-            buttonRef={(button) => onActionButtonRef(record.connection.id, action, button)}
-            disabled={!isActionAllowed(action, record)}
-            onClick={() => onAction(action, record)}
+    {
+      key: CONNECTION_COLUMN.STATUS,
+      title: COPY.connections.columns.status,
+      width: LAYOUT.otelStatusColumnWidth,
+      render: (_, record) => {
+        const state = getOtelConnectionStatus(record);
+        return (
+          <StatusBadge
+            tone={CONNECTION_STATE_TONE[state]}
+            label={COPY.state[state]}
+            variant={STATUS_BADGE_VARIANT.DOT}
           />
-        ))}
-      </ActionRow>
-    ),
-  },
-];
+        );
+      },
+    },
+    {
+      key: CONNECTION_COLUMN.CREDENTIALS,
+      title: COPY.connections.columns.credentials,
+      width: LAYOUT.otelCredentialsColumnWidth,
+      render: (_, record) => renderCredentials(record),
+    },
+    {
+      key: CONNECTION_COLUMN.PROJECTS,
+      title: COPY.connections.columns.projects,
+      width: LAYOUT.otelProjectsColumnWidth,
+      render: (_, record) => renderProjects(record),
+    },
+    {
+      key: CONNECTION_COLUMN.ORGANIZATION,
+      title: COPY.connections.columns.organization,
+      width: LAYOUT.otelOrganizationColumnWidth,
+      render: (_, record) => renderOrganization(record),
+    },
+    {
+      key: CONNECTION_COLUMN.ENDPOINT,
+      title: COPY.connections.columns.endpoint,
+      width: LAYOUT.otelEndpointColumnWidth,
+      dataIndex: ['connection', 'collectorEndpoint'],
+      ellipsis: true,
+    },
+    {
+      key: CONNECTION_COLUMN.UPDATED,
+      title: COPY.connections.columns.updated,
+      width: LAYOUT.otelUpdatedColumnWidth,
+      dataIndex: ['connection', 'updatedAt'],
+      render: (value: string) => formatDateTime(value),
+    },
+  ];
+  // every row action changes the connection for all the projects it is placed in, so only a manager gets the column
+  if (!canManage) return columns;
+  return [
+    ...columns,
+    {
+      key: CONNECTION_COLUMN.ACTIONS,
+      title: COPY.connections.columns.actions,
+      width: LAYOUT.otelActionsColumnWidth,
+      align: 'center',
+      render: (_, record) => (
+        <ActionRow>
+          <IconButton
+            icon={<ApartmentOutlined aria-hidden />}
+            label={COPY.actions.projects(record.connection.teamName)}
+            onClick={() => onManageProjects(record)}
+          />
+          <IconButton
+            icon={<SwapOutlined aria-hidden />}
+            label={REPLAY_COPY.rebindAction(record.connection.teamName)}
+            onClick={() => onRebind(record)}
+          />
+          {ACTION_BUTTONS.map(({ action, icon, tone }) => (
+            <IconButton
+              key={action}
+              icon={icon}
+              tone={tone}
+              label={COPY.actions[action](record.connection.teamName)}
+              buttonRef={(button) => onActionButtonRef(record.connection.id, action, button)}
+              disabled={!isActionAllowed(action, record)}
+              onClick={() => onAction(action, record)}
+            />
+          ))}
+        </ActionRow>
+      ),
+    },
+  ];
+};

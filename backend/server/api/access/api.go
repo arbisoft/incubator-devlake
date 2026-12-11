@@ -32,8 +32,7 @@ import (
 )
 
 type currentResponse struct {
-	Enabled bool   `json:"enabled"`
-	Role    string `json:"role,omitempty"`
+	Role string `json:"role"`
 }
 
 // outputError keeps access-directory validation messages useful without exposing
@@ -69,18 +68,23 @@ func safeAccessError(status int, code string) bool {
 	return status == http.StatusServiceUnavailable && code == ErrCodeProviderBlocked
 }
 
+// GetCurrent returns the role of the signed-in user.
+// @Summary Get the signed-in user's role
+// @Description Returns the role of the user who calls it: customer_admin, editor or viewer. The UI uses it to show or hide what the role may do.
+// @Tags framework/access
+// @Produce json
+// @Success 200 {object} currentResponse
+// @Failure 401 {object} ApiErrorResponse "Not signed in, or the account is disabled or not allowed"
+// @Failure 500 {object} ApiErrorResponse "Internal Error"
+// @Failure 503 {object} ApiErrorResponse "Access management is not initialized"
+// @Router /access/me [get]
 func GetCurrent(c *gin.Context) {
-	service := Default()
-	if service == nil || !service.Enabled() {
-		shared.ApiOutputSuccess(c, currentResponse{Enabled: false}, http.StatusOK)
-		return
-	}
-	principal, err := service.CurrentPrincipal(c)
+	principal, err := Default().CurrentPrincipal(c)
 	if err != nil {
 		outputError(c, err)
 		return
 	}
-	shared.ApiOutputSuccess(c, currentResponse{Enabled: true, Role: principal.Role}, http.StatusOK)
+	shared.ApiOutputSuccess(c, currentResponse{Role: principal.Role}, http.StatusOK)
 }
 
 func GetGrafanaLogin(c *gin.Context) {
@@ -92,7 +96,7 @@ func GetGrafanaLogin(c *gin.Context) {
 	fallbackRedirect := func() {
 		c.Redirect(http.StatusFound, fallbackURL)
 	}
-	if service == nil || !service.Enabled() {
+	if service == nil {
 		fallbackRedirect()
 		return
 	}
@@ -111,10 +115,6 @@ func GetGrafanaLogin(c *gin.Context) {
 
 func ListLinkableOIDCProviders(c *gin.Context) {
 	service := Default()
-	if service == nil || !service.Enabled() {
-		outputError(c, errors.Unauthorized.New("native OIDC authentication is required"))
-		return
-	}
 	principal, ok := GetPrincipal(c)
 	if !ok {
 		outputError(c, errors.Unauthorized.New("native authentication is required"))

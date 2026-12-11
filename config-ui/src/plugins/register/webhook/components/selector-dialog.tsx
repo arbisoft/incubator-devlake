@@ -33,11 +33,13 @@ import { WebhookIcon } from './webhook-icon';
 type SelectorDialogProps = {
   open: boolean;
   saving: boolean;
+  /** False lets only one webhook be picked, as for an Editor, whose project may hold one. Defaults to true. */
+  multiple?: boolean;
   onCancel: () => void;
   onSubmit: (items: IWebhook[]) => void;
 };
 
-export const SelectorDialog = ({ open, saving, onCancel, onSubmit }: SelectorDialogProps) => {
+export const SelectorDialog = ({ open, saving, multiple = true, onCancel, onSubmit }: SelectorDialogProps) => {
   const [selectedIds, setSelectedIds] = useState<ID[]>([]);
 
   const webhooks = useAppSelector(selectWebhooks);
@@ -59,6 +61,7 @@ export const SelectorDialog = ({ open, saving, onCancel, onSubmit }: SelectorDia
     >
       <Block title={COPY.select.label} description={COPY.select.description}>
         <MillerColumnsSelect
+          mode={multiple ? 'multiple' : 'single'}
           columnCount={1}
           columnHeight={SELECT_COLUMN_HEIGHT}
           getHasMore={() => false}

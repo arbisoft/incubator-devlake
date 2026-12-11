@@ -24,7 +24,7 @@ export const ACCESS_USER: AccessUser = {
   subject: 'subject',
   email: 'ada@example.com',
   displayName: 'Ada',
-  role: ACCESS_ROLE.MEMBER,
+  role: ACCESS_ROLE.EDITOR,
   status: ACCESS_STATUS.ACTIVE,
   hasLocalCredential: true,
 };

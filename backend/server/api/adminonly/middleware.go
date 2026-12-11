@@ -28,7 +28,6 @@ import (
 )
 
 type accessChecker interface {
-	Enabled() bool
 	RequireAdmin(c *gin.Context) (*access.Principal, errors.Error)
 }
 
@@ -41,10 +40,6 @@ func requireWith(accessService accessChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, viaApiKey := shared.GetRestAuthUser(c.Request); viaApiKey {
 			deny(c)
-			return
-		}
-		if !accessService.Enabled() {
-			c.Next()
 			return
 		}
 		if _, err := accessService.RequireAdmin(c); err != nil {

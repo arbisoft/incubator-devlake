@@ -38,7 +38,6 @@ import (
 // TestMain initializes access.Default() once; access.Init is guarded by a sync.Once per binary.
 func TestMain(m *testing.M) {
 	cfg := viper.New()
-	cfg.Set("AUTH_ACCESS_ENABLED", true)
 	cfg.Set("AUTH_PUBLIC_URL", "https://devlake.example.com")
 	cfg.Set("GRAFANA_PUBLIC_URL", "https://grafana.example.com")
 	cfg.Set("GRAFANA_INTERNAL_URL", "http://grafana:3000")
@@ -49,11 +48,8 @@ func TestMain(m *testing.M) {
 }
 
 type fakeChecker struct {
-	enabled bool
-	err     errors.Error
+	err errors.Error
 }
-
-func (f fakeChecker) Enabled() bool { return f.enabled }
 
 func (f fakeChecker) RequireAdmin(*gin.Context) (*access.Principal, errors.Error) {
 	return nil, f.err
@@ -90,10 +86,6 @@ func call(r *gin.Engine, grafanaUser string) *httptest.ResponseRecorder {
 }
 
 func TestRequire(t *testing.T) {
-	if !access.Default().Enabled() {
-		t.Fatal("access.Default().Enabled() = false; want true (TestMain sets AUTH_ACCESS_ENABLED=true)")
-	}
-
 	t.Run("api key is denied", func(t *testing.T) {
 		if code := call(newRouter(Require(), true, nil), "").Code; code != http.StatusForbidden {
 			t.Fatalf("expected 403 for an API-key caller, got %d", code)
@@ -113,10 +105,10 @@ func TestRequire(t *testing.T) {
 		}
 	})
 
-	t.Run("session member is denied", func(t *testing.T) {
-		principal := &access.Principal{UserID: 2, Role: access.RoleMember}
+	t.Run("session editor is denied", func(t *testing.T) {
+		principal := &access.Principal{UserID: 2, Role: access.RoleEditor}
 		if code := call(newRouter(Require(), false, principal), "").Code; code != http.StatusForbidden {
-			t.Fatalf("expected a member session to be denied, got %d", code)
+			t.Fatalf("expected an editor session to be denied, got %d", code)
 		}
 	})
 
@@ -142,28 +134,22 @@ func TestRequire(t *testing.T) {
 }
 
 func TestRequireWith(t *testing.T) {
-	t.Run("access disabled lets a session through", func(t *testing.T) {
-		if code := call(newRouter(requireWith(fakeChecker{enabled: false}), false, nil), "").Code; code != http.StatusOK {
-			t.Fatalf("expected 200 when access is disabled, got %d", code)
-		}
-	})
-
-	t.Run("access disabled still denies an api key", func(t *testing.T) {
-		if code := call(newRouter(requireWith(fakeChecker{enabled: false}), true, nil), "alice").Code; code != http.StatusForbidden {
-			t.Fatalf("expected 403 for an API key when access is disabled, got %d", code)
-		}
-	})
-
-	t.Run("enabled with an admin passes", func(t *testing.T) {
-		if code := call(newRouter(requireWith(fakeChecker{enabled: true}), false, nil), "").Code; code != http.StatusOK {
+	t.Run("an admin passes", func(t *testing.T) {
+		if code := call(newRouter(requireWith(fakeChecker{}), false, nil), "").Code; code != http.StatusOK {
 			t.Fatalf("expected 200 for an admin, got %d", code)
 		}
 	})
 
-	t.Run("enabled with a rejection is denied", func(t *testing.T) {
-		mw := requireWith(fakeChecker{enabled: true, err: errors.Forbidden.New("nope")})
+	t.Run("a rejection is denied", func(t *testing.T) {
+		mw := requireWith(fakeChecker{err: errors.Forbidden.New("nope")})
 		if code := call(newRouter(mw, false, nil), "").Code; code != http.StatusForbidden {
 			t.Fatalf("expected 403 on a RequireAdmin error, got %d", code)
+		}
+	})
+
+	t.Run("an api key is denied", func(t *testing.T) {
+		if code := call(newRouter(requireWith(fakeChecker{}), true, nil), "alice").Code; code != http.StatusForbidden {
+			t.Fatalf("expected 403 for an API key, got %d", code)
 		}
 	})
 }

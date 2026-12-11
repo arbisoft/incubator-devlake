@@ -16,12 +16,13 @@
  *
  */
 
+import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
 
 import { COPY as LAYOUT_COPY } from '@/routes/layout/constants';
 
 import { COPY } from './constants';
-import { getRouteErrorTitle } from './utils';
+import { getRouteErrorTitle, isProjectForbidden } from './utils';
 
 const UNEXPECTED_ERROR_DETAIL = 'service detail';
 
@@ -46,5 +47,26 @@ describe('getRouteErrorTitle', () => {
     expect(getRouteErrorTitle({ message: UNEXPECTED_ERROR_DETAIL })).toBe(COPY.unknown);
     expect(getRouteErrorTitle(UNEXPECTED_ERROR_DETAIL)).toBe(COPY.unknown);
     expect(getRouteErrorTitle(null)).toBe(COPY.unknown);
+  });
+});
+
+describe('isProjectForbidden', () => {
+  const failure = (status: number, data: unknown) =>
+    new AxiosError('failed', String(status), undefined, undefined, { status, data } as AxiosResponse);
+
+  it('is true for the 403 the API gives for a project the person cannot reach', () => {
+    expect(isProjectForbidden(failure(403, { success: false, code: 'PROJECT_FORBIDDEN' }))).toBe(true);
+  });
+
+  it.each([
+    ['another 403 code', failure(403, { code: 'ROLE_FORBIDDEN' })],
+    ['a 403 with no code', failure(403, {})],
+    ['the same code on another status', failure(500, { code: 'PROJECT_FORBIDDEN' })],
+    ['a 404', failure(404, { message: 'not found' })],
+    ['an error with no response', new AxiosError('offline')],
+    ['a plain error', new Error('boom')],
+    ['nothing', undefined],
+  ])('is false for %s', (_name, error) => {
+    expect(isProjectForbidden(error)).toBe(false);
   });
 });

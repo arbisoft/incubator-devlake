@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef } from 'react';
 
+import { useAccessPermissions } from '@/hooks';
 import { getConnectorVisual } from '@/plugins/utils';
 import type { IConnection } from '@/types';
 import { IntegrationCard, StatusBadge, STATUS_BADGE_VARIANT } from '@/ui';
@@ -38,6 +39,7 @@ type CatalogCardProps = {
 export const CatalogCard = ({ item, connections, onCheck, onManage, onAdd }: CatalogCardProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true });
+  const { canWrite } = useAccessPermissions();
 
   useEffect(() => {
     if (inView && connections.length > 0) onCheck(connections);
@@ -47,7 +49,7 @@ export const CatalogCard = ({ item, connections, onCheck, onManage, onAdd }: Cat
     ? [{ key: CARD_MENU_KEY.OPEN, label: COPY.menu.open, onClick: () => onManage(item) }]
     : [
         { key: CARD_MENU_KEY.MANAGE, label: COPY.menu.manage, onClick: () => onManage(item) },
-        { key: CARD_MENU_KEY.ADD, label: COPY.menu.add, onClick: () => onAdd(item) },
+        ...(canWrite ? [{ key: CARD_MENU_KEY.ADD, label: COPY.menu.add, onClick: () => onAdd(item) }] : []),
       ];
 
   return (
@@ -70,7 +72,7 @@ export const CatalogCard = ({ item, connections, onCheck, onManage, onAdd }: Cat
         menu={menu}
         docsHref={item.docsHref}
         onManage={() => onManage(item)}
-        onAdd={() => onAdd(item)}
+        onAdd={canWrite ? () => onAdd(item) : undefined}
       />
     </Cell>
   );

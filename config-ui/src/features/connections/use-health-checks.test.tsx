@@ -22,6 +22,8 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { ACCESS_ROLE } from '@/api/access';
+import { AccessPermissionsContext, getAccessPermissions } from '@/hooks';
 import { IConnectionStatus, type IConnection } from '@/types';
 
 import { HEALTH_CONCURRENCY, HEALTH_PROBE_TIMEOUT_MS, HEALTH_TTL_MS } from './constants';
@@ -63,6 +65,26 @@ describe('useHealthChecks', () => {
     check([connection(1)]);
     await waitFor(() => expect(store.getState().connections.health['github-1']?.status).toBe(IConnectionStatus.ONLINE));
     expect(testMock).toHaveBeenCalledWith('github', 1, undefined, HEALTH_PROBE_TIMEOUT_MS);
+  });
+
+  it('does not test anything for a viewer, who may not test connections', async () => {
+    const store = configureStore({
+      reducer: { connections: connectionsSlice.reducer },
+      preloadedState: { connections: connectionsSlice.getInitialState() },
+    });
+    const viewer = getAccessPermissions({ role: ACCESS_ROLE.VIEWER });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Provider store={store}>
+        <AccessPermissionsContext.Provider value={viewer}>{children}</AccessPermissionsContext.Provider>
+      </Provider>
+    );
+    const { result } = renderHook(() => useHealthChecks(), { wrapper });
+
+    result.current.check([connection(1)]);
+    await Promise.resolve();
+
+    expect(testMock).not.toHaveBeenCalled();
+    expect(store.getState().connections.health).toEqual({});
   });
 
   it('skips connections with a result inside the window', async () => {

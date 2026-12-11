@@ -1,0 +1,267 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package projectguard
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+
+	"github.com/apache/incubator-devlake/core/models"
+	"github.com/apache/incubator-devlake/server/api/access"
+)
+
+const (
+	// webhookPlugin is the plugin name of webhook connections.
+	webhookPlugin = "webhook"
+	// CodeWebhookLimit is the error code of an Editor adding a webhook to a project that has one.
+	CodeWebhookLimit      = "WEBHOOK_LIMIT"
+	webhookLimitMessage   = "A project can take a new webhook only while it has none."
+	projectMovedForbidden = "You cannot move a blueprint to a project you do not have access to."
+	bodyNotJSONMessage    = "The request body must be a JSON object of at most 4 MiB."
+	// CodeAdvancedBlueprint is the error code of an Editor creating or changing an ADVANCED blueprint, whose plan can
+	// run any task on any connection.
+	CodeAdvancedBlueprint = "ADVANCED_BLUEPRINT_ADMIN_ONLY"
+	advancedMessage       = "Only an administrator can create or change an advanced-mode blueprint."
+	// CodePlanAdminOnly is the error code of an Editor setting a blueprint's beforePlan or afterPlan.
+	CodePlanAdminOnly = "PLAN_ADMIN_ONLY"
+	planMessage       = "Only an administrator can change the plans run before and after a blueprint."
+)
+
+// handWrittenPlans is the part of a blueprint body that can name any task on any connection. The plans are raw, not
+// pointers, so that a JSON null, which makes the handler clear the field, is told apart from a missing field.
+type handWrittenPlans struct {
+	Mode       *string         `json:"mode"`
+	BeforePlan json.RawMessage `json:"beforePlan"`
+	AfterPlan  json.RawMessage `json:"afterPlan"`
+}
+
+// requestedConnection is a connection named in the connections list of a blueprint body.
+type requestedConnection struct {
+	PluginName   string `json:"pluginName"`
+	ConnectionId uint64 `json:"connectionId"`
+}
+
+// distinctWebhooks counts the different webhook connections in a list of connections.
+func distinctWebhooks(connections []requestedConnection) int {
+	seen := make(map[uint64]bool)
+	for _, connection := range connections {
+		if connection.PluginName == webhookPlugin {
+			seen[connection.ConnectionId] = true
+		}
+	}
+	return len(seen)
+}
+
+// BlueprintCreate keeps Editors to NORMAL blueprints, whose plan is made from the project's own connections: no
+// ADVANCED mode, no beforePlan or afterPlan, and at most one webhook. Admins and API keys are not limited. Put it
+// after the project check.
+func (g *Guard) BlueprintCreate() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if viaAPIKey(c) {
+			c.Next()
+			return
+		}
+		principal, ok := g.principal(c)
+		if !ok {
+			return
+		}
+		if principal.IsAdmin() {
+			c.Next()
+			return
+		}
+		var body struct {
+			handWrittenPlans
+			Connections []requestedConnection `json:"connections"`
+		}
+		if c.ContentType() != binding.MIMEJSON || peekJSON(c, &body) != nil {
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
+		if body.Mode != nil && *body.Mode == models.BLUEPRINT_MODE_ADVANCED {
+			abort(c, http.StatusForbidden, advancedMessage, CodeAdvancedBlueprint)
+			return
+		}
+		if changesPlan(body.BeforePlan, nil) || changesPlan(body.AfterPlan, nil) {
+			abort(c, http.StatusForbidden, planMessage, CodePlanAdminOnly)
+			return
+		}
+		if distinctWebhooks(body.Connections) > 1 {
+			abort(c, http.StatusForbidden, webhookLimitMessage, CodeWebhookLimit)
+			return
+		}
+		c.Next()
+	}
+}
+
+// changesPlan reports whether sent, a plan from a request body, differs from stored. A missing field changes
+// nothing, and every empty form (null, [], [[]]) is the same plan. A plan that can't be compared counts as a change.
+func changesPlan(sent json.RawMessage, stored models.PipelinePlan) bool {
+	if len(sent) == 0 {
+		return false
+	}
+	var got interface{}
+	if err := json.Unmarshal(sent, &got); err != nil {
+		return true
+	}
+	storedJSON, err := json.Marshal(stored)
+	if err != nil {
+		return true
+	}
+	var want interface{}
+	if err := json.Unmarshal(storedJSON, &want); err != nil {
+		return true
+	}
+	if planIsEmpty(got) && planIsEmpty(want) {
+		return false
+	}
+	return !reflect.DeepEqual(got, want)
+}
+
+// planIsEmpty reports whether a decoded plan has no task: null, or a list of stages that are all null or empty.
+func planIsEmpty(plan interface{}) bool {
+	if plan == nil {
+		return true
+	}
+	stages, ok := plan.([]interface{})
+	if !ok {
+		return false
+	}
+	for _, stage := range stages {
+		if stage == nil {
+			continue
+		}
+		tasks, ok := stage.([]interface{})
+		if !ok || len(tasks) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// BlueprintPatch limits what an Editor may change when it patches the blueprint whose id is in the URL parameter
+// param. The blueprint can't be moved to a project the Editor can't reach, or out of its project with a null name,
+// and a webhook can be added only while the blueprint has none. An ADVANCED blueprint can't be changed at all, and the
+// beforePlan and afterPlan of any blueprint stay as they are, because those plans can run any task on any connection.
+// Admins and API keys are not limited.
+func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if viaAPIKey(c) {
+			c.Next()
+			return
+		}
+		principal, ok := g.principal(c)
+		if !ok {
+			return
+		}
+		if principal.IsAdmin() {
+			c.Next()
+			return
+		}
+		var body struct {
+			handWrittenPlans
+			ProjectName json.RawMessage        `json:"projectName"`
+			Connections *[]requestedConnection `json:"connections"`
+		}
+		// The handler binds by Content-Type, so a YAML or TOML body would reach it unread by this check. Only JSON
+		// that this guard has read whole goes through.
+		if c.ContentType() != binding.MIMEJSON {
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
+		if err := peekJSON(c, &body); err != nil {
+			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
+		id, found := parseID(c.Param(param))
+		if !found {
+			c.Next()
+			return
+		}
+		plans, err := g.owners.BlueprintPlans(id)
+		if err != nil {
+			unavailable(c, err)
+			return
+		}
+		if plans != nil {
+			if plans.Mode == models.BLUEPRINT_MODE_ADVANCED {
+				abort(c, http.StatusForbidden, advancedMessage, CodeAdvancedBlueprint)
+				return
+			}
+			if changesPlan(body.BeforePlan, plans.BeforePlan) || changesPlan(body.AfterPlan, plans.AfterPlan) {
+				abort(c, http.StatusForbidden, planMessage, CodePlanAdminOnly)
+				return
+			}
+		}
+		if len(body.ProjectName) > 0 {
+			// a null leaves the name empty, which is how the handler reads it
+			var projectName string
+			if json.Unmarshal(body.ProjectName, &projectName) != nil {
+				abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+				return
+			}
+			current, err := g.owners.BlueprintProject(id)
+			if err != nil {
+				unavailable(c, err)
+				return
+			}
+			if projectName != current {
+				allowed, accessErr := g.projects.CanAccessProject(principal, projectName)
+				if accessErr != nil {
+					unavailable(c, accessErr)
+					return
+				}
+				if !allowed {
+					abort(c, http.StatusForbidden, projectMovedForbidden, access.ErrCodeProjectForbidden)
+					return
+				}
+			}
+		}
+		if body.Connections != nil {
+			existing, err := g.owners.BlueprintConnections(id)
+			if err != nil {
+				unavailable(c, err)
+				return
+			}
+			known := make(map[Connection]bool, len(existing))
+			webhooks := 0
+			for _, connection := range existing {
+				known[connection] = true
+				if connection.PluginName == webhookPlugin {
+					webhooks++
+				}
+			}
+			added := 0
+			for _, requested := range *body.Connections {
+				connection := Connection(requested)
+				if connection.PluginName == webhookPlugin && !known[connection] {
+					known[connection] = true
+					added++
+				}
+			}
+			if added > 0 && webhooks+added > 1 {
+				abort(c, http.StatusForbidden, webhookLimitMessage, CodeWebhookLimit)
+				return
+			}
+		}
+		c.Next()
+	}
+}

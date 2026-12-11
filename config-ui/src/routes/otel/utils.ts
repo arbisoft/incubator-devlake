@@ -19,12 +19,14 @@
 import { HttpStatusCode } from 'axios';
 import dayjs from 'dayjs';
 
+import API from '@/api';
 import {
   OTEL_REPLAY_STATE,
   OTEL_STATUS,
   type OtelConnection,
   type OtelConnectionResponse,
   type OtelIngestionStatus,
+  type OtelProject,
   type OtelReplay,
   type OtelReplayQueue,
   type OtelReplayRange,
@@ -36,11 +38,13 @@ import { formatPlural } from '@/utils/text';
 import {
   CONNECTION_STATE,
   APPLY_ERROR_MAP,
+  OWN_PROJECTS_LIMIT,
   COPY,
   CREATE_ERROR_MAP,
   CREATE_INTENT_PARAM,
   LIFECYCLE_ACTION,
   LIFECYCLE_ERROR_MAP,
+  MEMBER_APPLY_ERROR_MAP,
   OTEL_ATTENTION_CHANGED_EVENT,
   PROJECT_ERROR_MAP,
   RESTART_HINT_MARKER,
@@ -181,12 +185,15 @@ export const getOtelProjectError = (error: unknown) => toUserMessage(error, PROJ
 export const getOtelLifecycleError = (error: unknown) =>
   toUserMessage(error, LIFECYCLE_ERROR_MAP, COPY.errors.lifecycle);
 
-export const getOtelApplyError = (response: Pick<OtelConnectionResponse, 'restartHint'>) => {
+export const getOtelApplyError = (response: Pick<OtelConnectionResponse, 'restartHint'>, isAdmin: boolean) => {
   const hint = response.restartHint?.toLowerCase() ?? '';
   let status: HttpStatusCode | undefined;
   if (hint.includes(RESTART_HINT_MARKER.COOLDOWN)) status = HttpStatusCode.TooManyRequests;
   else if (hint.includes(RESTART_HINT_MARKER.IN_PROGRESS)) status = HttpStatusCode.Conflict;
-  return toUserMessage({ response: { status } }, APPLY_ERROR_MAP, COPY.errors.apply);
+  const [errorMap, fallback] = isAdmin
+    ? [APPLY_ERROR_MAP, COPY.errors.apply]
+    : [MEMBER_APPLY_ERROR_MAP, COPY.errors.memberApply];
+  return toUserMessage({ response: { status } }, errorMap, fallback);
 };
 
 export const getCreateIntent = (params: URLSearchParams) => {
@@ -251,3 +258,9 @@ export const formatReplayName = ({
   rangeEnd,
 }: Pick<OtelReplay, 'kind' | 'rangeStart' | 'rangeEnd'>) =>
   REPLAY_COPY.replayName(kind, formatReplayDays(rangeStart, rangeEnd));
+
+/** Lists the caller's own projects as picker options. /projects returns only the projects mapped to an Editor. */
+export const listOwnProjects = async (signal?: AbortSignal): Promise<OtelProject[]> => {
+  const { projects } = await API.project.list({ page: 1, pageSize: OWN_PROJECTS_LIMIT, namesOnly: true }, signal);
+  return projects.map(({ name }) => ({ name }));
+};

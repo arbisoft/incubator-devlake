@@ -59,9 +59,6 @@ func GetPrincipal(c *gin.Context) (*Principal, bool) {
 // Authorize accepts only a verified OIDC identity. It is invoked before a
 // DevLake session is issued, so denied identities never receive a cookie.
 func (s *Service) Authorize(identity Identity) (*Principal, errors.Error) {
-	if !s.Enabled() {
-		return &Principal{}, nil
-	}
 	identity.Email = normalizeEmail(identity.Email)
 	if identity.Issuer == "" || identity.Subject == "" || identity.Email == "" {
 		return nil, errors.Unauthorized.New("verified OIDC identity is incomplete")
@@ -119,12 +116,18 @@ func (s *Service) Authorize(identity Identity) (*Principal, errors.Error) {
 			return nil, errors.Default.Wrap(createErr, "error creating domain-authorized user")
 		}
 		s.audit("", "user.domain_provisioned", user, "")
-		return &Principal{UserID: user.ID, Role: user.Role}, nil
+		return principalOf(user), nil
 	}
 	if err != nil && !s.db.IsErrorNotFound(err) {
 		return nil, errors.Default.Wrap(err, "error looking up access domain")
 	}
 	return nil, errors.Unauthorized.New("this account is not allowed to access DevLake")
+}
+
+// principalOf is the principal of a user who has been admitted. It carries the email so project access can be checked
+// against user_project_mapping without another lookup.
+func principalOf(user *AccessUser) *Principal {
+	return &Principal{UserID: user.ID, Role: user.Role, Email: normalizeEmail(user.Email)}
 }
 
 func (s *Service) bootstrap(identity Identity) (*Principal, errors.Error) {
@@ -177,7 +180,7 @@ func (s *Service) bootstrap(identity Identity) (*Principal, errors.Error) {
 	}
 	s.audit(identity.Email, "bootstrap.consumed", user, "")
 	s.logger.Info("access: bootstrap administrator provisioned email=%s", identity.Email)
-	return &Principal{UserID: user.ID, Role: user.Role}, nil
+	return principalOf(user), nil
 }
 
 // claimInvitation conditionally binds an email invitation to the verified OIDC
@@ -254,15 +257,15 @@ func (s *Service) authorizeExistingUser(user *AccessUser, accessIdentity *Access
 		return nil, err
 	}
 	user.LastLoginAt = &now
-	return &Principal{UserID: user.ID, Role: user.Role}, nil
+	return principalOf(user), nil
 }
 
 func (s *Service) CurrentPrincipal(c *gin.Context) (*Principal, errors.Error) {
-	if !s.Enabled() {
-		return nil, errors.HttpStatus(404).New("access management is not enabled")
-	}
 	if principal, ok := GetPrincipal(c); ok {
 		return principal, nil
+	}
+	if s == nil {
+		return nil, errNotInitialized()
 	}
 	identity, ok := GetIdentity(c)
 	if !ok {
@@ -275,9 +278,6 @@ func (s *Service) CurrentPrincipal(c *gin.Context) (*Principal, errors.Error) {
 // numeric user ID is taken from a signed server-issued session claim, not a
 // browser supplied identity.
 func (s *Service) AuthorizeLocalSession(userID uint64) (*Principal, errors.Error) {
-	if !s.Enabled() {
-		return &Principal{}, nil
-	}
 	user := &AccessUser{}
 	if err := s.db.First(user, dal.Where("id = ?", userID)); err != nil {
 		if s.db.IsErrorNotFound(err) {
@@ -288,15 +288,12 @@ func (s *Service) AuthorizeLocalSession(userID uint64) (*Principal, errors.Error
 	if user.HiddenAt != nil || user.Status != StatusActive {
 		return nil, errors.Unauthorized.New("this account is disabled")
 	}
-	return &Principal{UserID: user.ID, Role: user.Role}, nil
+	return principalOf(user), nil
 }
 
 // AuthorizeSession validates a previously issued native OIDC session against the
 // current access directory without updating login metadata on every request.
 func (s *Service) AuthorizeSession(identity Identity) (*Principal, errors.Error) {
-	if !s.Enabled() {
-		return &Principal{}, nil
-	}
 	if identity.Issuer == "" || identity.Subject == "" {
 		return nil, errors.Unauthorized.New("native session identity is incomplete")
 	}
@@ -310,7 +307,7 @@ func (s *Service) AuthorizeSession(identity Identity) (*Principal, errors.Error)
 	if user.HiddenAt != nil || user.Status != StatusActive {
 		return nil, errors.Unauthorized.New("this account is disabled")
 	}
-	return &Principal{UserID: user.ID, Role: user.Role}, nil
+	return principalOf(user), nil
 }
 
 func (s *Service) createUserWithIdentity(user *AccessUser, identity Identity) errors.Error {
@@ -353,6 +350,11 @@ func (s *Service) rejectExistingEmailIdentity(email string) errors.Error {
 		return errors.Default.Wrap(err, "error checking access user email")
 	}
 	return errors.Unauthorized.New("this account must link the new OIDC identity while signed in")
+}
+
+// errNotInitialized answers a call on a nil Service. access.Init has not run, so no request can be admitted.
+func errNotInitialized() errors.Error {
+	return errors.Unavailable.New("access management is not initialized")
 }
 
 func (s *Service) RequireAdmin(c *gin.Context) (*Principal, errors.Error) {

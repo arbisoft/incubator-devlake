@@ -23,9 +23,30 @@ import (
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 )
 
-// GetRepos FIXME ...
+// GetRepos returns every repo, newest id first.
 func GetRepos() ([]*code.Repo, int64, errors.Error) {
 	repos := make([]*code.Repo, 0)
 	err := db.All(&repos, dal.Orderby("id DESC"))
+	return repos, int64(len(repos)), err
+}
+
+// repoReader is what GetReposOfProjects reads. dal.Dal satisfies it.
+type repoReader interface {
+	All(dst interface{}, clauses ...dal.Clause) errors.Error
+}
+
+var _ repoReader = (dal.Dal)(nil)
+
+// GetReposOfProjects returns the repos that belong to the named projects through project_mapping, newest id first,
+// read from db. An empty list of names returns no repos.
+func GetReposOfProjects(db repoReader, projectNames []string) ([]*code.Repo, int64, errors.Error) {
+	repos := make([]*code.Repo, 0)
+	if len(projectNames) == 0 {
+		return repos, 0, nil
+	}
+	err := db.All(&repos,
+		dal.Where("id IN (SELECT pm.row_id FROM project_mapping pm WHERE pm.project_name IN ? AND pm.table = 'repos')", projectNames),
+		dal.Orderby("id DESC"),
+	)
 	return repos, int64(len(repos)), err
 }

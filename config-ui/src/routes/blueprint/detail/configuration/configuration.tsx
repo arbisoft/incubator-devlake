@@ -20,6 +20,7 @@ import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Alert, Button } from 'antd';
 
 import { PATHS } from '@/config/paths';
+import { useAccessPermissions } from '@/hooks';
 import { IBPMode } from '@/types';
 import { EMPTY_ILLUSTRATION, EMPTY_STATE_SIZE, EmptyState } from '@/ui/empty-state';
 import { ICON_BUTTON_TONE, IconButton } from '@/ui/icon-button';
@@ -39,26 +40,30 @@ import type { ConfigurationProps } from './types';
 import { useBlueprintConfiguration } from './use-configuration';
 
 export const BlueprintConfiguration = ({ blueprint, connectionPath, onRefresh, onShowStatus }: ConfigurationProps) => {
+  const { canWrite } = useAccessPermissions();
   const config = useBlueprintConfiguration({ blueprint, onRefresh, onShowStatus });
   const { addConnection, cards } = config;
 
-  const addButton = (
+  // Viewers read the configuration. Every control that changes it is left out for them.
+  const addButton = canWrite ? (
     <Button type="primary" icon={<PlusOutlined />} onClick={addConnection.start}>
       {COPY.connections.add}
     </Button>
-  );
+  ) : undefined;
 
   return (
     <Stack>
       <SectionCard
         title={COPY.name.title}
         actions={
-          <IconButton
-            icon={<EditOutlined />}
-            label={COPY.name.edit}
-            tone={ICON_BUTTON_TONE.PRIMARY}
-            onClick={() => config.openModal(CONFIG_MODAL.NAME)}
-          />
+          canWrite && (
+            <IconButton
+              icon={<EditOutlined />}
+              label={COPY.name.edit}
+              tone={ICON_BUTTON_TONE.PRIMARY}
+              onClick={() => config.openModal(CONFIG_MODAL.NAME)}
+            />
+          )
         }
       >
         <NameValue>{blueprint.name}</NameValue>
@@ -66,12 +71,14 @@ export const BlueprintConfiguration = ({ blueprint, connectionPath, onRefresh, o
       <SectionCard
         title={COPY.policy.title}
         actions={
-          <IconButton
-            icon={<EditOutlined />}
-            label={COPY.policy.edit}
-            tone={ICON_BUTTON_TONE.PRIMARY}
-            onClick={() => config.openModal(CONFIG_MODAL.POLICY)}
-          />
+          canWrite && (
+            <IconButton
+              icon={<EditOutlined />}
+              label={COPY.policy.edit}
+              tone={ICON_BUTTON_TONE.PRIMARY}
+              onClick={() => config.openModal(CONFIG_MODAL.POLICY)}
+            />
+          )
         }
       >
         <KeyValueList items={toSummaryItems(blueprint)} />
@@ -83,9 +90,11 @@ export const BlueprintConfiguration = ({ blueprint, connectionPath, onRefresh, o
           actions={
             cards.length > 0 && (
               <>
-                <Button disabled={!blueprint.enable} loading={config.running} onClick={config.collect}>
-                  {COPY.connections.collect}
-                </Button>
+                {canWrite && (
+                  <Button disabled={!blueprint.enable} loading={config.running} onClick={config.collect}>
+                    {COPY.connections.collect}
+                  </Button>
+                )}
                 {addButton}
               </>
             )
@@ -125,11 +134,13 @@ export const BlueprintConfiguration = ({ blueprint, connectionPath, onRefresh, o
         <SectionCard title={COPY.json.title}>
           <AdvancedEditor value={config.rawPlan} onChange={config.setRawPlan} />
           {config.showPlanError && <Alert type="error" showIcon title={COPY.json.invalidPlan} />}
-          <Footer>
-            <Button type="primary" loading={config.saving} disabled={config.invalidPlan} onClick={config.savePlan}>
-              {COPY.json.save}
-            </Button>
-          </Footer>
+          {canWrite && (
+            <Footer>
+              <Button type="primary" loading={config.saving} disabled={config.invalidPlan} onClick={config.savePlan}>
+                {COPY.json.save}
+              </Button>
+            </Footer>
+          )}
         </SectionCard>
       )}
       <NameModal

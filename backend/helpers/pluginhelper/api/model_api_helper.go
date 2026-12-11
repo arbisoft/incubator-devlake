@@ -140,15 +140,18 @@ func (self *ModelApiHelper[M]) PatchModel(input *plugin.ApiResourceInput, zeroFi
 	if err != nil {
 		return nil, err
 	}
-	if v, ok := (interface{}(model)).(CustomMerge[M]); ok {
-		if err := v.MergeFromRequest(model, input.Body); err != nil {
-			return nil, err
+	merge := func() errors.Error {
+		if v, ok := (interface{}(model)).(CustomMerge[M]); ok {
+			return errors.Convert(v.MergeFromRequest(model, input.Body))
 		}
-	} else {
-		err = DecodeMapStruct(input.Body, model, zeroFields)
-		if err != nil {
-			return nil, errors.BadInput.Wrap(err, fmt.Sprintf("faled to patch %s", self.modelName))
+		if err := DecodeMapStruct(input.Body, model, zeroFields); err != nil {
+			return errors.BadInput.Wrap(err, fmt.Sprintf("faled to patch %s", self.modelName))
 		}
+		return nil
+	}
+	// the row is saved by its primary key, so the body must not move the write to another row
+	if err := KeepPrimaryKey(model, merge); err != nil {
+		return nil, err
 	}
 	return model, nil
 }

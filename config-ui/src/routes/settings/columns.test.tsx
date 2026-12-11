@@ -204,7 +204,7 @@ describe('buildRoleColumn', () => {
 
   it('keeps the DevLake roles by default and reports the change', () => {
     const onChange = vi.fn();
-    const row = { name: 'Ada', role: 'member' };
+    const row = { name: 'Ada', role: 'editor' };
     renderCell(buildRoleColumn<RoleRow>({ ...base, onChange }), row);
     expect(screen.getByRole('combobox', { name: 'Role for Ada' })).toBeTruthy();
   });
@@ -274,7 +274,7 @@ describe('buildRoleColumn', () => {
     });
 
     it('is not pending unless asked', () => {
-      renderCell(buildRoleColumn<RoleRow>({ ...base, onChange: vi.fn() }), { ...ada, role: 'member' });
+      renderCell(buildRoleColumn<RoleRow>({ ...base, onChange: vi.fn() }), { ...ada, role: 'editor' });
       expect(selectFor(ada).disabled).toBe(false);
       expect(isLoading(ada)).toBe(false);
     });

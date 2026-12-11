@@ -21,7 +21,7 @@ Playwright specs that drive a running DevLake stack (config-ui, devlake API, MyS
 
 ## Prerequisites
 
-- A local stack (for example `docker compose -f docker-compose-dev.yml up`) with `AUTH_ENABLED`, `AUTH_ACCESS_ENABLED` and OIDC providers configured.
+- A local stack (for example `docker compose -f docker-compose-dev.yml up`) with `AUTH_ENABLED` and OIDC providers configured.
 - `go` on `PATH` (sessions are minted by `backend/test/e2e/mintsession`) and Docker (SQL runs through `docker exec` in the MySQL container; remote Docker hosts are refused).
 - An existing `customer_admin` in the access directory (the bootstrap admin); its identity is used for the minted session.
 - Auth state: `auth/local-auth-e2e.spec.ts` and `auth/rebase-matrix.spec.ts` need local password auth enabled (`AUTH_LOCAL_ENABLED=true`, state B); `auth/local-auth-state-a.spec.ts` needs it disabled (state A). Specs for the other state skip themselves, detected via `GET /auth/methods`.

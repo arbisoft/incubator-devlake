@@ -21,6 +21,8 @@ import { Alert, Button } from 'antd';
 import API from '@/api';
 import { Loading } from '@/components';
 import { useAutoRefresh } from '@/hooks';
+import { Unauthorized } from '@/routes/error/unauthorized';
+import { isProjectForbidden } from '@/routes/error/utils';
 import type { IPipeline, ITask } from '@/types';
 import { COMMON_COPY, EMPTY_ILLUSTRATION, EMPTY_STATE_SIZE, EmptyState, useRefreshVersion } from '@/ui';
 
@@ -47,6 +49,8 @@ export const PipelinePanel = ({ id }: PipelinePanelProps) => {
       retryOnError: LOAD_RETRY,
     },
   );
+
+  if (!pipeline && isProjectForbidden(error)) return <Unauthorized />;
 
   if (!pipeline && error !== undefined) {
     return (

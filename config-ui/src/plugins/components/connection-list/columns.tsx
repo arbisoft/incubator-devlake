@@ -33,7 +33,8 @@ type ColumnOptions = {
   counts: RepoCounts;
   onLoadCount: (connection: IConnection) => void;
   onDetails: (connection: IConnection) => void;
-  onEdit: (connection: IConnection) => void;
+  /** Left out for people who may not edit a connection, such as viewers. */
+  onEdit?: (connection: IConnection) => void;
 };
 
 export const getColumns = ({
@@ -67,7 +68,13 @@ export const getColumns = ({
           label={COPY.detailsFor(connection.name)}
           onClick={() => onDetails(connection)}
         />
-        <IconButton icon={<EditOutlined />} label={COPY.editFor(connection.name)} onClick={() => onEdit(connection)} />
+        {onEdit && (
+          <IconButton
+            icon={<EditOutlined />}
+            label={COPY.editFor(connection.name)}
+            onClick={() => onEdit(connection)}
+          />
+        )}
       </>
     ),
   },

@@ -121,6 +121,14 @@ describe('useScopeConfigFlow', () => {
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.UPDATE);
   });
 
+  it('asks first when a project the caller cannot see shares the config', async () => {
+    checkConfig.mockResolvedValue({ count: 1, otherProjects: 2, projects: [{ name: 'p1', blueprintId: 3 }] });
+    const { result } = setup(5);
+    await act(async () => result.current.openUpdate());
+    expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
+    expect(result.current.otherProjects).toBe(2);
+  });
+
   it('does nothing when there is no config to edit', async () => {
     const { result } = setup();
     await act(async () => result.current.openUpdate());

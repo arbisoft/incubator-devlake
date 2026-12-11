@@ -42,7 +42,7 @@ test.describe('Local Password Authentication - Phases 1-4 Full E2E Suite', () =>
   });
 
   // The backend directory holds the new local user as an active person with a local credential.
-  const expectLocalUser = async (login: string, role = 'member') =>
+  const expectLocalUser = async (login: string, role = 'editor') =>
     expect(await findAccessUserByLogin(api, login)).toMatchObject({
       role,
       status: 'active',
@@ -540,7 +540,7 @@ test.describe('Local Password Authentication - Phases 1-4 Full E2E Suite', () =>
     const testLogin = `${E2E_USER_PREFIX}member_${Date.now()}`;
     const otpDialog = await usersPage.createLocalUser(testLogin, {
       displayName: `Member ${testLogin}`,
-      role: /^Member$/,
+      role: /^Editor$/,
     });
     const tempPass = await otpDialog.readPassword();
     await otpDialog.done();
@@ -772,7 +772,7 @@ test.describe('Local Password Authentication - Phases 1-4 Full E2E Suite', () =>
     expect(meResp.status()).toBe(200);
     const meData = await meResp.json();
     expect(meData.enabled).toBe(true);
-    expect(meData.role).toBe('member');
+    expect(meData.role).toBe('editor');
 
     const userInfoResp = await userPage.request.get(`${API_URL}/auth/userinfo`);
     expect(userInfoResp.status()).toBe(200);

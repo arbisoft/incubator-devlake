@@ -36,7 +36,7 @@ const ADA: AccessUser = {
   subject: 'ada',
   email: ADA_EMAIL,
   displayName: 'Ada',
-  role: ACCESS_ROLE.MEMBER,
+  role: ACCESS_ROLE.EDITOR,
   status: ACCESS_STATUS.ACTIVE,
   hasLocalCredential: false,
 };
@@ -44,7 +44,7 @@ const BOB: AccessUser = { ...ADA, id: 2, subject: 'bob', email: BOB_EMAIL, displ
 const DOMAIN_A: AccessDomain = {
   id: 1,
   domain: 'a.example.com',
-  defaultRole: ACCESS_ROLE.MEMBER,
+  defaultRole: ACCESS_ROLE.EDITOR,
   status: ACCESS_STATUS.ACTIVE,
 };
 const DOMAIN_B: AccessDomain = { ...DOMAIN_A, id: 2, domain: 'b.example.com' };

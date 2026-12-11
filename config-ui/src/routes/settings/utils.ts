@@ -19,12 +19,16 @@
 import axios, { HttpStatusCode } from 'axios';
 
 import {
+  ACCESS_ERROR_CODE,
+  ACCESS_ROLE,
   ACCESS_STATUS,
   GRAFANA_PROVIDER_KIND,
   OIDC_PROVIDER_SYNC_STATUS,
+  type AccessRole,
   type AccessStatus,
   type AccessUser,
   type AccessDomain,
+  type CreateLocalUserRequest,
   type OIDCProvider,
   type OIDCProviderInput,
 } from '@/api/access';
@@ -65,7 +69,31 @@ export const isValidEmail = (value: string) => {
   return at > 0 && at === email.lastIndexOf('@') && isValidDomain(email.slice(at + 1)) && !/\s/.test(email);
 };
 
+// An editor or a viewer gets their projects through their email, so it is required for them. An administrator may
+// leave it out, but an email they give must be valid.
+export const isEmailRequired = (role: AccessRole) => role !== ACCESS_ROLE.CUSTOMER_ADMIN;
+
+export const isAcceptableEmail = (email: string, role: AccessRole) =>
+  email.trim() === '' ? !isEmailRequired(role) : isValidEmail(email);
+
+export const hasInvalidEmail = (email: string) => email.trim() !== '' && !isValidEmail(email);
+
 export const isValidLocalLoginName = (value: string) => /^[a-z0-9][a-z0-9._-]{2,63}$/i.test(value.trim());
+
+export const toCreateLocalUserRequest = ({
+  loginName,
+  displayName,
+  email,
+  role,
+}: Required<CreateLocalUserRequest>): CreateLocalUserRequest => {
+  const address = email.trim().toLowerCase();
+  return {
+    loginName: loginName.trim(),
+    displayName: displayName.trim(),
+    role,
+    ...(address && { email: address }),
+  };
+};
 
 const BAD_REQUEST_ONLY = [HttpStatusCode.BadRequest];
 const BAD_REQUEST_OR_NOT_FOUND = [HttpStatusCode.BadRequest, HttpStatusCode.NotFound];
@@ -94,6 +122,16 @@ export const getCreateUserError = (error: unknown) => {
 
 export const getLocalCredentialError = (error: unknown) =>
   mapAccessError(error, BAD_REQUEST_OR_NOT_FOUND, LOCAL_CREDENTIAL_ERROR_MAP, ACCESS_ERROR.REQUEST_FAILED);
+
+// A local user is created with a username and an email, so a refusal can be about either.
+const CREATE_LOCAL_USER_ERROR_MAP: Record<string, string> = {
+  ...LOCAL_CREDENTIAL_ERROR_MAP,
+  [ACCESS_ERROR_CODE.DUPLICATE_USER]: 'This username or email already has a DevLake entry.',
+  [ACCESS_ERROR_CODE.INVALID_USER]: 'Enter a valid username and email, then try again.',
+};
+
+export const getCreateLocalUserError = (error: unknown) =>
+  mapAccessError(error, BAD_REQUEST_OR_NOT_FOUND, CREATE_LOCAL_USER_ERROR_MAP, ACCESS_ERROR.REQUEST_FAILED);
 
 export const getUpdateAccessError = (error: unknown) => {
   const mapped = mapAccessError(error, BAD_REQUEST_OR_NOT_FOUND, UPDATE_ACCESS_ERROR_MAP, '');

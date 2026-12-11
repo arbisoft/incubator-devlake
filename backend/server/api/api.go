@@ -122,9 +122,6 @@ func CreateApiServer() *gin.Engine {
 	// access directory because it cannot prove directory admission.
 	router.Use(RestAuthentication(router, basicRes))
 	router.Use(auth.OIDCAuthentication())
-	if access.Default() == nil || !access.Default().Enabled() {
-		router.Use(OAuth2ProxyAuthentication(basicRes))
-	}
 	router.Use(auth.RequireAuth())
 	router.Use(auth.RequirePasswordChange())
 	router.Use(auth.CSRFProtect())

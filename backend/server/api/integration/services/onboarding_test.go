@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/integration/repositories"
 	mailsvc "github.com/apache/incubator-devlake/server/services/mail"
 )
@@ -43,7 +44,11 @@ type fakeOnboarding struct {
 	recentSince     time.Time // since given to RecentInvite
 	complianceCalls int
 
-	mapped     []string // email, name, project given to MapUser
+	role       string // the access role AccessRole reports
+	roleFound  bool
+	blocked    bool
+	mapped     []string // email, name, project, role, actor given to MapUser
+	mapOptions int      // how many options MapUser got
 	accessArgs []string // email, project given to HasAccess
 }
 
@@ -60,9 +65,14 @@ func (f *fakeOnboarding) ProjectName(string) (string, bool, errors.Error) {
 	return f.storedProject, f.storedProject != "", f.fail("ProjectName")
 }
 
-func (f *fakeOnboarding) MapUser(email, name, projectName string) (repositories.UserMapping, errors.Error) {
-	f.mapped = []string{email, name, projectName}
+func (f *fakeOnboarding) MapUser(email, name, projectName, role, actor string, opts ...repositories.MapOption) (repositories.UserMapping, errors.Error) {
+	f.mapped = []string{email, name, projectName, role, actor}
+	f.mapOptions = len(opts)
 	return f.mapping, f.fail("MapUser")
+}
+
+func (f *fakeOnboarding) AccessRole(string) (string, bool, bool, errors.Error) {
+	return f.role, f.roleFound, f.blocked, f.fail("AccessRole")
 }
 
 func (f *fakeOnboarding) HasAccess(email, projectName string) (bool, errors.Error) {
@@ -147,7 +157,7 @@ func TestProjectAccessMap(t *testing.T) {
 				t.Fatalf("NewProjectAccess() error = %v", err)
 			}
 
-			got, err := svc.Map(tc.project, tc.email, tc.user)
+			got, err := svc.Map(tc.project, tc.email, tc.user, access.RoleViewer, "editor@arbisoft.com")
 
 			if tc.wantStatus != 0 {
 				wantStatus(t, err, tc.wantStatus, tc.wantField)
@@ -157,11 +167,12 @@ func TestProjectAccessMap(t *testing.T) {
 				t.Fatalf("Map() error = %v", err)
 			}
 			email := strings.ToLower(strings.TrimSpace(tc.email))
-			if want := []string{email, strings.TrimSpace(tc.user), store.storedProject}; !reflect.DeepEqual(store.mapped, want) {
+			if want := []string{email, strings.TrimSpace(tc.user), store.storedProject, access.RoleViewer, "editor@arbisoft.com"}; !reflect.DeepEqual(store.mapped, want) {
 				t.Errorf("MapUser got %q, want %q", store.mapped, want)
 			}
 			want := &ProjectUserMapping{ProjectName: store.storedProject, Email: email,
-				UserCreated: store.mapping.UserCreated, NameUpdated: store.mapping.NameUpdated, AccessCreated: store.mapping.AccessCreated}
+				UserCreated: store.mapping.UserCreated, NameUpdated: store.mapping.NameUpdated, AccessCreated: store.mapping.AccessCreated,
+				Role: store.mapping.Role}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("Map() = %+v, want %+v", got, want)
 			}
@@ -201,18 +212,18 @@ func TestProjectAccessMapIgnoresAnInvalidName(t *testing.T) {
 				t.Fatalf("NewProjectAccess() error = %v", err)
 			}
 
-			got, err := svc.Map("P", "a@b.com", tc.user)
+			got, err := svc.Map("P", "a@b.com", tc.user, access.RoleEditor, "")
 
 			if err != nil {
 				t.Fatalf("Map(%q) error = %v, want access granted", tc.user, err)
 			}
 			if tc.valid {
-				if len(store.mapped) != 3 || store.mapped[1] != tc.user || got.NameIgnored {
+				if len(store.mapped) != 5 || store.mapped[1] != tc.user || got.NameIgnored {
 					t.Errorf("MapUser got %q and NameIgnored %v, want the name %q kept", store.mapped, got.NameIgnored, tc.user)
 				}
 				return
 			}
-			if want := []string{"a@b.com", "", "P"}; !reflect.DeepEqual(store.mapped, want) || !got.NameIgnored {
+			if want := []string{"a@b.com", "", "P", access.RoleEditor, ""}; !reflect.DeepEqual(store.mapped, want) || !got.NameIgnored {
 				t.Errorf("MapUser got %q and NameIgnored %v, want %q and true", store.mapped, got.NameIgnored, want)
 			}
 		})
@@ -278,6 +289,68 @@ func TestInviteSenderSend(t *testing.T) {
 				t.Errorf("Data = %+v", req.Data)
 			}
 		})
+	}
+}
+
+func TestProjectAccessMapReportsTheRoleTheUserHas(t *testing.T) {
+	store := &fakeOnboarding{storedProject: "P", mapping: repositories.UserMapping{Role: access.RoleEditor}}
+	svc, _ := NewProjectAccess(store)
+
+	got, err := svc.Map("P", "a@b.com", "Ali", access.RoleViewer, "editor@arbisoft.com")
+
+	if err != nil || got.Role != access.RoleEditor {
+		t.Fatalf("Map() = %+v, %v, want the role the store reports, editor: adding a person never changes their role", got, err)
+	}
+}
+
+func TestInviteSenderPicksTheEmailByRole(t *testing.T) {
+	ready := fakeOnboarding{storedProject: "Payments", hasAccess: true, userName: "Sara Ahmed",
+		compliance: repositories.Compliance{Score: "33.3%"}}
+	cases := []struct {
+		name           string
+		role           string
+		roleFound      bool
+		wantTemplate   string
+		wantScorecards int
+	}{
+		{name: "viewer gets the viewer invite without the scorecard", role: access.RoleViewer, roleFound: true, wantTemplate: mailsvc.TemplateViewerInvite},
+		{name: "editor gets the project invite", role: access.RoleEditor, roleFound: true, wantTemplate: mailsvc.TemplateProjectInvite, wantScorecards: 1},
+		{name: "admin gets the project invite", role: access.RoleCustomerAdmin, roleFound: true, wantTemplate: mailsvc.TemplateProjectInvite, wantScorecards: 1},
+		{name: "no directory row gets the project invite", wantTemplate: mailsvc.TemplateProjectInvite, wantScorecards: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store, mailer := ready, &fakeMailer{}
+			store.role, store.roleFound = tc.role, tc.roleFound
+			svc, _ := NewInviteSender(&store, mailer, "https://devlake.example.com")
+
+			if _, err := svc.Send("Payments", "sara@arbisoft.com", "editor@arbisoft.com"); err != nil {
+				t.Fatalf("Send() error = %v", err)
+			}
+
+			if mailer.req.Template != tc.wantTemplate || store.complianceCalls != tc.wantScorecards {
+				t.Errorf("template = %q and %d scorecard reads, want %q and %d", mailer.req.Template, store.complianceCalls, tc.wantTemplate, tc.wantScorecards)
+			}
+			if tc.wantTemplate == mailsvc.TemplateViewerInvite {
+				data, ok := mailer.req.Data.(mailsvc.ViewerInviteData)
+				if !ok || data.Name != "Sara Ahmed" || data.ProjectName != "Payments" || data.Link != "https://devlake.example.com/projects/Payments" {
+					t.Errorf("Data = %+v", mailer.req.Data)
+				}
+			}
+		})
+	}
+}
+
+func TestInviteSenderRefusesABlockedUser(t *testing.T) {
+	store := &fakeOnboarding{storedProject: "Payments", hasAccess: true, userName: "Ali", role: access.RoleEditor, roleFound: true, blocked: true}
+	mailer := &fakeMailer{}
+	svc, _ := NewInviteSender(store, mailer, "")
+
+	_, err := svc.Send("Payments", "lead@arbisoft.com", "")
+
+	wantStatus(t, err, http.StatusForbidden, "")
+	if mailer.req != nil {
+		t.Errorf("a blocked user was emailed: %+v", mailer.req)
 	}
 }
 
@@ -400,5 +473,18 @@ func TestOnboardingConstructorsRejectNil(t *testing.T) {
 	}
 	if _, err := NewInviteSender(&fakeOnboarding{}, nil, ""); err == nil {
 		t.Error("NewInviteSender(nil mailer) error = nil, want an error")
+	}
+}
+
+func TestProjectAccessMapPassesItsOptionsToTheStore(t *testing.T) {
+	store := &fakeOnboarding{storedProject: "P"}
+	svc, _ := NewProjectAccess(store)
+
+	if _, err := svc.Map("P", "a@b.com", "Ali", access.RoleViewer, "editor@arbisoft.com", repositories.KeepExistingName()); err != nil {
+		t.Fatalf("Map() error = %v", err)
+	}
+
+	if store.mapOptions != 1 {
+		t.Errorf("MapUser got %d options, want the one Map was given", store.mapOptions)
 	}
 }

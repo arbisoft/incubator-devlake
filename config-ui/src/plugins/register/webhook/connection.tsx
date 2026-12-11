@@ -21,12 +21,12 @@ import { Button, Tooltip } from 'antd';
 import { useMemo, useState } from 'react';
 
 import { selectWebhooks } from '@/features/connections';
-import { useAppSelector } from '@/hooks';
+import { useAccessPermissions, useAppSelector } from '@/hooks';
 import type { IWebhook } from '@/types';
 import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 
 import { getColumns } from './columns';
-import { CreateDialog, DeleteDialog, EditDialog, ViewDialog } from './components';
+import { CreateDialog, DeleteDialog, DetachDialog, EditDialog, ViewDialog } from './components';
 import { COPY, WEBHOOK_DIALOG } from './constants';
 import { Actions, Stack } from './styled';
 import type { WebHookConnectionProps, WebhookDialogKind } from './types';
@@ -37,25 +37,33 @@ export const WebHookConnection = ({
   addDisabledReason,
   onCreateAfter,
   onDeleteAfter,
+  onDetach,
+  detaching = false,
 }: WebHookConnectionProps) => {
   const [kind, setKind] = useState<WebhookDialogKind>();
   const [target, setTarget] = useState<IWebhook>();
 
+  const { canWrite, canDelete } = useAccessPermissions();
   const webhooks = useAppSelector(selectWebhooks);
   const rows = useMemo(
     () => webhooks.filter((webhook) => (filterIds ? filterIds.includes(webhook.id) : true)),
     [webhooks, filterIds],
   );
-  const columns = useMemo(
-    () =>
-      getColumns({
-        onOpen: (next, webhook) => {
-          setTarget(webhook);
-          setKind(next);
-        },
-      }),
-    [],
-  );
+  const canDetach = canWrite && onDetach !== undefined;
+  const columns = useMemo(() => {
+    const open = (next: WebhookDialogKind, webhook: IWebhook) => {
+      setTarget(webhook);
+      setKind(next);
+    };
+
+    return getColumns({
+      onOpen: open,
+      canEdit: canWrite,
+      canRemove: canDelete,
+      onDetach: canDetach ? (webhook) => open(WEBHOOK_DIALOG.DETACH, webhook) : undefined,
+      detachDisabled: detaching,
+    });
+  }, [canWrite, canDelete, canDetach, detaching]);
 
   const hide = () => setKind(undefined);
   const forget = () => setTarget(undefined);
@@ -71,19 +79,21 @@ export const WebHookConnection = ({
         pagination={false}
         empty={{ ...COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
       />
-      <Actions>
-        <Tooltip title={addDisabledReason}>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            disabled={addDisabledReason !== undefined}
-            onClick={() => setKind(WEBHOOK_DIALOG.ADD)}
-          >
-            {COPY.add}
-          </Button>
-        </Tooltip>
-        {extraActions}
-      </Actions>
+      {canWrite && (
+        <Actions>
+          <Tooltip title={addDisabledReason}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={addDisabledReason !== undefined}
+              onClick={() => setKind(WEBHOOK_DIALOG.ADD)}
+            >
+              {COPY.add}
+            </Button>
+          </Tooltip>
+          {extraActions}
+        </Actions>
+      )}
       <CreateDialog open={kind === WEBHOOK_DIALOG.ADD} onCancel={hide} onSubmitAfter={onCreateAfter} />
       {target && (
         <>
@@ -101,6 +111,17 @@ export const WebHookConnection = ({
             onCancel={hide}
             afterClose={forget}
           />
+          {onDetach && (
+            <DetachDialog
+              key={`detach-${target.id}`}
+              open={kind === WEBHOOK_DIALOG.DETACH}
+              webhook={target}
+              operating={detaching}
+              onConfirm={onDetach}
+              onCancel={hide}
+              afterClose={forget}
+            />
+          )}
           <DeleteDialog
             key={`delete-${target.id}`}
             open={kind === WEBHOOK_DIALOG.DELETE}

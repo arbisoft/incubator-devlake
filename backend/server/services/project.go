@@ -47,6 +47,11 @@ type ProjectQuery struct {
 	Connection    []string `json:"connection" form:"connection"`       // repeatable "plugin:connectionId"
 	LastRunStatus []string `json:"lastRunStatus" form:"lastRunStatus"` // repeatable pipeline status
 	NamesOnly     bool     `json:"namesOnly" form:"namesOnly"`         // project rows sorted by name, no per-project lookups
+
+	// OnlyNames limits the result to these project names when Restricted is true; an empty list then matches nothing.
+	// The API sets them from the caller's access, never from the request.
+	Restricted bool     `json:"-" form:"-"`
+	OnlyNames  []string `json:"-" form:"-"`
 }
 
 // otelConnectionProjectTable mirrors the claude_otel table name; server/ must not import plugins/
@@ -100,6 +105,13 @@ func projectFilterClauses(query *ProjectQuery) ([]dal.Clause, errors.Error) {
 	}
 	if query.Keyword != nil {
 		clauses = append(clauses, dal.Where("LOWER(name) LIKE ?", "%"+query.GetKeyword()+"%"))
+	}
+	if query.Restricted {
+		if len(query.OnlyNames) == 0 {
+			clauses = append(clauses, dal.Where("1 = 0"))
+		} else {
+			clauses = append(clauses, dal.Where("name IN ?", query.OnlyNames))
+		}
 	}
 	if len(connections) > 0 {
 		clauses = append(clauses, projectConnectionClause(connections))

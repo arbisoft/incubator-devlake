@@ -37,9 +37,10 @@ export const isPipelineFinished = (status: IPipelineStatus) => FINISHED_STATUSES
 export const areTasksSettled = (tasks: ITask[]) => tasks.every((task) => TASK_SETTLED_STATUSES.includes(task.status));
 
 // The backend refuses a rerun when every task completed, so only a pipeline with something to retry offers it.
-export const getPipelineActions = (status: IPipelineStatus) => ({
-  cancel: RUNNING_STATUSES.includes(status),
-  rerun: RERUNNABLE_STATUSES.includes(status),
+// Viewers can read a pipeline but not cancel or run it.
+export const getPipelineActions = (status: IPipelineStatus, canWrite = true) => ({
+  cancel: canWrite && RUNNING_STATUSES.includes(status),
+  rerun: canWrite && RERUNNABLE_STATUSES.includes(status),
 });
 
 export const canRerunTask = (status: IPipelineStatus) => FINISHED_STATUSES.includes(status);

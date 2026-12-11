@@ -48,6 +48,10 @@ export const STATUS_ACTIONS: Record<
   [BLUEPRINT_CONTEXT.ADVANCED]: [STATUS_ACTION.ENABLED, STATUS_ACTION.DELETE, STATUS_ACTION.RUN_NOW],
 };
 
+// Viewers only read, so only the next run time is left for them. Only administrators delete a blueprint.
+export const ADMIN_ONLY_STATUS_ACTIONS: (typeof STATUS_ACTION)[keyof typeof STATUS_ACTION][] = [STATUS_ACTION.DELETE];
+export const READ_ONLY_STATUS_ACTIONS: (typeof STATUS_ACTION)[keyof typeof STATUS_ACTION][] = [STATUS_ACTION.NEXT_RUN];
+
 export const CONFIRM_KIND = { FULL_REFRESH: 'fullRefresh', DELETE: 'delete' } as const;
 
 export const MORE_MENU_KEY = { FULL_REFRESH: 'fullRefresh' } as const;

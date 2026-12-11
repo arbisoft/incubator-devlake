@@ -21,20 +21,23 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS, PROJECT_TAB } from '@/config';
+import { useAccessPermissions } from '@/hooks';
 import { WebhookSelectorDialog, WebHookConnection, type WebhookItemType } from '@/plugins/register/webhook';
 import type { IBlueprint } from '@/types';
-import { SectionCard } from '@/ui';
+import { SectionCard, toUserMessage } from '@/ui';
 import { operator } from '@/utils';
 
 import { COPY } from './constants';
 import { NoticeBody, NoticeText, Stack } from './styled';
 import type { ProjectPanelProps } from './types';
-import { attachWebhooks, detachWebhook, getWebhookIds } from './utils';
+import { attachWebhooks, detachWebhook, getWebhookAddBlocker, getWebhookIds } from './utils';
 
 export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
   const [selecting, setSelecting] = useState(false);
   const [operating, setOperating] = useState(false);
+  const { isAdmin } = useAccessPermissions();
 
   const { blueprint } = project;
   const webhookIds = useMemo(() => getWebhookIds(blueprint), [blueprint]);
@@ -44,7 +47,12 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
     const [success] = await operator(() => API.blueprint.update(blueprint.id, next(blueprint)), {
       setOperating,
       formatMessage: () => done,
-      formatReason: () => COPY.webhooks.updateFailed,
+      formatReason: (error) =>
+        toUserMessage(
+          error,
+          { [ACCESS_ERROR_CODE.WEBHOOK_LIMIT]: COPY.webhooks.limitReached },
+          COPY.webhooks.updateFailed,
+        ),
     });
     if (success) onRefresh();
     return success;
@@ -52,7 +60,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
 
   const handleCreate = (id: ID) => update((current) => attachWebhooks(current, [id]), COPY.webhooks.attached);
 
-  const handleDelete = (id: ID) => update((current) => detachWebhook(current, id), COPY.webhooks.detached);
+  const handleDetach = (id: ID) => update((current) => detachWebhook(current, id), COPY.webhooks.detached);
 
   const handleSelect = async (items: WebhookItemType[]) => {
     const ids = items.map((item) => item.id);
@@ -61,7 +69,11 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
     }
   };
 
-  const disabledReason = blueprint ? undefined : COPY.webhooks.noBlueprint;
+  const disabledReason = getWebhookAddBlocker({
+    hasBlueprint: blueprint !== null,
+    webhookCount: webhookIds.length,
+    isAdmin,
+  });
 
   return (
     <Stack>
@@ -79,18 +91,21 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
           addDisabledReason={disabledReason}
           extraActions={
             <Tooltip title={disabledReason}>
-              <Button disabled={!blueprint} onClick={() => setSelecting(true)}>
+              <Button disabled={disabledReason !== undefined} onClick={() => setSelecting(true)}>
                 {COPY.webhooks.selectExisting}
               </Button>
             </Tooltip>
           }
           onCreateAfter={handleCreate}
-          onDeleteAfter={handleDelete}
+          onDetach={(webhook) => handleDetach(webhook.id)}
+          detaching={operating}
+          onDeleteAfter={handleDetach}
         />
       </SectionCard>
       <WebhookSelectorDialog
         open={selecting}
         saving={operating}
+        multiple={isAdmin}
         onCancel={() => setSelecting(false)}
         onSubmit={handleSelect}
       />

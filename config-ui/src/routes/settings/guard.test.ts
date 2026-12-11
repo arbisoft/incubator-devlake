@@ -26,17 +26,19 @@ import { ACCESS_ROLE } from '../../api/access';
 import { canManageAccess, canManageAdminFeatures } from './guard';
 
 describe('routes/settings/guard', () => {
-  it('allows only enabled customer administrators into access management', () => {
-    expect(canManageAccess({ enabled: true, role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(true);
-    expect(canManageAccess({ enabled: true, role: ACCESS_ROLE.MEMBER })).toBe(false);
-    expect(canManageAccess({ enabled: false })).toBe(false);
+  it('allows only customer administrators into access management', () => {
+    expect(canManageAccess({ role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(true);
+    expect(canManageAccess({ role: ACCESS_ROLE.EDITOR })).toBe(false);
+    expect(canManageAccess({ role: ACCESS_ROLE.VIEWER })).toBe(false);
+    expect(canManageAccess({})).toBe(false);
     expect(canManageAccess(null)).toBe(false);
   });
 
-  it('hides admin features from an enabled non-administrator and when the access lookup failed', () => {
+  it('hides admin features from editors, viewers and when the access lookup failed', () => {
     expect(canManageAdminFeatures(null)).toBe(false);
-    expect(canManageAdminFeatures({ enabled: false })).toBe(true);
-    expect(canManageAdminFeatures({ enabled: true, role: ACCESS_ROLE.MEMBER })).toBe(false);
-    expect(canManageAdminFeatures({ enabled: true, role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(true);
+    expect(canManageAdminFeatures({})).toBe(false);
+    expect(canManageAdminFeatures({ role: ACCESS_ROLE.EDITOR })).toBe(false);
+    expect(canManageAdminFeatures({ role: ACCESS_ROLE.VIEWER })).toBe(false);
+    expect(canManageAdminFeatures({ role: ACCESS_ROLE.CUSTOMER_ADMIN })).toBe(true);
   });
 });

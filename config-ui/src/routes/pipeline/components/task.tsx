@@ -22,6 +22,7 @@ import { useState } from 'react';
 
 import API from '@/api';
 import { TextTooltip } from '@/components';
+import { useAccessPermissions } from '@/hooks';
 import { getPluginConfig } from '@/plugins';
 import { IconButton, PipelineProgress } from '@/ui';
 import { toUserMessage } from '@/ui/utils';
@@ -40,6 +41,7 @@ const INACTIVE_CELLS: string[] = [TASK_CELL.PENDING, TASK_CELL.CANCELLED];
 
 export const PipelineTask = ({ task, onChanged }: PipelineTaskProps) => {
   const [operating, setOperating] = useState(false);
+  const { canWrite } = useAccessPermissions();
   const { id, plugin, options, status, beganAt, finishedAt, errorName } = task;
   const config = getPluginConfig(plugin);
   const name = getTaskName(config.plugin, config.name, options);
@@ -92,7 +94,7 @@ export const PipelineTask = ({ task, onChanged }: PipelineTaskProps) => {
         )}
       </TaskCell>
       <TaskAction>
-        {canRerunTask(status) && (
+        {canWrite && canRerunTask(status) && (
           <IconButton icon={<ReloadOutlined />} label={COPY.task.rerun} loading={operating} onClick={handleRerun} />
         )}
       </TaskAction>

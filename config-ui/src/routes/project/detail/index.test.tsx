@@ -18,12 +18,13 @@
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { message } from 'antd';
-import { HttpStatusCode } from 'axios';
+import { AxiosError, HttpStatusCode, type AxiosResponse } from 'axios';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
 import { PATHS, PROJECT_TAB } from '@/config';
+import { COPY as ERROR_COPY } from '@/routes/error/constants';
 import type { IProject } from '@/types';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 import { COMMON_COPY } from '@/ui/constants';
@@ -97,6 +98,19 @@ const renderPage = (path = PATHS.PROJECT_TAB(PROJECT.name, PROJECT_TAB.SETTINGS)
 describe('ProjectDetailPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('shows Unauthorized, and no retry, when the API refuses the project', async () => {
+    projectApi.get.mockRejectedValue(
+      new AxiosError('forbidden', '403', undefined, undefined, {
+        status: 403,
+        data: { success: false, code: 'PROJECT_FORBIDDEN' },
+      } as AxiosResponse),
+    );
+    renderPage();
+
+    expect(await screen.findByText(ERROR_COPY.unauthorized.title)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COMMON_COPY.retry })).toBeNull();
   });
 
   it('shows an initial load error and retries the same project', async () => {

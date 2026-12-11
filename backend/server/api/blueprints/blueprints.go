@@ -34,6 +34,18 @@ type PaginatedBlueprint struct {
 	Count      int64               `json:"count"`
 }
 
+// bindNewBlueprint binds the request body into a new blueprint. It ignores the id in the body: a POST always creates.
+// An id would make the save update that blueprint instead, and rewrite its labels and connections without any of the
+// checks that a patch goes through.
+func bindNewBlueprint(c *gin.Context) (*models.Blueprint, error) {
+	blueprint := &models.Blueprint{}
+	if err := c.ShouldBind(blueprint); err != nil {
+		return nil, err
+	}
+	blueprint.ID = 0
+	return blueprint, nil
+}
+
 // @Summary post blueprints
 // @Description post blueprints
 // @Tags framework/blueprints
@@ -42,10 +54,11 @@ type PaginatedBlueprint struct {
 // @Success 200  {object} models.Blueprint
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor sending an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or a plan (code PLAN_ADMIN_ONLY)"
 // @Router /blueprints [post]
 func Post(c *gin.Context) {
-	blueprint := &models.Blueprint{}
-	err := c.ShouldBind(blueprint)
+	blueprint, err := bindNewBlueprint(c)
 	if err != nil {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
@@ -75,6 +88,7 @@ func Post(c *gin.Context) {
 // @Success 200  {object} PaginatedBlueprint
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
 // @Router /blueprints [get]
 func Index(c *gin.Context) {
 	var query services.BlueprintQuery
@@ -83,6 +97,12 @@ func Index(c *gin.Context) {
 		shared.ApiOutputError(c, errors.BadInput.Wrap(err, shared.BadRequestBody))
 		return
 	}
+	names, none := shared.GetProjectScope(c).Restrict(query.ProjectName)
+	if none {
+		shared.ApiOutputSuccess(c, PaginatedBlueprint{Blueprints: []*models.Blueprint{}}, http.StatusOK)
+		return
+	}
+	query.ProjectName = names
 	blueprints, count, err := services.GetBlueprints(&query, true)
 	if err != nil {
 		if e, ok := err.(errors.Error); ok && e.GetType() == errors.BadInput {
@@ -103,6 +123,8 @@ func Index(c *gin.Context) {
 // @Success 200  {object} models.Blueprint
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /blueprints/{blueprintId} [get]
 func Get(c *gin.Context) {
 	blueprintId := c.Param("blueprintId")
@@ -146,8 +168,10 @@ func Get(c *gin.Context) {
 // @Accept application/json
 // @Param blueprintId path string true "blueprintId"
 // @Success 200  {object} models.Blueprint
-// @Failure 400  {object} shared.ApiBody "Bad Request"
+// @Failure 400  {object} shared.ApiBody "Bad Request, or an Editor sent a body that is not JSON, or JSON with keys that differ only in case"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor changing an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or its plans (code PLAN_ADMIN_ONLY)"
 // @Router /blueprints/{blueprintId} [Patch]
 func Patch(c *gin.Context) {
 	blueprintId := c.Param("blueprintId")
@@ -180,6 +204,8 @@ func Patch(c *gin.Context) {
 // @Success 200 {object} models.Pipeline
 // @Failure 400 {object} shared.ApiBody "Bad Request"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), or a Viewer (code ROLE_FORBIDDEN)"
 // @Router /blueprints/{blueprintId}/trigger [Post]
 func Trigger(c *gin.Context) {
 	blueprintId := c.Param("blueprintId")
@@ -218,6 +244,8 @@ func Trigger(c *gin.Context) {
 // @Success 200  {object} shared.ResponsePipelines
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN)"
 // @Router /blueprints/{blueprintId}/pipelines [get]
 func GetBlueprintPipelines(c *gin.Context) {
 	var query services.PipelineQuery
@@ -251,6 +279,8 @@ func GetBlueprintPipelines(c *gin.Context) {
 // @Success 200
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Failure 401  {object} shared.ApiBody "Not signed in"
+// @Failure 403  {object} shared.ApiBody "Administrators and API keys only (code ROLE_FORBIDDEN)"
 // @Router /blueprints/{blueprintId} [delete]
 func Delete(c *gin.Context) {
 	blueprintId := c.Param("blueprintId")

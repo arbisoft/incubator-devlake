@@ -21,6 +21,7 @@ import { Alert } from 'antd';
 import { useMemo } from 'react';
 
 import { LINKS } from '@/config/links';
+import { useAccessPermissions } from '@/hooks';
 import { ExternalLink, FormModal, KeyValueList, MODAL_WIDTH } from '@/ui';
 
 import { Hint, Stack } from '../styled';
@@ -31,6 +32,7 @@ import { COPY } from './constants';
 import { SnippetSettings } from './snippet-settings';
 
 export const SnippetModal = ({ open, credential, onClose, onClosed }: SnippetModalProps) => {
+  const { isAdmin } = useAccessPermissions();
   const summary = useMemo(
     () =>
       credential
@@ -67,7 +69,9 @@ export const SnippetModal = ({ open, credential, onClose, onClosed }: SnippetMod
           {COPY.snippet.addIn}{' '}
           <ExternalLink href={LINKS.CLAUDE_CODE_MANAGED_SETTINGS}>{COPY.snippet.linkLabel}</ExternalLink>.
         </Hint>
-        {credential?.restartRequired && <Alert type="warning" showIcon title={getOtelApplyError(credential)} />}
+        {credential?.restartRequired && (
+          <Alert type="warning" showIcon title={getOtelApplyError(credential, isAdmin)} />
+        )}
       </Stack>
     </FormModal>
   );

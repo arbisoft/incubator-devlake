@@ -16,7 +16,10 @@
  *
  */
 
+export * from './access-permissions';
+export * from './access-permissions-context';
 export * from './extend-redux';
+export * from './use-access-permissions';
 export * from './use-auto-refresh';
 export * from './use-refresh-data';
 export * from './user-proxy-prefix';

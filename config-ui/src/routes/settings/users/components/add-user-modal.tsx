@@ -24,11 +24,11 @@ import { operator } from '@/utils';
 
 import { AccessFormModal, TextField } from '../../components';
 import { COPY } from '../../constants';
-import { getCreateUserError, isValidEmail } from '../../utils';
+import { getCreateUserError, hasInvalidEmail, isValidEmail } from '../../utils';
 
 import type { AddUserModalProps } from './types';
 
-const INITIAL_FORM: { email: string; role: AccessRole } = { email: '', role: ACCESS_ROLE.MEMBER };
+const INITIAL_FORM: { email: string; role: AccessRole } = { email: '', role: ACCESS_ROLE.EDITOR };
 const copy = COPY.modals.addUser;
 
 export const AddUserModal = ({ open, onClose, onCreated }: AddUserModalProps) => (
@@ -55,7 +55,7 @@ export const AddUserModal = ({ open, onClose, onCreated }: AddUserModalProps) =>
           label={copy.email.label}
           placeholder={copy.email.placeholder}
           value={email}
-          error={email.length > 0 && !isValidEmail(email) ? copy.invalidEmail : undefined}
+          error={hasInvalidEmail(email) ? copy.invalidEmail : undefined}
           required
           onChange={(value) => setField('email', value)}
         />

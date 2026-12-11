@@ -40,9 +40,8 @@ import (
 )
 
 const (
-	serverEndpoint = "http://localhost:8089"
-	holdTimeout    = 10 * time.Second
-	blockedWindow  = 750 * time.Millisecond
+	holdTimeout   = 10 * time.Second
+	blockedWindow = 750 * time.Millisecond
 )
 
 // hookGate parks a project hook on its lock-holding transaction until the test releases it.
@@ -97,14 +96,15 @@ func (p *gatedOtel) BeforeDeleteProject(tx dal.Transaction, projectName string) 
 }
 
 type fixture struct {
-	t    *testing.T
-	db   dal.Dal
-	gate *hookGate
-	seq  *atomic.Int64
+	t      *testing.T
+	db     dal.Dal
+	client *helper.DevlakeClient
+	gate   *hookGate
+	seq    *atomic.Int64
 }
 
 func (f *fixture) at(t *testing.T) *fixture {
-	return &fixture{t: t, db: f.db, gate: f.gate, seq: f.seq}
+	return &fixture{t: t, db: f.db, client: f.client, gate: f.gate, seq: f.seq}
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -113,7 +113,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Setenv("OTEL_RESTART_HELPER_URL", "http://127.0.0.1:1")
 	gate := &hookGate{}
 	client := helper.StartDevLakeServer(t, []plugin.PluginMeta{&gatedOtel{gate: gate}})
-	return &fixture{t: t, db: client.GetDal(), gate: gate, seq: &atomic.Int64{}}
+	return &fixture{t: t, db: client.GetDal(), client: client, gate: gate, seq: &atomic.Int64{}}
 }
 
 // armGate parks the next hook for projectName; release is idempotent and also runs at cleanup so a failed test never leaves a transaction parked.
@@ -136,7 +136,7 @@ func (f *fixture) request(method string, path string, body any) (int, string) {
 	if body != nil {
 		require.NoError(f.t, json.NewEncoder(&payload).Encode(body))
 	}
-	req, err := http.NewRequest(method, serverEndpoint+path, &payload)
+	req, err := f.client.NewRequest(method, path, &payload)
 	require.NoError(f.t, err)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Timeout: holdTimeout * 3}).Do(req)
@@ -215,7 +215,7 @@ func (f *fixture) async(method string, path string, body any) <-chan httpResult 
 		if body != nil {
 			_ = json.NewEncoder(&payload).Encode(body)
 		}
-		req, err := http.NewRequest(method, serverEndpoint+path, &payload)
+		req, err := f.client.NewRequest(method, path, &payload)
 		if err != nil {
 			out <- httpResult{status: -1, body: err.Error()}
 			return
