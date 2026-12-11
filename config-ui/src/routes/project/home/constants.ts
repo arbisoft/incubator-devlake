@@ -16,6 +16,7 @@
  *
  */
 
+import { INSIGHTS_METRIC } from '@/config/project-metrics';
 import { PIPELINE_STATUS_COPY } from '@/routes/pipeline/status-tone';
 import { IPipelineStatus } from '@/types';
 
@@ -58,6 +59,7 @@ export const LAST_RUN_STATUS_OPTIONS = Object.values(LAST_RUN_STATUS_GROUP).map(
 export const PROJECT_METRICS = [
   { pluginName: 'dora', pluginOption: {}, enable: true },
   { pluginName: 'issue_trace', pluginOption: {}, enable: true },
+  INSIGHTS_METRIC,
 ];
 
 export const NO_CONNECTIONS = 'N/A';

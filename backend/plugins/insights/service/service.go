@@ -1,0 +1,289 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"golang.org/x/sync/singleflight"
+	"gorm.io/gorm"
+)
+
+// SettingsStore is the part of the settings store the service uses.
+type SettingsStore interface {
+	Get(project string) (StoredSettings, errors.Error)
+	Put(project string, settings ProjectSettings, updatedBy string) errors.Error
+}
+
+// HealthSettingsBackend is the part of the health settings store the service uses.
+type HealthSettingsBackend interface {
+	List() ([]models.HealthSetting, errors.Error)
+	Apply(overrides []models.HealthSetting, updatedBy string) errors.Error
+	Delete(kind, key string) errors.Error
+}
+
+type Deps struct {
+	Scope    ProjectScope
+	Reader   *gorm.DB
+	Registry *Registry
+	Cache    *Cache
+	Now      func() time.Time
+	Settings SettingsStore
+	Logger   log.Logger
+
+	HealthSettings HealthSettingsBackend
+	Metrics        []Metric
+	Facts          []Metric
+	MetricRunner   MetricRunner
+	StoredValues   StoredValues
+	Gate           *HealthGate
+	PipelineState  PipelineStateReader
+	HealthDeadline time.Duration // 0 means defaultHealthDeadline
+}
+
+type Insights struct {
+	scope    ProjectScope
+	reader   *gorm.DB
+	registry *Registry
+	cache    *Cache
+	now      func() time.Time
+	settings SettingsStore
+	logger   log.Logger
+	flights  singleflight.Group
+
+	healthSettings HealthSettingsBackend
+	metrics        []Metric
+	healthRunner   *HealthRunner
+	pipeline       PipelineStateReader
+	deadline       time.Duration
+	held           *heldResults
+}
+
+type flightResult struct {
+	resp Response
+	err  errors.Error
+}
+
+func NewInsights(deps Deps) (*Insights, errors.Error) {
+	if deps.Scope == nil {
+		return nil, errors.Default.New("insights scope is required")
+	}
+	if deps.Reader == nil {
+		return nil, errors.Default.New("insights reader is required")
+	}
+	if deps.Registry == nil {
+		return nil, errors.Default.New("insights registry is required")
+	}
+	if deps.Cache == nil {
+		return nil, errors.Default.New("insights cache is required")
+	}
+	if deps.Now == nil {
+		return nil, errors.Default.New("insights clock is required")
+	}
+	if deps.Settings == nil {
+		return nil, errors.Default.New("insights settings store is required")
+	}
+	if deps.Logger == nil {
+		return nil, errors.Default.New("insights logger is required")
+	}
+	if deps.HealthSettings == nil {
+		return nil, errors.Default.New("insights health settings store is required")
+	}
+	if len(deps.Metrics) == 0 {
+		return nil, errors.Default.New("insights metrics are required")
+	}
+	if len(deps.Facts) == 0 {
+		return nil, errors.Default.New("insights gate facts are required")
+	}
+	if deps.MetricRunner == nil {
+		return nil, errors.Default.New("insights metric runner is required")
+	}
+	if deps.StoredValues == nil {
+		return nil, errors.Default.New("insights stored values are required")
+	}
+	if deps.Gate == nil {
+		return nil, errors.Default.New("insights health gate is required")
+	}
+	if deps.PipelineState == nil {
+		return nil, errors.Default.New("insights pipeline state reader is required")
+	}
+	deadline := deps.HealthDeadline
+	if deadline == 0 {
+		deadline = defaultHealthDeadline
+	}
+	return &Insights{
+		scope:    deps.Scope,
+		reader:   deps.Reader,
+		registry: deps.Registry,
+		cache:    deps.Cache,
+		now:      deps.Now,
+		settings: deps.Settings,
+		logger:   deps.Logger,
+
+		healthSettings: deps.HealthSettings,
+		metrics:        deps.Metrics,
+		healthRunner: newHealthRunner(healthRunnerDeps{
+			Gate: deps.Gate, Runner: deps.MetricRunner, Stored: deps.StoredValues, Facts: deps.Facts, Now: deps.Now, Logger: deps.Logger,
+		}),
+		pipeline: deps.PipelineState,
+		deadline: deadline,
+		held:     newHeldResults(),
+	}, nil
+}
+
+func (s *Insights) ListProjects(ctx context.Context, caller Caller) ([]models.ProjectSummary, errors.Error) {
+	names, err := s.scope.Allowed(ctx, caller)
+	if err != nil {
+		return nil, err
+	}
+	projects := make([]models.ProjectSummary, 0, len(names))
+	for _, name := range names {
+		projects = append(projects, models.ProjectSummary{Name: name})
+	}
+	return projects, nil
+}
+
+func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.QueryRequest) (Response, errors.Error) {
+	runner, ok := s.registry.Get(req.Query)
+	if !ok {
+		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
+	}
+	allowed, err := s.scope.Allowed(ctx, caller)
+	if err != nil {
+		return nil, err
+	}
+	projects := resolveProjects(allowed, req.Projects)
+	spec := runner.Spec()
+	args, err := Bind(spec, req.Params, projects)
+	if err != nil {
+		return nil, err
+	}
+	if len(projects) == 0 {
+		return runner.Empty(), nil
+	}
+	if cached, hit := s.cache.Get(args.Key()); hit {
+		meta := cached.ResultMeta()
+		meta.Cached = true
+		meta.TookMs = 0
+		return cached.WithMeta(meta), nil
+	}
+	ch := s.flights.DoChan(args.Key(), func() (interface{}, error) {
+		// detached: one caller leaving must not cancel the run the others wait on
+		resp, err := s.runAndCache(context.Background(), runner, spec, args, len(projects))
+		return flightResult{resp: resp, err: err}, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, errors.Default.Wrap(ctx.Err(), "wait for the insights query")
+	case res := <-ch:
+		out := res.Val.(flightResult)
+		return out.resp, out.err
+	}
+}
+
+func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int) (Response, errors.Error) {
+	start := s.now()
+	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
+	took := s.now().Sub(start)
+	s.logger.Info("insights query %s projects=%d took=%dms outcome=%s", spec.ID, projects, took.Milliseconds(), runOutcome(err))
+	if err != nil {
+		return nil, err
+	}
+	meta := resp.ResultMeta()
+	meta.TookMs = took.Milliseconds()
+	resp = resp.WithMeta(meta)
+	s.cache.Set(args.Key(), resp, spec.CacheTTL)
+	return resp, nil
+}
+
+func (s *Insights) requireProject(ctx context.Context, caller Caller, project string) errors.Error {
+	allowed, err := s.scope.Allowed(ctx, caller)
+	if err != nil {
+		return err
+	}
+	for _, name := range allowed {
+		if name == project {
+			return nil
+		}
+	}
+	return errors.NotFound.New("project not found")
+}
+
+func (s *Insights) GetProjectSettings(ctx context.Context, caller Caller, project string) (models.ProjectSettingsResponse, errors.Error) {
+	if err := s.requireProject(ctx, caller, project); err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	stored, err := s.settings.Get(project)
+	if err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	return settingsResponse(project, stored), nil
+}
+
+func (s *Insights) PutProjectSettings(ctx context.Context, caller Caller, project string, in ProjectSettings) (models.ProjectSettingsResponse, errors.Error) {
+	if err := s.requireProject(ctx, caller, project); err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	var email string
+	if caller.User != nil {
+		email = strings.ToLower(strings.TrimSpace(caller.User.Email))
+	}
+	if email == "" {
+		return models.ProjectSettingsResponse{}, errors.Forbidden.New("an email is required to change project settings")
+	}
+	settings, err := ValidateProjectSettings(in)
+	if err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	if err := s.settings.Put(project, settings, email); err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	stored, err := s.settings.Get(project)
+	if err != nil {
+		return models.ProjectSettingsResponse{}, err
+	}
+	return settingsResponse(project, stored), nil
+}
+
+func settingsResponse(project string, stored StoredSettings) models.ProjectSettingsResponse {
+	return models.ProjectSettingsResponse{
+		Project:                project,
+		Timezone:               stored.Settings.Timezone,
+		ProductionEnvironments: stored.Settings.ProductionEnvironments,
+		IsDefault:              stored.IsDefault,
+		UpdatedBy:              stored.UpdatedBy,
+		UpdatedAt:              stored.UpdatedAt,
+	}
+}
+
+// runOutcome labels a finished run; Timeout is the kind mapReadError gives a time-limit failure.
+func runOutcome(err errors.Error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case err.GetType() == errors.Timeout:
+		return "timeout"
+	}
+	return "error"
+}

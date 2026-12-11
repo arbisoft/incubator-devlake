@@ -81,6 +81,10 @@ describe('buildNewProject', () => {
   it('creates the project with the default metrics and no description', () => {
     expect(buildNewProject('alpha')).toEqual({ name: 'alpha', description: '', metrics: PROJECT_METRICS });
   });
+
+  it('includes the always-on insights metric', () => {
+    expect(buildNewProject('alpha').metrics).toContainEqual({ pluginName: 'insights', pluginOption: {}, enable: true });
+  });
 });
 
 describe('getConnectionEntries', () => {
