@@ -132,6 +132,9 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	}
 }
 
+// integrationIDHashKeyConfig is the config key of the secret that keys the ids of include_ids=true.
+const integrationIDHashKeyConfig = "INTEGRATION_ID_HASH_KEY"
+
 // registerIntegrationRoutes is the composition root for the Integration Service endpoints. Project invites are
 // sent through mailService, with links that start with mailLinkBaseURL (none when it is empty).
 func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailService *mailsvc.Service, mailLinkBaseURL string) {
@@ -144,7 +147,14 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	github, err := statsrepositories.NewCode(db, statsrepositories.SourceGitHub)
+	// The ids of include_ids=true are hashed with this key. It is read once here, so it can't change while a request
+	// is being served.
+	idHashKey := strings.TrimSpace(basicRes.GetConfigReader().GetString(integrationIDHashKeyConfig))
+	if idHashKey == "" {
+		basicRes.GetLogger().Warn(nil, "%s is not set, so include_ids returns plain SHA-256 ids that anyone can compute for a guessed email", integrationIDHashKeyConfig)
+	}
+	github, err := statsrepositories.NewCode(db, statsrepositories.SourceGitHub,
+		statsrepositories.WithIDHasher(statsrepositories.NewIDHasher(idHashKey)))
 	if err != nil {
 		panic(err)
 	}
@@ -152,7 +162,7 @@ func registerIntegrationRoutes(r *gin.Engine, basicRes context.BasicRes, mailSer
 	if err != nil {
 		panic(err)
 	}
-	stats, err := statsservices.NewStatsService(activity, jira, github, ai)
+	stats, err := statsservices.NewStatsService(activity, jira, github, ai, statsservices.WithGitHubIDs(github))
 	if err != nil {
 		panic(err)
 	}
