@@ -46,6 +46,7 @@ import (
 	gitlab "github.com/apache/incubator-devlake/plugins/gitlab/impl"
 	hubspot "github.com/apache/incubator-devlake/plugins/hubspot/impl"
 	icla "github.com/apache/incubator-devlake/plugins/icla/impl"
+	insights "github.com/apache/incubator-devlake/plugins/insights/impl"
 	issueTrace "github.com/apache/incubator-devlake/plugins/issue_trace/impl"
 	jenkins "github.com/apache/incubator-devlake/plugins/jenkins/impl"
 	jira "github.com/apache/incubator-devlake/plugins/jira/impl"
@@ -94,6 +95,7 @@ func Test_GetPluginTablesInfo(t *testing.T) {
 	checker.FeedIn("gitlab/models", gitlab.Gitlab{}.GetTablesInfo)
 	checker.FeedIn("hubspot/models", hubspot.Hubspot{}.GetTablesInfo)
 	checker.FeedIn("icla/models", icla.Icla{}.GetTablesInfo)
+	checker.FeedIn("insights/models", insights.Insights{}.GetTablesInfo)
 	checker.FeedIn("jenkins/models", jenkins.Jenkins{}.GetTablesInfo)
 	checker.FeedIn("jira/models", jira.Jira{}.GetTablesInfo)
 	checker.FeedIn("notion/models", notion.Notion{}.GetTablesInfo)

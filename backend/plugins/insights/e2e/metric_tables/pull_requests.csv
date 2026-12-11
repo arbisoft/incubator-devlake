@@ -1,0 +1,5 @@
+"id","base_repo_id","title","head_ref","merged_date","additions","deletions"
+"rv1","repo-1","Revert ""Add x""","feature/x","2026-11-22 08:00:00.000",1,1
+"rv2","repo-1","Fix y","hotfix/y","2026-11-23 08:00:00.000",1,1
+"rv3","repo-2","Revert ""z""","feature/z","2026-10-03 08:00:00.000",1,1
+"rv4","repo-1","Fix revert handling","feature/q","2026-10-02 08:00:00.000",1,1

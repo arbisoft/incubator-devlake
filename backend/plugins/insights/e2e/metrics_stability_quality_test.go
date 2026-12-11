@@ -1,0 +1,172 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"testing"
+	"time"
+
+	"github.com/apache/incubator-devlake/core/models/domainlayer"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
+)
+
+func at(day string) time.Time {
+	parsed, err := time.Parse("2006-01-02 15:04", day)
+	if err != nil {
+		panic(err)
+	}
+	return parsed
+}
+
+func ptrTime(day string) *time.Time {
+	t := at(day)
+	return &t
+}
+
+func successfulDeployment(id, deployment, sha, finished string) *devops.CicdDeploymentCommit {
+	return &devops.CicdDeploymentCommit{
+		DomainEntity: domainlayer.DomainEntity{Id: id}, CicdScopeId: "scope-1", CicdDeploymentId: deployment, Result: "SUCCESS",
+		Environment: "prod", CommitSha: sha, RepoUrl: "https://example.test/p1",
+		TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at(finished), FinishedDate: ptrTime(finished)},
+	}
+}
+
+func (w *world) create(rows ...interface{}) {
+	for _, row := range rows {
+		require.NoError(w.t, w.tester.Dal.Create(row))
+	}
+}
+
+func TestPrSizeAndRollbackRate(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	// rv1 and rv2 are the only merges in the window, two lines each
+	requireRow(t, wantRow{value: ptr(2), n: 2}, w.runMetric(models.MetricPrSizeLocP50, "p1", 28, fixedNow))
+	// none of the five counted successes in 90 days moves to a commit that shipped before
+	requireRow(t, wantRow{value: ptr(0), n: 5, numerator: ptr(0), denominator: ptr(5)}, w.runMetric(models.MetricRollbackRate, "p1", 90, fixedNow))
+
+	// d12 goes back to sha-e, which shipped on 20 November
+	w.create(successfulDeployment("d12", "dep12", "sha-e", "2026-12-06 10:00"))
+	requireRow(t, wantRow{value: ptr(1.0 / 6), n: 6, numerator: ptr(1), denominator: ptr(6)}, w.runMetric(models.MetricRollbackRate, "p1", 90, fixedNow))
+}
+
+func TestDeployBatchAndRecovery(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.create(
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "pr1"}, CreatedDate: at("2026-11-01 00:00"), Additions: 90, Deletions: 10},
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "pr2"}, CreatedDate: at("2026-11-01 00:00"), Additions: 150, Deletions: 50},
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "pr3"}, CreatedDate: at("2026-11-01 00:00"), Additions: 50},
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "pr4"}, CreatedDate: at("2026-11-01 00:00"), Additions: 100, Deletions: 50},
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "pr5"}, CreatedDate: at("2026-11-01 00:00"), Additions: 40},
+	)
+	// d1 ships pr1 and pr2 (300 lines), d3 ships pr3 and pr4 (200), d4 ships pr5 (40)
+	requireRow(t, wantRow{value: ptr(200), n: 3}, w.runMetric(models.MetricDeployBatchLocP50, "p1", 28, fixedNow))
+
+	requireRow(t, wantRow{n: 0}, w.runMetric(models.MetricRecoveryHP50, "p1", 90, fixedNow))
+	// the next counted success after the failure f1 on 4 December comes six hours later
+	w.create(successfulDeployment("d13", "dep13", "sha-i", "2026-12-04 16:00"))
+	requireRow(t, wantRow{value: ptr(6), n: 1}, w.runMetric(models.MetricRecoveryHP50, "p1", 90, fixedNow))
+
+	// a linked incident that took 30 hours switches recovery to the native rule
+	w.create(
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "p1", DeploymentId: "dep1"},
+		&ticket.Incident{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, CreatedDate: ptrTime("2026-12-02 00:00"), ResolutionDate: ptrTime("2026-12-03 06:00")},
+	)
+	requireRow(t, wantRow{value: ptr(30), n: 1}, w.runMetric(models.MetricRecoveryHP50, "p1", 90, fixedNow))
+}
+
+func TestEscapedDefectRate(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.create(
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "m1"}, CreatedDate: at("2026-11-01 00:00"), BaseRepoId: "repo-1", MergedDate: ptrTime("2026-12-02 00:00")},
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "m2"}, CreatedDate: at("2026-11-01 00:00"), BaseRepoId: "repo-1", MergedDate: ptrTime("2026-12-03 00:00")},
+		// bug raised an hour after d1 with a high priority
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i1"}, Type: "BUG", Priority: "High", CreatedDate: ptrTime("2026-12-01 11:00")},
+		// defect carrying the production-bug label
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i2"}, OriginalType: "Defect", Priority: "Low", CreatedDate: ptrTime("2026-12-02 00:00")},
+		// no production signal
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i3"}, Type: "BUG", Priority: "Low", CreatedDate: ptrTime("2026-12-02 00:00")},
+		// not a defect
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i4"}, Type: "REQUIREMENT", Priority: "High", CreatedDate: ptrTime("2026-12-02 00:00")},
+		// no production deployment in the 14 days before it
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i5"}, Type: "BUG", Priority: "High", CreatedDate: ptrTime("2026-11-12 00:00")},
+		&ticket.BoardIssue{BoardId: "board-1", IssueId: "i1"}, &ticket.BoardIssue{BoardId: "board-1", IssueId: "i2"},
+		&ticket.BoardIssue{BoardId: "board-1", IssueId: "i3"}, &ticket.BoardIssue{BoardId: "board-1", IssueId: "i4"},
+		&ticket.BoardIssue{BoardId: "board-1", IssueId: "i5"},
+		&ticket.IssueLabel{IssueId: "i2", LabelName: "Production-Bug"},
+	)
+	// two defects over the two merged pull requests and rv1 and rv2 from the fixtures
+	requireRow(t, wantRow{value: ptr(50), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricEscapedDefectRate, "p1", 28, fixedNow))
+}
+
+func TestReworkRate(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.create(
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "rw"}, CreatedDate: at("2026-11-01 00:00"), BaseRepoId: "repo-1", AuthorId: "acct:1", MergedDate: ptrTime("2026-12-03 00:00")},
+		&crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: "acct:bot"}, UserName: "ci[bot]"},
+		// the first human review is acct:2 at 10:00; the bot, the author and a plain diff comment don't count
+		&code.PullRequestComment{DomainEntity: domainlayer.DomainEntity{Id: "c1"}, PullRequestId: "rw", AccountId: "acct:2", Type: "REVIEW", CreatedDate: at("2026-12-02 10:00")},
+		&code.PullRequestComment{DomainEntity: domainlayer.DomainEntity{Id: "c2"}, PullRequestId: "rw", AccountId: "acct:bot", Type: "REVIEW", CreatedDate: at("2026-12-01 10:00")},
+		&code.PullRequestComment{DomainEntity: domainlayer.DomainEntity{Id: "c3"}, PullRequestId: "rw", AccountId: "acct:1", Type: "REVIEW", CreatedDate: at("2026-12-01 09:00")},
+		&code.PullRequestComment{DomainEntity: domainlayer.DomainEntity{Id: "c4"}, PullRequestId: "rw", AccountId: "acct:3", Type: "DIFF", CreatedDate: at("2026-12-01 08:00")},
+		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-1", CommitAuthoredDate: at("2026-11-30 10:00")},
+		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-2", CommitAuthoredDate: at("2026-12-01 08:00")},
+		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-3", CommitAuthoredDate: at("2026-12-02 11:00")},
+		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-4", CommitAuthoredDate: at("2026-12-02 12:00")},
+		// a bot's commit after the review is not rework
+		&code.PullRequestCommit{PullRequestId: "rw", CommitSha: "c-5", CommitAuthorName: "dependabot[bot]", CommitAuthoredDate: at("2026-12-02 13:00")},
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricReworkRate, "p1", 28, fixedNow))
+}
+
+func TestReopenRate(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	change := func(id, issue, from, to, when string) *ticket.IssueChangelogs {
+		return &ticket.IssueChangelogs{
+			DomainEntity: domainlayer.DomainEntity{Id: id}, IssueId: issue, FieldName: "status",
+			OriginalFromValue: from, OriginalToValue: to, CreatedDate: at(when),
+		}
+	}
+	w.create(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "j1"}, OriginalStatus: "In Progress", ResolutionDate: ptrTime("2026-12-01 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "j2"}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-02 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "j3"}, OriginalStatus: "Cancelled", ResolutionDate: ptrTime("2026-12-03 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "j4"}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-04 00:00")},
+		&ticket.BoardIssue{BoardId: "board-1", IssueId: "j1"}, &ticket.BoardIssue{BoardId: "board-1", IssueId: "j2"},
+		&ticket.BoardIssue{BoardId: "board-1", IssueId: "j3"}, &ticket.BoardIssue{BoardId: "board-1", IssueId: "j4"},
+		// j1 reopens twice and counts once
+		change("h1", "j1", "Done", "In Progress", "2026-12-05 00:00"),
+		change("h2", "j1", "Closed", "To Do", "2026-12-06 00:00"),
+		// done to done, and done to cancelled, are not reopens
+		change("h3", "j2", "Done", "Closed", "2026-12-05 00:00"),
+		change("h4", "j4", "Done", "Cancelled", "2026-12-05 00:00"),
+		// outside the window
+		change("h5", "j4", "Done", "In Progress", "2026-10-05 00:00"),
+	)
+	// j3 is cancelled so three issues are resolved
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricReopenRate, "p1", 28, fixedNow))
+}
