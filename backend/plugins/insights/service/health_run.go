@@ -41,7 +41,7 @@ const (
 	settingsHashChars  = 16
 )
 
-// HealthGate caps how many health queries hold a database connection at once.
+// HealthGate caps how many runs hold a database connection at once.
 type HealthGate struct{ slots chan struct{} }
 
 func NewHealthGate(slots int) *HealthGate { return &HealthGate{slots: make(chan struct{}, slots)} }
