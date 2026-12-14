@@ -37,6 +37,7 @@ export const COPY = {
     advanced: (name: string) => `blueprint ${name}`,
   },
   manage: { action: 'Manage data scope', title: 'Manage Data Scope' },
+  managed: { description: 'Managed by an admin. You can remove it from this project.' },
   scopes: {
     empty: {
       title: 'No data scopes',

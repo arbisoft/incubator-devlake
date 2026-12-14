@@ -42,6 +42,10 @@ export const COPY = {
     scopeCount: (count: number) => `${count} data scope`,
     editScope: 'Edit data scope and scope config',
     unknownName: (plugin: string, connectionId: string | number) => `${plugin}/connection/${connectionId}`,
+    /** For a connection the person can't read, which only an administrator manages. */
+    managedName: (pluginName: string) => `${pluginName} connection`,
+    managed: 'Managed by an admin.',
+    remove: 'Remove from project',
     empty: {
       title: 'No data connection',
       description:

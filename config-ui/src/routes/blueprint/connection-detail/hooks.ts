@@ -16,11 +16,14 @@
  *
  */
 
+import { HttpStatusCode } from 'axios';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import API from '@/api';
-import { useRefreshData } from '@/hooks';
+import { getErrorResponse } from '@/features/connections';
+import { useAccessPermissions, useRefreshData } from '@/hooks';
+import { getPluginConfig } from '@/plugins/utils';
 import { toScopeRows, type ScopeListItem } from '@/routes/connection/scope-table';
 import type { IBlueprint } from '@/types';
 import { CONFIRM_TONE } from '@/ui/confirm-modal/constants';
@@ -28,6 +31,7 @@ import { useConfirmFlow, useLastLoaded, useListState, useRefreshVersion } from '
 import { toUserMessage } from '@/ui/utils';
 import { operator } from '@/utils';
 
+import { COPY as CONFIGURATION_COPY } from '../detail/configuration/constants';
 import { COPY as DETAIL_COPY } from '../detail/constants';
 import { useBlueprintActions } from '../detail/hooks';
 
@@ -44,20 +48,31 @@ export const useConnectionDetail = () => {
   const { pname, bid, unique = '' } = useParams();
   const { version, refresh } = useRefreshVersion();
   const ref = useMemo(() => parseUnique(unique), [unique]);
+  const { isAdmin } = useAccessPermissions();
 
-  const { data, ready, error } = useRefreshData(
-    async (signal): Promise<ConnectionDetailData | undefined> => {
-      const [blueprint, connection] = await Promise.all([
-        loadBlueprint(pname, bid, signal),
-        API.connection.get(ref.plugin, ref.connectionId, signal),
-      ]);
-      return blueprint && { blueprint, connectionName: connection.name };
-    },
-    [version, pname, bid, unique],
+  const blueprint = useRefreshData((signal) => loadBlueprint(pname, bid, signal), [version, pname, bid]);
+  const connection = useRefreshData(
+    (signal) => API.connection.get(ref.plugin, ref.connectionId, signal),
+    [version, ref],
+  );
+  // an administrator's connection on the project's blueprint answers an Editor or a Viewer with "not found"
+  const isManaged = !isAdmin && getErrorResponse(connection.error)?.status === HttpStatusCode.NotFound;
+  const connectionName = isManaged
+    ? CONFIGURATION_COPY.connections.managedName(getPluginConfig(ref.plugin).name)
+    : connection.data?.name;
+
+  const data = useMemo<ConnectionDetailData | undefined>(
+    () =>
+      blueprint.data && connectionName !== undefined
+        ? { blueprint: blueprint.data, connectionName, isManaged }
+        : undefined,
+    [blueprint.data, connectionName, isManaged],
   );
   const loaded = useLastLoaded(data, `${pname}/${bid}/${unique}`);
+  const failed = blueprint.error !== undefined || (connection.error !== undefined && !isManaged);
+  const ready = !blueprint.pending && !connection.pending;
 
-  return { pname, ref, data: loaded, failed: error !== undefined, ready, refresh };
+  return { pname, ref, data: loaded, failed, ready, refresh };
 };
 
 export const useScopeRows = (ref: ConnectionRef, scopeIds: ID[]) => {

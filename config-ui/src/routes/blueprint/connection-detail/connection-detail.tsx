@@ -26,8 +26,6 @@ import { ConnectionModal, DataScopeSelect } from '@/plugins';
 import { ScopeTable } from '@/routes/connection/scope-table';
 import {
   COMMON_COPY,
-  ConfirmModal,
-  CONFIRM_TONE,
   EMPTY_ILLUSTRATION,
   EMPTY_STATE_SIZE,
   EmptyState,
@@ -39,7 +37,9 @@ import {
 } from '@/ui';
 
 import { COPY } from './constants';
+import { FollowUpModals } from './follow-up-modals';
 import { useConnectionActions, useConnectionDetail, useScopeRows } from './hooks';
+import { ManagedConnectionView } from './managed-view';
 import type { ConnectionDetailViewProps } from './types';
 import { getBreadcrumbs, getDetailRoutes, getScopeIds } from './utils';
 
@@ -117,19 +117,7 @@ const ConnectionDetailView = ({
           onSubmit={actions.changeScopes}
         />
       </ConnectionModal>
-      <ConfirmModal {...actions.removeProps} />
-      <ConfirmModal
-        open={actions.followUp.open}
-        tone={CONFIRM_TONE.DEFAULT}
-        title={COPY.followUp.title}
-        description={COPY.followUp.description}
-        confirmLabel={COPY.followUp.confirm}
-        cancelLabel={COPY.followUp.cancel}
-        loading={actions.running}
-        onConfirm={actions.recollect}
-        onCancel={actions.postpone}
-        afterClose={() => manageButton.current?.focus()}
-      />
+      <FollowUpModals actions={actions} afterClose={() => manageButton.current?.focus()} />
     </ListPage>
   );
 };
@@ -159,5 +147,6 @@ export const BlueprintConnectionDetailPage = () => {
     );
   }
 
-  return <ConnectionDetailView {...data} {...ref} pname={pname} onChanged={refresh} />;
+  const View = data.isManaged ? ManagedConnectionView : ConnectionDetailView;
+  return <View {...data} {...ref} pname={pname} onChanged={refresh} />;
 };

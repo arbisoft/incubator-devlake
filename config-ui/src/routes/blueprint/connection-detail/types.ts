@@ -19,6 +19,7 @@
 import type { IBlueprint } from '@/types';
 
 import type { FOLLOW_UP } from './constants';
+import type { useConnectionActions } from './hooks';
 
 export type FollowUpKind = (typeof FOLLOW_UP)[keyof typeof FOLLOW_UP];
 
@@ -28,10 +29,20 @@ export type DetailScope = { pname?: string; blueprintId: ID };
 
 export type DetailRoutes = { status: string; configuration: string; connection: string };
 
-export type ConnectionDetailData = { blueprint: IBlueprint; connectionName: string };
+export type ConnectionDetailData = {
+  blueprint: IBlueprint;
+  connectionName: string;
+  /** True when the person can't read the connection, because an administrator manages it. */
+  isManaged: boolean;
+};
 
-export type ConnectionDetailViewProps = ConnectionDetailData &
+export type ConnectionDetailViewProps = Omit<ConnectionDetailData, 'isManaged'> &
   ConnectionRef & {
     pname?: string;
     onChanged: () => void;
   };
+
+export type FollowUpModalsProps = {
+  actions: ReturnType<typeof useConnectionActions>;
+  afterClose?: () => void;
+};
