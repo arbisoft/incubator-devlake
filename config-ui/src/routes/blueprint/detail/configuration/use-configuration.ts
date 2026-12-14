@@ -17,11 +17,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { createSearchParams, useNavigate } from 'react-router-dom';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS } from '@/config/paths';
-import { selectAllConnections } from '@/features/connections';
+import { OWNER_COPY, PROJECT_PARAM, selectAllConnections } from '@/features/connections';
 import { useAppSelector } from '@/hooks';
 import type { IBlueprint } from '@/types';
 import { toUserMessage } from '@/ui/utils';
@@ -43,7 +44,7 @@ import {
 
 const CLOSED: AddConnectionState = { step: ADD_CONNECTION_STEP.CLOSED };
 
-const useAddConnection = (disabled: string[]) => {
+const useAddConnection = (disabled: string[], projectName: string) => {
   const navigate = useNavigate();
   const connections = useAppSelector(selectAllConnections);
   const [state, setState] = useState<AddConnectionState>(CLOSED);
@@ -56,10 +57,12 @@ const useAddConnection = (disabled: string[]) => {
 
   const select = useCallback(
     (value: string) => {
-      if (value === NEW_CONNECTION_VALUE) navigate(PATHS.CONNECTIONS());
-      else setState({ step: ADD_CONNECTION_STEP.SELECT, selected: value });
+      if (value === NEW_CONNECTION_VALUE) {
+        const search = projectName ? `?${createSearchParams({ [PROJECT_PARAM]: projectName })}` : '';
+        navigate(`${PATHS.CONNECTIONS()}${search}`);
+      } else setState({ step: ADD_CONNECTION_STEP.SELECT, selected: value });
     },
-    [navigate],
+    [navigate, projectName],
   );
 
   return {
@@ -86,7 +89,7 @@ export const useBlueprintConfiguration = ({
 
   const cards = useMemo(() => toConnectionCards(blueprint.connections), [blueprint.connections]);
   const connectionKeys = useMemo(() => cards.map(({ key }) => key), [cards]);
-  const addConnection = useAddConnection(connectionKeys);
+  const addConnection = useAddConnection(connectionKeys, blueprint.projectName);
 
   const savedPlan = useMemo(() => stringifyPlan(blueprint.plan), [blueprint.plan]);
   const rawPlan = planEdit?.base === savedPlan ? planEdit.text : savedPlan;
@@ -98,7 +101,12 @@ export const useBlueprintConfiguration = ({
     const [success] = await operator(() => API.blueprint.update(blueprint.id, { ...blueprint, ...payload }), {
       setOperating: setSaving,
       formatMessage: () => DETAIL_COPY.messages.updated,
-      formatReason: (error) => toUserMessage(error, {}, DETAIL_COPY.errors.update),
+      formatReason: (error) =>
+        toUserMessage(
+          error,
+          { [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.notInProject },
+          DETAIL_COPY.errors.update,
+        ),
     });
     if (success) {
       onRefresh();

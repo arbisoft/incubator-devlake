@@ -147,6 +147,7 @@ describe('Step2 connection tests', () => {
     await waitFor(() => expect(value.setStep).toHaveBeenCalledWith(WIZARD_STEP.SCOPE));
     expect(createConnection).toHaveBeenCalledTimes(1);
     expect(Boolean(createConnection.mock.calls[0]?.[1].token)).toBe(true);
+    expect(createConnection.mock.calls[0]?.[1]).toMatchObject({ projectName: 'alpha' });
     expect(storeSet).toHaveBeenCalledTimes(1);
   });
 
