@@ -18,7 +18,7 @@
 
 import { useCallback, useState } from 'react';
 
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import { STORAGE_KEYS } from '@/ui/constants';
 
 const readStored = (): boolean | undefined => {
