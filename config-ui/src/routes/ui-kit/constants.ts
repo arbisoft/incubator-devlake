@@ -108,6 +108,7 @@ export const COPY = {
     testing: 'Testing',
     footerHidden: 'Hidden when the copyright is switched off in the brand config',
     boundedBox: 'Full shell in a bounded box',
+    fillCard: 'Section card filling a bounded box, with a one-line head',
     narrowShell: 'Narrow viewport (tablet rail)',
     small: 'Small',
     medium: 'Medium',

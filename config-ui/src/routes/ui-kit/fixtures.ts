@@ -186,7 +186,13 @@ export const METRIC_TILE_DEMO = {
   hoverHint: 'Drill down',
   striped: 'Review time',
   clicked: 'Tile clicked',
-  cases: { clickable: 'Clickable, with stripe, detail and hover hint', adornment: 'With an adornment' },
+  overline: 'Health score',
+  figure: 86,
+  cases: {
+    clickable: 'Clickable, with stripe, detail and hover hint',
+    adornment: 'With an adornment',
+    overlineFigure: 'Overline label, figure value and success stripe',
+  },
 };
 
 export const DRAWER_WIDE_DEMO = { open: 'Open wide drawer with extra', extra: 'Extra slot', size: 800 };

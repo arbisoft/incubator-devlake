@@ -22,7 +22,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { getTheme } from '@/theme/tokens';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
-import { METRIC_TILE_TONE } from './constants';
+import { METRIC_TILE_LABEL_VARIANT, METRIC_TILE_TONE, METRIC_TILE_VALUE_VARIANT } from './constants';
 import { MetricTile } from './metric-tile';
 
 const normaliseColor = (value: string) => {
@@ -95,5 +95,33 @@ describe('MetricTile', () => {
     renderWithTheme(<MetricTile label="Late" value={2} stripeTone={METRIC_TILE_TONE.DANGER} />);
     const stripe = screen.getByText('Late').parentElement?.querySelector('[aria-hidden]') as HTMLElement;
     expect(getComputedStyle(stripe).backgroundColor).toBe(normaliseColor(colors.error));
+  });
+
+  it('draws a success stripe in the success colour and none without a stripe tone', () => {
+    const { colors } = getTheme('light');
+    renderWithTheme(
+      <>
+        <MetricTile label="Healthy" value={90} stripeTone={METRIC_TILE_TONE.SUCCESS} />
+        <MetricTile label="Plain" value={1} />
+      </>,
+    );
+    const stripe = screen.getByText('Healthy').parentElement?.querySelector('[aria-hidden]') as HTMLElement;
+    expect(getComputedStyle(stripe).backgroundColor).toBe(normaliseColor(colors.success));
+    expect(screen.getByText('Plain').parentElement?.querySelector('[aria-hidden]')).toBeNull();
+  });
+
+  it('sets the label and value type styles from the variants', () => {
+    const { typography } = getTheme('light');
+    renderWithTheme(
+      <>
+        <MetricTile label="Overline" value="A" labelVariant={METRIC_TILE_LABEL_VARIANT.OVERLINE} />
+        <MetricTile label="Figure" value="B" valueVariant={METRIC_TILE_VALUE_VARIANT.FIGURE} />
+        <MetricTile label="Plain" value="C" />
+      </>,
+    );
+    expect(getComputedStyle(screen.getByText('Overline')).fontSize).toBe(`${typography.scale.overline.fontSize}px`);
+    expect(getComputedStyle(screen.getByText('Plain')).fontSize).toBe(`${typography.scale.caption.fontSize}px`);
+    expect(getComputedStyle(screen.getByText('B')).fontSize).toBe(`${typography.scale.figure.fontSize}px`);
+    expect(getComputedStyle(screen.getByText('C')).fontSize).toBe(`${typography.scale.display.fontSize}px`);
   });
 });
