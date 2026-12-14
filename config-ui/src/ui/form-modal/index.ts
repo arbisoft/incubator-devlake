@@ -18,3 +18,4 @@
 
 export * from './form-modal';
 export type * from './types';
+export { SubmitButton } from './styled';

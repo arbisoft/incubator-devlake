@@ -19,6 +19,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { COPY as PROJECT_FIELD_COPY } from '@/components/project-field/constants';
 import { OWNER_COPY } from '@/features/connections/constants';
 import { messageMock } from '@/ui/__tests__/mock-message';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
@@ -152,5 +153,66 @@ describe('ConnectionForm owner project', () => {
     expect(updateOwner).toHaveBeenCalledWith('gitlab', 7, '');
     expect(onSuccess).not.toHaveBeenCalled();
     expect(screen.queryByText(COPY.details.failed)).toBeNull();
+  });
+});
+
+describe('ConnectionForm for someone in no project', () => {
+  beforeEach(() => {
+    resetConnectionFormMocks();
+    mocks.isAdmin = false;
+    setProjects();
+  });
+
+  const note = () => screen.queryByText(COPY.noProject);
+
+  it('says why a non-admin cannot save', async () => {
+    renderWithTheme(<ConnectionForm plugin="gitlab" />);
+
+    expect(await screen.findByText(COPY.noProject)).toBeTruthy();
+    expect(field(label.member)).toBeNull();
+    expect(save().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(save());
+    expect(mocks.addConnection).not.toHaveBeenCalled();
+
+    fireEvent.focus(save());
+    expect((await screen.findByRole('tooltip')).textContent).toBe(COPY.noProject);
+  });
+
+  it('shows the field to a non-admin who is in a project', async () => {
+    setProjects('alpha', 'beta');
+    await create();
+
+    await waitFor(() => expect(field(label.member)?.hasAttribute('disabled')).toBe(false));
+    expect(note()).toBeNull();
+  });
+
+  it('says nothing while the projects load', async () => {
+    listProjects.mockReturnValue(new Promise(() => {}));
+    await create();
+
+    expect(field(label.member)).toBeTruthy();
+    expect(note()).toBeNull();
+  });
+
+  it('reports a failed project load instead', async () => {
+    listProjects.mockRejectedValue(new Error('refused'));
+    await create();
+
+    expect(await screen.findByText(PROJECT_FIELD_COPY.failed)).toBeTruthy();
+    expect(note()).toBeNull();
+  });
+
+  it('says nothing to an admin', async () => {
+    mocks.isAdmin = true;
+    await create();
+
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(note()).toBeNull();
+  });
+
+  it('says nothing when a connection is edited', async () => {
+    await edit();
+
+    expect(note()).toBeNull();
   });
 });

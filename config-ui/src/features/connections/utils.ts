@@ -67,6 +67,12 @@ export const isPickableFor = (
   isAdmin: boolean,
 ): boolean => isAdmin || (projectName !== '' && ownerProject === projectName);
 
+/** The project a new connection starts with: the one asked for, else the only one of someone who must name one. */
+export const toPresetProject = (names: string[], requested: string | null, isAdmin: boolean): string => {
+  if (requested && names.includes(requested)) return requested;
+  return !isAdmin && names.length === 1 ? names[0] : '';
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 export const getErrorResponse = (error: unknown): { status?: number; data: Record<string, unknown> } | undefined => {

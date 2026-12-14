@@ -24,6 +24,7 @@ import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { useRefreshVersion } from '@/ui';
 
 import { OTEL_PLUGIN, OWNER_COPY, OWNER_PROJECTS_LIMIT, PROJECT_PARAM } from './constants';
+import { toPresetProject } from './utils';
 
 type ConnectionOwnerOptions = {
   plugin: string;
@@ -68,14 +69,15 @@ export const useConnectionOwner = ({ plugin, connectionId, enabled = true }: Con
 
   const names = projects.data ?? [];
   const requested = searchParams.get(PROJECT_PARAM);
-  const onlyProject = !isAdmin && names.length === 1 ? names[0] : '';
-  const preset = requested && names.includes(requested) ? requested : onlyProject;
+  const preset = toPresetProject(names, requested, isAdmin);
   const value = selected ?? (isNew ? preset : (saved.data ?? ''));
 
   const options = names.map((name) => ({ value: name, label: name }));
 
   return {
     isVisible,
+    /** True once someone who must name a project turns out to be in none. */
+    hasNoProject: isVisible && isNew && !isAdmin && projects.ready && names.length === 0,
     /** True while someone who must name a project hasn't. */
     isMissing: isVisible && !isAdmin && value === '',
     /** What to send when the connection is created. */

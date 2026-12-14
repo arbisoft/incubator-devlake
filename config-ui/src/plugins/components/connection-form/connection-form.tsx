@@ -21,7 +21,6 @@ import { pick } from 'lodash';
 import { useMemo, useState } from 'react';
 
 import API from '@/api';
-import { ProjectField } from '@/components/project-field';
 import { addConnection, updateConnection } from '@/features';
 import {
   CONNECTION_COPY,
@@ -40,6 +39,7 @@ import { operator } from '@/utils';
 
 import { CONNECTION_FORM_TYPE, COPY, SAVE_ERROR_MAP } from './constants';
 import { Form } from './fields';
+import { OwnerField } from './owner-field';
 import {
   CONNECTION_FORM_FIELDS,
   buildChangedTestPayload,
@@ -47,6 +47,7 @@ import {
   buildNewTestPayload,
   sanitizeCustomHeaders,
 } from './payload';
+import { SaveButton } from './save-button';
 import { Actions, Root } from './styled';
 import type {
   ConnectionFormProps,
@@ -240,19 +241,16 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
           setValues={setValues}
           setErrors={setErrors}
         />
-        {owner.isVisible && <ProjectField {...owner.field} />}
+        {owner.isVisible && <OwnerField hasNoProject={owner.hasNoProject} field={owner.field} />}
       </div>
       {renderTestResult && testResult.result && renderTestResult(testResult.result)}
       <Actions>
-        <Button
-          htmlType="button"
-          type="primary"
+        <SaveButton
           loading={saving}
           disabled={disabled || testing || detailsBlocked || owner.isMissing || failedTestValues === values}
+          blockedReason={owner.hasNoProject ? COPY.noProject : undefined}
           onClick={handleSave}
-        >
-          {COPY.save.label}
-        </Button>
+        />
         <Button
           htmlType="button"
           loading={testing}

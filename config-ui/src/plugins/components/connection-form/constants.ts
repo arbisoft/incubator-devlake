@@ -24,6 +24,7 @@ export const CONNECTION_FORM_TYPE = { CREATE: 'create', UPDATE: 'update' } as co
 export const COPY = {
   docHint: (name: string) => `If you run into any problems while creating a new connection for ${name},`,
   docLink: 'check out this doc',
+  noProject: "You aren't in any project yet. Ask an admin to add you to one.",
   test: { label: 'Test Connection', success: 'Connection test passed.' },
   details: {
     loading: 'Loading saved connection details…',
