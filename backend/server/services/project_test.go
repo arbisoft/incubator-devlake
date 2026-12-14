@@ -74,14 +74,17 @@ func TestDeleteProjectRemovesOnlyItsUserProjectMappings(t *testing.T) {
 	dataDal.On("Count", mock.Anything).Return(int64(0), nil)
 	dataDal.On("Begin").Return(projectTx).Once()
 
-	var mappingDeleteClauses []dal.Clause
+	var mappingDeleteClauses, ownerDeleteClauses []dal.Clause
 	expectProjectRowLock(projectTx)
 	projectTx.On("First", mock.AnythingOfType("*models.Blueprint"), mock.Anything).Run(func(args mock.Arguments) {
 		args.Get(0).(*models.Blueprint).ID = 7
 	}).Return(nil).Once()
 	projectTx.On("Delete", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
-		if _, ok := args.Get(0).(*models.UserProjectMapping); ok {
+		switch args.Get(0).(type) {
+		case *models.UserProjectMapping:
 			mappingDeleteClauses = args.Get(1).([]dal.Clause)
+		case *models.ConnectionOwner:
+			ownerDeleteClauses = args.Get(1).([]dal.Clause)
 		}
 	}).Return(nil)
 	projectTx.On("Delete", mock.Anything).Return(nil)
@@ -101,6 +104,7 @@ func TestDeleteProjectRemovesOnlyItsUserProjectMappings(t *testing.T) {
 	if where.Expr != "project_name = ?" || len(where.Params) != 1 || where.Params[0] != "project-to-delete" {
 		t.Fatalf("mapping delete filter = (%q, %#v), want project_name = ? with project-to-delete", where.Expr, where.Params)
 	}
+	assert.Equal(t, mappingDeleteClauses, ownerDeleteClauses, "the project's connections are left with no owner")
 }
 
 func TestPatchProjectRenameMovesOnlyItsUserProjectMappings(t *testing.T) {
@@ -154,6 +158,7 @@ func TestPatchProjectRenameMovesOnlyItsUserProjectMappings(t *testing.T) {
 	if !ok || where.Expr != "project_name = ?" || len(where.Params) != 1 || where.Params[0] != "old-name" {
 		t.Fatalf("mapping update filter = %#v, want project_name = ? with old-name", got.clauses[0].Data)
 	}
+	assert.Equal(t, got, updates[fmt.Sprintf("%T", &models.ConnectionOwner{})], "the connection owners move with the project")
 }
 
 type testOrdinaryPlugin struct {
@@ -354,7 +359,7 @@ func TestDeleteProject_SuccessfulDeletionInSingleTransaction(t *testing.T) {
 	assert.Equal(t, 1, len(hook.deleteCalls))
 	assert.Equal(t, tx, hook.deleteCalls[0].tx)
 	assert.Equal(t, "project-success", hook.deleteCalls[0].projectName)
-	assert.Len(t, tx.Calls, 13)
+	assert.Len(t, tx.Calls, 14)
 	tx.AssertNotCalled(t, "Rollback")
 }
 

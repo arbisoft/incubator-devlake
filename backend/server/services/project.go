@@ -412,6 +412,16 @@ func PatchProject(name string, body map[string]interface{}) (*models.ApiOutputPr
 		if err != nil {
 			return nil, err
 		}
+
+		// ConnectionOwner
+		err = tx.UpdateColumn(
+			&models.ConnectionOwner{},
+			"project_name", project.Name,
+			dal.Where("project_name = ?", name),
+		)
+		if err != nil {
+			return nil, err
+		}
 		if projectService != nil {
 			if err := projectService.RenameProject(tx, name, project.Name); err != nil {
 				return nil, err
@@ -556,6 +566,11 @@ func DeleteProject(name string) errors.Error {
 	err = tx.Delete(&models.UserProjectMapping{}, dal.Where("project_name = ?", name))
 	if err != nil {
 		return errors.Default.Wrap(err, "error deleting user project mapping")
+	}
+	// the project's connections are left with no owner, for admins to give out again
+	err = tx.Delete(&models.ConnectionOwner{}, dal.Where("project_name = ?", name))
+	if err != nil {
+		return errors.Default.Wrap(err, "error deleting the project's connection owners")
 	}
 	err = tx.Commit()
 	return err
