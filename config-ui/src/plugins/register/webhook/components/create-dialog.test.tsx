@@ -49,8 +49,8 @@ const listProjects = vi.mocked(API.project.list);
 
 const submit = async () => {
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'deploys' } });
-  const button = screen.getByRole<HTMLButtonElement>('button', { name: COPY.create.submit });
-  await waitFor(() => expect(button.disabled).toBe(false));
+  const button = screen.getByRole('button', { name: COPY.create.submit });
+  await waitFor(() => expect(button.getAttribute('aria-disabled')).not.toBe('true'));
   fireEvent.click(button);
   await waitFor(() => expect(mocks.addWebhook).toHaveBeenCalledOnce());
 };
