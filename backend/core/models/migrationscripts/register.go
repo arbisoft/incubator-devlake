@@ -168,5 +168,6 @@ func All() []plugin.MigrationScript {
 		new(addAiDailyFactsRepositoryUrl),
 		new(addAiSessionSlots),
 		new(renameMemberRoleToEditor),
+		new(addConnectionOwners),
 	}
 }
