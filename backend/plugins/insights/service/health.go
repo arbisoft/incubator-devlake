@@ -31,6 +31,7 @@ import (
 
 const (
 	defaultHealthDeadline = 55 * time.Second
+	defaultQueryGateWait  = 15 * time.Second
 	endGranularity        = 15 * time.Minute
 	defaultPreviousDays   = 28
 	trendPoints           = 8

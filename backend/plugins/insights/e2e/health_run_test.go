@@ -54,7 +54,7 @@ func (w *world) healthService(metrics []service.Metric, facts []service.Metric, 
 		Scope: service.NewMappingScope(w.tester.Dal), Reader: w.reader(), Registry: registry,
 		Cache: service.NewCache(time.Now, 10), Now: time.Now, Settings: settingsStore, Logger: w.tester.Log,
 		HealthSettings: healthStore, Metrics: metrics, Facts: facts, MetricRunner: reader, StoredValues: dailyValues,
-		Gate: service.NewHealthGate(slots), PipelineState: service.NewPipelineStateReader(w.reader()),
+		Gate: service.NewHealthGate(slots), QueryGate: service.NewHealthGate(4), PipelineState: service.NewPipelineStateReader(w.reader()),
 	})
 	require.NoError(w.t, err)
 	return svc

@@ -69,6 +69,7 @@ func (w *world) insightsAt(now time.Time) *service.Insights {
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
 		Gate:           service.NewHealthGate(2),
+		QueryGate:      service.NewHealthGate(4),
 		PipelineState:  service.NewPipelineStateReader(w.reader()),
 	})
 	require.NoError(w.t, err)

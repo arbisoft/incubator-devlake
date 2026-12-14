@@ -31,6 +31,7 @@ import (
 const (
 	cacheMaxEntries = 500
 	healthGateSlots = 6
+	queryGateSlots  = 4
 )
 
 type insightsService interface {
@@ -102,6 +103,7 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
 		Gate:           service.NewHealthGate(healthGateSlots),
+		QueryGate:      service.NewHealthGate(queryGateSlots),
 		PipelineState:  service.NewPipelineStateReader(reader),
 	})
 	if err != nil {

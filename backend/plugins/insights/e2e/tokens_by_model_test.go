@@ -147,6 +147,7 @@ func (w *world) tokensService() *service.Insights {
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
 		Gate:           service.NewHealthGate(1),
+		QueryGate:      service.NewHealthGate(4),
 		PipelineState:  service.NewPipelineStateReader(w.reader()),
 	})
 	require.NoError(w.t, err)

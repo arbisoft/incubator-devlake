@@ -57,7 +57,7 @@ func trustRows[Row any](ctx context.Context, s *Insights, caller Caller, id mode
 		return nil, trustOutcome{state: models.DataTrustPartTimedOut, message: noSlotMessage}
 	}
 	defer s.healthRunner.gate.Release()
-	resp, err := s.runQuery(ctx, caller, models.QueryRequest{Query: id, Projects: []string{project}}, noCache)
+	resp, err := s.runQuery(ctx, caller, models.QueryRequest{Query: id, Projects: []string{project}}, noCache, false)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, trustOutcome{state: models.DataTrustPartTimedOut, message: deadlinePassed}
