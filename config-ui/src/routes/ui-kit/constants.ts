@@ -98,6 +98,7 @@ export const COPY = {
     unpaginated: 'Unpaginated rows',
     keylessSort: 'Keyless sortable columns',
     fixedWidthTable: 'Fixed-width columns with a bounded horizontal scroll area',
+    fitWidth: 'Fit to container: fixed layout, the unsized column wraps',
     selectable: 'With row selection',
     tabs: 'Tabs',
     segmented: 'Segmented',

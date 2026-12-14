@@ -26,6 +26,8 @@ import { AXIS_STATUS } from '../constants';
 import type { AxisState, AxisStates } from '../types';
 import { AXIS_ORDER } from '../utils/axes';
 
+import { useRefreshingPoll } from './use-refreshing-poll';
+
 type Retries = Record<Axis, number>;
 type Scope = { project: string; asOf: string | undefined; reload: number };
 
@@ -36,11 +38,17 @@ const useAxisState = (axis: Axis, { project, asOf, reload }: Scope, retry: numbe
     (signal) => API.insights.getHealth(project, { axis, asOf }, signal),
     [project, axis, asOf, reload, retry],
   );
+  const polled = useRefreshingPoll(
+    data?.refreshing === true,
+    (signal) => API.insights.getHealth(project, { axis, asOf }, signal),
+    [project, axis, asOf, reload, retry].join('|'),
+  );
   if (error !== undefined) return { status: AXIS_STATUS.FAILED, error };
-  if (!data) return { status: AXIS_STATUS.PENDING };
-  const found = data.axes.find((item) => item.key === axis);
+  const response = polled ?? data;
+  if (!response) return { status: AXIS_STATUS.PENDING };
+  const found = response.axes.find((item) => item.key === axis);
   return found
-    ? { status: AXIS_STATUS.READY, response: data, axis: found }
+    ? { status: AXIS_STATUS.READY, response, axis: found }
     : { status: AXIS_STATUS.FAILED, error: new Error(`axis ${axis} missing from the response`) };
 };
 

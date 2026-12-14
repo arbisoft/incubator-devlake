@@ -23,7 +23,14 @@ import {
   LIVENESS,
   METRIC_STATE,
   type ActionItemRow,
+  type AiVsOtherRow,
   type Axis,
+  type CycleTimeHistogramRow,
+  type DoraSeriesRow,
+  type DoraStagesRow,
+  type PeriodPrRow,
+  type RecoverySummaryRow,
+  type TokensByModelRow,
   type HealthAxis,
   type HealthMetric,
   type HealthPeriod,
@@ -175,3 +182,59 @@ export const actionRow = (overrides: Partial<ActionItemRow> = {}): ActionItemRow
   aiLeverageCount: 2,
   ...overrides,
 });
+
+const rowOf =
+  <T extends object>(base: T) =>
+  (overrides: Partial<T> = {}): T => ({ ...base, ...overrides });
+
+export const doraRow = rowOf<DoraSeriesRow>({
+  period: '2026-12-07',
+  deploys: 7,
+  failures: 1,
+  changeFailureRate: 0.14,
+  leadTimeP50H: 31,
+  recoveryP50H: 5.5,
+  prsMerged: 20,
+  defectsProd: 2,
+  defectsStaging: 3,
+  defectsProdPer100: 10,
+  defectsStagingPer100: 15,
+});
+
+export const tokenRow = rowOf<TokensByModelRow>({
+  period: '2026-12-07',
+  model: 'claude-sonnet-4',
+  inputTokens: 1000,
+  outputTokens: 500,
+  cacheReadTokens: 0,
+  cacheCreationTokens: 0,
+  costUsd: 12,
+});
+
+export const stagesRow = rowOf<DoraStagesRow>({
+  window: 'current',
+  codingH: 10,
+  pickupH: 10,
+  reviewH: 10,
+  deployH: 10,
+  n: 12,
+});
+
+export const histogramRow = rowOf<CycleTimeHistogramRow>({ bucket: 'lt_1h', prs: 5, share: 0.26 });
+
+export const recoveryRow = rowOf<RecoverySummaryRow>({ meanH: 8.2, medianH: 5.5, worstH: 30, n: 6 });
+
+export const prRow = rowOf<PeriodPrRow>({
+  id: 'pr-1',
+  key: 'org/repo#1',
+  title: 'Fix the login redirect',
+  url: 'https://example.test/pr/1',
+  repo: 'org/repo',
+  ai: true,
+  model: 'claude-sonnet-4',
+  leadTimeH: 12,
+  outcome: 'clean',
+  total: 23,
+});
+
+export const aiVsRow = rowOf<AiVsOtherRow>({ metric: 'lead_time_p50_h', ai: 27, other: 35, aiN: 14, otherN: 40 });

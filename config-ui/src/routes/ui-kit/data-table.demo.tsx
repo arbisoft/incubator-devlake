@@ -77,6 +77,9 @@ const fixedWidthColumns: TableColumnsType<UserRow> = columns.map((column) => ({
   ...column,
   width: column.key === 'note' ? LONG_COLUMN_WIDTH : COLUMN_WIDTH,
 }));
+const fitWidthColumns: TableColumnsType<UserRow> = columns.map((column) =>
+  column.key === 'note' ? column : { ...column, width: COLUMN_WIDTH },
+);
 const keylessColumns: TableColumnsType<UserRow> = columns.map(({ key: _key, ...column }) => column);
 
 const compare = (a: UserRow, b: UserRow, key: string) =>
@@ -183,6 +186,17 @@ export const DataTableDemo = () => (
         loading={false}
         ariaLabel={text.ariaLabel}
         empty={empty}
+      />
+    </DemoCase>
+    <DemoCase label={COPY.cases.fitWidth}>
+      <DataTable<UserRow>
+        columns={fitWidthColumns}
+        dataSource={TABLE_ROWS.slice(0, 2)}
+        rowKey="id"
+        loading={false}
+        ariaLabel={text.ariaLabel}
+        empty={empty}
+        fitWidth
       />
     </DemoCase>
     <DemoCase label={COPY.cases.unpaginated}>

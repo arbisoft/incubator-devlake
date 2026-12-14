@@ -18,11 +18,12 @@
 
 import { useId } from 'react';
 
-import { Actions, Body, Count, Description, Head, HeadCopy, Root, Title, TitleRow } from './styled';
+import { Actions, Adornment, Body, Count, Description, Head, HeadCopy, Root, Title, TitleRow } from './styled';
 import type { SectionCardProps } from './types';
 
 export const SectionCard = ({
   title,
+  titleAdornment,
   count,
   description,
   actions,
@@ -40,6 +41,7 @@ export const SectionCard = ({
               {title}
             </Title>
             {count !== undefined && <Count>{count}</Count>}
+            {titleAdornment && <Adornment>{titleAdornment}</Adornment>}
           </TitleRow>
           {description && (
             <Description $single={singleLineHead} title={singleLineHead ? description : undefined}>

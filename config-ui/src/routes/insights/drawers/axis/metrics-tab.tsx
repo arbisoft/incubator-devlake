@@ -18,17 +18,20 @@
 
 import { useMemo, useState } from 'react';
 
-import { AXIS, type HealthAxis, type HealthMetric, type HealthMetricSetting } from '@/api/insights';
+import { AXIS, type HealthAxis, type HealthMetric, type HealthMetricSetting, type Liveness } from '@/api/insights';
 import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 
 import { COPY } from '../../constants';
 import { Hint, Stack } from '../styled';
 
 import { AiTiles } from './ai-tiles';
+import { AiVsOther } from './ai-vs-other';
 import { buildMetricColumns, type MetricRow } from './metric-columns';
 import { MetricDetail } from './metric-detail';
 
-type MetricsTabProps = { axis: HealthAxis; settings: Map<string, HealthMetricSetting> };
+type AiContext = { project: string; end: string; liveness: Liveness };
+
+type MetricsTabProps = { axis: HealthAxis; settings: Map<string, HealthMetricSetting>; ai?: AiContext };
 
 const M = COPY.drawer.metrics;
 const DETAIL_SUFFIX = ':detail';
@@ -42,7 +45,7 @@ const toRows = (metrics: HealthMetric[], expanded: string | undefined): MetricRo
       : [row];
   });
 
-export const MetricsTab = ({ axis, settings }: MetricsTabProps) => {
+export const MetricsTab = ({ axis, settings, ai }: MetricsTabProps) => {
   const [expanded, setExpanded] = useState<string>();
   const rows = useMemo(() => toRows(axis.metrics, expanded), [axis.metrics, expanded]);
   const columns = useMemo(
@@ -61,6 +64,7 @@ export const MetricsTab = ({ axis, settings }: MetricsTabProps) => {
     <Stack>
       <Hint>{M.hint}</Hint>
       {axis.key === AXIS.AI_LEVERAGE && <AiTiles axis={axis} />}
+      {axis.key === AXIS.AI_LEVERAGE && ai && <AiVsOther axis={axis} {...ai} />}
       <DataTable<MetricRow>
         rowKey="id"
         ariaLabel={M.tableLabel(axis.label)}

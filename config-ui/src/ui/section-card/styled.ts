@@ -86,6 +86,12 @@ export const Count = styled.span`
   border-radius: ${({ theme }) => theme.radius.pill}px;
 `;
 
+export const Adornment = styled.span`
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+`;
+
 export const Description = styled.p<{ $single: boolean }>`
   ${textStyle('body')}
   margin: 0;

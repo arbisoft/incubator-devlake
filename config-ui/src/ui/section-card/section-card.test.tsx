@@ -36,6 +36,15 @@ describe('SectionCard', () => {
     expect(screen.getByText('Body')).toBeTruthy();
   });
 
+  it('renders the title adornment next to the title', () => {
+    renderWithTheme(
+      <SectionCard title="Health" titleAdornment={<span>Chip</span>}>
+        Body
+      </SectionCard>,
+    );
+    expect(screen.getByText('Chip').parentElement?.parentElement).toBe(screen.getByText('Health').parentElement);
+  });
+
   it('puts the full description in a title attribute on a single-line head', () => {
     renderWithTheme(
       <SectionCard title="Health" description="A long description" singleLineHead>

@@ -16,6 +16,7 @@
  *
  */
 
+import { TableOutlined } from '@ant-design/icons';
 import { Button, Select, Skeleton } from 'antd';
 import { isAxiosError } from 'axios';
 import { useMemo, useState } from 'react';
@@ -28,6 +29,7 @@ import {
   EChart,
   EMPTY_STATE_SIZE,
   EmptyState,
+  IconButton,
   STATUS_BADGE_VARIANT,
   STATUS_TONE,
   StatusBadge,
@@ -39,6 +41,7 @@ import { COPY, TREND_SERIES_AXIS } from '../../constants';
 import { Caption, Controls, Hint, Stack } from '../styled';
 
 import { buildTrendOption } from './trend-option';
+import { TrendTable } from './trend-table';
 
 const T = COPY.drawer.trend;
 
@@ -51,6 +54,7 @@ export const TrendTab = ({ project, axis, asOf }: TrendTabProps) => {
   const theme = useTheme();
   const { version, refresh } = useRefreshVersion();
   const [selected, setSelected] = useState(TREND_SERIES_AXIS);
+  const [tableView, setTableView] = useState(false);
   const { data, error } = useRefreshData(
     (signal) => API.insights.getTrend(project, axis.key, { asOf }, signal),
     [project, axis.key, asOf, version],
@@ -100,6 +104,11 @@ export const TrendTab = ({ project, axis, asOf }: TrendTabProps) => {
         {metric?.approximate && (
           <StatusBadge tone={STATUS_TONE.NEUTRAL} label={T.approximate} variant={STATUS_BADGE_VARIANT.CHIP} />
         )}
+        <IconButton
+          icon={<TableOutlined />}
+          label={tableView ? T.viewAsChart : T.viewAsTable}
+          onClick={() => setTableView((current) => !current)}
+        />
       </Controls>
       {note && <Hint>{note}</Hint>}
       {!data && (
@@ -109,7 +118,10 @@ export const TrendTab = ({ project, axis, asOf }: TrendTabProps) => {
         </>
       )}
       {empty && <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={T.noHistory} description={T.storedNote} />}
-      {option && !empty && (
+      {data && !empty && tableView && (
+        <TrendTable points={data.points} metricKey={metric ? metric.key : null} unit={metric?.unit ?? ''} name={name} />
+      )}
+      {option && !empty && !tableView && (
         <EChart option={option} height={theme.layout.insightsChartHeight.trend} ariaLabel={T.chartLabel(name)} />
       )}
     </Stack>

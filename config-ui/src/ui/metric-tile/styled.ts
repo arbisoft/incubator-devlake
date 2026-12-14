@@ -16,7 +16,7 @@
  *
  */
 
-import styled, { css } from 'styled-components';
+import styled, { css, type DefaultTheme } from 'styled-components';
 
 import type { AppThemeColors } from '@/theme/tokens';
 import { focusRingStyle, motionTransition, textStyle } from '@/ui/style-helpers';
@@ -139,14 +139,19 @@ const valueScale = (props: ToneProps & { $variant: MetricTileValueVariant }) => 
   return props.$variant === METRIC_TILE_VALUE_VARIANT.FIGURE ? 'figure' : 'display';
 };
 
-export const Value = styled.dd<ToneProps & { $variant: MetricTileValueVariant }>`
+const valueColor = (props: ToneProps & { theme: DefaultTheme; $valueTone?: 'danger' }) => {
+  if (onBrand(props)) return props.theme.sidebar.text;
+  return props.$valueTone === 'danger' ? props.theme.colors.errorActive : props.theme.colors[palette(props).value];
+};
+
+export const Value = styled.dd<ToneProps & { $variant: MetricTileValueVariant; $valueTone?: 'danger' }>`
   ${(props) => textStyle(valueScale(props))(props)}
   order: ${(props) => (onBrand(props) ? 1 : 0)};
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: ${(props) => (onBrand(props) ? props.theme.sidebar.text : props.theme.colors[palette(props).value])};
+  color: ${valueColor};
 `;
 
 export const ValueRow = styled.div<ToneProps>`

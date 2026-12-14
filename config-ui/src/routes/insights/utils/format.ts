@@ -35,6 +35,7 @@ import {
 const DASH = COPY.emptyValue;
 const TOKEN_DECIMALS = 2;
 const MAX_DECIMALS = 1;
+const TOKEN_PRECISE_BELOW = 10 * MILLION;
 
 const grouped = (value: number, decimals: number, min = 0) =>
   value.toLocaleString('en-US', { minimumFractionDigits: min, maximumFractionDigits: decimals });
@@ -46,7 +47,7 @@ export const formatFixed = (value: number | null | undefined, decimals: number):
 
 export const formatTokens = (value: number): string => {
   if (value >= BILLION) return `${fixed(value / BILLION, TOKEN_DECIMALS)}B`;
-  if (value >= MILLION) return `${grouped(value / MILLION, 0)}M`;
+  if (value >= MILLION) return `${grouped(value / MILLION, value < TOKEN_PRECISE_BELOW ? TOKEN_DECIMALS : 0)}M`;
   if (value >= THOUSAND) return `${grouped(value / THOUSAND, 0)}K`;
   return grouped(value, 0);
 };

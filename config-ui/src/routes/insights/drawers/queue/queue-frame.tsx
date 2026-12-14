@@ -16,5 +16,20 @@
  *
  */
 
-// The Data Trust pill goes here; it renders nothing until the pill exists.
-export const TrustPillSlot = () => null;
+import { COPY } from '../../constants';
+import type { ActionSummary } from '../../hooks/use-action-summary';
+import { QUEUE_ALL } from '../../trust-constants';
+import type { DrawerFrame, QueueAxis } from '../../types';
+import { queueTitle } from '../../utils/queue';
+import { Caption } from '../styled';
+
+import { QueueDrawer } from './queue-drawer';
+
+type QueueFrameInput = { project: string; axis?: QueueAxis; summary: ActionSummary };
+
+export const queueFrame = ({ project, axis, summary }: QueueFrameInput): DrawerFrame => ({
+  title: queueTitle(summary.rows),
+  eyebrow: COPY.drawer.queueDrawer.eyebrow(project),
+  footer: <Caption>{COPY.drawer.queueDrawer.footer}</Caption>,
+  body: <QueueDrawer key={axis ?? QUEUE_ALL} project={project} initialAxis={axis} summary={summary} />,
+});

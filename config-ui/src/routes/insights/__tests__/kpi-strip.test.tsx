@@ -106,4 +106,38 @@ describe('KpiStrip', () => {
     render(statesOf((key) => (key === 'quality' ? ready(key, { metrics: [gated] }) : ready(key))));
     expect(tile(COPY.kpi.queue.label).textContent).toContain('Fewer than 10 PRs · 3 urgent items');
   });
+
+  it('opens the DORA drawer from the lead time tile when the page gives it a handler', () => {
+    const onOpenDora = vi.fn();
+    renderWithTheme(<KpiStrip states={allReady()} queue={QUEUE} onOpenAxis={vi.fn()} onOpenDora={onOpenDora} />);
+    fireEvent.click(tile(COPY.kpi.leadTime.label));
+    expect(onOpenDora).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the lead time tile unclickable without a handler', () => {
+    render();
+    expect(tile(COPY.kpi.leadTime.label).tagName).not.toBe('BUTTON');
+  });
+
+  it('opens the Data Trust suppressed tab from the overall tile when no axis is scored', () => {
+    const onOpenSuppressed = vi.fn();
+    renderWithTheme(
+      <KpiStrip
+        states={statesOf((key) => ready(key, { score: null, band: null }))}
+        queue={QUEUE}
+        onOpenAxis={vi.fn()}
+        onOpenSuppressed={onOpenSuppressed}
+      />,
+    );
+    expect(tile(COPY.kpi.overall.label).textContent).toContain('0 of 8 axes scored');
+    fireEvent.click(tile(COPY.kpi.overall.label));
+    expect(onOpenSuppressed).toHaveBeenCalledOnce();
+  });
+
+  it('opens the action queue from the queue tile', () => {
+    const onOpenQueue = vi.fn();
+    renderWithTheme(<KpiStrip states={allReady()} queue={QUEUE} onOpenAxis={vi.fn()} onOpenQueue={onOpenQueue} />);
+    fireEvent.click(tile(COPY.kpi.queue.label));
+    expect(onOpenQueue).toHaveBeenCalledOnce();
+  });
 });

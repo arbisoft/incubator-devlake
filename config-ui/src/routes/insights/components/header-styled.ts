@@ -52,3 +52,11 @@ export const AsOfSlot = styled.span`
     width: ${({ theme }) => theme.layout.datePickerWidth}px;
   }
 `;
+
+export const DescriptionRow = styled.span`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.space.sm}px;
+`;

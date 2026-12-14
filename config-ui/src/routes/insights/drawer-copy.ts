@@ -16,6 +16,8 @@
  *
  */
 
+import { TRUST_COPY } from './trust-copy';
+
 export const DRAWER_COPY = {
   eyebrow: (project: string) => `Axis details · ${project}`,
   switchAxis: 'Switch axis',
@@ -70,7 +72,6 @@ export const DRAWER_COPY = {
       adoption: 'AI adoption',
       change: (delta: string, unit: string) => `${delta} ${unit} vs previous · not scored`,
       pp: 'pp',
-      pts: 'pts',
     },
   },
   trend: {
@@ -90,6 +91,10 @@ export const DRAWER_COPY = {
     tooltipCoverage: (coverage: string) => `Coverage ${coverage}`,
     tooltipValue: (value: string) => `Value ${value}`,
     tooltipIncomplete: 'Incomplete: a metric timed out or failed',
+    viewAsTable: 'View as table',
+    viewAsChart: 'View as chart',
+    tableLabel: (name: string) => `Trend of ${name} by week`,
+    columns: { week: 'Week', score: 'Score', value: 'Value' },
   },
   queue: {
     noTypes: (axis: string) => `No action item types feed ${axis}.`,
@@ -103,6 +108,16 @@ export const DRAWER_COPY = {
     emptyTable: 'No open action items.',
     age: (days: string) => `${days}d`,
   },
+  queueDrawer: {
+    eyebrow: (project: string) => `Action queue · ${project}`,
+    title: (total: number, urgent: number) => `${total} open items (${urgent} urgent)`,
+    titleLoading: 'Open action items',
+    filterLabel: 'Filter by axis',
+    all: 'All',
+    note: 'Per-developer AI usage rankings and individual after-hours commit lists are left out on purpose, so this stays a delivery tool and not individual surveillance.',
+    footer: 'Source: landing.action_queue · always the last 90 days, whatever the end date',
+  },
+  trust: TRUST_COPY,
   formula: {
     tableLabel: (axis: string) => `Formulas for ${axis}`,
     columns: { metric: 'Metric', window: 'Window', source: 'Source and formula' },

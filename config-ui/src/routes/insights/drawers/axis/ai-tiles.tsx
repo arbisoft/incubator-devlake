@@ -26,12 +26,12 @@ import { TileRow } from '../styled';
 const A = COPY.drawer.metrics.ai;
 const RATIO_UNIT = 'ratio';
 
-// Change against the previous window: points for a ratio, percent points for a percent.
+// Change against the previous window in percent points; a ratio is scaled to percent first.
 const changeText = ({ current, previous, unit }: HealthMetric): string => {
   if (current.value === null || previous.value === null) return COPY.emptyValue;
   const ratio = unit === RATIO_UNIT;
   const delta = ratio ? (current.value - previous.value) * PERCENT : current.value - previous.value;
-  return A.change(formatSigned(Math.round(delta), 0), ratio ? A.pp : A.pts);
+  return A.change(formatSigned(Math.round(delta), 0), A.pp);
 };
 
 const Tile = ({ label, metric }: { label: string; metric: HealthMetric | undefined }) =>

@@ -1,0 +1,154 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
+
+import { COPY } from '../constants';
+import { ProjectOverview } from '../project-overview';
+import { TRUST_COPY } from '../trust-copy';
+
+import { actionRow, axis, doraRow, response, tokenRow } from './fixtures';
+import { trustResponse } from './fixtures-trust';
+
+vi.mock('echarts/core', async () => (await import('./echarts-stub')).echartsStub());
+
+const api = vi.hoisted(() => ({
+  getHealth: vi.fn(),
+  runQuery: vi.fn(),
+  getHealthSettings: vi.fn(),
+  getDataTrust: vi.fn(),
+}));
+
+vi.mock('@/api', () => ({ default: { insights: api } }));
+
+const answerHealth = (_project: string, { axis: key }: { axis: never }) =>
+  Promise.resolve(response([axis(key)], { window: { end: '2026-12-10T09:30:00Z', asOf: null } }));
+
+const answerQuery = (id: string) => {
+  const rows: Record<string, unknown[]> = {
+    'landing.dora_series': [doraRow({ period: '2026-12-07' })],
+    'landing.tokens_by_model': [tokenRow({ period: '2026-12-07' })],
+    'landing.action_queue': [actionRow({ itemsTotal: 12, urgent: 3 })],
+  };
+  return Promise.resolve({ rows: rows[id] ?? [], meta: {} });
+};
+
+const open = () => {
+  renderWithTheme(
+    <MemoryRouter>
+      <ProjectOverview projects={['Demo']} project="Demo" onProjectChange={vi.fn()} />
+    </MemoryRouter>,
+  );
+};
+
+const queriesFor = (id: string) => api.runQuery.mock.calls.filter(([queryId]) => queryId === id);
+
+describe('ProjectOverview charts', () => {
+  beforeEach(() => {
+    api.getHealth.mockReset();
+    api.runQuery.mockReset();
+    api.getHealthSettings.mockReset();
+    api.getDataTrust.mockReset();
+    api.getDataTrust.mockResolvedValue(trustResponse());
+    api.getHealth.mockImplementation(answerHealth);
+    api.runQuery.mockImplementation(answerQuery);
+    api.getHealthSettings.mockResolvedValue({ metrics: [] });
+  });
+
+  it('starts the chart queries only after every axis has answered', async () => {
+    const releases: ((value: unknown) => void)[] = [];
+    api.getHealth.mockImplementation((project: string, params: { axis: never }) =>
+      params.axis === 'ai_leverage' ? new Promise((resolve) => releases.push(resolve)) : answerHealth(project, params),
+    );
+    open();
+    await waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(8));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queriesFor('landing.dora_series')).toHaveLength(0);
+    expect(screen.getByText(COPY.dora.card.waiting)).toBeTruthy();
+    releases[0](await answerHealth('Demo', { axis: 'ai_leverage' as never }));
+    await waitFor(() => expect(queriesFor('landing.dora_series')).toHaveLength(1));
+    expect(queriesFor('landing.tokens_by_model')).toHaveLength(1);
+    expect(queriesFor('landing.dora_series')[0][2]).toMatchObject({ to: '2026-12-10T09:30:00Z', bucket: 'week' });
+  });
+
+  it('opens the DORA drawer from the lead time tile', async () => {
+    open();
+    const tile = await waitFor(() => {
+      const found = screen.getByText(COPY.kpi.leadTime.label).closest('button');
+      if (!found) throw new Error('the tile is not clickable yet');
+      return found;
+    });
+    fireEvent.click(tile);
+    expect(await screen.findByText(COPY.dora.drawer.title)).toBeTruthy();
+  });
+
+  it('opens the period drawer from the keyboard list', async () => {
+    open();
+    const button = await screen.findByRole('button', { name: 'Open week of 7 Dec 2026', hidden: true });
+    fireEvent.click(button);
+    expect(await screen.findByText('Period details · Demo')).toBeTruthy();
+    expect(screen.getByText('Week of 7 Dec 2026')).toBeTruthy();
+  });
+
+  it('shows the Data Trust pill and opens the drawer from it', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Data Trust: 3/4 checks' }));
+    expect(await screen.findByText(TRUST_COPY.title)).toBeTruthy();
+    expect(screen.getByText(TRUST_COPY.eyebrow('Demo'))).toBeTruthy();
+    expect(screen.getByRole('table', { name: TRUST_COPY.checksLabel })).toBeTruthy();
+  });
+
+  it('asks for Data Trust only after the eight health requests, once, without an end date', async () => {
+    open();
+    await waitFor(() => expect(api.getDataTrust).toHaveBeenCalledTimes(1));
+    expect(api.getHealth).toHaveBeenCalledTimes(8);
+    expect(api.getHealth.mock.invocationCallOrder[7]).toBeLessThan(api.getDataTrust.mock.invocationCallOrder[0]);
+    expect(api.getDataTrust.mock.calls[0]).toEqual(['Demo', expect.any(AbortSignal)]);
+  });
+
+  it('opens the action queue drawer from the queue tile', async () => {
+    open();
+    const tile = await waitFor(() => {
+      const found = screen.getByText(COPY.kpi.queue.label).closest('button');
+      if (!found) throw new Error('the tile is not clickable yet');
+      return found;
+    });
+    fireEvent.click(tile);
+    expect(await screen.findByText('12 open items (3 urgent)')).toBeTruthy();
+    expect(screen.getByText(COPY.drawer.queueDrawer.eyebrow('Demo'))).toBeTruthy();
+  });
+
+  it('opens the Data Trust drawer from the verdict banner when nothing is active', async () => {
+    api.getHealth.mockImplementation((project: string, params: { axis: never }) =>
+      answerHealth(project, params).then((value) => ({ ...value, liveness: 'dormant' as const })),
+    );
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: COPY.verdict.inspect }));
+    expect(await screen.findByText(TRUST_COPY.title)).toBeTruthy();
+  });
+
+  it('shows the refreshing banner when only Data Trust is refreshing', async () => {
+    api.getDataTrust.mockResolvedValue(trustResponse({ refreshing: true }));
+    open();
+    expect(await screen.findByText(/A data pipeline is running for this project/)).toBeTruthy();
+  });
+});

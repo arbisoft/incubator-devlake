@@ -34,6 +34,8 @@ export const COMPOSITES_COPY = {
     longTitle: 'A section title that is much longer than the card can show on one line at this width',
     body: 'Section content goes here.',
     action: 'Add domain',
+    adornment: 'Verified',
+    adornmentCase: 'With a title adornment',
     emptyTitle: 'No domains yet',
     emptyDescription: 'Everyone must be invited individually.',
   },

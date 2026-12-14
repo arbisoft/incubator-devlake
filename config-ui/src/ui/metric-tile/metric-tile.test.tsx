@@ -45,6 +45,13 @@ describe('MetricTile', () => {
     expect(screen.getByText('4').getAttribute('title')).toBe('4');
   });
 
+  it('colours only the value text for the danger value tone', () => {
+    const { colors } = getTheme('light');
+    renderWithTheme(<MetricTile label="Escaped" value="2.9" valueTone="danger" bordered />);
+    expect(getComputedStyle(screen.getByText('2.9')).color).toBe(normaliseColor(colors.errorActive));
+    expect(getComputedStyle(screen.getByText('Escaped')).color).not.toBe(normaliseColor(colors.errorActive));
+  });
+
   it('colours the value for the warning and danger tones', () => {
     const { colors } = getTheme('light');
     renderWithTheme(

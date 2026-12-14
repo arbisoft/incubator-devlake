@@ -30,9 +30,10 @@ type VerdictSectionProps = {
   verdict: Verdict | undefined;
   settled: boolean;
   onOpenAxis: (axis: Axis) => void;
+  onOpenTrust: () => void;
 };
 
-export const VerdictSection = ({ verdict, settled, onOpenAxis }: VerdictSectionProps) => {
+export const VerdictSection = ({ verdict, settled, onOpenAxis, onOpenTrust }: VerdictSectionProps) => {
   if (!settled) {
     return (
       <SkeletonRow>
@@ -42,10 +43,10 @@ export const VerdictSection = ({ verdict, settled, onOpenAxis }: VerdictSectionP
   }
   if (!verdict) return null;
   const { target } = verdict;
-  const action =
-    target.type === VERDICT_TARGET.AXIS
-      ? { label: COPY.verdict.inspect, onClick: () => onOpenAxis(target.axis) }
-      : undefined;
+  const action = {
+    label: COPY.verdict.inspect,
+    onClick: target.type === VERDICT_TARGET.AXIS ? () => onOpenAxis(target.axis) : onOpenTrust,
+  };
   return (
     <VerdictBanner tone={verdict.tone} tag={verdict.tag} action={action}>
       {verdict.segments.map(({ strong, text }) => (strong ? <strong key={text}>{text}</strong> : text))}

@@ -68,7 +68,13 @@ export const AxisDrawer = ({
   }
   const data = state.axis;
   const children: Record<AxisTab, React.ReactNode> = {
-    [AXIS_TAB.METRICS]: <MetricsTab axis={data} settings={settings} />,
+    [AXIS_TAB.METRICS]: (
+      <MetricsTab
+        axis={data}
+        settings={settings}
+        ai={{ project, end: state.response.window.end, liveness: state.response.liveness }}
+      />
+    ),
     [AXIS_TAB.TREND]: <TrendTab project={project} axis={data} asOf={asOf} />,
     [AXIS_TAB.QUEUE]: <QueueTab project={project} axis={axis} label={data.label} onShowAll={onShowAll} />,
     [AXIS_TAB.FORMULA]: <FormulaTab axis={data} />,

@@ -16,10 +16,14 @@
  *
  */
 
-import type { Axis, HealthAxis, HealthMetric, HealthOverall, HealthResponse } from '@/api/insights';
+import type { ReactNode } from 'react';
+
+import type { Axis, DataTrustResponse, HealthAxis, HealthMetric, HealthOverall, HealthResponse } from '@/api/insights';
 import type { StatusTone, VerdictTone } from '@/ui';
 
 import type { AXIS_STATUS, AXIS_TAB, DRAWER_KIND, OVERLAY_VALUE, VERDICT_KIND, VERDICT_TARGET } from './constants';
+import type { BUCKET, CADENCE, DEFECT_MODE, DORA_METRIC, MODEL_FAMILY, TOKEN_MODE } from './dora-constants';
+import type { QUEUE_ALL, TRUST_TAB } from './trust-constants';
 
 type ValueOf<T> = T[keyof T];
 
@@ -37,7 +41,36 @@ export type Overall = HealthOverall & { enabled: number };
 
 export type AxisStates = Record<Axis, AxisState>;
 
-export type DrawerState = { kind: typeof DRAWER_KIND.AXIS; axis: Axis; tab?: AxisTab };
+export type TrustTab = ValueOf<typeof TRUST_TAB>;
+export type QueueAxis = Extract<Axis, 'stability' | 'quality' | 'ci_health' | 'flow' | 'ai_leverage'>;
+export type QueueFilter = QueueAxis | typeof QUEUE_ALL;
+
+export type TrustState =
+  | { status: typeof AXIS_STATUS.PENDING }
+  | { status: typeof AXIS_STATUS.FAILED; error: unknown }
+  | { status: typeof AXIS_STATUS.READY; data: DataTrustResponse };
+
+export type DoraMetric = ValueOf<typeof DORA_METRIC>;
+export type TokenMode = ValueOf<typeof TOKEN_MODE>;
+export type Cadence = ValueOf<typeof CADENCE>;
+export type DefectMode = ValueOf<typeof DEFECT_MODE>;
+export type Bucket = ValueOf<typeof BUCKET>;
+export type ModelFamily = ValueOf<typeof MODEL_FAMILY>;
+
+export type DrawerState =
+  | { kind: typeof DRAWER_KIND.AXIS; axis: Axis; tab?: AxisTab }
+  | { kind: typeof DRAWER_KIND.PERIOD; period: string }
+  | { kind: typeof DRAWER_KIND.DORA }
+  | { kind: typeof DRAWER_KIND.QUEUE; axis?: QueueAxis }
+  | { kind: typeof DRAWER_KIND.TRUST; tab?: TrustTab };
+
+export type DrawerFrame = {
+  title: string;
+  eyebrow: string;
+  extra?: ReactNode;
+  footer: ReactNode;
+  body: ReactNode;
+};
 
 type TextSegment = { strong: boolean; text: string };
 

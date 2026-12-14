@@ -71,6 +71,7 @@ export const FILTER_ITEMS = [
   { key: 'issues', label: 'Issue & Project Tracking', count: 9 },
   { key: 'ai', label: 'AI & Analytics', count: 6 },
   { key: 'custom', label: 'Custom & Webhooks', count: 5 },
+  { key: 'archived', label: 'Archived', count: 0, disabled: true },
 ];
 
 export const FILTER_ITEMS_PLAIN = FILTER_ITEMS.slice(0, 3).map(({ key, label }) => ({ key, label }));
@@ -192,6 +193,7 @@ export const METRIC_TILE_DEMO = {
     clickable: 'Clickable, with stripe, detail and hover hint',
     adornment: 'With an adornment',
     overlineFigure: 'Overline label, figure value and success stripe',
+    valueTone: 'Danger value text only',
   },
 };
 
