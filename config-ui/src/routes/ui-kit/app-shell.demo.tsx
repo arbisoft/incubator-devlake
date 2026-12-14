@@ -53,12 +53,23 @@ const Shell = ({ initiallyCollapsed }: { initiallyCollapsed: boolean }) => {
   );
 };
 
+const FillCard = () => (
+  <Box>
+    <SectionCard title={COPY.sectionCard.title} description={text.fillDescription} fill singleLineHead>
+      {text.content}
+    </SectionCard>
+  </Box>
+);
+
 export const AppShellDemo = () => (
   <DemoSection id={SECTION.APP_SHELL} title={COPY.sections.appShell}>
     <DemoCase label={`${COPY.cases.boundedBox}. ${text.bannerNote}`}>
       <Box>
         <Shell initiallyCollapsed={false} />
       </Box>
+    </DemoCase>
+    <DemoCase label={COPY.cases.fillCard}>
+      <FillCard />
     </DemoCase>
     <DemoCase label={COPY.cases.narrowShell}>
       <BoxNarrow>

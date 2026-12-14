@@ -65,6 +65,6 @@ export const COMMON_COPY = {
   cancel: 'Cancel',
   close: 'Close',
   opensInNewTab: '(opens in a new tab)',
-  justNow: 'Just now',
+  justNow: 'just now',
   emptyValue: '-',
 };

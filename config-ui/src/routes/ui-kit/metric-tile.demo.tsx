@@ -18,7 +18,7 @@
 
 import { useState } from 'react';
 
-import { METRIC_TILE_TONE, MetricTile } from '@/ui';
+import { METRIC_TILE_LABEL_VARIANT, METRIC_TILE_TONE, METRIC_TILE_VALUE_VARIANT, MetricTile } from '@/ui';
 
 import { COPY, SECTION } from './constants';
 import { DemoCase, DemoSection } from './demo-section';
@@ -67,6 +67,18 @@ export const MetricTileDemo = () => {
           />
         </TopRow>
         {clicked && <span>{METRIC_TILE_DEMO.clicked}</span>}
+      </DemoCase>
+      <DemoCase label={METRIC_TILE_DEMO.cases.overlineFigure}>
+        <TopRow>
+          <MetricTile
+            label={METRIC_TILE_DEMO.overline}
+            value={METRIC_TILE_DEMO.figure}
+            labelVariant={METRIC_TILE_LABEL_VARIANT.OVERLINE}
+            valueVariant={METRIC_TILE_VALUE_VARIANT.FIGURE}
+            stripeTone={METRIC_TILE_TONE.SUCCESS}
+            detail={METRIC_TILE_DEMO.detail}
+          />
+        </TopRow>
       </DemoCase>
       <DemoCase label={COPY.cases.onBrand}>
         <BrandBackdrop>

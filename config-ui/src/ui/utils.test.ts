@@ -60,6 +60,7 @@ describe('formatDateTime', () => {
 describe('formatRelativeTime', () => {
   it('says just now under a minute', () => {
     expect(formatRelativeTime(new Date(NOW.getTime() - 10_000), NOW)).toBe(COMMON_COPY.justNow);
+    expect(COMMON_COPY.justNow).toBe('just now');
   });
 
   it('formats past and future offsets', () => {

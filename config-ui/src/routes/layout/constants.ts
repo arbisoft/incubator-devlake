@@ -21,6 +21,7 @@ import {
   BarChartOutlined,
   BookOutlined,
   BuildOutlined,
+  DashboardOutlined,
   ExperimentOutlined,
   GithubOutlined,
   HistoryOutlined,
@@ -47,6 +48,7 @@ export const NAV_GATE = {
 
 // NAV is every sidebar item: its key, label, icon and who sees it. nav.ts places them in the tree.
 export const NAV = {
+  OVERVIEW: { key: 'overview', label: 'Overview', icon: DashboardOutlined },
   PROJECTS: { key: 'projects', label: 'Projects', icon: ProjectOutlined },
   CONNECTIONS: { key: 'connections', label: 'Connections', icon: ApiOutlined },
   ADVANCED: { key: 'advanced', label: 'Advanced', icon: ExperimentOutlined },

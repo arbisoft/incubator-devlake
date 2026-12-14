@@ -1,0 +1,117 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+import { Button, Select, Skeleton } from 'antd';
+import { isAxiosError } from 'axios';
+import { useMemo, useState } from 'react';
+import { useTheme } from 'styled-components';
+
+import API from '@/api';
+import { BUSY_STATUS, KIND, METRIC_STATE, type HealthAxis, type TrendResponse } from '@/api/insights';
+import { useRefreshData } from '@/hooks';
+import {
+  EChart,
+  EMPTY_STATE_SIZE,
+  EmptyState,
+  STATUS_BADGE_VARIANT,
+  STATUS_TONE,
+  StatusBadge,
+  useRefreshVersion,
+} from '@/ui';
+
+import { TREND } from '../../chart-constants';
+import { COPY, TREND_SERIES_AXIS } from '../../constants';
+import { Caption, Controls, Hint, Stack } from '../styled';
+
+import { buildTrendOption } from './trend-option';
+
+const T = COPY.drawer.trend;
+
+type TrendTabProps = { project: string; axis: HealthAxis; asOf: string | undefined };
+
+const hasNoHistory = (trend: TrendResponse, key: string) =>
+  trend.points.every((point) => point.metrics.find((metric) => metric.key === key)?.state !== METRIC_STATE.OK);
+
+export const TrendTab = ({ project, axis, asOf }: TrendTabProps) => {
+  const theme = useTheme();
+  const { version, refresh } = useRefreshVersion();
+  const [selected, setSelected] = useState(TREND_SERIES_AXIS);
+  const { data, error } = useRefreshData(
+    (signal) => API.insights.getTrend(project, axis.key, { asOf }, signal),
+    [project, axis.key, asOf, version],
+  );
+  const metric = axis.metrics.find((item) => item.key === selected);
+  const name = metric?.label ?? T.axisScore;
+  const options = [
+    { label: T.axisScore, value: TREND_SERIES_AXIS },
+    ...axis.metrics.map((item) => ({ label: item.label, value: item.key })),
+  ];
+  const option = useMemo(
+    () =>
+      data &&
+      buildTrendOption({
+        points: data.points,
+        metricKey: metric ? metric.key : null,
+        unit: metric?.unit ?? '',
+        name,
+        bandAlpha: theme.mode === 'dark' ? TREND.bandAlphaDark : TREND.bandAlphaLight,
+        chart: theme.chart,
+        colors: theme.colors,
+      }),
+    [data, metric, name, theme],
+  );
+  const stored = metric?.kind === KIND.STORED;
+  const empty = stored && data !== undefined && metric !== undefined && hasNoHistory(data, metric.key);
+  let note: string | undefined;
+  if (metric?.approximate) note = T.approximateNote;
+  else if (stored && !empty) note = T.storedNote;
+
+  if (error !== undefined) {
+    const busy = isAxiosError(error) && error.response?.status === BUSY_STATUS;
+    return (
+      <EmptyState
+        size={EMPTY_STATE_SIZE.SECTION}
+        title={T.failed}
+        description={busy ? T.busy : undefined}
+        action={<Button onClick={refresh}>{T.retry}</Button>}
+      />
+    );
+  }
+
+  return (
+    <Stack>
+      <Controls>
+        <Select aria-label={T.selectLabel} options={options} value={selected} onChange={setSelected} />
+        {metric?.approximate && (
+          <StatusBadge tone={STATUS_TONE.NEUTRAL} label={T.approximate} variant={STATUS_BADGE_VARIANT.CHIP} />
+        )}
+      </Controls>
+      {note && <Hint>{note}</Hint>}
+      {!data && (
+        <>
+          <Skeleton active />
+          <Caption>{T.loading}</Caption>
+        </>
+      )}
+      {empty && <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={T.noHistory} description={T.storedNote} />}
+      {option && !empty && (
+        <EChart option={option} height={theme.layout.insightsChartHeight.trend} ariaLabel={T.chartLabel(name)} />
+      )}
+    </Stack>
+  );
+};
