@@ -26,6 +26,8 @@ export const SECTION_TITLES = {
   codeBlock: 'CodeBlock',
   emptyState: 'EmptyState',
   metricTile: 'MetricTile',
+  eChart: 'EChart',
+  verdictBanner: 'VerdictBanner',
   pipelineProgress: 'PipelineProgress',
   segmentedMeter: 'SegmentedMeter',
   settingOption: 'SettingOption',

@@ -22,7 +22,11 @@ import { useTheme } from 'styled-components';
 import { Panel, StatusRow } from './styled';
 import type { DetailDrawerProps } from './types';
 
-export const DetailDrawer = ({ open, title, status, onClose, footer, children }: DetailDrawerProps) => {
+const VIEWPORT_CAP_VW = 96;
+
+const cappedWidth = (px: number) => `min(${px}px, ${VIEWPORT_CAP_VW}vw)`;
+
+export const DetailDrawer = ({ open, title, status, onClose, footer, extra, size, children }: DetailDrawerProps) => {
   const { layout } = useTheme();
   const [wasOpen, setWasOpen] = useState(open);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
@@ -39,7 +43,8 @@ export const DetailDrawer = ({ open, title, status, onClose, footer, children }:
   return (
     <Panel
       open={open}
-      size={layout.drawerWidth}
+      size={cappedWidth(size ?? layout.drawerWidth)}
+      extra={extra}
       closable={{ placement: 'end' }}
       title={title}
       footer={footer}

@@ -21,7 +21,7 @@ import type { TableColumnsType } from 'antd';
 
 import { ACCESS_STATUS } from '@/api/access';
 import type { GrafanaRole, GrafanaUser } from '@/api/grafana-users';
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import {
   IconButton,
   IdentityCell,

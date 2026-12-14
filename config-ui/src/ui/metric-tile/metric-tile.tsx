@@ -17,7 +17,19 @@
  */
 
 import { METRIC_TILE_TONE } from './constants';
-import { Hint, Label, Tile, Value } from './styled';
+import {
+  Adornment,
+  Detail,
+  Hint,
+  HoverHint,
+  Label,
+  Stripe,
+  Tile,
+  TileButton,
+  Value,
+  ValueRow,
+  stripeColorKey,
+} from './styled';
 import type { MetricTileProps } from './types';
 
 export const MetricTile = ({
@@ -26,12 +38,57 @@ export const MetricTile = ({
   hint,
   tone = METRIC_TILE_TONE.DEFAULT,
   bordered = false,
-}: MetricTileProps) => (
-  <Tile $tone={tone} $bordered={bordered}>
-    <Label $tone={tone}>{label}</Label>
-    <Value $tone={tone} title={String(value)}>
+  onClick,
+  stripeTone,
+  detail,
+  adornment,
+  hoverHint,
+}: MetricTileProps) => {
+  const clickable = onClick !== undefined;
+  const part = clickable ? 'span' : undefined;
+  const valueNode = (
+    <Value as={part} $tone={tone} title={String(value)}>
       {value}
     </Value>
-    {hint && <Hint $tone={tone}>{hint}</Hint>}
-  </Tile>
-);
+  );
+  const content = (
+    <>
+      {stripeTone && <Stripe aria-hidden $color={stripeColorKey(stripeTone)} />}
+      {hoverHint && (
+        <HoverHint as={part} $tone={tone}>
+          {hoverHint}
+        </HoverHint>
+      )}
+      <Label as={part} $tone={tone}>
+        {label}
+      </Label>
+      {adornment ? (
+        <ValueRow as={clickable ? 'span' : undefined} $tone={tone}>
+          {valueNode}
+          <Adornment as={part}>{adornment}</Adornment>
+        </ValueRow>
+      ) : (
+        valueNode
+      )}
+      {detail && (
+        <Detail as={part} $tone={tone}>
+          {detail}
+        </Detail>
+      )}
+      {hint && (
+        <Hint as={part} $tone={tone}>
+          {hint}
+        </Hint>
+      )}
+    </>
+  );
+  const tileProps = { $tone: tone, $bordered: bordered };
+
+  return clickable ? (
+    <TileButton type="button" onClick={onClick} {...tileProps}>
+      {content}
+    </TileButton>
+  ) : (
+    <Tile {...tileProps}>{content}</Tile>
+  );
+};

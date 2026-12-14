@@ -26,6 +26,7 @@ import { ConnectionHealthDemo } from './connection-health.demo';
 import { SECTION } from './constants';
 import { DataTableDemo } from './data-table.demo';
 import { DetailDrawerDemo } from './detail-drawer.demo';
+import { EChartDemo } from './echart.demo';
 import { EmptyStateDemo } from './empty-state.demo';
 import { ExternalLinkDemo } from './external-link.demo';
 import { FilterTabsDemo } from './filter-tabs.demo';
@@ -70,6 +71,7 @@ import { UseRefreshVersionDemo } from './use-refresh-version.demo';
 import { UseRouteTabDemo } from './use-route-tab.demo';
 import { UseSidebarCollapsedDemo } from './use-sidebar-collapsed.demo';
 import { UtilsDemo } from './utils.demo';
+import { VerdictBannerDemo } from './verdict-banner.demo';
 
 export const SECTIONS: SectionDefinition[] = [
   { id: SECTION.PLUGIN_ICON, Demo: PluginIconDemo },
@@ -81,6 +83,8 @@ export const SECTIONS: SectionDefinition[] = [
   { id: SECTION.CODE_BLOCK, Demo: CodeBlockDemo },
   { id: SECTION.EMPTY_STATE, Demo: EmptyStateDemo },
   { id: SECTION.METRIC_TILE, Demo: MetricTileDemo },
+  { id: SECTION.ECHART, Demo: EChartDemo },
+  { id: SECTION.VERDICT_BANNER, Demo: VerdictBannerDemo },
   { id: SECTION.PIPELINE_PROGRESS, Demo: PipelineProgressDemo },
   { id: SECTION.SEGMENTED_METER, Demo: SegmentedMeterDemo },
   { id: SECTION.SETTING_OPTION, Demo: SettingOptionDemo },

@@ -25,6 +25,7 @@ import * as blueprint from './blueprint';
 import * as complianceScorecard from './compliance-scorecard';
 import * as connection from './connection';
 import * as grafanaUsers from './grafana-users';
+import * as insights from './insights';
 import * as mail from './mail';
 import * as otel from './otel';
 import * as pipeline from './pipeline';
@@ -47,6 +48,7 @@ const API = {
   complianceScorecard,
   connection,
   grafanaUsers,
+  insights,
   mail,
   otel,
   pipeline,

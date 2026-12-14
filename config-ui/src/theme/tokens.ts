@@ -20,17 +20,17 @@ import { generate } from '@ant-design/colors';
 import type { ThemeConfig } from 'antd';
 
 import { buildAntdConfig } from './antd-config';
+import { LAYOUT, type LayoutTokens } from './layout';
 import { PALETTE } from './palette';
 import {
   buildShadow,
-  LAYOUT,
   MOTION,
   RADIUS,
   SPACE,
   TYPOGRAPHY,
   Z_INDEX,
   type BrandTokens,
-  type LayoutTokens,
+  type ChartTokens,
   type MotionTokens,
   type RadiusTokens,
   type ShadowTokens,
@@ -103,6 +103,7 @@ export interface AppTheme {
   colors: AppThemeColors;
   brand: BrandTokens;
   sidebar: SidebarTokens;
+  chart: ChartTokens;
   typography: TypographyTokens;
   space: SpaceTokens;
   radius: RadiusTokens;
@@ -247,6 +248,7 @@ const buildTheme = (mode: ResolvedTheme, customPrimary?: string): AppTheme => {
     colors,
     brand: palette.brand,
     sidebar,
+    chart: palette.chart,
     typography: TYPOGRAPHY,
     space: SPACE,
     radius: RADIUS,
