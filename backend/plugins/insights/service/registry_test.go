@@ -92,6 +92,19 @@ func TestNewRegistryRejects(t *testing.T) {
 			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @n = 1"
 			s.Params = []Param{IntParam("n", 5, 1)}
 		})}},
+		{"param named now", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @now IS NOT NULL"
+			s.Params = []Param{TimeParam("now")}
+		})}},
+		{"param named prod_pattern", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND 'x' REGEXP @prod_pattern"
+			s.Params = []Param{EnumParam("prod_pattern", "x")}
+		})}},
+		{"param named utc_offset_s", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND 0 < @utc_offset_s"
+			s.Params = []Param{IntParam("utc_offset_s", 0, 5)}
+		})}},
+		{"range bucket names an undeclared param", []Spec{rangeMutate(func(s *Spec) { s.Range.Bucket = "nope" })}},
 		{"duplicate param names", []Spec{mutate(func(s *Spec) {
 			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @n = 1"
 			s.Params = []Param{IntParam("n", 1, 5), IntParam("n", 1, 5)}
@@ -118,6 +131,36 @@ func TestNewRegistryAccepts(t *testing.T) {
 	runner, ok := registry.Get("test.valid")
 	require.True(t, ok)
 	require.Equal(t, models.QueryID("test.valid"), runner.Spec().ID)
+}
+
+func TestNewRegistryAcceptsServerParams(t *testing.T) {
+	spec := validSpec()
+	spec.SQL = "SELECT 1 AS n WHERE 1 IN @projects AND NOW() < @now AND 'x' REGEXP @prod_pattern AND 0 < @utc_offset_s"
+	_, err := NewRegistry(DefineQuery[stubRow](spec))
+	require.NoError(t, err)
+}
+
+func TestNewRegistryAcceptsRangeWithoutBucket(t *testing.T) {
+	spec := noBucketSpec()
+	_, err := NewRegistry(DefineQuery[stubRow](spec))
+	require.NoError(t, err)
+}
+
+func TestCheckRelated(t *testing.T) {
+	build := func(related ...models.MetricKey) *Registry {
+		spec := validSpec()
+		spec.Related = related
+		registry, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.NoError(t, err)
+		return registry
+	}
+	known := []models.MetricKey{models.MetricLeadTimeHP50, models.MetricReworkRate}
+	require.NoError(t, build(models.MetricLeadTimeHP50).CheckRelated(known))
+	require.NoError(t, build().CheckRelated(known))
+	err := build(models.MetricLeadTimeHP50, "nope").CheckRelated(known)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "test.valid")
+	require.Contains(t, err.Error(), "nope")
 }
 
 func TestNewRegistryAcceptsRange(t *testing.T) {

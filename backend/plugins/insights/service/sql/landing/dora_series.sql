@@ -1,0 +1,243 @@
+WITH
+-- include: prod_deployments
+,
+-- include: merged_prs
+,
+native AS (
+  SELECT COUNT(*) AS c
+  FROM project_incident_deployment_relationships
+  WHERE project_name IN (@projects)
+),
+revert_prs AS (
+  SELECT p.merged_date
+  FROM pull_requests p
+  JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
+  WHERE pm.project_name IN (@projects)
+    AND p.merged_date >= @from
+    AND p.merged_date < @to
+    AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
+),
+windowed AS (
+  SELECT deployment_id, finished, failure_counted, counted, 0 AS is_revert
+  FROM prod_deployments
+  WHERE finished >= @from
+    AND (counted = 1 OR failure_counted = 1)
+  UNION ALL
+  SELECT NULL, merged_date, 0, 0, 1
+  FROM revert_prs
+),
+revert_groups AS (
+  SELECT
+    w.*,
+    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
+    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
+  FROM windowed w
+),
+next_revert AS (
+  SELECT
+    g.*,
+    MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
+  FROM revert_groups g
+),
+flagged AS (
+  SELECT
+    d.finished,
+    d.counted,
+    CASE
+      WHEN nt.c > 0 THEN d.counted = 1
+      ELSE d.counted = 1 OR d.failure_counted = 1
+    END AS in_denominator,
+    CASE
+      WHEN nt.c > 0 THEN d.counted = 1 AND EXISTS (
+        SELECT 1 FROM project_incident_deployment_relationships r
+        WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
+      )
+      ELSE d.failure_counted = 1
+        OR (d.counted = 1 AND COALESCE(d.next_revert_at <= d.finished + INTERVAL 7 DAY, 0))
+    END AS is_failure
+  FROM next_revert d
+  CROSS JOIN native nt
+  WHERE d.is_revert = 0
+),
+deploy_stats AS (
+  SELECT
+    CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(finished, '%Y-%m-01')
+      ELSE DATE_FORMAT(finished - INTERVAL WEEKDAY(finished) DAY, '%Y-%m-%d')
+    END AS period,
+    CAST(COALESCE(SUM(counted), 0) AS SIGNED) AS deploys,
+    CAST(COALESCE(SUM(is_failure), 0) AS SIGNED) AS failures,
+    CAST(COALESCE(SUM(in_denominator), 0) AS SIGNED) AS denominator
+  FROM flagged
+  WHERE in_denominator = 1
+  GROUP BY 1
+),
+pr_stats AS (
+  SELECT
+    CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(merged_date, '%Y-%m-01')
+      ELSE DATE_FORMAT(merged_date - INTERVAL WEEKDAY(merged_date) DAY, '%Y-%m-%d')
+    END AS period,
+    CAST(COUNT(*) AS SIGNED) AS prs_merged
+  FROM merged_prs
+  GROUP BY 1
+),
+deployed AS (
+  SELECT
+    CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(m.pr_deployed_date, '%Y-%m-01')
+      ELSE DATE_FORMAT(m.pr_deployed_date - INTERVAL WEEKDAY(m.pr_deployed_date) DAY, '%Y-%m-%d')
+    END AS period,
+    TIMESTAMPDIFF(MINUTE, m.first_commit_authored_date, m.pr_deployed_date) / 60 AS h
+  FROM project_pr_metrics m
+  WHERE m.project_name IN (@projects)
+    AND m.pr_deployed_date >= @from
+    AND m.pr_deployed_date < @to
+    AND m.first_commit_authored_date IS NOT NULL
+    AND TIMESTAMPDIFF(MINUTE, m.first_commit_authored_date, m.pr_deployed_date) >= 0
+    AND m.deployment_commit_id IN (SELECT deployment_commit_id FROM prod_deployments)
+),
+deployed_ranked AS (
+  SELECT period, h, ROW_NUMBER() OVER (PARTITION BY period ORDER BY h) AS rn, COUNT(*) OVER (PARTITION BY period) AS c
+  FROM deployed
+),
+lead_stats AS (
+  SELECT period, CAST(MAX(CASE WHEN rn = CEIL(c * 0.5) THEN h END) AS DOUBLE) AS p50
+  FROM deployed_ranked
+  GROUP BY period
+),
+events AS (
+  SELECT
+    deployment_commit_id, scope_id, env, finished, counted,
+    failure_counted = 1 AND finished >= @from AS is_failure,
+    -- successes seen so far, newest first, a failure shares its group with the next success after it
+    SUM(counted) OVER (PARTITION BY scope_id, env ORDER BY finished DESC, counted ROWS UNBOUNDED PRECEDING) AS grp
+  FROM prod_deployments
+  WHERE counted = 1 OR failure_counted = 1
+),
+next_success AS (
+  SELECT
+    deployment_commit_id, finished, is_failure,
+    MIN(CASE WHEN counted = 1 THEN finished END) OVER (PARTITION BY scope_id, env, grp) AS next_success
+  FROM events
+),
+recovered AS (
+  SELECT deployment_commit_id, finished, MIN(next_success) AS next_success
+  FROM next_success
+  WHERE is_failure = 1 AND next_success IS NOT NULL
+  GROUP BY deployment_commit_id, finished
+),
+hours AS (
+  SELECT
+    CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(r.finished, '%Y-%m-01')
+      ELSE DATE_FORMAT(r.finished - INTERVAL WEEKDAY(r.finished) DAY, '%Y-%m-%d')
+    END AS period,
+    TIMESTAMPDIFF(MINUTE, r.finished, r.next_success) / 60 AS h
+  FROM recovered r
+  CROSS JOIN native nt
+  WHERE nt.c = 0
+  UNION ALL
+  SELECT
+    CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(i.resolution_date, '%Y-%m-01')
+      ELSE DATE_FORMAT(i.resolution_date - INTERVAL WEEKDAY(i.resolution_date) DAY, '%Y-%m-%d')
+    END AS period,
+    TIMESTAMPDIFF(MINUTE, i.created_date, i.resolution_date) / 60 AS h
+  FROM incidents i
+  JOIN project_incident_deployment_relationships rel ON rel.id = i.id AND rel.project_name IN (@projects)
+  CROSS JOIN native nt
+  WHERE nt.c > 0
+    AND i.created_date IS NOT NULL
+    AND i.resolution_date >= @from
+    AND i.resolution_date < @to
+),
+hours_ranked AS (
+  SELECT period, h, ROW_NUMBER() OVER (PARTITION BY period ORDER BY h) AS rn, COUNT(*) OVER (PARTITION BY period) AS c
+  FROM hours
+),
+recovery_stats AS (
+  SELECT period, CAST(MAX(CASE WHEN rn = CEIL(c * 0.5) THEN h END) AS DOUBLE) AS p50
+  FROM hours_ranked
+  GROUP BY period
+),
+defect_deploys AS (
+  SELECT
+    cdc.finished_date AS finished,
+    LOWER(cdc.environment) REGEXP @prod_pattern AS is_prod
+  FROM cicd_deployment_commits cdc
+  JOIN project_mapping pm ON pm.row_id = cdc.cicd_scope_id AND pm.`table` = 'cicd_scopes'
+  WHERE pm.project_name IN (@projects)
+    AND cdc.result = 'SUCCESS'
+    AND cdc.finished_date >= @from - INTERVAL 14 DAY
+    AND cdc.finished_date < @to
+    AND (
+      LOWER(cdc.environment) REGEXP @prod_pattern
+      OR LOWER(cdc.environment) REGEXP 'stag|dev|qa|uat|test|demo'
+    )
+),
+defects AS (
+  SELECT DISTINCT i.id, i.created_date
+  FROM issues i
+  JOIN board_issues bi ON bi.issue_id = i.id
+  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'
+  WHERE pm.project_name IN (@projects)
+    AND (i.type IN ('BUG', 'INCIDENT') OR LOWER(COALESCE(i.original_type, '')) REGEXP 'bug|defect|incident')
+    AND i.created_date >= @from
+    AND i.created_date < @to
+),
+defects_flagged AS (
+  SELECT
+    d.id,
+    d.created_date,
+    EXISTS (
+      SELECT 1 FROM defect_deploys x
+      WHERE x.is_prod = 1 AND d.created_date >= x.finished AND d.created_date <= x.finished + INTERVAL 14 DAY
+    ) AS after_prod,
+    EXISTS (
+      SELECT 1 FROM defect_deploys x
+      WHERE x.is_prod = 0 AND d.created_date >= x.finished AND d.created_date <= x.finished + INTERVAL 14 DAY
+    ) AS after_staging
+  FROM defects d
+),
+defect_stats AS (
+  SELECT
+    CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(created_date, '%Y-%m-01')
+      ELSE DATE_FORMAT(created_date - INTERVAL WEEKDAY(created_date) DAY, '%Y-%m-%d')
+    END AS period,
+    CAST(COALESCE(SUM(after_prod = 1), 0) AS SIGNED) AS defects_prod,
+    CAST(COALESCE(SUM(after_prod = 0 AND after_staging = 1), 0) AS SIGNED) AS defects_staging
+  FROM defects_flagged
+  GROUP BY 1
+),
+periods AS (
+  SELECT period FROM deploy_stats
+  UNION
+  SELECT period FROM pr_stats
+  UNION
+  SELECT period FROM lead_stats
+  UNION
+  SELECT period FROM recovery_stats
+  UNION
+  SELECT period FROM defect_stats
+)
+SELECT
+  p.period AS period,
+  COALESCE(ds.deploys, 0) AS deploys,
+  COALESCE(ds.failures, 0) AS failures,
+  CAST(ds.failures AS DOUBLE) / NULLIF(ds.denominator, 0) AS change_failure_rate,
+  ls.p50 AS lead_time_p50_h,
+  rs.p50 AS recovery_p50_h,
+  COALESCE(ps.prs_merged, 0) AS prs_merged,
+  COALESCE(fs.defects_prod, 0) AS defects_prod,
+  COALESCE(fs.defects_staging, 0) AS defects_staging,
+  CAST(fs.defects_prod AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_prod_per100,
+  CAST(fs.defects_staging AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_staging_per100
+FROM periods p
+LEFT JOIN deploy_stats ds ON ds.period = p.period
+LEFT JOIN pr_stats ps ON ps.period = p.period
+LEFT JOIN lead_stats ls ON ls.period = p.period
+LEFT JOIN recovery_stats rs ON rs.period = p.period
+LEFT JOIN defect_stats fs ON fs.period = p.period
+ORDER BY p.period

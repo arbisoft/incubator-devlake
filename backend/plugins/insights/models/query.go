@@ -19,7 +19,15 @@ package models
 
 type QueryID string
 
-const QueryTokensByModel QueryID = "landing.tokens_by_model"
+const (
+	QueryTokensByModel      QueryID = "landing.tokens_by_model"
+	QueryDoraSeries         QueryID = "landing.dora_series"
+	QueryDoraStages         QueryID = "landing.dora_stages"
+	QueryCycleTimeHistogram QueryID = "landing.cycle_time_histogram"
+	QueryRecoverySummary    QueryID = "landing.recovery_summary"
+	QueryPeriodPrs          QueryID = "landing.period_prs"
+	QueryAiVsOther          QueryID = "landing.ai_vs_other"
+)
 
 type Bucket string
 
@@ -52,4 +60,98 @@ type TokensByModelRow struct {
 	CacheReadTokens     int64   `json:"cacheReadTokens" gorm:"column:cache_read_tokens"`
 	CacheCreationTokens int64   `json:"cacheCreationTokens" gorm:"column:cache_creation_tokens"`
 	CostUsd             float64 `json:"costUsd" gorm:"column:cost_usd"`
+}
+
+type DoraSeriesRow struct {
+	Period               string   `json:"period" gorm:"column:period"`
+	Deploys              int64    `json:"deploys" gorm:"column:deploys"`
+	Failures             int64    `json:"failures" gorm:"column:failures"`
+	ChangeFailureRate    *float64 `json:"changeFailureRate" gorm:"column:change_failure_rate"`
+	LeadTimeP50H         *float64 `json:"leadTimeP50H" gorm:"column:lead_time_p50_h"`
+	RecoveryP50H         *float64 `json:"recoveryP50H" gorm:"column:recovery_p50_h"`
+	PrsMerged            int64    `json:"prsMerged" gorm:"column:prs_merged"`
+	DefectsProd          int64    `json:"defectsProd" gorm:"column:defects_prod"`
+	DefectsStaging       int64    `json:"defectsStaging" gorm:"column:defects_staging"`
+	DefectsProdPer100    *float64 `json:"defectsProdPer100" gorm:"column:defects_prod_per100"`
+	DefectsStagingPer100 *float64 `json:"defectsStagingPer100" gorm:"column:defects_staging_per100"`
+}
+
+type StageWindow string
+
+const (
+	StageWindowCurrent  StageWindow = "current"
+	StageWindowPrevious StageWindow = "previous"
+)
+
+type DoraStagesRow struct {
+	Window  StageWindow `json:"window" gorm:"column:window"`
+	CodingH *float64    `json:"codingH" gorm:"column:coding_h"`
+	PickupH *float64    `json:"pickupH" gorm:"column:pickup_h"`
+	ReviewH *float64    `json:"reviewH" gorm:"column:review_h"`
+	DeployH *float64    `json:"deployH" gorm:"column:deploy_h"`
+	N       int64       `json:"n" gorm:"column:n"`
+}
+
+type CycleTimeBucket string
+
+const (
+	CycleTimeLt1h   CycleTimeBucket = "lt_1h"
+	CycleTime1hTo8h CycleTimeBucket = "1h_8h"
+	CycleTime8hTo1d CycleTimeBucket = "8h_24h"
+	CycleTime1dTo1w CycleTimeBucket = "1d_7d"
+	CycleTime1wTo4w CycleTimeBucket = "1w_4w"
+	CycleTimeGte4w  CycleTimeBucket = "gte_4w"
+)
+
+type CycleTimeHistogramRow struct {
+	Bucket CycleTimeBucket `json:"bucket" gorm:"column:bucket"`
+	Prs    int64           `json:"prs" gorm:"column:prs"`
+	Share  float64         `json:"share" gorm:"column:share"`
+}
+
+type RecoverySummaryRow struct {
+	MeanH   *float64 `json:"meanH" gorm:"column:mean_h"`
+	MedianH *float64 `json:"medianH" gorm:"column:median_h"`
+	WorstH  *float64 `json:"worstH" gorm:"column:worst_h"`
+	N       int64    `json:"n" gorm:"column:n"`
+}
+
+type PrOutcome string
+
+const (
+	PrOutcomeFailedDeployment PrOutcome = "failed_deployment"
+	PrOutcomeReworked         PrOutcome = "reworked"
+	PrOutcomeNotDeployed      PrOutcome = "not_deployed"
+	PrOutcomeClean            PrOutcome = "clean"
+)
+
+type PeriodPrRow struct {
+	ID        string    `json:"id" gorm:"column:id"`
+	Key       string    `json:"key" gorm:"column:pr_key"`
+	Title     string    `json:"title" gorm:"column:title"`
+	Url       string    `json:"url" gorm:"column:url"`
+	Repo      string    `json:"repo" gorm:"column:repo"`
+	Ai        bool      `json:"ai" gorm:"column:ai"`
+	Model     string    `json:"model" gorm:"column:model"`
+	LeadTimeH *float64  `json:"leadTimeH" gorm:"column:lead_time_h"`
+	Outcome   PrOutcome `json:"outcome" gorm:"column:outcome"`
+	Total     int64     `json:"total" gorm:"column:total"`
+}
+
+type AiVsOtherMetric string
+
+const (
+	AiVsOtherLeadTimeP50H       AiVsOtherMetric = "lead_time_p50_h"
+	AiVsOtherRework             AiVsOtherMetric = "rework"
+	AiVsOtherFailedDeployPer100 AiVsOtherMetric = "failed_deploy_per_100"
+	AiVsOtherReviewRoundsP50    AiVsOtherMetric = "review_rounds_p50"
+	AiVsOtherPrSizeLocP50       AiVsOtherMetric = "pr_size_loc_p50"
+)
+
+type AiVsOtherRow struct {
+	Metric AiVsOtherMetric `json:"metric" gorm:"column:metric"`
+	Ai     *float64        `json:"ai" gorm:"column:ai"`
+	Other  *float64        `json:"other" gorm:"column:other"`
+	AiN    int64           `json:"aiN" gorm:"column:ai_n"`
+	OtherN int64           `json:"otherN" gorm:"column:other_n"`
 }

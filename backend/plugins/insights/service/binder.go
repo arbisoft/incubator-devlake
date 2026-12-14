@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 )
 
@@ -40,7 +41,15 @@ func (a BoundArgs) Named() []interface{} { return a.named }
 
 func (a BoundArgs) Key() string { return a.key }
 
-func Bind(spec Spec, params map[string]string, projects []string) (BoundArgs, errors.Error) {
+// ServerValues are the values the server binds itself, not the caller.
+type ServerValues struct {
+	Now      time.Time        // already rounded by the caller
+	Project  string           // the one project, when settings are used
+	Settings *ProjectSettings // nil unless the SQL uses settings
+	Logger   log.Logger
+}
+
+func Bind(spec Spec, params map[string]string, projects []string, server ServerValues) (BoundArgs, errors.Error) {
 	declared := make(map[string]struct{}, len(spec.Params))
 	for _, param := range spec.Params {
 		declared[param.Name] = struct{}{}
@@ -84,6 +93,22 @@ func Bind(spec Spec, params map[string]string, projects []string) (BoundArgs, er
 	}
 	sort.Strings(keyParts)
 
+	used := usedParams(spec.SQL)
+	if _, ok := used[nowParam]; ok {
+		now := server.Now.UTC()
+		named = append(named, sql.Named(nowParam, now))
+		keyParts = append(keyParts, "@now="+now.Format(time.RFC3339))
+	}
+	if usesSettings(used) {
+		if server.Settings == nil && len(projects) > 0 {
+			return BoundArgs{}, errors.Default.New("query needs project settings")
+		}
+		if server.Settings != nil {
+			named = append(named, settingArgs(server.Logger, server.Project, *server.Settings, server.Now, used)...)
+			keyParts = append(keyParts, "@settings="+settingsHash(*server.Settings))
+		}
+	}
+
 	sortedProjects := append([]string{}, projects...)
 	sort.Strings(sortedProjects)
 	named = append(named, sql.Named(projectsParam, projects))
@@ -93,7 +118,7 @@ func Bind(spec Spec, params map[string]string, projects []string) (BoundArgs, er
 	return BoundArgs{named: named, key: strings.Join(parts, keySeparator)}, nil
 }
 
-// snapRange validates the requested range, then widens it to whole buckets.
+// snapRange validates the requested range, then widens it to whole buckets when the rule has a bucket.
 func snapRange(rule *RangeRule, values map[string]interface{}, canonicals map[string]string) errors.Error {
 	from, to := values[rule.From].(time.Time), values[rule.To].(time.Time)
 	if !from.Before(to) {
@@ -101,6 +126,9 @@ func snapRange(rule *RangeRule, values map[string]interface{}, canonicals map[st
 	}
 	if to.Sub(from) > rule.MaxSpan {
 		return errors.BadInput.New(fmt.Sprintf("the time range must be at most %d days", int64(rule.MaxSpan/(24*time.Hour))))
+	}
+	if rule.Bucket == "" {
+		return nil
 	}
 	bucket := models.Bucket(values[rule.Bucket].(string))
 	from, to = bucketStart(from, bucket), bucketEnd(to, bucket)
