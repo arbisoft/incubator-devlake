@@ -9,7 +9,7 @@ merged_prs AS (
     p.id LIKE 'github:%' AS is_github
   FROM pull_requests p
   JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND p.merged_date >= @from
     AND p.merged_date < @to
 )

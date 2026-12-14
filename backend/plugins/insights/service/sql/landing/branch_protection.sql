@@ -8,7 +8,7 @@ commits_in_window AS (
   FROM project_mapping pm
   JOIN repo_commits rc ON rc.repo_id = pm.row_id
   JOIN commits c ON c.sha = rc.commit_sha
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'repos'
     AND c.authored_date >= @from
     AND c.authored_date < @to
@@ -19,7 +19,7 @@ in_pr AS (
   FROM project_mapping pm
   JOIN pull_requests p ON p.base_repo_id = pm.row_id
   JOIN pull_request_commits prc ON prc.pull_request_id = p.id
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'repos'
     AND p.created_date >= @from - INTERVAL 180 DAY
     AND p.created_date < @to
@@ -29,7 +29,7 @@ merge_commits AS (
   SELECT p.merge_commit_sha AS sha
   FROM project_mapping pm
   JOIN pull_requests p ON p.base_repo_id = pm.row_id
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'repos'
     AND p.merged_date >= @from - INTERVAL 7 DAY
     AND p.merged_date < @to
