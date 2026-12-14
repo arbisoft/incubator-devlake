@@ -21,7 +21,8 @@ import { useState } from 'react';
 
 import { Block, Loading } from '@/components';
 import { selectWebhooks } from '@/features';
-import { useAppSelector } from '@/hooks';
+import { isPickableFor } from '@/features/connections';
+import { useAccessPermissions, useAppSelector } from '@/hooks';
 import type { IWebhook } from '@/types';
 import { FormModal, MODAL_WIDTH } from '@/ui';
 
@@ -33,16 +34,26 @@ import { WebhookIcon } from './webhook-icon';
 type SelectorDialogProps = {
   open: boolean;
   saving: boolean;
+  /** The project picking. Someone who isn't an administrator is offered only its webhooks. */
+  projectName: string;
   /** False lets only one webhook be picked, as for an Editor, whose project may hold one. Defaults to true. */
   multiple?: boolean;
   onCancel: () => void;
   onSubmit: (items: IWebhook[]) => void;
 };
 
-export const SelectorDialog = ({ open, saving, multiple = true, onCancel, onSubmit }: SelectorDialogProps) => {
+export const SelectorDialog = ({
+  open,
+  saving,
+  projectName,
+  multiple = true,
+  onCancel,
+  onSubmit,
+}: SelectorDialogProps) => {
   const [selectedIds, setSelectedIds] = useState<ID[]>([]);
 
-  const webhooks = useAppSelector(selectWebhooks);
+  const { isAdmin } = useAccessPermissions();
+  const webhooks = useAppSelector(selectWebhooks).filter((it) => isPickableFor(it, projectName, isAdmin));
 
   const handleSubmit = () => onSubmit(webhooks.filter((it) => selectedIds.includes(it.id)));
 

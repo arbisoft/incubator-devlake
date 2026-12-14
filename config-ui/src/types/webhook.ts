@@ -19,6 +19,7 @@
 export interface IWebhookAPI {
   id: number;
   name: string;
+  ownerProject?: string;
   postIssuesEndpoint: string;
   closeIssuesEndpoint: string;
   postPipelineDeployTaskEndpoint: string;
@@ -32,6 +33,7 @@ export interface IWebhookAPI {
 export interface IWebhook {
   id: number;
   name: string;
+  ownerProject?: string;
   postIssuesEndpoint: string;
   closeIssuesEndpoint: string;
   postPipelineDeployTaskEndpoint: string;

@@ -25,6 +25,8 @@ export interface IConnectionAPI {
   [key: string]: unknown;
   id: ID;
   name: string;
+  /** The project that owns the connection, '' when none does. Only the list of connections carries it. */
+  ownerProject?: string;
   endpoint: string;
   apiKey?: string;
   authMethod?: string;

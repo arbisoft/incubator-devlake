@@ -110,6 +110,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
       <WebhookSelectorDialog
         open={selecting}
         saving={operating}
+        projectName={project.name}
         multiple={isAdmin}
         onCancel={() => setSelecting(false)}
         onSubmit={handleSelect}

@@ -26,17 +26,26 @@ import { COPY } from '../constants';
 import { SelectorDialog } from './selector-dialog';
 
 const WEBHOOKS = [
-  { id: 1, name: 'first' },
-  { id: 2, name: 'second' },
+  { id: 1, name: 'first', ownerProject: 'p1' },
+  { id: 2, name: 'second', ownerProject: 'p1' },
+  { id: 3, name: 'other', ownerProject: 'p2' },
 ];
+const [FIRST, SECOND] = WEBHOOKS;
+
+const access = vi.hoisted(() => ({ isAdmin: false }));
 
 vi.mock('@/features', () => ({ selectWebhooks: () => WEBHOOKS }));
 
-vi.mock('@/hooks', () => ({ useAppSelector: (selector: () => unknown) => selector() }));
+vi.mock('@/hooks', () => ({
+  useAppSelector: (selector: () => unknown) => selector(),
+  useAccessPermissions: () => access,
+}));
 
 const pickAndSubmit = (multiple: boolean, names: string[]) => {
   const onSubmit = vi.fn();
-  renderWithTheme(<SelectorDialog open saving={false} multiple={multiple} onCancel={vi.fn()} onSubmit={onSubmit} />);
+  renderWithTheme(
+    <SelectorDialog open saving={false} projectName="p1" multiple={multiple} onCancel={vi.fn()} onSubmit={onSubmit} />,
+  );
 
   names.forEach((name) => fireEvent.click(screen.getByText(name)));
   fireEvent.click(screen.getByRole('button', { name: COPY.select.submit }));
@@ -46,13 +55,25 @@ const pickAndSubmit = (multiple: boolean, names: string[]) => {
 
 describe('SelectorDialog', () => {
   it.each([
-    [['first', 'second'], WEBHOOKS[1]],
-    [['second', 'first'], WEBHOOKS[0]],
+    [['first', 'second'], SECOND],
+    [['second', 'first'], FIRST],
   ])('submits only the last of %j when one webhook may be picked', (names, last) => {
     expect(pickAndSubmit(false, names)).toHaveBeenCalledWith([last]);
   });
 
   it('submits every pick when several may be picked', () => {
-    expect(pickAndSubmit(true, ['first', 'second'])).toHaveBeenCalledWith(WEBHOOKS);
+    expect(pickAndSubmit(true, ['first', 'second'])).toHaveBeenCalledWith([FIRST, SECOND]);
+  });
+
+  it.each([
+    ['an editor only the project', false, null],
+    ['an administrator every project', true, 'other'],
+  ])("offers %s's webhooks", (_, isAdmin, otherProjects) => {
+    access.isAdmin = isAdmin;
+    renderWithTheme(<SelectorDialog open saving={false} projectName="p1" onCancel={vi.fn()} onSubmit={vi.fn()} />);
+
+    expect(screen.getByText('first')).toBeTruthy();
+    expect(screen.queryByText('other')?.textContent ?? null).toBe(otherProjects);
+    access.isAdmin = false;
   });
 });

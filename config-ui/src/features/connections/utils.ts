@@ -48,6 +48,7 @@ export const transformWebhook = (connection: IWebhookAPI): IWebhook => {
   return {
     id: connection.id,
     name: connection.name,
+    ownerProject: connection.ownerProject,
     postIssuesEndpoint: connection.postIssuesEndpoint,
     closeIssuesEndpoint: connection.closeIssuesEndpoint,
     postPipelineDeployTaskEndpoint: connection.postPipelineDeployTaskEndpoint,
@@ -55,6 +56,16 @@ export const transformWebhook = (connection: IWebhookAPI): IWebhook => {
     apiKeyId: connection.apiKey?.id,
   };
 };
+
+/**
+ * Whether a project's picker may offer the connection. The list holds the connections of all of an Editor's
+ * projects, and a project's blueprint takes only its own from them.
+ */
+export const isPickableFor = (
+  { ownerProject }: Pick<IConnectionAPI, 'ownerProject'> | Pick<IWebhook, 'ownerProject'>,
+  projectName: string,
+  isAdmin: boolean,
+): boolean => isAdmin || (projectName !== '' && ownerProject === projectName);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 

@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { getErrorResponse } from './utils';
+import { getErrorResponse, isPickableFor } from './utils';
 
 describe('getErrorResponse', () => {
   it('reads the status and body of an axios-style error', () => {
@@ -34,5 +34,21 @@ describe('getErrorResponse', () => {
   it('has nothing for an error without a response', () => {
     expect(getErrorResponse(new Error('Network Error'))).toBeUndefined();
     expect(getErrorResponse(undefined)).toBeUndefined();
+  });
+});
+
+describe('isPickableFor', () => {
+  it.each([
+    ['any connection for an administrator', 'p2', true, true],
+    ['an unowned connection for an administrator', '', true, true],
+    ["the project's own connection for an editor", 'p1', false, true],
+    ["another project's connection for an editor", 'p2', false, false],
+    ['an unowned connection for an editor', '', false, false],
+  ])('answers for %s', (_, ownerProject, isAdmin, expected) => {
+    expect(isPickableFor({ ownerProject }, 'p1', isAdmin)).toBe(expected);
+  });
+
+  it('offers an editor nothing on a blueprint with no project', () => {
+    expect(isPickableFor({ ownerProject: '' }, '', false)).toBe(false);
   });
 });

@@ -28,6 +28,6 @@ export {
 export * from './health';
 export * from './slice';
 export type * from './types';
-export { getErrorResponse } from './utils';
+export { getErrorResponse, isPickableFor } from './utils';
 export * from './use-connection-owner';
 export * from './use-health-checks';

@@ -16,7 +16,7 @@
  *
  */
 
-import { WEBHOOK_PLUGIN } from '@/features/connections';
+import { isPickableFor, WEBHOOK_PLUGIN } from '@/features/connections';
 import type { IConnection } from '@/types';
 import type { BlueprintConnectionPayload } from '@/types/blueprint';
 
@@ -35,10 +35,15 @@ export const toConnectionCards = (connections: BlueprintConnectionPayload[]): Co
       scopeCount: scopes?.length ?? 0,
     }));
 
-export const buildConnectionOptions = (connections: IConnection[], disabled: string[]): ConnectionOption[] => [
+export const buildConnectionOptions = (
+  connections: IConnection[],
+  disabled: string[],
+  projectName: string,
+  isAdmin: boolean,
+): ConnectionOption[] => [
   { value: NEW_CONNECTION_VALUE, label: COPY.addConnection.createNew, plugin: '' },
   ...connections
-    .filter(({ unique }) => !disabled.includes(unique))
+    .filter((connection) => !disabled.includes(connection.unique) && isPickableFor(connection, projectName, isAdmin))
     .map(({ unique, name, plugin }) => ({ value: unique, label: name, plugin })),
 ];
 

@@ -150,3 +150,30 @@ describe('connection save failures', () => {
     expect(getErrorResponse(caught)).toBeUndefined();
   });
 });
+
+describe('connection owner project', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const saved = { id: 1, name: 'gh', endpoint: 'https://api.github.com', proxy: '' };
+  const ownerOf = (store: ReturnType<typeof makeStore>) => store.getState().connections[0].ownerProject;
+
+  it('keeps the project a connection was created for, though the answer does not name it', async () => {
+    createMock.mockResolvedValue(saved);
+    const store = makeStore();
+
+    await store.dispatch(addConnection({ ...createPayload, projectName: 'p1' } as Parameters<typeof addConnection>[0]));
+
+    expect(ownerOf(store)).toBe('p1');
+  });
+
+  it('keeps the owner when the connection is edited', async () => {
+    createMock.mockResolvedValue(saved);
+    updateMock.mockResolvedValue({ ...saved, name: 'renamed' });
+    const store = makeStore();
+    await store.dispatch(addConnection({ ...createPayload, projectName: 'p1' } as Parameters<typeof addConnection>[0]));
+
+    await store.dispatch(updateConnection(updatePayload));
+
+    expect(ownerOf(store)).toBe('p1');
+  });
+});

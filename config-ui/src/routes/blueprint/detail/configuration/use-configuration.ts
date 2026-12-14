@@ -23,7 +23,7 @@ import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS } from '@/config/paths';
 import { OWNER_COPY, PROJECT_PARAM, selectAllConnections } from '@/features/connections';
-import { useAppSelector } from '@/hooks';
+import { useAccessPermissions, useAppSelector } from '@/hooks';
 import type { IBlueprint } from '@/types';
 import { toUserMessage } from '@/ui/utils';
 import { operator } from '@/utils';
@@ -47,9 +47,13 @@ const CLOSED: AddConnectionState = { step: ADD_CONNECTION_STEP.CLOSED };
 const useAddConnection = (disabled: string[], projectName: string) => {
   const navigate = useNavigate();
   const connections = useAppSelector(selectAllConnections);
+  const { isAdmin } = useAccessPermissions();
   const [state, setState] = useState<AddConnectionState>(CLOSED);
 
-  const options = useMemo(() => buildConnectionOptions(connections, disabled), [connections, disabled]);
+  const options = useMemo(
+    () => buildConnectionOptions(connections, disabled, projectName, isAdmin),
+    [connections, disabled, projectName, isAdmin],
+  );
   const connection = useMemo(
     () => connections.find(({ unique }) => unique === state.selected),
     [connections, state.selected],

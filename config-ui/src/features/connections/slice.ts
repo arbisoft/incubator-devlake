@@ -85,7 +85,7 @@ export const addConnection = createAsyncThunk(
   async ({ plugin, ...payload }: ConnectionPayload & { plugin: string }, { rejectWithValue }) => {
     try {
       const connection = await API.connection.create(plugin, payload);
-      return transformConnection(plugin, connection);
+      return transformConnection(plugin, { ...connection, ownerProject: payload.projectName ?? '' });
     } catch (err: unknown) {
       return rejectWithValue(toSaveRejection(err));
     }
@@ -155,7 +155,7 @@ export const checkConnectionHealth = createAsyncThunk(
 export const addWebhook = createAsyncThunk('connections/addWebhook', async (payload: WebhookPayload) => {
   const webhook = await API.plugin.webhook.create(payload);
   return {
-    webhook: transformWebhook(webhook),
+    webhook: transformWebhook({ ...webhook, ownerProject: payload.projectName ?? '' }),
     apiKey: webhook.apiKey.apiKey,
   };
 });
@@ -207,7 +207,8 @@ export const connectionsSlice = createSlice({
       .addCase(updateConnection.fulfilled, (state, action) => {
         state.connections = state.connections.map((cs) => {
           if (cs.unique === action.payload.unique) {
-            return action.payload;
+            // a save doesn't change the owner, and its response doesn't name it
+            return { ...action.payload, ownerProject: cs.ownerProject };
           }
           return cs;
         });

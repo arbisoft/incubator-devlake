@@ -53,7 +53,7 @@ describe('add connection options', () => {
   const connections = [connection('github', 1, 'gh'), connection('jira', 2, 'jr')];
 
   it('starts with the create-new option', () => {
-    expect(buildConnectionOptions(connections, [])[0]).toEqual({
+    expect(buildConnectionOptions(connections, [], 'p1', true)[0]).toEqual({
       value: NEW_CONNECTION_VALUE,
       label: COPY.addConnection.createNew,
       plugin: '',
@@ -61,9 +61,24 @@ describe('add connection options', () => {
   });
 
   it('lists the connections that are not added yet', () => {
-    expect(buildConnectionOptions(connections, ['github-1']).slice(1)).toEqual([
+    expect(buildConnectionOptions(connections, ['github-1'], 'p1', true).slice(1)).toEqual([
       { value: 'jira-2', label: 'jr', plugin: 'jira' },
     ]);
+  });
+
+  it.each([
+    ["only the project's connections to an editor", false, ['github-1']],
+    ['every connection to an administrator', true, ['github-1', 'jira-2', 'jira-3']],
+  ])('lists %s', (_, isAdmin, expected) => {
+    const owned = [
+      { ...connection('github', 1, 'gh'), ownerProject: 'p1' },
+      { ...connection('jira', 2, 'jr'), ownerProject: 'p2' },
+      { ...connection('jira', 3, 'unowned'), ownerProject: '' },
+    ];
+
+    const [, ...options] = buildConnectionOptions(owned, [], 'p1', isAdmin);
+
+    expect(options.map(({ value }) => value)).toEqual(expected);
   });
 });
 
