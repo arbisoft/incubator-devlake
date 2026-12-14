@@ -7,7 +7,7 @@ ap_repos AS (
   WHERE r.url <> ''
 ),
 ap_repo_keys AS (
-  SELECT u, MAX(pn IN (@projects)) AS mine
+  SELECT u, MAX(pn IN @projects) AS mine
   FROM ap_repos
   GROUP BY u
 ),
@@ -38,5 +38,5 @@ attributed_prompts AS (
   FROM ap_prompts
   LEFT JOIN ap_repo_keys k ON k.u = ap_prompts.u
   LEFT JOIN ap_single_connection sc ON sc.connection_id = ap_prompts.conn
-  WHERE k.mine = 1 OR (k.u IS NULL AND sc.pn IN (@projects))
+  WHERE k.mine = 1 OR (k.u IS NULL AND sc.pn IN @projects)
 )

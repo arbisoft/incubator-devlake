@@ -18,6 +18,8 @@ limitations under the License.
 package e2e
 
 import (
+	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -315,4 +317,21 @@ func TestLandingBranchProtectionWithoutMergedPrs(t *testing.T) {
 	svc := w.insightsAt(fixedNow)
 	rows := runLanding[models.BranchProtectionRow](t, svc, models.QueryBranchProtection, "ProtEmpty", nil)
 	require.Equal(t, []models.BranchProtectionRow{{}}, rows)
+}
+
+func TestEveryMultiProjectQueryRunsWithTwoProjects(t *testing.T) {
+	w := newWorld(t)
+	svc := w.landingProject("MultiA")
+	w.seedNamedProjects("MultiB")
+	w.create(&crossdomain.ProjectMapping{ProjectName: "MultiB", Table: "repos", RowId: landingRepo})
+	for _, runner := range service.DefaultQueries() {
+		spec := runner.Spec()
+		t.Run(string(spec.ID), func(t *testing.T) {
+			_, err := svc.RunQuery(context.Background(), service.Caller{Admin: true}, models.QueryRequest{Query: spec.ID, Projects: []string{"MultiA", "MultiB"}, Params: sampleParams(spec)})
+			if err != nil && err.GetType().GetHttpCode() == http.StatusBadRequest {
+				t.Skip("needs exactly one project")
+			}
+			require.NoError(t, err)
+		})
+	}
 }

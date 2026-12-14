@@ -6,14 +6,14 @@ git AS (
   FROM project_mapping pm
   JOIN repo_commits rc ON rc.repo_id = pm.row_id
   JOIN commits c ON c.sha = rc.commit_sha
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'repos'
 ),
 prs AS (
   SELECT MAX(GREATEST(p.created_date, COALESCE(p.merged_date, p.created_date), COALESCE(p.closed_date, p.created_date))) AS last_seen
   FROM project_mapping pm
   JOIN pull_requests p ON p.base_repo_id = pm.row_id
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'repos'
 ),
 recent_issues AS (
@@ -21,7 +21,7 @@ recent_issues AS (
   FROM project_mapping pm
   JOIN board_issues bi ON bi.board_id = pm.row_id
   JOIN issues i ON i.id = bi.issue_id
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'boards'
     AND i.updated_date >= @from
     AND i.updated_date < @to
@@ -37,7 +37,7 @@ link_stats AS (
     COUNT(*) AS n,
     COALESCE(SUM(COALESCE(pr.deployment_commit_id, '') <> '' AND pr.pr_deployed_date IS NOT NULL), 0) AS hit
   FROM project_pr_metrics pr
-  WHERE pr.project_name IN (@projects)
+  WHERE pr.project_name IN @projects
     AND pr.pr_merged_date >= @now - INTERVAL 28 DAY
     AND pr.pr_merged_date < @now
 ),
@@ -71,7 +71,7 @@ queue_stats AS (
     COALESCE(SUM(cp.queued_duration_sec IS NOT NULL), 0) AS hit
   FROM project_mapping pm
   JOIN cicd_pipelines cp ON cp.cicd_scope_id = pm.row_id
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'cicd_scopes'
     AND cp.is_child = 0
     AND cp.finished_date >= @now - INTERVAL 28 DAY
@@ -81,7 +81,7 @@ aws AS (
   SELECT EXISTS (
     SELECT 1
     FROM project_mapping pm
-    WHERE pm.project_name IN (@projects)
+    WHERE pm.project_name IN @projects
       AND pm.`table` = 'cicd_scopes'
       AND pm.row_id LIKE 'aws:%'
   ) AS present
@@ -91,14 +91,14 @@ coverage AS (
     COUNT(*) AS n,
     COALESCE(SUM(EXISTS (SELECT 1 FROM repo_commits rc WHERE rc.repo_id = pm.row_id)), 0) AS hit
   FROM project_mapping pm
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'repos'
 ),
 sonar AS (
   SELECT COUNT(*) AS n, MAX(q.last_analysis_date) AS last_seen
   FROM project_mapping pm
   LEFT JOIN cq_projects q ON q.id = pm.row_id
-  WHERE pm.project_name IN (@projects)
+  WHERE pm.project_name IN @projects
     AND pm.`table` = 'cq_projects'
 )
 SELECT t.check_name, t.status, t.value, t.sample, t.last_seen, t.note
