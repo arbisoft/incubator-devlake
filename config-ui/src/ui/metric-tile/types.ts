@@ -16,6 +16,8 @@
  *
  */
 
+import type { ReactNode } from 'react';
+
 import type { METRIC_TILE_TONE } from './constants';
 
 export type MetricTileTone = (typeof METRIC_TILE_TONE)[keyof typeof METRIC_TILE_TONE];
@@ -26,4 +28,9 @@ export type MetricTileProps = {
   hint?: string;
   tone?: MetricTileTone;
   bordered?: boolean;
+  onClick?: () => void;
+  stripeTone?: MetricTileTone;
+  detail?: ReactNode;
+  adornment?: ReactNode;
+  hoverHint?: string;
 };

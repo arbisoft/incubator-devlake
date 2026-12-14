@@ -162,3 +162,31 @@ export const HEALTH_TESTED_AT_OFFSET_MS = 5 * 60_000;
 
 export const SHELL_SAMPLE =
   'curl https://example.com/api/rest/plugins/webhook/connections/1/issues -X \'POST\' -H \'Authorization: Bearer {API_KEY}\' -d \'{"issueKey": "DLK-1234", "title": "an incident"}\'';
+
+export const ECHART_DEMO = {
+  line: { label: 'Line chart', aria: 'Weekly merged pull requests, rising from 12 to 25.' },
+  bar: { label: 'Bar chart', aria: 'Tokens by model, Opus highest.' },
+  weeks: ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'],
+  merged: [12, 15, 14, 19, 22, 25],
+  models: ['Opus', 'Sonnet', 'Haiku'],
+  tokens: [48, 32, 9],
+};
+
+export const VERDICT_DEMO = {
+  tag: { success: 'Healthy', warning: 'Watch', error: 'Action needed', neutral: 'No data' },
+  text: 'Delivery is steady across the last four weeks.',
+  action: 'View details',
+  actionDone: 'Details opened',
+};
+
+export const METRIC_TILE_DEMO = {
+  clickable: 'Open pull requests',
+  detail: '3 older than a week',
+  adornment: 'up 4',
+  hoverHint: 'Drill down',
+  striped: 'Review time',
+  clicked: 'Tile clicked',
+  cases: { clickable: 'Clickable, with stripe, detail and hover hint', adornment: 'With an adornment' },
+};
+
+export const DRAWER_WIDE_DEMO = { open: 'Open wide drawer with extra', extra: 'Extra slot', size: 800 };
