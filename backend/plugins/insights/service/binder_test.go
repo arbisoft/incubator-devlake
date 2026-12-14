@@ -64,7 +64,7 @@ func TestBind(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Bind(bindSpec(), tc.params, []string{"Alpha"})
+			_, err := Bind(bindSpec(), tc.params, []string{"Alpha"}, ServerValues{})
 			require.Error(t, err)
 			require.Equal(t, 400, err.GetType().GetHttpCode())
 			require.Contains(t, err.Error(), tc.mention)
@@ -86,16 +86,16 @@ func namedValue(t *testing.T, args BoundArgs, name string) interface{} {
 
 func TestBindValues(t *testing.T) {
 	t.Run("date and RFC3339 bind to the same UTC time", func(t *testing.T) {
-		a, err := Bind(bindSpec(), validParams(), []string{"Alpha"})
+		a, err := Bind(bindSpec(), validParams(), []string{"Alpha"}, ServerValues{})
 		require.NoError(t, err)
-		b, err := Bind(bindSpec(), withParam("from", "2026-11-02T00:00:00Z"), []string{"Alpha"})
+		b, err := Bind(bindSpec(), withParam("from", "2026-11-02T00:00:00Z"), []string{"Alpha"}, ServerValues{})
 		require.NoError(t, err)
 		want := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 		require.Equal(t, want, namedValue(t, a, "from"))
 		require.Equal(t, want, namedValue(t, b, "from"))
 	})
 	t.Run("offset time converts to UTC", func(t *testing.T) {
-		a, err := Bind(bindSpec(), withParam("from", "2026-11-02T02:00:00+02:00"), nil)
+		a, err := Bind(bindSpec(), withParam("from", "2026-11-02T02:00:00+02:00"), nil, ServerValues{})
 		require.NoError(t, err)
 		got, ok := namedValue(t, a, "from").(time.Time)
 		require.True(t, ok)
@@ -103,7 +103,7 @@ func TestBindValues(t *testing.T) {
 		require.True(t, got.Equal(time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)))
 	})
 	t.Run("enum, int and projects bind with their types", func(t *testing.T) {
-		a, err := Bind(bindSpec(), validParams(), []string{"Alpha", "Beta"})
+		a, err := Bind(bindSpec(), validParams(), []string{"Alpha", "Beta"}, ServerValues{})
 		require.NoError(t, err)
 		require.Equal(t, "week", namedValue(t, a, "bucket"))
 		require.Equal(t, int64(5), namedValue(t, a, "limit"))
@@ -113,7 +113,7 @@ func TestBindValues(t *testing.T) {
 
 func TestBindKey(t *testing.T) {
 	key := func(params map[string]string, projects []string) string {
-		args, err := Bind(bindSpec(), params, projects)
+		args, err := Bind(bindSpec(), params, projects, ServerValues{})
 		require.NoError(t, err)
 		return args.Key()
 	}
@@ -161,7 +161,7 @@ func TestBindRange(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			args, err := Bind(rangeSpec(), tc.params, []string{"Alpha"})
+			args, err := Bind(rangeSpec(), tc.params, []string{"Alpha"}, ServerValues{})
 			if tc.badInput {
 				require.Error(t, err)
 				require.Equal(t, 400, err.GetType().GetHttpCode())
@@ -174,10 +174,92 @@ func TestBindRange(t *testing.T) {
 	}
 
 	t.Run("different to values in one week share a key", func(t *testing.T) {
-		a, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-11", "week"), []string{"Alpha"})
+		a, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-11", "week"), []string{"Alpha"}, ServerValues{})
 		require.NoError(t, err)
-		b, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-13", "week"), []string{"Alpha"})
+		b, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-13", "week"), []string{"Alpha"}, ServerValues{})
 		require.NoError(t, err)
 		require.Equal(t, a.Key(), b.Key())
+	})
+}
+
+func noBucketSpec() Spec {
+	return Spec{
+		ID:      testQueryID,
+		SQL:     "SELECT 1 WHERE x IN @projects AND a >= @from AND a < @to",
+		Params:  []Param{TimeParam("from"), TimeParam("to")},
+		MaxRows: 10,
+		Range:   &RangeRule{From: "from", To: "to", MaxSpan: 366 * 24 * time.Hour},
+	}
+}
+
+func TestBindRangeWithoutBucket(t *testing.T) {
+	params := func(from, to string) map[string]string { return map[string]string{"from": from, "to": to} }
+	t.Run("from and to stay unsnapped", func(t *testing.T) {
+		args, err := Bind(noBucketSpec(), params("2026-11-04", "2026-11-11"), []string{"Alpha"}, ServerValues{})
+		require.NoError(t, err)
+		require.Equal(t, day(2026, 11, 4), namedValue(t, args, "from"))
+		require.Equal(t, day(2026, 11, 11), namedValue(t, args, "to"))
+	})
+	t.Run("from not before to is rejected", func(t *testing.T) {
+		_, err := Bind(noBucketSpec(), params("2026-11-11", "2026-11-11"), []string{"Alpha"}, ServerValues{})
+		require.Error(t, err)
+		require.Equal(t, 400, err.GetType().GetHttpCode())
+	})
+	t.Run("span over the maximum is rejected", func(t *testing.T) {
+		_, err := Bind(noBucketSpec(), params("2026-01-01", "2027-01-03"), []string{"Alpha"}, ServerValues{})
+		require.Error(t, err)
+		require.Equal(t, 400, err.GetType().GetHttpCode())
+	})
+}
+
+func serverSpec(sqlText string) Spec {
+	return Spec{ID: testQueryID, SQL: sqlText, MaxRows: 10}
+}
+
+func TestBindServerValues(t *testing.T) {
+	now := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	settings := ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"prod", "live"}}
+	nowSQL := "SELECT 1 WHERE x IN @projects AND y < @now"
+	settingsSQL := "SELECT 1 WHERE x IN @projects AND z REGEXP @prod_pattern AND 0 < @utc_offset_s"
+
+	t.Run("now is bound and keyed", func(t *testing.T) {
+		a, err := Bind(serverSpec(nowSQL), nil, []string{"Alpha"}, ServerValues{Now: now})
+		require.NoError(t, err)
+		require.Equal(t, now, namedValue(t, a, "now"))
+		b, err := Bind(serverSpec(nowSQL), nil, []string{"Alpha"}, ServerValues{Now: now.Add(15 * time.Minute)})
+		require.NoError(t, err)
+		require.NotEqual(t, a.Key(), b.Key())
+	})
+	t.Run("now is not bound when the sql does not use it", func(t *testing.T) {
+		a, err := Bind(serverSpec("SELECT 1 WHERE x IN @projects"), nil, []string{"Alpha"}, ServerValues{Now: now})
+		require.NoError(t, err)
+		b, err := Bind(serverSpec("SELECT 1 WHERE x IN @projects"), nil, []string{"Alpha"}, ServerValues{Now: now.Add(time.Hour)})
+		require.NoError(t, err)
+		require.Equal(t, a.Key(), b.Key())
+		require.Len(t, a.Named(), 1)
+	})
+	t.Run("settings bind the pattern and offset", func(t *testing.T) {
+		args, err := Bind(serverSpec(settingsSQL), nil, []string{"Alpha"}, ServerValues{Now: now, Project: "Alpha", Settings: &settings})
+		require.NoError(t, err)
+		require.Equal(t, "prod|live", namedValue(t, args, "prod_pattern"))
+		require.Equal(t, 0, namedValue(t, args, "utc_offset_s"))
+	})
+	t.Run("a changed setting changes the key", func(t *testing.T) {
+		other := ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"prod"}}
+		a, err := Bind(serverSpec(settingsSQL), nil, []string{"Alpha"}, ServerValues{Now: now, Project: "Alpha", Settings: &settings})
+		require.NoError(t, err)
+		b, err := Bind(serverSpec(settingsSQL), nil, []string{"Alpha"}, ServerValues{Now: now, Project: "Alpha", Settings: &other})
+		require.NoError(t, err)
+		require.NotEqual(t, a.Key(), b.Key())
+	})
+	t.Run("missing settings with a project is an error", func(t *testing.T) {
+		_, err := Bind(serverSpec(settingsSQL), nil, []string{"Alpha"}, ServerValues{Now: now})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "query needs project settings")
+	})
+	t.Run("missing settings without projects binds nothing", func(t *testing.T) {
+		args, err := Bind(serverSpec(settingsSQL), nil, nil, ServerValues{Now: now})
+		require.NoError(t, err)
+		require.Len(t, args.Named(), 1)
 	})
 }

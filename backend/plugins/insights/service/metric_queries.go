@@ -37,6 +37,7 @@ const (
 	toParam          = "to"
 	utcOffsetParam   = "utc_offset_s"
 	prodPatternParam = "prod_pattern"
+	nowParam         = "now"
 
 	includePrefix     = "-- include:"
 	fragmentDirectory = "sql/metrics/fragments/"
@@ -399,40 +400,57 @@ func (r *MetricReader) run(ctx context.Context, metric Metric, project string, w
 // bindArgs binds the named parameters the SQL uses; settings are read only when it needs them.
 func (r *MetricReader) bindArgs(metric Metric, project string, window MetricWindow) ([]interface{}, errors.Error) {
 	args := []interface{}{sql.Named(projectsParam, []string{project})}
-	used := make(map[string]struct{})
-	for _, match := range namedParamPattern.FindAllStringSubmatch(metric.SQL, -1) {
-		used[match[1]] = struct{}{}
-	}
+	used := usedParams(metric.SQL)
 	if _, ok := used[fromParam]; ok {
 		args = append(args, sql.Named(fromParam, window.From.UTC()))
 	}
 	if _, ok := used[toParam]; ok {
 		args = append(args, sql.Named(toParam, window.To.UTC()))
 	}
-	_, needsOffset := used[utcOffsetParam]
-	_, needsPattern := used[prodPatternParam]
-	if !needsOffset && !needsPattern {
+	if !usesSettings(used) {
 		return args, nil
 	}
 	stored, err := r.settings.Get(project)
 	if err != nil {
 		return nil, err
 	}
-	if needsOffset {
-		args = append(args, sql.Named(utcOffsetParam, r.utcOffset(project, stored.Settings.Timezone, window.To)))
-	}
-	if needsPattern {
-		args = append(args, sql.Named(prodPatternParam, ProductionPattern(stored.Settings.ProductionEnvironments)))
-	}
-	return args, nil
+	return append(args, settingArgs(r.logger, project, stored.Settings, window.To, used)...), nil
 }
 
-func (r *MetricReader) utcOffset(project, zone string, at time.Time) int {
+// usedParams returns the named parameters the SQL uses.
+func usedParams(sqlText string) map[string]struct{} {
+	used := make(map[string]struct{})
+	for _, match := range namedParamPattern.FindAllStringSubmatch(sqlText, -1) {
+		used[match[1]] = struct{}{}
+	}
+	return used
+}
+
+// usesSettings reports whether the SQL reads project settings.
+func usesSettings(used map[string]struct{}) bool {
+	_, needsOffset := used[utcOffsetParam]
+	_, needsPattern := used[prodPatternParam]
+	return needsOffset || needsPattern
+}
+
+// settingArgs binds @utc_offset_s and @prod_pattern when used; offsets fall back to DefaultTimezone with a warning.
+func settingArgs(logger log.Logger, project string, settings ProjectSettings, at time.Time, used map[string]struct{}) []interface{} {
+	args := make([]interface{}, 0, 2)
+	if _, ok := used[utcOffsetParam]; ok {
+		args = append(args, sql.Named(utcOffsetParam, utcOffset(logger, project, settings.Timezone, at)))
+	}
+	if _, ok := used[prodPatternParam]; ok {
+		args = append(args, sql.Named(prodPatternParam, ProductionPattern(settings.ProductionEnvironments)))
+	}
+	return args
+}
+
+func utcOffset(logger log.Logger, project, zone string, at time.Time) int {
 	offset, err := UTCOffsetSeconds(zone, at)
 	if err == nil {
 		return offset
 	}
-	r.logger.Warn(err, "insights project=%s has an unusable timezone %q; using %s", project, zone, DefaultTimezone)
+	logger.Warn(err, "insights project=%s has an unusable timezone %q; using %s", project, zone, DefaultTimezone)
 	fallback, fallbackErr := UTCOffsetSeconds(DefaultTimezone, at)
 	if fallbackErr != nil {
 		return 0

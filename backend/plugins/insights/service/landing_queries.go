@@ -35,19 +35,87 @@ func mustSQL(path string) string {
 	return string(content)
 }
 
+func mustLandingSQL(name string) string {
+	return ExpandFragments(mustSQL("sql/landing/" + name + ".sql"))
+}
+
+const maxLandingSpan = 366 * 24 * time.Hour
+
+func timeRange() []Param { return []Param{TimeParam("from"), TimeParam("to")} }
+
 func DefaultQueries() []Runner {
 	return []Runner{
 		DefineQuery[models.TokensByModelRow](Spec{
 			ID:  models.QueryTokensByModel,
-			SQL: mustSQL("sql/landing/tokens_by_model.sql"),
+			SQL: mustLandingSQL("tokens_by_model"),
 			Params: []Param{
 				TimeParam("from"),
 				TimeParam("to"),
 				EnumParam("bucket", string(models.BucketWeek), string(models.BucketMonth)),
 			},
-			Range:    &RangeRule{From: "from", To: "to", Bucket: "bucket", MaxSpan: 366 * 24 * time.Hour},
+			Range:    &RangeRule{From: "from", To: "to", Bucket: "bucket", MaxSpan: maxLandingSpan},
 			CacheTTL: 5 * time.Minute,
 			MaxRows:  2000,
+		}),
+		DefineQuery[models.DoraSeriesRow](Spec{
+			ID:       models.QueryDoraSeries,
+			SQL:      mustLandingSQL("dora_series"),
+			Params:   append(timeRange(), EnumParam("bucket", string(models.BucketWeek), string(models.BucketMonth))),
+			Range:    &RangeRule{From: "from", To: "to", Bucket: "bucket", MaxSpan: maxLandingSpan},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  100,
+			Related: []models.MetricKey{
+				models.MetricLeadTimeHP50, models.MetricDeployFreqPerDay, models.MetricChangeFailureRate,
+				models.MetricRecoveryHP50, models.MetricEscapedDefectRate,
+			},
+		}),
+		DefineQuery[models.DoraStagesRow](Spec{
+			ID:       models.QueryDoraStages,
+			SQL:      mustLandingSQL("dora_stages"),
+			Params:   timeRange(),
+			Range:    &RangeRule{From: "from", To: "to", MaxSpan: maxLandingSpan},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  2,
+			Related:  []models.MetricKey{models.MetricLeadTimeHP50, models.MetricPickupTimeHP50},
+		}),
+		DefineQuery[models.CycleTimeHistogramRow](Spec{
+			ID:       models.QueryCycleTimeHistogram,
+			SQL:      mustLandingSQL("cycle_time_histogram"),
+			Params:   timeRange(),
+			Range:    &RangeRule{From: "from", To: "to", MaxSpan: maxLandingSpan},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  6,
+			Related:  []models.MetricKey{models.MetricCycleTimeSpread},
+		}),
+		DefineQuery[models.RecoverySummaryRow](Spec{
+			ID:       models.QueryRecoverySummary,
+			SQL:      mustLandingSQL("recovery_summary"),
+			Params:   timeRange(),
+			Range:    &RangeRule{From: "from", To: "to", MaxSpan: maxLandingSpan},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  1,
+			Related:  []models.MetricKey{models.MetricRecoveryHP50},
+		}),
+		DefineQuery[models.PeriodPrRow](Spec{
+			ID:       models.QueryPeriodPrs,
+			SQL:      mustLandingSQL("period_prs"),
+			Params:   append(timeRange(), IntParam("limit", 1, 50), IntParam("offset", 0, 10000)),
+			Range:    &RangeRule{From: "from", To: "to", MaxSpan: 62 * 24 * time.Hour},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  50,
+			Related:  []models.MetricKey{models.MetricLeadTimeHP50, models.MetricAiDefectRatio, models.MetricReworkRate},
+		}),
+		DefineQuery[models.AiVsOtherRow](Spec{
+			ID:       models.QueryAiVsOther,
+			SQL:      mustLandingSQL("ai_vs_other"),
+			Params:   timeRange(),
+			Range:    &RangeRule{From: "from", To: "to", MaxSpan: maxLandingSpan},
+			CacheTTL: 5 * time.Minute,
+			MaxRows:  5,
+			Related: []models.MetricKey{
+				models.MetricAiLeadTimeRatio, models.MetricReworkRate, models.MetricAiDefectRatio,
+				models.MetricReviewRoundsP50, models.MetricPrSizeLocP50,
+			},
 		}),
 	}
 }

@@ -62,6 +62,14 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 	if err != nil {
 		return err
 	}
+	metrics := service.DefaultMetrics()
+	known := make([]models.MetricKey, 0, len(metrics))
+	for _, metric := range metrics {
+		known = append(known, metric.Key)
+	}
+	if err = registry.CheckRelated(known); err != nil {
+		return err
+	}
 	settings, err := service.NewProjectSettingsStore(basicRes.GetDal())
 	if err != nil {
 		return err
@@ -88,7 +96,7 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 		Logger:   basicRes.GetLogger(),
 
 		HealthSettings: healthSettings,
-		Metrics:        service.DefaultMetrics(),
+		Metrics:        metrics,
 		Facts:          service.DefaultFacts(),
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
