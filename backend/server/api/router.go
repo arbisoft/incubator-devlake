@@ -37,6 +37,7 @@ import (
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/server/api/blueprints"
 	compliancescorecard "github.com/apache/incubator-devlake/server/api/compliance_scorecard"
+	"github.com/apache/incubator-devlake/server/api/connectionowner"
 	"github.com/apache/incubator-devlake/server/api/domainlayer"
 	"github.com/apache/incubator-devlake/server/api/grafanausers"
 	"github.com/apache/incubator-devlake/server/api/integration"
@@ -93,9 +94,27 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 		panic(err)
 	}
 	notices := newChangeNotices(basicRes, resources, mailService)
+	owners := errors.Must1(newConnectionOwners(serviceOwners{}, basicRes.GetLogger().Nested("connection-owners")))
+	ownerHandlers := errors.Must1(connectionowner.NewHandlers(connectionowner.ServiceStore{}, connectionExists(resources)))
+	registerConnectionOwnerRoutes(r, guard, ownerHandlers)
 	// mount all api resources for all plugins
 	for pluginName, apiResources := range resources {
-		registerPluginEndpoints(r, basicRes, guard, notices, pluginName, apiResources)
+		registerPluginEndpoints(r, basicRes, guard, notices, owners, pluginName, apiResources)
+	}
+}
+
+// registerConnectionOwnerRoutes registers the admin routes that read and set the owner project of a connection.
+func registerConnectionOwnerRoutes(r gin.IRoutes, guard *projectguard.Guard, handlers *connectionowner.Handlers) {
+	adminOrKey := guard.Admins()
+	r.GET("/connection-owners/:plugin/:connectionId", adminOrKey, handlers.Get)
+	r.PUT("/connection-owners/:plugin/:connectionId", adminOrKey, handlers.Put)
+}
+
+// connectionExists reports whether a plugin has a connection, through the plugin's own GET route for it.
+func connectionExists(resources map[string]map[string]map[string]plugin.ApiResourceHandler) connectionowner.Lookup {
+	return func(pluginName string, connectionID uint64) (bool, errors.Error) {
+		_, found, err := storedHostFrom(pluginName, resources[pluginName])(connectionID)
+		return found, err
 	}
 }
 
@@ -246,6 +265,12 @@ type pluginGate interface {
 	ConnectionHost(pluginName, param string, stored projectguard.StoredHost) gin.HandlerFunc
 	// Scopes admits a change of data scopes only to callers who reach every project that uses them.
 	Scopes(pluginName string, find projectguard.ScopeFinder) gin.HandlerFunc
+	// ConnectionOwner admits callers who reach the project that owns the connection named by the URL parameter param.
+	ConnectionOwner(pluginName, param string) gin.HandlerFunc
+	// OwnedConnectionScope stores the connections the caller's projects own, for routes whose answer lists them.
+	OwnedConnectionScope(pluginName string) gin.HandlerFunc
+	// CreateConnection admits a new connection only for a project the caller reaches.
+	CreateConnection() gin.HandlerFunc
 }
 
 var _ pluginGate = (*projectguard.Guard)(nil)
@@ -300,6 +325,8 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"POST /plugins/webhook/connections/by-name/:connectionName/pull_requests":         true,
 	"POST /plugins/webhook/connections/by-name/:connectionName/issues":                true,
 	"POST /plugins/webhook/connections/by-name/:connectionName/issue/:issueKey/close": true,
+	// a webhook's name finds it whatever project owns it; CI calls this with an API key, which Admins admits
+	"GET /plugins/webhook/connections/by-name/:connectionName": true,
 	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
 	// whatever project they belong to
 	"POST /plugins/customize/:table/fields":                        true,
@@ -337,7 +364,7 @@ var projectListBodyPluginRoutes = map[string]string{
 	"POST /plugins/claude_otel/connections": "projectNames",
 }
 
-func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate pluginGate, notices *changeNotices, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
+func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate pluginGate, notices *changeNotices, owners *connectionOwners, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) {
 	for resourcePath, resourceHandlers := range apiResources {
 		for method, h := range resourceHandlers {
 			fullPath := fmt.Sprintf("/plugins/%s/%s", pluginName, resourcePath)
@@ -347,7 +374,7 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 				checks = append(checks, gate.Scope())
 			}
 			r.Handle(method, fullPath, append(checks,
-				handlePluginCall(basicRes, notices, pluginName, resourcePath, method, h, filter))...)
+				handlePluginCall(basicRes, notices, owners, pluginName, resourcePath, method, h, filter))...)
 		}
 	}
 }
@@ -367,6 +394,17 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 		checks = append(checks, gate.Writers())
 	case method == http.MethodGet && usesStoredCredential(resourcePath):
 		checks = append(checks, gate.Writers())
+	}
+	owned := pluginName != claudeOtelPlugin
+	// first after the role check, so a connection of another project is not found whatever else the request says
+	if owned && strings.Contains(resourcePath, ":"+connectionIDParam) {
+		checks = append(checks, gate.ConnectionOwner(pluginName, connectionIDParam))
+	}
+	if connectionFilterFor(pluginName, method, resourcePath) != nil {
+		checks = append(checks, gate.OwnedConnectionScope(pluginName))
+	}
+	if owned && method == http.MethodPost && resourcePath == connectionsResource {
+		checks = append(checks, gate.CreateConnection())
 	}
 	if strings.Contains(resourcePath, ":"+projectNameParam) {
 		checks = append(checks, gate.ProjectByName(projectNameParam))
@@ -424,7 +462,8 @@ func storedHostFrom(pluginName string, apiResources map[string]map[string]plugin
 	}
 }
 
-func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter) func(c *gin.Context) {
+func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners *connectionOwners, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter) func(c *gin.Context) {
+	ownedFilter := connectionFilterFor(pluginName, method, resourcePath)
 	return func(c *gin.Context) {
 		var err errors.Error
 		input := &plugin.ApiResourceInput{}
@@ -462,7 +501,26 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginN
 				}
 			}
 		}
+		// scope-duplicates leaves the connection in the query out of its answer, so an unreached one is not found
+		if ownedFilter != nil && resourcePath == scopeDuplicatesResource {
+			id, parseErr := strconv.ParseUint(input.Query.Get(connectionIDParam), 10, 64)
+			if parseErr == nil && !shared.GetConnectionScope(c).Allows(id) {
+				projectguard.ConnectionNotFound(c)
+				return
+			}
+		}
+		owner, ownerErr := owners.before(pluginName, resourcePath, method, input)
+		if ownerErr != nil {
+			shared.ApiOutputError(c, ownerErr)
+			return
+		}
 		output, err := handler(input)
+		if err == nil {
+			if ownerErr := owners.after(pluginName, resourcePath, method, owner, input, output); ownerErr != nil {
+				shared.ApiOutputError(c, ownerErr)
+				return
+			}
+		}
 		if err == nil && principal != nil {
 			notices.after(principal, pluginName, resourcePath, method, input, output)
 		}
@@ -475,6 +533,21 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, pluginN
 					return
 				}
 				output.Body = filtered
+			}
+		}
+		// a caller who does not own every connection sees only their projects' own, also beside an error
+		if ownedFilter != nil && output != nil {
+			if scope := shared.GetConnectionScope(c); !scope.All {
+				if err != nil {
+					output = nil
+				} else {
+					filtered, filterErr := applyConnectionFilter(output.Body, ownedFilter, scope.Allows)
+					if filterErr != nil {
+						shared.ApiOutputError(c, errors.Default.Wrap(filterErr, "error filtering the answer by connection"))
+						return
+					}
+					output.Body = filtered
+				}
 			}
 		}
 		if err != nil {

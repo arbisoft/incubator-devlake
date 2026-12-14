@@ -1,0 +1,137 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package api
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/plugin"
+	"github.com/apache/incubator-devlake/impls/logruslog"
+)
+
+type savedOwner struct {
+	plugin  string
+	id      uint64
+	project string
+}
+
+type fakeOwnerStore struct {
+	saved []savedOwner
+	err   errors.Error
+}
+
+func (f *fakeOwnerStore) FindProjectName(name string) (string, errors.Error) {
+	if name != "mine" && name != "Mine" {
+		return "", errors.BadInput.New("project not found")
+	}
+	return "Mine", nil
+}
+
+func (f *fakeOwnerStore) SetConnectionOwner(pluginName string, id uint64, project string) errors.Error {
+	f.saved = append(f.saved, savedOwner{pluginName, id, project})
+	return f.err
+}
+
+func newTestOwners(t *testing.T, store connectionOwnerStore) *connectionOwners {
+	t.Helper()
+	owners, err := newConnectionOwners(store, logruslog.Global)
+	if err != nil {
+		t.Fatalf("newConnectionOwners() error = %v", err)
+	}
+	return owners
+}
+
+func TestConnectionOwnersBefore(t *testing.T) {
+	cases := []struct {
+		name    string
+		plugin  string
+		body    map[string]interface{}
+		want    string
+		wantErr bool
+		left    int
+	}{
+		{name: "takes the project out of the body", plugin: "github", body: map[string]interface{}{"name": "x", "projectName": "mine"}, want: "Mine", left: 1},
+		{name: "in any case", plugin: "github", body: map[string]interface{}{"ProjectName": "Mine"}, want: "Mine"},
+		{name: "no project", plugin: "github", body: map[string]interface{}{"name": "x"}, left: 1},
+		{name: "a null project", plugin: "github", body: map[string]interface{}{"projectName": nil}},
+		{name: "an unknown project", plugin: "github", body: map[string]interface{}{"projectName": "nope"}, wantErr: true},
+		{name: "not a string", plugin: "github", body: map[string]interface{}{"projectName": 4}, wantErr: true},
+		{name: "claude_otel keeps its body", plugin: "claude_otel", body: map[string]interface{}{"projectName": "nope"}, left: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			owners := newTestOwners(t, &fakeOwnerStore{})
+
+			got, err := owners.before(tc.plugin, connectionsResource, http.MethodPost, &plugin.ApiResourceInput{Body: tc.body})
+
+			if (err != nil) != tc.wantErr || got != tc.want {
+				t.Fatalf("before() = %q, %v, want %q (error %v)", got, err, tc.want, tc.wantErr)
+			}
+			if err != nil && err.GetType().GetHttpCode() != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", err.GetType().GetHttpCode())
+			}
+			if err == nil && len(tc.body) != tc.left {
+				t.Errorf("body = %v, want %d fields", tc.body, tc.left)
+			}
+		})
+	}
+}
+
+func TestConnectionOwnersAfter(t *testing.T) {
+	created := &plugin.ApiResourceOutput{Body: map[string]interface{}{"id": 7}, Status: http.StatusCreated}
+	cases := []struct {
+		name     string
+		plugin   string
+		method   string
+		resource string
+		output   *plugin.ApiResourceOutput
+		storeErr errors.Error
+		want     []savedOwner
+		wantErr  bool
+	}{
+		{name: "a new connection", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, want: []savedOwner{{"github", 7, "Mine"}}},
+		{name: "a save that fails", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, storeErr: errors.BadInput.New("db"), want: []savedOwner{{"github", 7, "Mine"}}, wantErr: true},
+		{name: "an answer with no id", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: &plugin.ApiResourceOutput{Body: map[string]interface{}{}}, wantErr: true},
+		{name: "a refused create", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: &plugin.ApiResourceOutput{Status: http.StatusBadRequest}},
+		{name: "a delete", plugin: "github", method: http.MethodDelete, resource: connectionResource, want: []savedOwner{{"github", 3, ""}}},
+		{name: "a delete whose cleanup fails", plugin: "github", method: http.MethodDelete, resource: connectionResource, storeErr: errors.Default.New("db"), want: []savedOwner{{"github", 3, ""}}},
+		{name: "claude_otel", plugin: "claude_otel", method: http.MethodPost, resource: connectionsResource, output: created},
+		{name: "another route", plugin: "github", method: http.MethodPatch, resource: connectionResource, output: created},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeOwnerStore{err: tc.storeErr}
+			input := &plugin.ApiResourceInput{Params: map[string]string{connectionIDParam: "3"}}
+
+			err := newTestOwners(t, store).after(tc.plugin, tc.resource, tc.method, "Mine", input, tc.output)
+
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("after() error = %v, want error %v", err, tc.wantErr)
+			}
+			// the connection exists already, so a failed save is the server's fault
+			if err != nil && err.GetType().GetHttpCode() != http.StatusInternalServerError {
+				t.Errorf("status = %d, want 500", err.GetType().GetHttpCode())
+			}
+			if len(store.saved) != len(tc.want) || (len(tc.want) > 0 && store.saved[0] != tc.want[0]) {
+				t.Errorf("saved = %v, want %v", store.saved, tc.want)
+			}
+		})
+	}
+}

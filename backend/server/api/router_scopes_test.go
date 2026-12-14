@@ -115,7 +115,7 @@ func TestPluginEndpointChecksTheScopesOfAPythonPlugin(t *testing.T) {
 				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, guard, nil, "fake_remote", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, guard, nil, nil, "fake_remote", map[string]map[string]plugin.ApiResourceHandler{
 				"connections/:connectionId/scopes": {http.MethodPut: ok},
 			})
 
@@ -204,7 +204,7 @@ func TestPluginEndpointFindsAWildcardScope(t *testing.T) {
 				return &plugin.ApiResourceOutput{Body: map[string]interface{}{"id": "shared"}}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, guard, nil, "jenkins", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, guard, nil, nil, "jenkins", map[string]map[string]plugin.ApiResourceHandler{
 				"connections/:connectionId/scopes/*scopeId": {http.MethodGet: get, http.MethodPatch: ok},
 			})
 
@@ -275,7 +275,7 @@ func TestPluginEndpointChecksTheProjectsOfAPatchedScope(t *testing.T) {
 				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, guard, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, guard, nil, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 				"connections/:connectionId/scopes/:scopeId": {http.MethodGet: getScope, http.MethodPatch: ok},
 			})
 
@@ -303,7 +303,7 @@ func TestWebhookPushByAPIKeyStaysOpen(t *testing.T) {
 		return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 	}
 	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-	registerPluginEndpoints(router, basicRes, testRoles(t), nil, "webhook", map[string]map[string]plugin.ApiResourceHandler{
+	registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "webhook", map[string]map[string]plugin.ApiResourceHandler{
 		"connections/:connectionId/deployments": {http.MethodPost: ok},
 	})
 

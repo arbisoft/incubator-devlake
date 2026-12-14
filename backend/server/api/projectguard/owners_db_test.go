@@ -58,7 +58,7 @@ func ownersTx(t *testing.T) dal.Transaction {
 		t.Fatalf("connect to E2E_DB_URL: %v", err)
 	}
 	db := dalgorm.NewDalgorm(gormDB)
-	for _, table := range []interface{}{&models.UserProjectMapping{}, &models.BlueprintConnection{}, &models.BlueprintScope{}} {
+	for _, table := range []interface{}{&models.UserProjectMapping{}, &models.BlueprintConnection{}, &models.BlueprintScope{}, &models.ConnectionOwner{}} {
 		if !db.HasTable(table) {
 			if err := db.AutoMigrate(table); err != nil {
 				t.Fatalf("create table for %T: %v", table, err)
@@ -102,7 +102,32 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 			t.Fatalf("insert %T: %v", row, err)
 		}
 	}
+	for _, row := range []*models.ConnectionOwner{
+		{PluginName: "guard_test", ConnectionId: 1, ProjectName: "Guard Test A"},
+		{PluginName: "guard_test", ConnectionId: 2, ProjectName: "Guard Test B"},
+		{PluginName: "guard_test_other", ConnectionId: 3, ProjectName: "Guard Test A"},
+	} {
+		if err := tx.Create(row); err != nil {
+			t.Fatalf("insert %T: %v", row, err)
+		}
+	}
 	owners, _ := NewDBOwners(tx)
+
+	t.Run("owners of connections", func(t *testing.T) {
+		if got, err := owners.ConnectionOwner("guard_test", 2); err != nil || got != "Guard Test B" {
+			t.Errorf("ConnectionOwner(2) = %q, %v, want Guard Test B", got, err)
+		}
+		if got, err := owners.ConnectionOwner("guard_test", 3); err != nil || got != "" {
+			t.Errorf("ConnectionOwner of an unowned connection = %q, %v, want none", got, err)
+		}
+		got, err := owners.OwnedConnections("guard_test", []string{"Guard Test A", "Guard Test C"})
+		if err != nil || !reflect.DeepEqual(got, []uint64{1}) {
+			t.Errorf("OwnedConnections() = %v, %v, want [1]", got, err)
+		}
+		if got, err := owners.OwnedConnections("guard_test", nil); err != nil || len(got) != 0 {
+			t.Errorf("OwnedConnections of no project = %v, %v, want none", got, err)
+		}
+	})
 
 	t.Run("projects of blueprints, pipelines and tasks", func(t *testing.T) {
 		cases := []struct {

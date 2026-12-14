@@ -117,6 +117,30 @@ func (o *DBOwners) ScopeProjects(pluginName string, connectionID uint64, scopeID
 	return names, nil
 }
 
+// ConnectionOwner returns the owner project of a connection, or "" when it has none.
+func (o *DBOwners) ConnectionOwner(pluginName string, connectionID uint64) (string, errors.Error) {
+	return o.firstName("project_name",
+		dal.From("_devlake_connection_owners"),
+		dal.Where("plugin_name = ? AND connection_id = ?", pluginName, connectionID),
+	)
+}
+
+// OwnedConnections returns the ids of the plugin's connections owned by any of projects.
+func (o *DBOwners) OwnedConnections(pluginName string, projects []string) ([]uint64, errors.Error) {
+	if len(projects) == 0 {
+		return nil, nil
+	}
+	var ids []uint64
+	err := o.db.Pluck("connection_id", &ids,
+		dal.From("_devlake_connection_owners"),
+		dal.Where("plugin_name = ? AND project_name IN ?", pluginName, projects),
+	)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "look up the connections the projects own")
+	}
+	return ids, nil
+}
+
 // BlueprintPlans returns the mode and the hand-written plans of blueprint id, or nil when there is no such blueprint.
 func (o *DBOwners) BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error) {
 	var blueprint models.Blueprint

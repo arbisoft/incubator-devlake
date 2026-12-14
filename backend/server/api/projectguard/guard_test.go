@@ -73,7 +73,12 @@ type fakeOwners struct {
 	connectionProjects []string
 	// scopeProjects are the projects that use each data scope, by scope id.
 	scopeProjects map[string][]string
-	err           errors.Error
+	// owner owns every connection that ownerOf does not list.
+	owner   string
+	ownerOf map[Connection]string
+	// owned are the connections of each project.
+	owned map[string][]uint64
+	err   errors.Error
 }
 
 func (f fakeOwners) BlueprintProject(id uint64) (string, errors.Error) { return f.projects[id], f.err }
@@ -85,6 +90,19 @@ func (f fakeOwners) BlueprintConnections(uint64) ([]Connection, errors.Error) {
 func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error) { return f.plans, f.err }
 func (f fakeOwners) ConnectionProjects(string, uint64) ([]string, errors.Error) {
 	return f.connectionProjects, f.err
+}
+func (f fakeOwners) ConnectionOwner(pluginName string, id uint64) (string, errors.Error) {
+	if owner, ok := f.ownerOf[Connection{PluginName: pluginName, ConnectionId: id}]; ok {
+		return owner, f.err
+	}
+	return f.owner, f.err
+}
+func (f fakeOwners) OwnedConnections(_ string, projects []string) ([]uint64, errors.Error) {
+	var ids []uint64
+	for _, project := range projects {
+		ids = append(ids, f.owned[project]...)
+	}
+	return ids, f.err
 }
 func (f fakeOwners) ScopeProjects(_ string, _ uint64, scopeIDs []string) ([]string, errors.Error) {
 	var names []string
@@ -379,7 +397,7 @@ func TestBlueprintPatch(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true, "Mine2": true}},
-				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing})
+				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing, owner: "Mine"})
 
 			got := serve(t, http.MethodPatch, "/b/:id", "/b/7", tc.body, tc.apiKey, g.BlueprintPatch("id"))
 
@@ -580,17 +598,17 @@ func TestBlueprintCreate(t *testing.T) {
 		{name: "a beforePlan", principal: editor, body: `{"mode":"NORMAL","beforePlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
 		{name: "an afterPlan", principal: editor, body: `{"mode":"NORMAL","afterPlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusForbidden, wantErr: CodePlanAdminOnly},
 		{name: "a body that is not JSON", principal: editor, contentType: "application/x-yaml", body: "mode: ADVANCED\n", wantCode: http.StatusBadRequest},
-		{name: "one webhook", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"github","connectionId":1},{"pluginName":"webhook","connectionId":4}]}`, wantCode: http.StatusNoContent},
-		{name: "two different webhooks", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantErr: CodeWebhookLimit},
-		{name: "the same webhook twice", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":4}]}`, wantCode: http.StatusNoContent},
-		{name: "a webhook and a connection of another plugin with the same id", principal: editor, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"github","connectionId":5}]}`, wantCode: http.StatusNoContent},
+		{name: "one webhook", principal: editor, body: `{"projectName":"Mine","mode":"NORMAL","connections":[{"pluginName":"github","connectionId":1},{"pluginName":"webhook","connectionId":4}]}`, wantCode: http.StatusNoContent},
+		{name: "two different webhooks", principal: editor, body: `{"projectName":"Mine","mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusForbidden, wantErr: CodeWebhookLimit},
+		{name: "the same webhook twice", principal: editor, body: `{"projectName":"Mine","mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":4}]}`, wantCode: http.StatusNoContent},
+		{name: "a webhook and a connection of another plugin with the same id", principal: editor, body: `{"projectName":"Mine","mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"github","connectionId":5}]}`, wantCode: http.StatusNoContent},
 		{name: "an admin", principal: admin, body: `{"mode":"ADVANCED","beforePlan":[[{"plugin":"org"}]]}`, wantCode: http.StatusNoContent},
-		{name: "an admin with two webhooks", principal: admin, body: `{"mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusNoContent},
+		{name: "an admin with two webhooks", principal: admin, body: `{"projectName":"Mine","mode":"NORMAL","connections":[{"pluginName":"webhook","connectionId":4},{"pluginName":"webhook","connectionId":5}]}`, wantCode: http.StatusNoContent},
 		{name: "an API key", principal: editor, apiKey: true, body: `{"mode":"ADVANCED"}`, wantCode: http.StatusNoContent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := newGuard(t, tc.principal, &fakeProjects{}, fakeOwners{})
+			g := newGuard(t, tc.principal, &fakeProjects{}, fakeOwners{owner: "Mine"})
 			contentType := tc.contentType
 			if contentType == "" {
 				contentType = "application/json"
@@ -667,10 +685,13 @@ func TestConnectionHost(t *testing.T) {
 		apiKey    bool
 		stored    StoredHost
 		users     []string
+		owner     string
 		body      string
 		want      int
 		wantCode  string
 	}{
+		{name: "a new endpoint on an unused connection their project owns", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
+		{name: "a new endpoint on an unused connection another project owns", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Theirs", body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "an editor sends the stored host", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusNoContent},
 		{name: "a trailing slash and spaces are not a change", principal: editor, stored: storedAt("https://api.example.com/", ""), users: []string{"Theirs"}, body: `{"endpoint":" https://api.example.com "}`, want: http.StatusNoContent},
 		{name: "a new endpoint on a connection only their project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
@@ -692,7 +713,7 @@ func TestConnectionHost(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := newGuard(t, tc.principal, mine, fakeOwners{connectionProjects: tc.users})
+			g := newGuard(t, tc.principal, mine, fakeOwners{connectionProjects: tc.users, owner: tc.owner})
 
 			got := serve(t, http.MethodPatch, "/c/:connectionId", "/c/5", tc.body, tc.apiKey, g.ConnectionHost("github", "connectionId", tc.stored))
 

@@ -31,7 +31,7 @@ const (
 	// project, a blueprint with no project, or no project at all uses.
 	CodeConnectionHostForbidden = "CONNECTION_HOST_FORBIDDEN"
 	connectionHostMessage       = "Only an administrator can change the address of a connection that another project uses."
-	unusedConnectionHostMessage = "Only an administrator can change the address of a connection that no project uses. Add it to your project first."
+	unusedConnectionHostMessage = "Only an administrator can change the address of a connection that your project does not own and no project uses."
 	badConnectionIDMessage      = "The connection id must be a number."
 )
 
@@ -50,8 +50,9 @@ type StoredHost func(connectionID uint64) (host Host, found bool, err errors.Err
 //
 // The check applies only when the body sets an endpoint or proxy that differs from the stored one, ignoring spaces and
 // trailing slashes. A host that can't be read counts as a change. The caller must then reach every project that uses
-// the connection. A connection that no blueprint uses, or that a blueprint with no project uses, belongs to the
-// admins, so its host is theirs to change. A body that is not JSON gets 400, and so does a new address for a connection id that is not a
+// the connection. A connection that no blueprint uses passes when the caller reaches the project that owns it. One
+// with no owner, and one that a blueprint with no project uses, belongs to the admins, so its host is theirs to
+// change. A body that is not JSON gets 400, and so does a new address for a connection id that is not a
 // number: the database would still match "5abc" to connection 5. Admins and API keys are not checked. param is the
 // URL parameter that holds the connection id.
 func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.HandlerFunc {
@@ -104,8 +105,15 @@ func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.
 			return
 		}
 		if len(users) == 0 {
-			abort(c, http.StatusForbidden, unusedConnectionHostMessage, CodeConnectionHostForbidden)
-			return
+			reached, err := g.reachesOwner(principal, pluginName, id)
+			if err != nil {
+				unavailable(c, err)
+				return
+			}
+			if !reached {
+				abort(c, http.StatusForbidden, unusedConnectionHostMessage, CodeConnectionHostForbidden)
+				return
+			}
 		}
 		for _, name := range users {
 			if name == "" {

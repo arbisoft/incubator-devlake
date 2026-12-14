@@ -1,0 +1,178 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package projectguard
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/shared"
+)
+
+func TestConnectionOwner(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		owner     string
+		id        string
+		err       errors.Error
+		want      int
+	}{
+		{name: "an editor of the owner", principal: editor, owner: "Mine", id: "5", want: http.StatusNoContent},
+		{name: "a viewer of the owner", principal: viewer, owner: "Mine", id: "5", want: http.StatusNoContent},
+		{name: "an owner they do not reach", principal: editor, owner: "Theirs", id: "5", want: http.StatusNotFound},
+		{name: "no owner", principal: editor, id: "5", want: http.StatusNotFound},
+		{name: "an id that is not a number", principal: editor, owner: "Mine", id: "5abc", want: http.StatusNotFound},
+		{name: "a failed lookup", principal: editor, id: "5", err: errors.Default.New("db"), want: http.StatusInternalServerError},
+		{name: "an admin", principal: admin, id: "5", want: http.StatusNoContent},
+		{name: "an API key", apiKey: true, id: "5", want: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{owner: tc.owner, err: tc.err})
+
+			got := serve(t, http.MethodGet, "/c/:connectionId", "/c/"+tc.id, "", tc.apiKey, g.ConnectionOwner("github", "connectionId"))
+
+			if got.Code != tc.want || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Fatalf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.want)
+			}
+			if tc.want == http.StatusNotFound && (got.Body["message"] != connectionNotFoundMessage || got.Body["code"] != nil) {
+				t.Errorf("body = %v, want the plain not-found body", got.Body)
+			}
+		})
+	}
+}
+
+func TestCreateConnection(t *testing.T) {
+	cases := []struct {
+		name        string
+		principal   *access.Principal
+		apiKey      bool
+		contentType string
+		body        string
+		want        int
+		wantCode    string
+	}{
+		{name: "their project", principal: editor, body: `{"name":"x","projectName":"Mine"}`, want: http.StatusNoContent},
+		{name: "another project", principal: editor, body: `{"projectName":"Theirs"}`, want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "no projectName", principal: editor, body: `{"name":"x"}`, want: http.StatusBadRequest, wantCode: CodeConnectionProjectRequired},
+		{name: "an empty projectName", principal: editor, body: `{"projectName":""}`, want: http.StatusBadRequest, wantCode: CodeConnectionProjectRequired},
+		{name: "no body", principal: editor, body: ``, want: http.StatusBadRequest, wantCode: CodeConnectionProjectRequired},
+		{name: "a body that is not JSON", principal: editor, body: `{`, want: http.StatusBadRequest},
+		{name: "a multipart body", principal: editor, contentType: "multipart/form-data; boundary=x", body: `{"projectName":"Mine"}`, want: http.StatusBadRequest},
+		{name: "keys that differ only in case", principal: editor, body: `{"projectName":"Mine","ProjectName":"Theirs"}`, want: http.StatusBadRequest},
+		{name: "an admin without one", principal: admin, body: `{}`, want: http.StatusNoContent},
+		{name: "an API key without one", apiKey: true, body: `{}`, want: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{})
+			contentType := tc.contentType
+			if contentType == "" {
+				contentType = "application/json"
+			}
+
+			got := serveAs(t, contentType, http.MethodPost, "/c", "/c", tc.body, tc.apiKey, g.CreateConnection())
+
+			code, _ := got.Body["code"].(string)
+			if got.Code != tc.want || code != tc.wantCode || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Errorf("got %d code=%q reached=%v, want %d code=%q", got.Code, code, got.Reached, tc.want, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestOwnedConnectionScope(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		all       bool
+		wantAll   bool
+		wantIDs   int
+	}{
+		{name: "an editor", principal: editor, wantIDs: 2},
+		{name: "an admin", principal: admin, all: true, wantAll: true},
+		{name: "an API key", apiKey: true, wantAll: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}, all: tc.all},
+				fakeOwners{owned: map[string][]uint64{"Mine": {1, 2}, "Theirs": {3}}})
+			var scope shared.ConnectionScope
+			read := func(c *gin.Context) { scope = shared.GetConnectionScope(c); c.Next() }
+
+			got := serve(t, http.MethodGet, "/c", "/c", "", tc.apiKey, g.OwnedConnectionScope("github"), read)
+
+			if got.Code != http.StatusNoContent || scope.All != tc.wantAll || len(scope.IDs) != tc.wantIDs || scope.Allows(3) != tc.wantAll {
+				t.Errorf("got %d scope=%+v, want all=%v and %d ids", got.Code, scope, tc.wantAll, tc.wantIDs)
+			}
+		})
+	}
+}
+
+func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
+	mine := Connection{PluginName: "github", ConnectionId: 1}
+	theirs := Connection{PluginName: "github", ConnectionId: 2}
+	unowned := Connection{PluginName: "github", ConnectionId: 3}
+	owners := map[Connection]string{mine: "Mine", theirs: "Mine2", unowned: ""}
+	const create, patch = http.MethodPost, http.MethodPatch
+	cases := []struct {
+		name     string
+		method   string
+		existing []Connection
+		body     string
+		want     int
+	}{
+		{name: "create with the project's own", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
+		{name: "create with another project's", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":2}]}`, want: http.StatusForbidden},
+		{name: "create with an unowned one", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
+		{name: "create with claude_otel", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"claude_otel","connectionId":9}]}`, want: http.StatusNoContent},
+		{name: "add the project's own", method: patch, body: `{"connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
+		{name: "add another project's", method: patch, body: `{"connections":[{"pluginName":"github","connectionId":2}]}`, want: http.StatusForbidden},
+		{name: "add an unowned one", method: patch, body: `{"connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
+		{name: "keep one an admin added", method: patch, existing: []Connection{theirs}, body: `{"connections":[{"pluginName":"github","connectionId":2}]}`, want: http.StatusNoContent},
+		{name: "add claude_otel", method: patch, body: `{"connections":[{"pluginName":"claude_otel","connectionId":9}]}`, want: http.StatusNoContent},
+		{name: "move and add the old project's", method: patch, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusForbidden},
+		{name: "move and add the new project's", method: patch, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":2}]}`, want: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true, "Mine2": true}},
+				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing, ownerOf: owners})
+			check, route, target := g.BlueprintCreate(), "/b", "/b"
+			if tc.method == patch {
+				check, route, target = g.BlueprintPatch("id"), "/b/:id", "/b/7"
+			}
+
+			got := serve(t, tc.method, route, target, tc.body, false, check)
+
+			if got.Code != tc.want || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Fatalf("got %d %v, want %d", got.Code, got.Body, tc.want)
+			}
+			if tc.want == http.StatusForbidden && got.Body["code"] != CodeConnectionNotInProject {
+				t.Errorf("code = %v, want %s", got.Body["code"], CodeConnectionNotInProject)
+			}
+		})
+	}
+}

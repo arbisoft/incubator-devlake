@@ -69,7 +69,7 @@ func (r reachOnly) AllowedProjects(*access.Principal) ([]string, bool, errors.Er
 	return names, false, nil
 }
 
-// noOwners finds no project for any blueprint, pipeline or task.
+// noOwners finds no project for any blueprint, pipeline or task. Every connection is owned by "Mine".
 type noOwners struct{}
 
 func (noOwners) BlueprintProject(uint64) (string, errors.Error) { return "", nil }
@@ -81,6 +81,8 @@ func (noOwners) BlueprintConnections(uint64) ([]projectguard.Connection, errors.
 func (noOwners) BlueprintPlans(uint64) (*projectguard.BlueprintPlans, errors.Error) { return nil, nil }
 func (noOwners) ConnectionProjects(string, uint64) ([]string, errors.Error)         { return nil, nil }
 func (noOwners) ScopeProjects(string, uint64, []string) ([]string, errors.Error)    { return nil, nil }
+func (noOwners) ConnectionOwner(string, uint64) (string, errors.Error)              { return "Mine", nil }
+func (noOwners) OwnedConnections(string, []string) ([]uint64, errors.Error)         { return []uint64{1}, nil }
 
 // testRoles builds the guard over the package's access service. Editors and Viewers reach only the project "Mine".
 func testRoles(t *testing.T) *projectguard.Guard {
@@ -120,7 +122,7 @@ func TestPluginEndpointPassesProtobufRequestBodyThrough(t *testing.T) {
 	// no session: the OTLP ingest path is public, so the role check must not stand in front of it
 	router := gin.New()
 	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-	registerPluginEndpoints(router, basicRes, testRoles(t), nil, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
+	registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
 		"otlp/v1/metrics": {http.MethodPost: handler},
 	})
 
@@ -193,7 +195,7 @@ func TestPluginEndpointComputesIsCustomerAdminFromAccessPrincipal(t *testing.T) 
 					c.Next()
 				})
 			}
-			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "claude_otel", map[string]map[string]plugin.ApiResourceHandler{
 				"probe": {http.MethodGet: handler},
 			})
 
@@ -281,7 +283,7 @@ func TestPluginEndpointErrorBodyIsClientSafe(t *testing.T) {
 			router := gin.New()
 			router.Use(asEditor())
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 				"probe": {http.MethodPost: testCase.handler},
 			})
 			request := httptest.NewRequest(http.MethodPost, "/plugins/github/probe", strings.NewReader(testCase.body))
@@ -346,7 +348,7 @@ func TestPluginEndpointRoleGate(t *testing.T) {
 				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 				"connections/:connectionId": {testCase.method: ok},
 			})
 
@@ -364,7 +366,7 @@ func TestPluginEndpointWithoutASessionIsRefusedOnWrites(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-	registerPluginEndpoints(router, basicRes, testRoles(t), nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+	registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 		"connections": {http.MethodPost: func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 			t.Error("handler reached without a session")
 			return nil, nil
@@ -445,7 +447,7 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, testRoles(t), nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
 				testCase.path: {testCase.method: ok},
 			})
 
@@ -577,7 +579,7 @@ func TestPluginEndpointStoredCredentialReads(t *testing.T) {
 					return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 				}
 				basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-				registerPluginEndpoints(router, basicRes, testRoles(t), nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
+				registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
 					testCase.path: {http.MethodGet: ok},
 				})
 
@@ -637,7 +639,7 @@ func TestPluginEndpointFiltersProjectNames(t *testing.T) {
 				c.Next()
 			})
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, gate, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, gate, nil, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 				"scope-config/:scopeConfigId/projects": {http.MethodGet: scopeConfigProjects},
 			})
 
@@ -718,7 +720,7 @@ func TestPluginEndpointKeepsASharedConnectionOnItsHost(t *testing.T) {
 				return &plugin.ApiResourceOutput{Body: map[string]interface{}{"endpoint": "https://api.github.com", "token": "secret"}}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, guard, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, guard, nil, nil, "github", map[string]map[string]plugin.ApiResourceHandler{
 				"connections/:connectionId": {http.MethodGet: stored, http.MethodPatch: ok},
 				testCase.path:               {testCase.method: ok},
 			})
@@ -730,6 +732,103 @@ func TestPluginEndpointKeepsASharedConnectionOnItsHost(t *testing.T) {
 
 			if response.Code != testCase.wantCode {
 				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.wantCode)
+			}
+		})
+	}
+}
+
+// ownedByProject1 gives connection 1 to "Mine" and every other one to "Theirs".
+type ownedByProject1 struct{ noOwners }
+
+func (ownedByProject1) ConnectionOwner(_ string, id uint64) (string, errors.Error) {
+	if id == 1 {
+		return "Mine", nil
+	}
+	return "Theirs", nil
+}
+
+// TestPluginEndpointConnectionOwnership checks the wiring of the owner checks on the plugin routes.
+func TestPluginEndpointConnectionOwnership(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const one, scopes = "connections/:connectionId", "connections/:connectionId/scopes"
+	testCases := []struct {
+		name   string
+		role   string
+		plugin string
+		method string
+		path   string
+		target string
+		body   string
+		want   int
+		answer string
+	}{
+		{name: "list is cut to owned connections", role: access.RoleEditor, method: http.MethodGet, path: "connections", target: "/plugins/github/connections", want: http.StatusOK, answer: `[{"id":1}]`},
+		{name: "an admin lists all", role: access.RoleCustomerAdmin, method: http.MethodGet, path: "connections", target: "/plugins/github/connections", want: http.StatusOK, answer: `[{"id":1},{"id":2}]`},
+		{name: "claude_otel list keeps its own filter", role: access.RoleCustomerAdmin, plugin: "claude_otel", method: http.MethodGet, path: "connections", target: "/plugins/claude_otel/connections", want: http.StatusOK, answer: `[{"id":1},{"id":2}]`},
+		{name: "get an owned one", role: access.RoleViewer, method: http.MethodGet, path: one, target: "/plugins/github/connections/1", want: http.StatusOK},
+		{name: "get another's", role: access.RoleEditor, method: http.MethodGet, path: one, target: "/plugins/github/connections/2", want: http.StatusNotFound},
+		{name: "patch another's", role: access.RoleEditor, method: http.MethodPatch, path: one, target: "/plugins/github/connections/2", want: http.StatusNotFound},
+		{name: "test another's", role: access.RoleEditor, method: http.MethodPost, path: "connections/:connectionId/test", target: "/plugins/github/connections/2/test", want: http.StatusNotFound},
+		{name: "put scopes on another's", role: access.RoleEditor, method: http.MethodPut, path: scopes, target: "/plugins/github/connections/2/scopes", body: `{"data":[]}`, want: http.StatusNotFound},
+		{name: "remote scopes of another's", role: access.RoleEditor, method: http.MethodGet, path: "connections/:connectionId/remote-scopes", target: "/plugins/github/connections/2/remote-scopes", want: http.StatusNotFound},
+		{name: "proxy of another's", role: access.RoleEditor, method: http.MethodGet, path: "connections/:connectionId/proxy/rest/*path", target: "/plugins/github/connections/2/proxy/rest/user", want: http.StatusNotFound},
+		{name: "delete stays admin only", role: access.RoleEditor, method: http.MethodDelete, path: one, target: "/plugins/github/connections/1", want: http.StatusForbidden},
+		{name: "create without a project", role: access.RoleEditor, method: http.MethodPost, path: "connections", target: "/plugins/github/connections", body: `{}`, want: http.StatusBadRequest},
+		{name: "create for their project", role: access.RoleEditor, method: http.MethodPost, path: "connections", target: "/plugins/github/connections", body: `{"projectName":"Mine"}`, want: http.StatusOK},
+		{name: "a webhook by name is admin only", role: access.RoleEditor, plugin: "webhook", method: http.MethodGet, path: "connections/by-name/:connectionName", target: "/plugins/webhook/connections/by-name/ci", want: http.StatusForbidden},
+		{name: "a claude_otel connection is left alone", role: access.RoleViewer, plugin: "claude_otel", method: http.MethodGet, path: one, target: "/plugins/claude_otel/connections/2", want: http.StatusOK},
+		{name: "scope duplicates show owned connections", role: access.RoleEditor, method: http.MethodGet, path: "scope-duplicates", target: "/plugins/github/scope-duplicates", want: http.StatusOK, answer: `{"duplicates":[{"connections":[{"connectionId":1}]}]}`},
+		{name: "scope duplicates of another's", role: access.RoleEditor, method: http.MethodGet, path: "scope-duplicates", target: "/plugins/github/scope-duplicates?connectionId=2", want: http.StatusNotFound},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, ownedByProject1{})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			var gate pluginGate = guard
+			if testCase.role == access.RoleCustomerAdmin {
+				gate, err = projectguard.New(access.Default(), everyProject{}, ownedByProject1{})
+				if err != nil {
+					t.Fatalf("New() error = %v", err)
+				}
+			}
+			pluginName := testCase.plugin
+			if pluginName == "" {
+				pluginName = "github"
+			}
+			router := gin.New()
+			role := testCase.role
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			handler := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				body := []map[string]interface{}{{"id": 1}, {"id": 2}}
+				switch testCase.path {
+				case "scope-duplicates":
+					return &plugin.ApiResourceOutput{Body: map[string]interface{}{"duplicates": []interface{}{
+						map[string]interface{}{"connections": []interface{}{map[string]interface{}{"connectionId": 1}, map[string]interface{}{"connectionId": 2}}},
+						map[string]interface{}{"connections": []interface{}{map[string]interface{}{"connectionId": 2}}},
+					}}}, nil
+				}
+				return &plugin.ApiResourceOutput{Body: body, Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, gate, nil, nil, pluginName, map[string]map[string]plugin.ApiResourceHandler{
+				testCase.path: {testCase.method: handler},
+			})
+
+			request := httptest.NewRequest(testCase.method, testCase.target, strings.NewReader(testCase.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
+			}
+			if testCase.answer != "" && response.Body.String() != testCase.answer {
+				t.Errorf("body = %s, want %s", response.Body.String(), testCase.answer)
 			}
 		})
 	}

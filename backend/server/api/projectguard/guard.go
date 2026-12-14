@@ -64,6 +64,10 @@ type owners interface {
 	ConnectionProjects(pluginName string, connectionID uint64) ([]string, errors.Error)
 	// ScopeProjects returns the names of the projects whose blueprints use any of the connection's data scopes.
 	ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error)
+	// ConnectionOwner returns the owner project of a connection, or "" when it has none.
+	ConnectionOwner(pluginName string, connectionID uint64) (string, errors.Error)
+	// OwnedConnections returns the ids of the plugin's connections owned by any of projects.
+	OwnedConnections(pluginName string, projects []string) ([]uint64, errors.Error)
 }
 
 var (

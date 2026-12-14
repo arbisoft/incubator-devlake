@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -75,6 +76,98 @@ func asksSyncState(c *gin.Context, resourcePath string) bool {
 
 // applyProjectFilter decodes body into generic JSON, filters it and returns the result. Numbers keep their digits.
 func applyProjectFilter(body interface{}, filter projectFilter, allows func(string) bool) (interface{}, error) {
+	generic, err := toGenericJSON(body)
+	if err != nil {
+		return nil, err
+	}
+	return filter(generic, allows), nil
+}
+
+// connectionFilter removes from a plugin's JSON answer every connection that allows refuses. Like projectFilter, it
+// works on generic JSON.
+type connectionFilter func(body interface{}, allows func(uint64) bool) interface{}
+
+const (
+	// connectionsResource lists a plugin's connections, and scopeDuplicatesResource lists the data scopes that more
+	// than one connection has.
+	connectionsResource     = "connections"
+	scopeDuplicatesResource = "scope-duplicates"
+)
+
+// connectionFilterFor returns the filter for a plugin route, or nil when its answer lists no connections. claude_otel
+// filters its own by project (see keepOtelConnectionProjects).
+func connectionFilterFor(pluginName, method, resourcePath string) connectionFilter {
+	if method != http.MethodGet || pluginName == claudeOtelPlugin {
+		return nil
+	}
+	switch resourcePath {
+	case connectionsResource:
+		return keepOwnedConnections
+	case scopeDuplicatesResource:
+		return keepOwnedDuplicates
+	}
+	return nil
+}
+
+// applyConnectionFilter is applyProjectFilter for a connectionFilter.
+func applyConnectionFilter(body interface{}, filter connectionFilter, allows func(uint64) bool) (interface{}, error) {
+	generic, err := toGenericJSON(body)
+	if err != nil {
+		return nil, err
+	}
+	return filter(generic, allows), nil
+}
+
+// keepOwnedConnections keeps the connections of a list whose "id" is allowed. A body that is not a list gives an empty
+// one.
+func keepOwnedConnections(body interface{}, allows func(uint64) bool) interface{} {
+	return allowedItems(body, "id", allows)
+}
+
+// keepOwnedDuplicates cuts each group of {"duplicates": [{"connections": [...]}]} to the allowed connections and
+// drops a group that has none left.
+func keepOwnedDuplicates(body interface{}, allows func(uint64) bool) interface{} {
+	root, _ := body.(map[string]interface{})
+	groups, _ := root["duplicates"].([]interface{})
+	kept := make([]interface{}, 0, len(groups))
+	for _, group := range groups {
+		item, ok := group.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		connections := allowedItems(item["connections"], "connectionId", allows)
+		if len(connections) == 0 {
+			continue
+		}
+		item["connections"] = connections
+		kept = append(kept, item)
+	}
+	return map[string]interface{}{"duplicates": kept}
+}
+
+// allowedItems returns the objects of a JSON list whose connection id, in field, is allowed.
+func allowedItems(list interface{}, field string, allows func(uint64) bool) []interface{} {
+	items, _ := list.([]interface{})
+	kept := make([]interface{}, 0, len(items))
+	for _, item := range items {
+		object, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		number, ok := object[field].(json.Number)
+		if !ok {
+			continue
+		}
+		id, err := strconv.ParseUint(number.String(), 10, 64)
+		if err == nil && allows(id) {
+			kept = append(kept, object)
+		}
+	}
+	return kept
+}
+
+// toGenericJSON returns body as decoded JSON, with numbers as json.Number.
+func toGenericJSON(body interface{}) (interface{}, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -85,7 +178,7 @@ func applyProjectFilter(body interface{}, filter projectFilter, allows func(stri
 	if err := decoder.Decode(&generic); err != nil {
 		return nil, err
 	}
-	return filter(generic, allows), nil
+	return generic, nil
 }
 
 // keepScopeBlueprints handles a scope list ({"scopes": [...]}) and a single scope. In each scope it keeps only the

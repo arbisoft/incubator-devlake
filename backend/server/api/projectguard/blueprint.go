@@ -32,6 +32,12 @@ import (
 const (
 	// webhookPlugin is the plugin name of webhook connections.
 	webhookPlugin = "webhook"
+	// claudeOtelPlugin places each connection in many projects itself, so its connections have no owner project.
+	claudeOtelPlugin = "claude_otel"
+	// CodeConnectionNotInProject is the error code of an Editor adding a connection that the blueprint's project does
+	// not own.
+	CodeConnectionNotInProject    = "CONNECTION_NOT_IN_PROJECT"
+	connectionNotInProjectMessage = "You can add only connections that belong to this project."
 	// CodeWebhookLimit is the error code of an Editor adding a webhook to a project that has one.
 	CodeWebhookLimit      = "WEBHOOK_LIMIT"
 	webhookLimitMessage   = "A project can take a new webhook only while it has none."
@@ -72,8 +78,8 @@ func distinctWebhooks(connections []requestedConnection) int {
 }
 
 // BlueprintCreate keeps Editors to NORMAL blueprints, whose plan is made from the project's own connections: no
-// ADVANCED mode, no beforePlan or afterPlan, and at most one webhook. Admins and API keys are not limited. Put it
-// after the project check.
+// ADVANCED mode, no beforePlan or afterPlan, at most one webhook, and only connections that the blueprint's project
+// owns. Admins and API keys are not limited. Put it after the project check.
 func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -90,6 +96,7 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 		}
 		var body struct {
 			handWrittenPlans
+			ProjectName string                `json:"projectName"`
 			Connections []requestedConnection `json:"connections"`
 		}
 		if c.ContentType() != binding.MIMEJSON || peekJSON(c, &body) != nil {
@@ -108,8 +115,35 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 			abort(c, http.StatusForbidden, webhookLimitMessage, CodeWebhookLimit)
 			return
 		}
+		added := make([]Connection, 0, len(body.Connections))
+		for _, requested := range body.Connections {
+			added = append(added, Connection(requested))
+		}
+		if !g.ownsAll(c, body.ProjectName, added) {
+			return
+		}
 		c.Next()
 	}
+}
+
+// ownsAll reports whether project owns every connection in added, claude_otel aside. It ends the request when one is
+// not owned or an owner can't be looked up.
+func (g *Guard) ownsAll(c *gin.Context, project string, added []Connection) bool {
+	for _, connection := range added {
+		if connection.PluginName == claudeOtelPlugin {
+			continue
+		}
+		owner, err := g.owners.ConnectionOwner(connection.PluginName, connection.ConnectionId)
+		if err != nil {
+			unavailable(c, err)
+			return false
+		}
+		if owner == "" || owner != project {
+			abort(c, http.StatusForbidden, connectionNotInProjectMessage, CodeConnectionNotInProject)
+			return false
+		}
+	}
+	return true
 }
 
 // changesPlan reports whether sent, a plan from a request body, differs from stored. A missing field changes
@@ -159,7 +193,8 @@ func planIsEmpty(plan interface{}) bool {
 
 // BlueprintPatch limits what an Editor may change when it patches the blueprint whose id is in the URL parameter
 // param. The blueprint can't be moved to a project the Editor can't reach, or out of its project with a null name,
-// and a webhook can be added only while the blueprint has none. An ADVANCED blueprint can't be changed at all, and the
+// a webhook can be added only while the blueprint has none, and an added connection must be owned by the project the
+// blueprint is in after the patch. Connections it already has stay. An ADVANCED blueprint can't be changed at all, and the
 // beforePlan and afterPlan of any blueprint stay as they are, because those plans can run any task on any connection.
 // Admins and API keys are not limited.
 func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
@@ -211,6 +246,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 				return
 			}
 		}
+		var movedTo *string
 		if len(body.ProjectName) > 0 {
 			// a null leaves the name empty, which is how the handler reads it
 			var projectName string
@@ -224,6 +260,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 				return
 			}
 			if projectName != current {
+				movedTo = &projectName
 				allowed, accessErr := g.projects.CanAccessProject(principal, projectName)
 				if accessErr != nil {
 					unavailable(c, accessErr)
@@ -249,17 +286,34 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 					webhooks++
 				}
 			}
-			added := 0
+			var added []Connection
+			addedWebhooks := 0
 			for _, requested := range *body.Connections {
 				connection := Connection(requested)
-				if connection.PluginName == webhookPlugin && !known[connection] {
-					known[connection] = true
-					added++
+				if known[connection] {
+					continue
+				}
+				known[connection] = true
+				added = append(added, connection)
+				if connection.PluginName == webhookPlugin {
+					addedWebhooks++
 				}
 			}
-			if added > 0 && webhooks+added > 1 {
+			if addedWebhooks > 0 && webhooks+addedWebhooks > 1 {
 				abort(c, http.StatusForbidden, webhookLimitMessage, CodeWebhookLimit)
 				return
+			}
+			if len(added) > 0 {
+				var project string
+				if movedTo != nil {
+					project = *movedTo
+				} else if project, err = g.owners.BlueprintProject(id); err != nil {
+					unavailable(c, err)
+					return
+				}
+				if !g.ownsAll(c, project, added) {
+					return
+				}
 			}
 		}
 		c.Next()

@@ -143,7 +143,7 @@ func TestPluginEndpointLeavesTheSyncStateOfAWildcardScope(t *testing.T) {
 				return &plugin.ApiResourceOutput{Body: []map[string]interface{}{{"rawDataTable": "x"}}, Status: http.StatusOK}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, testRoles(t), nil, "jenkins", map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "jenkins", map[string]map[string]plugin.ApiResourceHandler{
 				"connections/:connectionId/scopes/*scopeId": {http.MethodGet: states},
 			})
 
