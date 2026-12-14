@@ -23,6 +23,7 @@ import { Link } from 'react-router-dom';
 import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS, PROJECT_TAB } from '@/config';
+import { OWNER_COPY } from '@/features/connections';
 import { useAccessPermissions } from '@/hooks';
 import { WebhookSelectorDialog, WebHookConnection, type WebhookItemType } from '@/plugins/register/webhook';
 import type { IBlueprint } from '@/types';
@@ -50,7 +51,10 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
       formatReason: (error) =>
         toUserMessage(
           error,
-          { [ACCESS_ERROR_CODE.WEBHOOK_LIMIT]: COPY.webhooks.limitReached },
+          {
+            [ACCESS_ERROR_CODE.WEBHOOK_LIMIT]: COPY.webhooks.limitReached,
+            [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.notInProject,
+          },
           COPY.webhooks.updateFailed,
         ),
     });
@@ -88,6 +92,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
       <SectionCard title={COPY.webhooks.title} count={webhookIds.length}>
         <WebHookConnection
           filterIds={webhookIds}
+          projectName={project.name}
           addDisabledReason={disabledReason}
           extraActions={
             <Tooltip title={disabledReason}>

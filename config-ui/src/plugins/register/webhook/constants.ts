@@ -18,6 +18,9 @@
 
 const NAME_LABEL = 'Webhook Name';
 
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
+import { OWNER_COPY } from '@/features/connections/constants';
+
 export const API_KEY_PLACEHOLDER = '{API_KEY}';
 
 export const WEBHOOK_DIALOG = { ADD: 'add', VIEW: 'view', EDIT: 'edit', DETACH: 'detach', DELETE: 'delete' } as const;
@@ -111,6 +114,7 @@ export const COPY = {
 };
 
 export const ERROR_MAP: Record<string, string> = {
+  [ACCESS_ERROR_CODE.CONNECTION_PROJECT_REQUIRED]: OWNER_COPY.required,
   '400': 'The webhook was rejected. Check its name and try again.',
   '409': 'A webhook with this name already exists.',
 };

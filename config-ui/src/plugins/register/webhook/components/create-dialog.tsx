@@ -20,7 +20,9 @@ import { CheckCircleOutlined } from '@ant-design/icons';
 import { Input } from 'antd';
 import { useMemo, useState } from 'react';
 
+import { ProjectField } from '@/components/project-field';
 import { addWebhook } from '@/features';
+import { useConnectionOwner, WEBHOOK_PLUGIN } from '@/features/connections';
 import { useAppDispatch } from '@/hooks';
 import { FormField, FormModal, MODAL_WIDTH, toUserMessage, useModalForm } from '@/ui';
 import { operator } from '@/utils';
@@ -35,7 +37,7 @@ import { WebhookIcon } from './webhook-icon';
 
 const INITIAL_FORM = { name: '' };
 
-export const CreateDialog = ({ open, onCancel, onSubmitAfter }: CreateDialogProps) => {
+export const CreateDialog = ({ open, projectName, onCancel, onSubmitAfter }: CreateDialogProps) => {
   const [commands, setCommands] = useState<Commands>();
   const dispatch = useAppDispatch();
   const prefix = useMemo(() => getApiPrefix(window.location.origin), []);
@@ -45,10 +47,14 @@ export const CreateDialog = ({ open, onCancel, onSubmitAfter }: CreateDialogProp
     disabledReason: COPY.create.disabledReason,
   });
 
+  const owner = useConnectionOwner({ plugin: WEBHOOK_PLUGIN, enabled: projectName === undefined });
+
   const handleSubmit = async () => {
     const [success, res] = await operator(
       async () => {
-        const { webhook, apiKey } = await dispatch(addWebhook({ name: values.name })).unwrap();
+        const { webhook, apiKey } = await dispatch(
+          addWebhook({ name: values.name, projectName: projectName ?? owner.projectName }),
+        ).unwrap();
         return { id: webhook.id, commands: buildCommands(prefix, webhook, apiKey) };
       },
       {
@@ -67,6 +73,7 @@ export const CreateDialog = ({ open, onCancel, onSubmitAfter }: CreateDialogProp
   const handleClosed = () => {
     setCommands(undefined);
     reset();
+    owner.reset();
   };
 
   return (
@@ -80,7 +87,7 @@ export const CreateDialog = ({ open, onCancel, onSubmitAfter }: CreateDialogProp
       afterClose={handleClosed}
       onSubmit={commands ? onCancel : handleSubmit}
       {...modalProps}
-      submitDisabled={!commands && modalProps.submitDisabled}
+      submitDisabled={!commands && (modalProps.submitDisabled || owner.isMissing)}
     >
       {commands ? (
         <Stack>
@@ -92,16 +99,19 @@ export const CreateDialog = ({ open, onCancel, onSubmitAfter }: CreateDialogProp
           <WebhookCommands commands={commands} />
         </Stack>
       ) : (
-        <FormField label={COPY.create.nameLabel} description={COPY.create.nameDescription} required>
-          {(control) => (
-            <Input
-              {...control}
-              placeholder={COPY.create.namePlaceholder}
-              value={values.name}
-              onChange={(event) => setField('name', event.target.value)}
-            />
-          )}
-        </FormField>
+        <Stack>
+          <FormField label={COPY.create.nameLabel} description={COPY.create.nameDescription} required>
+            {(control) => (
+              <Input
+                {...control}
+                placeholder={COPY.create.namePlaceholder}
+                value={values.name}
+                onChange={(event) => setField('name', event.target.value)}
+              />
+            )}
+          </FormField>
+          {owner.isVisible && <ProjectField {...owner.field} />}
+        </Stack>
       )}
     </FormModal>
   );

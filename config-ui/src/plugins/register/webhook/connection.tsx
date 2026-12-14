@@ -33,6 +33,7 @@ import type { WebHookConnectionProps, WebhookDialogKind } from './types';
 
 export const WebHookConnection = ({
   filterIds,
+  projectName,
   extraActions,
   addDisabledReason,
   onCreateAfter,
@@ -94,7 +95,12 @@ export const WebHookConnection = ({
           {extraActions}
         </Actions>
       )}
-      <CreateDialog open={kind === WEBHOOK_DIALOG.ADD} onCancel={hide} onSubmitAfter={onCreateAfter} />
+      <CreateDialog
+        open={kind === WEBHOOK_DIALOG.ADD}
+        projectName={projectName}
+        onCancel={hide}
+        onSubmitAfter={onCreateAfter}
+      />
       {target && (
         <>
           <ViewDialog

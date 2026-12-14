@@ -31,6 +31,8 @@ export type WebhookCommands = Record<(typeof COMMAND_KEY)[keyof typeof COMMAND_K
 
 export type CreateDialogProps = {
   open: boolean;
+  /** The project that owns the new webhook. Left out, the dialog asks for one. */
+  projectName?: string;
   onCancel: () => void;
   onSubmitAfter?: (id: ID) => void;
 };
@@ -52,6 +54,8 @@ export type WebhookDialogKind = (typeof WEBHOOK_DIALOG)[keyof typeof WEBHOOK_DIA
 
 export type WebHookConnectionProps = {
   filterIds?: ID[];
+  /** The project whose list this is. A webhook created here belongs to it. */
+  projectName?: string;
   extraActions?: ReactNode;
   addDisabledReason?: string;
   onCreateAfter?: (id: ID) => void;

@@ -1,0 +1,81 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import API from '@/api';
+import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
+
+import { COPY } from '../constants';
+
+import { CreateDialog } from './create-dialog';
+
+const mocks = vi.hoisted(() => ({
+  addWebhook: vi.fn((payload: { name: string; projectName?: string }) => payload),
+}));
+
+vi.mock('@/api', () => ({ default: { project: { list: vi.fn() }, connectionOwner: {} } }));
+vi.mock('@/features', () => ({ addWebhook: mocks.addWebhook }));
+vi.mock('@/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks')>()),
+  useAppDispatch: () => () => ({ unwrap: () => Promise.reject(new Error('stop after the request')) }),
+  useAccessPermissions: () => ({ isAdmin: false, canWrite: true, canDelete: false }),
+}));
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+}));
+vi.mock('antd', async (importOriginal) =>
+  (await import('@/ui/__tests__/mock-message')).withMockedMessage(await importOriginal<typeof import('antd')>()),
+);
+
+const listProjects = vi.mocked(API.project.list);
+
+const submit = async () => {
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'deploys' } });
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: COPY.create.submit });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  await waitFor(() => expect(mocks.addWebhook).toHaveBeenCalledOnce());
+};
+
+describe('CreateDialog owner project', () => {
+  beforeEach(() => {
+    mocks.addWebhook.mockClear();
+    listProjects.mockReset().mockResolvedValue({ count: 1, projects: [{ name: 'alpha' } as never] });
+  });
+
+  it('creates the webhook for the project it was opened from', async () => {
+    renderWithTheme(<CreateDialog open projectName="beta" onCancel={vi.fn()} />);
+
+    await submit();
+
+    expect(mocks.addWebhook).toHaveBeenCalledWith({ name: 'deploys', projectName: 'beta' });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(listProjects).not.toHaveBeenCalled();
+  });
+
+  it('asks for the project when it has none', async () => {
+    renderWithTheme(<CreateDialog open onCancel={vi.fn()} />);
+
+    await submit();
+
+    expect(mocks.addWebhook).toHaveBeenCalledWith({ name: 'deploys', projectName: 'alpha' });
+  });
+});
