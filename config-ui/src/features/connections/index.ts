@@ -21,10 +21,13 @@ export {
   COPY as CONNECTION_COPY,
   HTTP_STATUS as CONNECTION_HTTP_STATUS,
   HEALTH_FAILURE_REASON,
+  OWNER_COPY,
+  PROJECT_PARAM,
   WEBHOOK_PLUGIN,
 } from './constants';
 export * from './health';
 export * from './slice';
 export type * from './types';
 export { getErrorResponse } from './utils';
+export * from './use-connection-owner';
 export * from './use-health-checks';

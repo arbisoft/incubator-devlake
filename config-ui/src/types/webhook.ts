@@ -41,4 +41,6 @@ export interface IWebhook {
 
 export type WebhookPayload = {
   name: string;
+  /** The project that will own a new webhook. */
+  projectName?: string;
 };

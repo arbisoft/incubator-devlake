@@ -21,13 +21,16 @@ import { pick } from 'lodash';
 import { useMemo, useState } from 'react';
 
 import API from '@/api';
+import { ProjectField } from '@/components/project-field';
 import { addConnection, updateConnection } from '@/features';
 import {
   CONNECTION_COPY,
   CONNECTION_HTTP_STATUS,
+  OWNER_COPY,
   getErrorResponse,
   selectConnection,
   toConnectionActionErrorMessage,
+  useConnectionOwner,
 } from '@/features/connections';
 import { useAppDispatch, useAppSelector, useRefreshData } from '@/hooks';
 import { getPluginConfig } from '@/plugins/utils';
@@ -63,6 +66,7 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
   const [failedTestValues, setFailedTestValues] = useState<ConnectionFormValues>();
   const [connectionDetail, setConnectionDetail] = useState<IConnectionAPI>();
   const testResult = useTestResult(values);
+  const owner = useConnectionOwner({ plugin, connectionId });
 
   const dispatch = useAppDispatch();
   const connection = useAppSelector((state) => selectConnection(state, `${plugin}-${connectionId}`));
@@ -163,10 +167,15 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
       type === CONNECTION_FORM_TYPE.UPDATE ? { ...initialValues, ...selectedConnection } : initialValues,
       { ...values, customHeaders },
     );
+    const { projectName } = owner;
     const [success, res] = await operator(
       () =>
         !connectionId
-          ? dispatch(addConnection({ plugin, ...payload } as Parameters<typeof addConnection>[0])).unwrap()
+          ? dispatch(
+              addConnection({ plugin, ...payload, ...(projectName && { projectName }) } as Parameters<
+                typeof addConnection
+              >[0]),
+            ).unwrap()
           : dispatch(
               updateConnection({ plugin, connectionId, ...payload } as Parameters<typeof updateConnection>[0]),
             ).unwrap(),
@@ -182,9 +191,19 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
       },
     );
 
-    if (success) {
-      onSuccess?.(res.id);
+    if (!success) return;
+
+    // A separate step, so that a failure here doesn't read as a connection that was not saved.
+    if (owner.isChanged) {
+      const [ownerSaved] = await operator(owner.save, {
+        setOperating: setSaving,
+        formatMessage: () => OWNER_COPY.updated,
+        formatReason: () => OWNER_COPY.updateFailed,
+      });
+      if (!ownerSaved) return;
     }
+
+    onSuccess?.(res.id);
   };
 
   return (
@@ -221,6 +240,7 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
           setValues={setValues}
           setErrors={setErrors}
         />
+        {owner.isVisible && <ProjectField {...owner.field} />}
       </div>
       {renderTestResult && testResult.result && renderTestResult(testResult.result)}
       <Actions>
@@ -228,7 +248,7 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
           htmlType="button"
           type="primary"
           loading={saving}
-          disabled={disabled || testing || detailsBlocked || failedTestValues === values}
+          disabled={disabled || testing || detailsBlocked || owner.isMissing || failedTestValues === values}
           onClick={handleSave}
         >
           {COPY.save.label}

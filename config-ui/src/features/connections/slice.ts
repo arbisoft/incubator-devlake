@@ -20,7 +20,7 @@ import { createSlice, createAsyncThunk, type SerializedError } from '@reduxjs/to
 
 import API from '@/api';
 import { RootState } from '@/app/store';
-import { IConnection, IConnectionAPI, IConnectionStatus, IWebhook, IStatus } from '@/types';
+import { IConnection, IConnectionAPI, IConnectionStatus, IWebhook, IStatus, WebhookPayload } from '@/types';
 
 import { HEALTH_PROBE_TIMEOUT_MS, WEBHOOK_PLUGIN } from './constants';
 import { healthFromTestError, healthFromTestResult, readStoredHealth } from './health';
@@ -75,7 +75,10 @@ const toSaveRejection = (err: unknown) => {
   return { response };
 };
 
-type ConnectionPayload = Omit<IConnectionAPI, 'id'>;
+type ConnectionPayload = Omit<IConnectionAPI, 'id'> & {
+  /** The project that will own a new connection. */
+  projectName?: string;
+};
 
 export const addConnection = createAsyncThunk(
   'connections/addConnection',
@@ -149,7 +152,7 @@ export const checkConnectionHealth = createAsyncThunk(
   },
 );
 
-export const addWebhook = createAsyncThunk('connections/addWebhook', async (payload: { name: string }) => {
+export const addWebhook = createAsyncThunk('connections/addWebhook', async (payload: WebhookPayload) => {
   const webhook = await API.plugin.webhook.create(payload);
   return {
     webhook: transformWebhook(webhook),

@@ -20,7 +20,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { vi } from 'vitest';
 
 import API from '@/api';
-import type { IConnectionTestResult } from '@/types';
+import type { IConnectionTestResult, IProject } from '@/types';
 import { withMockedMessage } from '@/ui/__tests__/mock-message';
 
 import type { ConnectionFormType, ConnectionFormValues } from '../types';
@@ -51,12 +51,16 @@ const mocks = vi.hoisted(() => {
     addConnection: vi.fn((payload: Record<string, unknown>) => payload),
     updateConnection: vi.fn((payload: Record<string, unknown>) => payload),
     save: vi.fn(),
+    isAdmin: true,
+    search: '',
   };
 });
 
 vi.mock('@/api', () => ({
   default: {
     connection: { get: vi.fn(), test: vi.fn(), testOld: vi.fn() },
+    connectionOwner: { get: vi.fn(), update: vi.fn() },
+    project: { list: vi.fn() },
   },
 }));
 
@@ -69,6 +73,12 @@ vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
   useAppDispatch: () => mocks.dispatch,
   useAppSelector: () => mocks.connection,
+  useAccessPermissions: () => ({ isAdmin: mocks.isAdmin, canWrite: true, canDelete: mocks.isAdmin }),
+}));
+
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useSearchParams: () => [new URLSearchParams(mocks.search), vi.fn()],
 }));
 
 vi.mock('@/plugins/utils', () => ({ getPluginConfig: () => mocks.pluginConfig }));
@@ -116,7 +126,13 @@ vi.mock('antd', async (importOriginal) => withMockedMessage(await importOriginal
 export const testOld = vi.mocked(API.connection.testOld);
 export const test = vi.mocked(API.connection.test);
 export const get = vi.mocked(API.connection.get);
+export const listProjects = vi.mocked(API.project.list);
+export const getOwner = vi.mocked(API.connectionOwner.get);
+export const updateOwner = vi.mocked(API.connectionOwner.update);
 export { mocks };
+
+export const setProjects = (...names: string[]) =>
+  listProjects.mockResolvedValue({ count: names.length, projects: names.map((name) => ({ name }) as IProject) });
 
 export const setPluginConfig = (
   showTestResultMessage = false,
@@ -138,5 +154,9 @@ export const resetConnectionFormMocks = () => {
   vi.resetAllMocks();
   mocks.connection = undefined;
   mocks.dispatch.mockImplementation(() => ({ unwrap: () => mocks.save() }));
+  mocks.isAdmin = true;
+  mocks.search = '';
   setPluginConfig();
+  setProjects('alpha', 'beta');
+  getOwner.mockResolvedValue({ projectName: 'alpha' });
 };

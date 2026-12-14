@@ -17,6 +17,24 @@
  */
 export const WEBHOOK_PLUGIN = 'webhook';
 
+/** It has its own many-project model, so it has no owner project. */
+export const OTEL_PLUGIN = 'claude_otel';
+
+/** Query parameter that names the project a new connection is for. */
+export const PROJECT_PARAM = 'project';
+
+/** The most projects the owner picker lists. */
+export const OWNER_PROJECTS_LIMIT = 1000;
+
+export const OWNER_COPY = {
+  label: { admin: 'Owner project', member: 'Project' },
+  noOwner: 'No owner',
+  required: 'Choose the project this connection is for.',
+  notInProject: 'You can add only connections that belong to this project.',
+  updated: 'Owner project updated.',
+  updateFailed: 'The connection was saved, but its owner project was not changed. Try saving again.',
+};
+
 export const HEALTH_TTL_MS = 30 * 60 * 1000;
 export const HEALTH_CONCURRENCY = 3;
 export const HEALTH_PROBE_TIMEOUT_MS = 20 * 1000;

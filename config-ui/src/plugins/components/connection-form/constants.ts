@@ -16,6 +16,9 @@
  *
  */
 
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
+import { OWNER_COPY } from '@/features/connections/constants';
+
 export const CONNECTION_FORM_TYPE = { CREATE: 'create', UPDATE: 'update' } as const;
 
 export const COPY = {
@@ -37,6 +40,7 @@ export const COPY = {
 };
 
 export const SAVE_ERROR_MAP: Record<string, string> = {
+  [ACCESS_ERROR_CODE.CONNECTION_PROJECT_REQUIRED]: OWNER_COPY.required,
   '400': COPY.save.invalid,
   '409': COPY.save.duplicate,
 };
