@@ -203,11 +203,11 @@ func newServiceWithClock(t *testing.T, allowed []string, now func() time.Time) (
 	return svc, runner, logger
 }
 
-func newServiceWithRunner(t *testing.T, allowed []string, now func() time.Time, runner *fakeRunner, settings *fakeSettings) (*Insights, *recordingLogger) {
+func newServiceWithRunner(t *testing.T, allowed []string, now func() time.Time, runner *fakeRunner, settings *fakeSettings, edit ...func(*Deps)) (*Insights, *recordingLogger) {
 	logger := &recordingLogger{}
 	registry, err := NewRegistry(runner)
 	require.NoError(t, err)
-	svc, err := NewInsights(Deps{
+	deps := Deps{
 		Scope:    fakeScope{allowed: allowed},
 		Reader:   &gorm.DB{},
 		Registry: registry,
@@ -222,8 +222,13 @@ func newServiceWithRunner(t *testing.T, allowed []string, now func() time.Time, 
 		MetricRunner:   &fakeMetricRunner{},
 		StoredValues:   &fakeStoredValues{},
 		Gate:           NewHealthGate(1),
+		QueryGate:      NewHealthGate(4),
 		PipelineState:  &fakePipeline{},
-	})
+	}
+	for _, e := range edit {
+		e(&deps)
+	}
+	svc, err := NewInsights(deps)
 	require.NoError(t, err)
 	return svc, logger
 }
@@ -374,7 +379,7 @@ func TestRunQueryServerValues(t *testing.T) {
 func TestNewInsightsRequiresDeps(t *testing.T) {
 	svc, _ := newService(t, nil)
 	full := Deps{Scope: svc.scope, Reader: svc.reader, Registry: svc.registry, Cache: svc.cache, Now: svc.now, Settings: svc.settings, Logger: svc.logger, HealthSettings: svc.healthSettings, Metrics: svc.metrics,
-		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), PipelineState: &fakePipeline{}}
+		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), QueryGate: NewHealthGate(1), PipelineState: &fakePipeline{}}
 	cases := []struct {
 		name   string
 		mutate func(d *Deps)
@@ -392,6 +397,7 @@ func TestNewInsightsRequiresDeps(t *testing.T) {
 		{"metric runner", func(d *Deps) { d.MetricRunner = nil }},
 		{"stored values", func(d *Deps) { d.StoredValues = nil }},
 		{"gate", func(d *Deps) { d.Gate = nil }},
+		{"query gate", func(d *Deps) { d.QueryGate = nil }},
 		{"pipeline state", func(d *Deps) { d.PipelineState = nil }},
 	}
 	for _, tc := range cases {
@@ -981,5 +987,27 @@ func TestRunQueryPresentWindowSharesASlot(t *testing.T) {
 	clock = time.Date(2026, 11, 2, 10, 16, 0, 0, time.UTC)
 	_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
 	require.NoError(t, err)
+	require.Equal(t, 2, runner.calls)
+}
+
+func TestRunQueryFullQueryGateReturnsUnavailableWithoutReadingTheDatabase(t *testing.T) {
+	gate := NewHealthGate(1)
+	runner := serverRunner("SELECT 1 AS n WHERE 1 IN @projects")
+	svc, _ := newServiceWithRunner(t, []string{"Alpha"}, time.Now, runner, &fakeSettings{}, func(d *Deps) { d.QueryGate = gate; d.QueryGateWait = 50 * time.Millisecond })
+	require.NoError(t, gate.Acquire(context.Background()))
+	t.Cleanup(gate.Release)
+	_, err := svc.RunQuery(context.Background(), Caller{}, serverRequest("Alpha"))
+	require.Error(t, err)
+	require.Equal(t, 503, err.GetType().GetHttpCode())
+	require.Zero(t, runner.calls)
+}
+
+func TestRunQueryReleasesTheQueryGateSlot(t *testing.T) {
+	runner := serverRunner("SELECT 1 AS n WHERE 1 IN @projects AND @now IS NOT NULL")
+	svc, _ := newServiceWithRunner(t, []string{"Alpha", "Beta"}, time.Now, runner, &fakeSettings{}, func(d *Deps) { d.QueryGate = NewHealthGate(1); d.QueryGateWait = 50 * time.Millisecond })
+	for _, project := range []string{"Alpha", "Beta"} {
+		_, err := svc.RunQuery(context.Background(), Caller{}, serverRequest(project))
+		require.NoError(t, err)
+	}
 	require.Equal(t, 2, runner.calls)
 }

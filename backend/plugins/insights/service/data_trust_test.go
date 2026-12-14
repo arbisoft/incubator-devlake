@@ -182,6 +182,20 @@ func TestDataTrustNoFreeSlotBeforeTheDeadlineTimesEveryPartOut(t *testing.T) {
 	require.Zero(t, f.checks.callCount()+f.attribution.callCount()+f.protection.callCount())
 }
 
+func TestDataTrustDoesNotUseTheQueryGate(t *testing.T) {
+	gate := NewHealthGate(1)
+	f := newTrustFixture(t, func(d *Deps) { d.QueryGate = gate; d.QueryGateWait = 50 * time.Millisecond })
+	require.NoError(t, gate.Acquire(context.Background()))
+	t.Cleanup(gate.Release)
+	resp := f.dataTrust(t, Caller{Admin: true})
+	require.Equal(t, models.DataTrustPartOk, resp.Checks.Part)
+	require.Equal(t, models.DataTrustPartOk, resp.Attribution.Part)
+	require.Equal(t, models.DataTrustPartOk, resp.Protection.Part)
+	require.Equal(t, 1, f.checks.callCount())
+	require.Equal(t, 1, f.attribution.callCount())
+	require.Equal(t, 1, f.protection.callCount())
+}
+
 func TestDataTrustShowsAnErrorMessageToAdminsOnly(t *testing.T) {
 	f := newTrustFixture(t)
 	f.checks.err = errors.Default.New("secret table name")
@@ -255,7 +269,7 @@ func TestRunQueryNoCacheKeepsTheFlightAndSkipsTheCache(t *testing.T) {
 	svc, _ := newServiceWithRunner(t, []string{"Alpha"}, func() time.Time { return baseEnd }, runner, &fakeSettings{})
 	ctx := context.Background()
 	for i := 0; i < 2; i++ {
-		_, err := svc.runQuery(ctx, Caller{}, serverRequest("Alpha"), true)
+		_, err := svc.runQuery(ctx, Caller{}, serverRequest("Alpha"), true, true)
 		require.NoError(t, err)
 	}
 	require.Equal(t, 2, runner.calls)

@@ -42,7 +42,7 @@ const (
 	settingsHashChars  = 16
 )
 
-// HealthGate caps how many health queries hold a database connection at once; one slot is kept for facts.
+// HealthGate caps how many runs hold a database connection at once; one slot is kept for facts.
 type HealthGate struct {
 	slots   chan struct{} // every holder
 	metrics chan struct{} // metric holders, one fewer than slots so a fact never waits behind them
