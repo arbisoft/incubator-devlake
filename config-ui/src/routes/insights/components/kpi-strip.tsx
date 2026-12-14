@@ -36,13 +36,18 @@ type KpiStripProps = {
   onOpenAxis: (axis: Axis) => void;
   onOpenDora?: () => void;
   onOpenQueue?: () => void;
+  onOpenSuppressed?: () => void;
 };
 
 type MetricTileProps = { state: AxisState; label: string; onOpen?: () => void };
 
 const opener = (action?: () => void) => (action ? { onClick: action, hoverHint: COPY.kpi.drillHint } : {});
 
-const OverallTiles = ({ states, onOpenAxis }: Pick<KpiStripProps, 'states' | 'onOpenAxis'>) => {
+const OverallTiles = ({
+  states,
+  onOpenAxis,
+  onOpenSuppressed,
+}: Pick<KpiStripProps, 'states' | 'onOpenAxis' | 'onOpenSuppressed'>) => {
   const axes = readyAxes(states);
   if (countByStatus(states, AXIS_STATUS.PENDING) > 0) {
     return (
@@ -63,6 +68,7 @@ const OverallTiles = ({ states, onOpenAxis }: Pick<KpiStripProps, 'states' | 'on
   const overall = computeOverall(axes, AXES_TOTAL);
   const weakest = weakestAxis(axes);
   const open = weakest ? opener(() => onOpenAxis(weakest.key)) : {};
+  const openOverall = weakest ? open : opener(onOpenSuppressed);
   const detail =
     overall.score === null
       ? overall.suppressedReason
@@ -74,7 +80,7 @@ const OverallTiles = ({ states, onOpenAxis }: Pick<KpiStripProps, 'states' | 'on
         value={formatScore(overall.score)}
         detail={detail}
         stripeTone={stripeTone(scoreTone(overall.score))}
-        {...open}
+        {...openOverall}
       />
       <MetricTile
         label={COPY.kpi.weakest.label}
@@ -166,9 +172,9 @@ const QueueTile = ({ state, label, queue, onOpen }: MetricTileProps & { queue: A
   );
 };
 
-export const KpiStrip = ({ states, queue, onOpenAxis, onOpenDora, onOpenQueue }: KpiStripProps) => (
+export const KpiStrip = ({ states, queue, onOpenAxis, onOpenDora, onOpenQueue, onOpenSuppressed }: KpiStripProps) => (
   <Grid>
-    <OverallTiles states={states} onOpenAxis={onOpenAxis} />
+    <OverallTiles states={states} onOpenAxis={onOpenAxis} onOpenSuppressed={onOpenSuppressed} />
     <LeadTimeTile state={states[AXIS.THROUGHPUT]} label={COPY.kpi.leadTime.label} onOpen={onOpenDora} />
     <AiTile state={states[AXIS.AI_LEVERAGE]} label={COPY.kpi.ai.label} onOpen={() => onOpenAxis(AXIS.AI_LEVERAGE)} />
     <QueueTile state={states[AXIS.QUALITY]} label={COPY.kpi.queue.label} queue={queue} onOpen={onOpenQueue} />

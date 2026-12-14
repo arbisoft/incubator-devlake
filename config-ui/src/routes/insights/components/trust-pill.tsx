@@ -16,12 +16,20 @@
  *
  */
 
-import { EMPTY_STATE_SIZE, EmptyState, SectionCard } from '@/ui';
+import { Button } from 'antd';
 
-import { COPY } from '../constants';
+import { STATUS_BADGE_VARIANT, StatusBadge } from '@/ui';
 
-export const DoraPlaceholder = () => (
-  <SectionCard title={COPY.placeholders.doraTitle} fill>
-    <EmptyState title={COPY.placeholders.dora} size={EMPTY_STATE_SIZE.SECTION} />
-  </SectionCard>
-);
+import type { TrustState } from '../types';
+import { trustPill } from '../utils/trust';
+
+type TrustPillProps = { state: TrustState; onOpen: () => void };
+
+export const TrustPill = ({ state, onOpen }: TrustPillProps) => {
+  const { label, tone } = trustPill(state);
+  return (
+    <Button onClick={onOpen}>
+      <StatusBadge tone={tone} label={label} variant={STATUS_BADGE_VARIANT.DOT} />
+    </Button>
+  );
+};

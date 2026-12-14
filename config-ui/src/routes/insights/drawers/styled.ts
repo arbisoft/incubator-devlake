@@ -20,7 +20,7 @@ import styled from 'styled-components';
 
 import { textStyle } from '@/ui/style-helpers';
 
-import { SEVERITY_CHIP_SIZE } from '../chart-constants';
+import { DORA_TILE_MIN_WIDTH, SEVERITY_CHIP_SIZE } from '../chart-constants';
 
 export const Stack = styled.div`
   display: flex;
@@ -55,6 +55,8 @@ export const Cell = styled.div<{ $align?: 'right' }>`
   flex-direction: column;
   align-items: ${({ $align }) => ($align === 'right' ? 'flex-end' : 'flex-start')};
   gap: ${({ theme }) => theme.space.xxs}px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 `;
 
 export const Eyebrow = styled.span`
@@ -75,6 +77,10 @@ export const TileRow = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(${({ theme }) => theme.layout.metricTileMinWidth}px, 1fr));
   gap: ${({ theme }) => theme.space.sm}px;
+`;
+
+export const DoraTileRow = styled(TileRow)`
+  grid-template-columns: repeat(auto-fit, minmax(${DORA_TILE_MIN_WIDTH}px, 1fr));
 `;
 
 export const Detail = styled.div`
@@ -121,5 +127,17 @@ export const Controls = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: ${({ theme }) => theme.space.sm}px;
+`;
+
+export const Heading = styled.h3`
+  ${textStyle('bodyMedium')}
+  margin: 0;
+  color: ${({ theme }) => theme.colors.text};
+`;
+
+export const Section = styled.section`
+  display: flex;
+  flex-direction: column;
   gap: ${({ theme }) => theme.space.sm}px;
 `;

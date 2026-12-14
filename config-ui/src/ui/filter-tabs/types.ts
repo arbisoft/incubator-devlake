@@ -18,7 +18,7 @@
 
 import type { FILTER_TABS_VARIANT } from './constants';
 
-export type FilterTabItem = { key: string; label: string; count?: number };
+export type FilterTabItem = { key: string; label: string; count?: number; disabled?: boolean };
 type FilterTabsVariant = (typeof FILTER_TABS_VARIANT)[keyof typeof FILTER_TABS_VARIANT];
 
 export type FilterTabsProps = {

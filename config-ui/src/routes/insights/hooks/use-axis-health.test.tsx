@@ -17,10 +17,11 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { axis, response } from '../__tests__/fixtures';
 import { AXIS_STATUS } from '../constants';
+import { REFRESH_POLL_MS } from '../trust-constants';
 
 import { useAxisHealth } from './use-axis-health';
 
@@ -32,6 +33,8 @@ const answer = (_project: string, { axis: key }: { axis: never }) => {
   if (key === 'flow') return Promise.reject(new Error('flow failed'));
   return Promise.resolve(response([axis(key)]));
 };
+
+const SETTLE_MS = 50;
 
 describe('useAxisHealth', () => {
   beforeEach(() => {
@@ -73,5 +76,33 @@ describe('useAxisHealth', () => {
     rerender({ asOf: '2026-12-03' });
     await waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(16));
     expect(api.getHealth.mock.calls[8][1]).toMatchObject({ asOf: '2026-12-03' });
+  });
+
+  describe('while a response is refreshing', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('polls that axis silently every minute and swaps in the finished answer', async () => {
+      vi.useFakeTimers();
+      api.getHealth.mockImplementation((_project: string, { axis: key }: { axis: never }) =>
+        Promise.resolve(response([axis(key)], { refreshing: key === 'flow', computedAt: '2026-12-14T09:00:00Z' })),
+      );
+      const { result } = renderHook(() => useAxisHealth('Demo', undefined, 0));
+      await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+      const before = result.current.states.flow;
+      expect(before.status === AXIS_STATUS.READY && before.response.refreshing).toBe(true);
+      api.getHealth.mockClear();
+      api.getHealth.mockImplementation((_project: string, { axis: key }: { axis: never }) =>
+        Promise.resolve(response([axis(key)], { refreshing: false, computedAt: '2026-12-14T09:05:00Z' })),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_POLL_MS));
+      expect(api.getHealth).toHaveBeenCalledTimes(1);
+      expect(api.getHealth.mock.calls[0][1]).toMatchObject({ axis: 'flow' });
+      const after = result.current.states.flow;
+      expect(after.status === AXIS_STATUS.READY && after.response.computedAt).toBe('2026-12-14T09:05:00Z');
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_POLL_MS * 2));
+      expect(api.getHealth).toHaveBeenCalledTimes(1);
+    });
   });
 });

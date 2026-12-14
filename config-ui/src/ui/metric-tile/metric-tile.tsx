@@ -45,11 +45,12 @@ export const MetricTile = ({
   hoverHint,
   labelVariant = METRIC_TILE_LABEL_VARIANT.DEFAULT,
   valueVariant = METRIC_TILE_VALUE_VARIANT.DEFAULT,
+  valueTone,
 }: MetricTileProps) => {
   const clickable = onClick !== undefined;
   const part = clickable ? 'span' : undefined;
   const valueNode = (
-    <Value as={part} $tone={tone} $variant={valueVariant} title={String(value)}>
+    <Value as={part} $tone={tone} $variant={valueVariant} $valueTone={valueTone} title={String(value)}>
       {value}
     </Value>
   );

@@ -149,6 +149,6 @@ describe('MetricsTab', () => {
     renderTab([share, adoption], new Map(), 'AI_LEVERAGE');
     expect(screen.getByText(COPY.drawer.metrics.ai.share)).toBeTruthy();
     expect(screen.getByText('+13 pp vs previous · not scored')).toBeTruthy();
-    expect(screen.getByText('+1 pts vs previous · not scored')).toBeTruthy();
+    expect(screen.getByText('+1 pp vs previous · not scored')).toBeTruthy();
   });
 });

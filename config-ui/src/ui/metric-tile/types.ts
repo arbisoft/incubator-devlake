@@ -39,4 +39,5 @@ export type MetricTileProps = {
   hoverHint?: string;
   labelVariant?: MetricTileLabelVariant;
   valueVariant?: MetricTileValueVariant;
+  valueTone?: 'danger';
 };

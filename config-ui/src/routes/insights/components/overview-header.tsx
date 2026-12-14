@@ -24,9 +24,10 @@ import type { HealthResponse } from '@/api/insights';
 import { DATE_TIME_FORMAT, IconButton, PageHeader, formatDateTime, formatRelativeTime } from '@/ui';
 
 import { AS_OF_FORMAT, COPY, SECOND_MS } from '../constants';
+import type { TrustState } from '../types';
 
-import { AsOfSlot, ControlLabel, Controls, ProjectSelect, Stamp } from './header-styled';
-import { TrustPillSlot } from './trust-pill-slot';
+import { AsOfSlot, ControlLabel, Controls, DescriptionRow, ProjectSelect, Stamp } from './header-styled';
+import { TrustPill } from './trust-pill';
 
 type OverviewHeaderProps = {
   projects: string[];
@@ -36,6 +37,8 @@ type OverviewHeaderProps = {
   onAsOfChange: (asOf: string | undefined) => void;
   stamp: Pick<HealthResponse, 'computedAt' | 'tookMs'> | undefined;
   onReload: () => void;
+  trust: TrustState;
+  onOpenTrust: () => void;
 };
 
 // Picking today means "now", so it clears the date instead of pinning it.
@@ -49,13 +52,20 @@ export const OverviewHeader = ({
   onAsOfChange,
   stamp,
   onReload,
+  trust,
+  onOpenTrust,
 }: OverviewHeaderProps) => {
   const options = projects.map((name) => ({ label: name, value: name }));
 
   return (
     <PageHeader
       title={COPY.title}
-      description={COPY.description}
+      description={
+        <DescriptionRow>
+          <span>{COPY.description}</span>
+          <TrustPill state={trust} onOpen={onOpenTrust} />
+        </DescriptionRow>
+      }
       switcher={
         <ProjectSelect
           showSearch
@@ -93,7 +103,6 @@ export const OverviewHeader = ({
             </Tooltip>
           )}
           <IconButton icon={<ReloadOutlined />} label={COPY.reload} onClick={onReload} />
-          <TrustPillSlot />
         </Controls>
       }
     />

@@ -16,84 +16,96 @@
  *
  */
 
-import { Button, Select } from 'antd';
 import { useTheme } from 'styled-components';
 
-import type { Axis, HealthMetricSetting } from '@/api/insights';
+import { AXIS, type Axis, type HealthMetricSetting } from '@/api/insights';
 import { DetailDrawer } from '@/ui';
 
-import { COPY, DRAWER_KIND } from '../constants';
-import type { AxisStates, AxisTab, DrawerState } from '../types';
-import { AXIS_ORDER, axisLabel } from '../utils/axes';
+import { DRAWER_KIND } from '../constants';
+import type { ActionSummary } from '../hooks/use-action-summary';
+import type { AxisStates, AxisTab, DrawerFrame, DrawerState, QueueAxis, TrustState } from '../types';
+import type { PeriodPoint } from '../utils/dora-series';
+import { toQueueAxis } from '../utils/queue';
 
-import { AxisDrawer } from './axis/axis-drawer';
-import { Caption, Eyebrow, FooterBar } from './styled';
+import { axisFrame } from './axis/axis-frame';
+import { doraFrame } from './dora/dora-frame';
+import { periodFrame } from './period/period-frame';
+import { queueFrame } from './queue/queue-frame';
+import { Eyebrow } from './styled';
+import { trustFrame } from './trust/trust-frame';
 
 type DrawerHostProps = {
   drawer: DrawerState | null;
   project: string;
   asOf: string | undefined;
+  end: string;
   states: AxisStates;
   settings: Map<string, HealthMetricSetting>;
+  points: PeriodPoint[];
+  summary: ActionSummary;
+  trust: TrustState;
+  onRetryTrust: () => void;
   onClose: () => void;
   onOpenAxis: (axis: Axis, tab?: AxisTab) => void;
+  onOpenPeriod: (period: string) => void;
+  onOpenDora: () => void;
   onRetryAxis: (axis: Axis) => void;
-  onOpenQueue?: () => void;
-  onShowAll?: (axis: Axis) => void;
+  onOpenQueue: (axis?: QueueAxis) => void;
 };
 
-export const DrawerHost = ({
-  drawer,
-  project,
-  asOf,
-  states,
-  settings,
-  onClose,
-  onOpenAxis,
-  onRetryAxis,
-  onOpenQueue,
-  onShowAll,
-}: DrawerHostProps) => {
+const frameOf = (props: DrawerHostProps): DrawerFrame | null => {
+  const { drawer, project, asOf, end, states, settings, points } = props;
+  if (!drawer) return null;
+  switch (drawer.kind) {
+    case DRAWER_KIND.PERIOD:
+      return periodFrame({
+        project,
+        points,
+        period: drawer.period,
+        onOpenPeriod: props.onOpenPeriod,
+        onOpenDora: props.onOpenDora,
+      });
+    case DRAWER_KIND.DORA:
+      return doraFrame({
+        project,
+        end,
+        states,
+        onOpenThroughput: () => props.onOpenAxis(AXIS.THROUGHPUT),
+      });
+    case DRAWER_KIND.QUEUE:
+      return queueFrame({ project, axis: drawer.axis, summary: props.summary });
+    case DRAWER_KIND.TRUST:
+      return trustFrame({ project, trust: props.trust, states, tab: drawer.tab, onRetry: props.onRetryTrust });
+    default:
+      return axisFrame({
+        project,
+        axis: drawer.axis,
+        tab: drawer.tab,
+        asOf,
+        states,
+        settings,
+        onOpenAxis: props.onOpenAxis,
+        onRetryAxis: props.onRetryAxis,
+        onOpenQueue: () => props.onOpenQueue(),
+        onShowAll: (axis) => props.onOpenQueue(toQueueAxis(axis)),
+      });
+  }
+};
+
+export const DrawerHost = (props: DrawerHostProps) => {
   const { layout } = useTheme();
-  const axis = drawer?.axis;
-  const switcher = (
-    <Select
-      aria-label={COPY.drawer.switchAxis}
-      value={axis}
-      options={AXIS_ORDER.map((key) => ({ value: key, label: axisLabel(key, states[key]) }))}
-      onChange={(next: Axis) => onOpenAxis(next)}
-    />
-  );
+  const frame = frameOf(props);
   return (
     <DetailDrawer
-      open={drawer !== null}
-      title={axis ? axisLabel(axis, states[axis]) : ''}
-      status={<Eyebrow>{COPY.drawer.eyebrow(project)}</Eyebrow>}
+      open={frame !== null}
+      title={frame?.title ?? ''}
+      status={frame && <Eyebrow>{frame.eyebrow}</Eyebrow>}
       size={layout.insightsDrawerWidth}
-      extra={switcher}
-      onClose={onClose}
-      footer={
-        axis && (
-          <FooterBar>
-            <Caption>{COPY.drawer.footer.source(axis)}</Caption>
-            {onOpenQueue && <Button onClick={onOpenQueue}>{COPY.drawer.footer.openQueue}</Button>}
-          </FooterBar>
-        )
-      }
+      extra={frame?.extra}
+      onClose={props.onClose}
+      footer={frame?.footer}
     >
-      {drawer?.kind === DRAWER_KIND.AXIS && (
-        <AxisDrawer
-          key={drawer.axis}
-          project={project}
-          axis={drawer.axis}
-          state={states[drawer.axis]}
-          asOf={asOf}
-          initialTab={drawer.tab}
-          settings={settings}
-          onRetryAxis={onRetryAxis}
-          onShowAll={onShowAll}
-        />
-      )}
+      {frame?.body}
     </DetailDrawer>
   );
 };

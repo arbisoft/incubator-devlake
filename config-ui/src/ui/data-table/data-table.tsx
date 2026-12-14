@@ -41,6 +41,7 @@ export const DataTable = <T extends object, S extends string = string>({
   empty,
   rowSelection,
   onRow,
+  fitWidth,
 }: DataTableProps<T, S>) => {
   const sort = sortProp ?? (list && { value: list.sort, onChange: list.setSort });
   const pagination =
@@ -65,7 +66,8 @@ export const DataTable = <T extends object, S extends string = string>({
       loading={firstLoad}
       rowSelection={rowSelection}
       onRow={onRow}
-      scroll={{ x: getHorizontalScroll(columns) }}
+      scroll={fitWidth ? undefined : { x: getHorizontalScroll(columns) }}
+      tableLayout={fitWidth ? 'fixed' : undefined}
       locale={{ emptyText: firstLoad ? null : <EmptyState {...empty} /> }}
       pagination={
         pagination
