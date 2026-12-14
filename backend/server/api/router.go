@@ -327,6 +327,8 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"POST /plugins/webhook/connections/by-name/:connectionName/issue/:issueKey/close": true,
 	// a webhook's name finds it whatever project owns it; CI calls this with an API key, which Admins admits
 	"GET /plugins/webhook/connections/by-name/:connectionName": true,
+	// the by-name routes carry no connection id, so the owner check can't run on them
+	"PATCH /plugins/webhook/connections/by-name/:connectionName": true,
 	// customize adds columns to domain tables and imports CSVs that replace a board's issues, sprints and QA data,
 	// whatever project they belong to
 	"POST /plugins/customize/:table/fields":                        true,

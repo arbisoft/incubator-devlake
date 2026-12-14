@@ -833,3 +833,52 @@ func TestPluginEndpointConnectionOwnership(t *testing.T) {
 		})
 	}
 }
+
+// TestPluginEndpointWebhookRenameByName checks that only admins and API keys edit a webhook by name: the route
+// carries no connection id, so the owner check can't run on it.
+func TestPluginEndpointWebhookRenameByName(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	testCases := []struct {
+		name      string
+		role      string
+		viaAPIKey bool
+		want      int
+		wantCode  string
+	}{
+		{name: "editor", role: access.RoleEditor, want: http.StatusForbidden, wantCode: access.ErrCodeRoleForbidden},
+		{name: "viewer", role: access.RoleViewer, want: http.StatusForbidden, wantCode: access.ErrCodeRoleForbidden},
+		{name: "admin", role: access.RoleCustomerAdmin, want: http.StatusOK},
+		{name: "api key", viaAPIKey: true, want: http.StatusOK},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				if testCase.viaAPIKey {
+					c.Request = shared.SetRestAuthUser(c.Request, &common.User{Name: "key"})
+				} else {
+					access.SetPrincipal(c, &access.Principal{UserID: 3, Role: testCase.role, Email: "person@example.com"})
+				}
+				c.Next()
+			})
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "webhook", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/by-name/:connectionName": {http.MethodPatch: ok},
+			})
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodPatch, "/plugins/webhook/connections/by-name/ci", nil))
+
+			var body struct {
+				Code string `json:"code"`
+			}
+			_ = json.Unmarshal(response.Body.Bytes(), &body)
+			if response.Code != testCase.want || (testCase.wantCode != "" && body.Code != testCase.wantCode) {
+				t.Fatalf("status = %d body=%s, want %d %s", response.Code, response.Body.String(), testCase.want, testCase.wantCode)
+			}
+		})
+	}
+}
