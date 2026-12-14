@@ -21,8 +21,8 @@ import styled, { css } from 'styled-components';
 import type { AppThemeColors } from '@/theme/tokens';
 import { focusRingStyle, motionTransition, textStyle } from '@/ui/style-helpers';
 
-import { METRIC_TILE_TONE } from './constants';
-import type { MetricTileTone } from './types';
+import { METRIC_TILE_LABEL_VARIANT, METRIC_TILE_TONE, METRIC_TILE_VALUE_VARIANT } from './constants';
+import type { MetricTileLabelVariant, MetricTileTone, MetricTileValueVariant } from './types';
 
 type ToneProps = { $tone: MetricTileTone };
 type TileProps = ToneProps & { $bordered: boolean };
@@ -80,7 +80,12 @@ export const Stripe = styled.span<{ $color: keyof AppThemeColors }>`
   background: ${({ theme, $color }) => theme.colors[$color]};
 `;
 
-export const stripeColorKey = (tone: MetricTileTone): keyof AppThemeColors => TONE_PALETTE[tone]?.border ?? 'primary';
+const STRIPE_COLOR: Partial<Record<MetricTileTone, keyof AppThemeColors>> = {
+  [METRIC_TILE_TONE.SUCCESS]: 'success',
+};
+
+export const stripeColorKey = (tone: MetricTileTone): keyof AppThemeColors =>
+  STRIPE_COLOR[tone] ?? TONE_PALETTE[tone]?.border ?? 'primary';
 
 export const Tile = styled.dl<TileProps>`
   ${tileStyle}
@@ -120,14 +125,22 @@ export const TileButton = styled.button<TileProps>`
   }
 `;
 
-export const Label = styled.dt<ToneProps>`
-  ${textStyle('caption')}
+const labelScale = ({ $variant }: { $variant: MetricTileLabelVariant }) =>
+  $variant === METRIC_TILE_LABEL_VARIANT.OVERLINE ? 'overline' : 'caption';
+
+export const Label = styled.dt<ToneProps & { $variant: MetricTileLabelVariant }>`
+  ${(props) => textStyle(labelScale(props))(props)}
   order: ${(props) => (onBrand(props) ? 2 : 0)};
   color: ${({ theme, $tone }) => (onBrand({ $tone }) ? theme.sidebar.textMuted : theme.colors.textSecondary)};
 `;
 
-export const Value = styled.dd<ToneProps>`
-  ${(props) => textStyle(onBrand(props) ? 'h1' : 'display')(props)}
+const valueScale = (props: ToneProps & { $variant: MetricTileValueVariant }) => {
+  if (onBrand(props)) return 'h1';
+  return props.$variant === METRIC_TILE_VALUE_VARIANT.FIGURE ? 'figure' : 'display';
+};
+
+export const Value = styled.dd<ToneProps & { $variant: MetricTileValueVariant }>`
+  ${(props) => textStyle(valueScale(props))(props)}
   order: ${(props) => (onBrand(props) ? 1 : 0)};
   margin: 0;
   overflow: hidden;

@@ -26,6 +26,7 @@ export type LayoutTokens = {
   contentGutter: number;
   pageFooterHeight: number;
   breakpointTablet: number;
+  breakpointDesktop: number;
   focusRingWidth: number;
   keyValueLabelWidth: number;
   emptyStateTextWidth: number;
@@ -124,6 +125,7 @@ export const LAYOUT: LayoutTokens = {
   contentGutter: SPACE.xl,
   pageFooterHeight: 58,
   breakpointTablet: 1024,
+  breakpointDesktop: 1280,
   focusRingWidth: 2,
   keyValueLabelWidth: 112,
   emptyStateTextWidth: 452,

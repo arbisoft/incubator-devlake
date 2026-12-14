@@ -16,7 +16,7 @@
  *
  */
 
-import { METRIC_TILE_TONE } from './constants';
+import { METRIC_TILE_LABEL_VARIANT, METRIC_TILE_TONE, METRIC_TILE_VALUE_VARIANT } from './constants';
 import {
   Adornment,
   Detail,
@@ -43,11 +43,13 @@ export const MetricTile = ({
   detail,
   adornment,
   hoverHint,
+  labelVariant = METRIC_TILE_LABEL_VARIANT.DEFAULT,
+  valueVariant = METRIC_TILE_VALUE_VARIANT.DEFAULT,
 }: MetricTileProps) => {
   const clickable = onClick !== undefined;
   const part = clickable ? 'span' : undefined;
   const valueNode = (
-    <Value as={part} $tone={tone} title={String(value)}>
+    <Value as={part} $tone={tone} $variant={valueVariant} title={String(value)}>
       {value}
     </Value>
   );
@@ -59,7 +61,7 @@ export const MetricTile = ({
           {hoverHint}
         </HoverHint>
       )}
-      <Label as={part} $tone={tone}>
+      <Label as={part} $tone={tone} $variant={labelVariant}>
         {label}
       </Label>
       {adornment ? (

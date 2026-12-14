@@ -16,6 +16,6 @@
  *
  */
 
-export { METRIC_TILE_TONE } from './constants';
+export { METRIC_TILE_LABEL_VARIANT, METRIC_TILE_TONE, METRIC_TILE_VALUE_VARIANT } from './constants';
 export * from './metric-tile';
 export type * from './types';

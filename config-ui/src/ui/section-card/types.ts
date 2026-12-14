@@ -23,5 +23,7 @@ export type SectionCardProps = {
   count?: number;
   description?: string;
   actions?: ReactNode;
+  fill?: boolean;
+  singleLineHead?: boolean;
   children: ReactNode;
 };

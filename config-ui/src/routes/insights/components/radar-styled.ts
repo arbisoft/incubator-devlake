@@ -1,0 +1,112 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+import styled, { css, type RuleSet } from 'styled-components';
+
+import { textStyle, visuallyHidden } from '@/ui/style-helpers';
+
+export const Scale = styled.p`
+  ${textStyle('caption')}
+  margin: 0;
+  text-align: center;
+  font-family: ${({ theme }) => theme.typography.monoFamily};
+  color: ${({ theme }) => theme.colors.textTertiary};
+`;
+
+export const ChartFrame = styled.div<{ $stacked: boolean }>`
+  position: relative;
+  flex: ${({ $stacked }) => ($stacked ? 'none' : '1 1 0')};
+  min-height: 0;
+`;
+
+export const CenterCaption = styled.p`
+  ${textStyle('body')}
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 ${({ theme }) => theme.space.xl}px;
+  text-align: center;
+  color: ${({ theme }) => theme.colors.textSecondary};
+  pointer-events: none;
+`;
+
+export const Legend = styled.ul`
+  ${textStyle('caption')}
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: ${({ theme }) => theme.space.xxs}px ${({ theme }) => theme.space.md}px;
+  margin: ${({ theme }) => theme.space.sm}px 0 0;
+  padding: 0;
+  list-style: none;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
+export const LegendItem = styled.li`
+  display: inline-flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.xs}px;
+`;
+
+const SWATCH_WIDTH = 18;
+const SWATCH_LINE = 2;
+const HOLLOW_SIZE = 10;
+
+type SwatchKind = 'current' | 'previous' | 'target' | 'hollow';
+
+const SWATCH: Record<SwatchKind, RuleSet<object>> = {
+  current: css`
+    width: ${SWATCH_WIDTH}px;
+    height: ${SWATCH_LINE}px;
+    background: ${({ theme }) => theme.chart.current};
+  `,
+  previous: css`
+    width: ${SWATCH_WIDTH}px;
+    border-top: ${SWATCH_LINE}px dashed ${({ theme }) => theme.chart.previous};
+  `,
+  target: css`
+    width: ${SWATCH_WIDTH}px;
+    border-top: ${SWATCH_LINE}px dotted ${({ theme }) => theme.chart.target};
+  `,
+  hollow: css`
+    width: ${HOLLOW_SIZE}px;
+    height: ${HOLLOW_SIZE}px;
+    border: ${SWATCH_LINE}px solid ${({ theme }) => theme.chart.muted};
+    border-radius: ${({ theme }) => theme.radius.pill}px;
+  `,
+};
+
+export const Swatch = styled.span<{ $kind: SwatchKind }>`
+  display: inline-block;
+  ${({ $kind }) => SWATCH[$kind]}
+`;
+
+export const PartialCaption = styled.p`
+  ${textStyle('caption')}
+  margin: ${({ theme }) => theme.space.xs}px 0 0;
+  text-align: center;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
+export const KeyboardList = styled.ul`
+  ${visuallyHidden}
+  list-style: none;
+`;
