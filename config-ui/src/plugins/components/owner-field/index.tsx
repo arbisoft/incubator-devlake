@@ -20,8 +20,7 @@ import { Alert } from 'antd';
 import type { ComponentProps } from 'react';
 
 import { ProjectField } from '@/components/project-field';
-
-import { COPY } from '../constants';
+import { OWNER_COPY } from '@/features/connections';
 
 type OwnerFieldProps = {
   hasNoProject: boolean;
@@ -30,4 +29,4 @@ type OwnerFieldProps = {
 
 /** The owner project of the connection, or why there is none to choose. */
 export const OwnerField = ({ hasNoProject, field }: OwnerFieldProps) =>
-  hasNoProject ? <Alert type="info" showIcon title={COPY.noProject} /> : <ProjectField {...field} />;
+  hasNoProject ? <Alert type="info" showIcon title={OWNER_COPY.noProject} /> : <ProjectField {...field} />;

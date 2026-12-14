@@ -32,6 +32,7 @@ import {
   useConnectionOwner,
 } from '@/features/connections';
 import { useAppDispatch, useAppSelector, useRefreshData } from '@/hooks';
+import { OwnerField } from '@/plugins/components/owner-field';
 import { getPluginConfig } from '@/plugins/utils';
 import type { IConnectionAPI } from '@/types';
 import { COMMON_COPY, ExternalLink, toUserMessage, useRefreshVersion } from '@/ui';
@@ -39,7 +40,6 @@ import { operator } from '@/utils';
 
 import { CONNECTION_FORM_TYPE, COPY, SAVE_ERROR_MAP } from './constants';
 import { Form } from './fields';
-import { OwnerField } from './owner-field';
 import {
   CONNECTION_FORM_FIELDS,
   buildChangedTestPayload,
@@ -248,7 +248,7 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
         <SaveButton
           loading={saving}
           disabled={disabled || testing || detailsBlocked || owner.isMissing || failedTestValues === values}
-          blockedReason={owner.hasNoProject ? COPY.noProject : undefined}
+          blockedReason={owner.hasNoProject ? OWNER_COPY.noProject : undefined}
           onClick={handleSave}
         />
         <Button

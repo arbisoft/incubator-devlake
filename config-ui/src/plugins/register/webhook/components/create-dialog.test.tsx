@@ -20,6 +20,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { COPY as PROJECT_FIELD_COPY } from '@/components/project-field/constants';
+import { OWNER_COPY } from '@/features/connections/constants';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { COPY } from '../constants';
@@ -28,6 +30,7 @@ import { CreateDialog } from './create-dialog';
 
 const mocks = vi.hoisted(() => ({
   addWebhook: vi.fn((payload: { name: string; projectName?: string }) => payload),
+  isAdmin: false,
 }));
 
 vi.mock('@/api', () => ({ default: { project: { list: vi.fn() }, connectionOwner: {} } }));
@@ -35,7 +38,7 @@ vi.mock('@/features', () => ({ addWebhook: mocks.addWebhook }));
 vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
   useAppDispatch: () => () => ({ unwrap: () => Promise.reject(new Error('stop after the request')) }),
-  useAccessPermissions: () => ({ isAdmin: false, canWrite: true, canDelete: false }),
+  useAccessPermissions: () => ({ isAdmin: mocks.isAdmin, canWrite: true, canDelete: false }),
 }));
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -77,5 +80,77 @@ describe('CreateDialog owner project', () => {
     await submit();
 
     expect(mocks.addWebhook).toHaveBeenCalledWith({ name: 'deploys', projectName: 'alpha' });
+  });
+});
+
+describe('CreateDialog for someone in no project', () => {
+  beforeEach(() => {
+    mocks.addWebhook.mockClear();
+    mocks.isAdmin = false;
+    listProjects.mockReset().mockResolvedValue({ count: 0, projects: [] });
+  });
+
+  const note = () => screen.queryByText(OWNER_COPY.noProject);
+  const submitButton = () => screen.getByRole('button', { name: COPY.create.submit });
+  const open = (projectName?: string) =>
+    renderWithTheme(<CreateDialog open projectName={projectName} onCancel={vi.fn()} />);
+  const typeName = () => fireEvent.change(screen.getByRole('textbox'), { target: { value: 'deploys' } });
+
+  it('says why a non-admin cannot submit, and sends nothing', async () => {
+    open();
+    typeName();
+
+    expect(await screen.findByText(OWNER_COPY.noProject)).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(submitButton().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(submitButton());
+    expect(mocks.addWebhook).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(submitButton());
+    expect((await screen.findByRole('tooltip')).textContent).toBe(OWNER_COPY.noProject);
+  });
+
+  it('shows the select to a non-admin who is in a project', async () => {
+    listProjects.mockResolvedValue({ count: 1, projects: [{ name: 'alpha' } as never] });
+    open();
+    typeName();
+
+    await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).not.toBe('true'));
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    expect(note()).toBeNull();
+  });
+
+  it('says nothing when opened from a project page', () => {
+    open('beta');
+
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(note()).toBeNull();
+  });
+
+  it('says nothing to an admin', async () => {
+    mocks.isAdmin = true;
+    open();
+    typeName();
+
+    await waitFor(() => expect(listProjects).toHaveBeenCalled());
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    expect(note()).toBeNull();
+  });
+
+  it('says nothing while the projects load', async () => {
+    listProjects.mockReturnValue(new Promise(() => {}));
+    open();
+
+    await waitFor(() => expect(listProjects).toHaveBeenCalled());
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    expect(note()).toBeNull();
+  });
+
+  it('reports a failed project load instead', async () => {
+    listProjects.mockRejectedValue(new Error('refused'));
+    open();
+
+    expect(await screen.findByText(PROJECT_FIELD_COPY.failed)).toBeTruthy();
+    expect(note()).toBeNull();
   });
 });

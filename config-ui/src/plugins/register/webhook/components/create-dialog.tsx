@@ -20,10 +20,10 @@ import { CheckCircleOutlined } from '@ant-design/icons';
 import { Input } from 'antd';
 import { useMemo, useState } from 'react';
 
-import { ProjectField } from '@/components/project-field';
 import { addWebhook } from '@/features';
-import { useConnectionOwner, WEBHOOK_PLUGIN } from '@/features/connections';
+import { OWNER_COPY, useConnectionOwner, WEBHOOK_PLUGIN } from '@/features/connections';
 import { useAppDispatch } from '@/hooks';
+import { OwnerField } from '@/plugins/components/owner-field';
 import { FormField, FormModal, MODAL_WIDTH, toUserMessage, useModalForm } from '@/ui';
 import { operator } from '@/utils';
 
@@ -88,6 +88,7 @@ export const CreateDialog = ({ open, projectName, onCancel, onSubmitAfter }: Cre
       onSubmit={commands ? onCancel : handleSubmit}
       {...modalProps}
       submitDisabled={!commands && (modalProps.submitDisabled || owner.isMissing)}
+      disabledReason={owner.hasNoProject ? OWNER_COPY.noProject : modalProps.disabledReason}
     >
       {commands ? (
         <Stack>
@@ -110,7 +111,7 @@ export const CreateDialog = ({ open, projectName, onCancel, onSubmitAfter }: Cre
               />
             )}
           </FormField>
-          {owner.isVisible && <ProjectField {...owner.field} />}
+          {owner.isVisible && <OwnerField hasNoProject={owner.hasNoProject} field={owner.field} />}
         </Stack>
       )}
     </FormModal>

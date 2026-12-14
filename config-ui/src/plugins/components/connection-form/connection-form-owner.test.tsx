@@ -163,19 +163,19 @@ describe('ConnectionForm for someone in no project', () => {
     setProjects();
   });
 
-  const note = () => screen.queryByText(COPY.noProject);
+  const note = () => screen.queryByText(OWNER_COPY.noProject);
 
   it('says why a non-admin cannot save', async () => {
     renderWithTheme(<ConnectionForm plugin="gitlab" />);
 
-    expect(await screen.findByText(COPY.noProject)).toBeTruthy();
+    expect(await screen.findByText(OWNER_COPY.noProject)).toBeTruthy();
     expect(field(label.member)).toBeNull();
     expect(save().getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(save());
     expect(mocks.addConnection).not.toHaveBeenCalled();
 
     fireEvent.focus(save());
-    expect((await screen.findByRole('tooltip')).textContent).toBe(COPY.noProject);
+    expect((await screen.findByRole('tooltip')).textContent).toBe(OWNER_COPY.noProject);
   });
 
   it('shows the field to a non-admin who is in a project', async () => {
