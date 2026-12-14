@@ -208,6 +208,12 @@ func newHealthRunner(deps healthRunnerDeps) *HealthRunner {
 	}
 }
 
+// fact looks up a registered gate fact by key.
+func (r *HealthRunner) fact(key models.MetricKey) (Metric, bool) {
+	metric, ok := r.facts[key]
+	return metric, ok
+}
+
 // gateFacts maps each gate to the fact its metrics need.
 var gateFacts = map[models.Gate]models.MetricKey{
 	models.GateScrumOnly:    models.FactSprintsPresent,

@@ -858,3 +858,23 @@ func TestResetHealthSetting(t *testing.T) {
 		})
 	}
 }
+
+func TestRunQueryPresentWindowSharesASlot(t *testing.T) {
+	ctx := context.Background()
+	clock := time.Date(2026, 11, 2, 10, 1, 0, 0, time.UTC)
+	runner := &fakeRunner{spec: Spec{
+		ID: "test.server", SQL: "SELECT 1 AS n WHERE 1 IN @projects AND 2 >= @from AND 3 < @to",
+		CacheTTL: time.Minute, MaxRows: 10, PresentWindow: 24 * time.Hour,
+	}}
+	svc, _ := newServiceWithRunner(t, []string{"Alpha"}, func() time.Time { return clock }, runner, &fakeSettings{})
+	_, err := svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+	require.NoError(t, err)
+	clock = time.Date(2026, 11, 2, 10, 14, 0, 0, time.UTC)
+	_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+	require.NoError(t, err)
+	require.Equal(t, 1, runner.calls)
+	clock = time.Date(2026, 11, 2, 10, 16, 0, 0, time.UTC)
+	_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+	require.NoError(t, err)
+	require.Equal(t, 2, runner.calls)
+}

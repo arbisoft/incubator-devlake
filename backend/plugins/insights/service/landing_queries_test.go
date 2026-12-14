@@ -19,6 +19,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/stretchr/testify/require"
@@ -34,4 +35,7 @@ func TestDefaultQueriesRegister(t *testing.T) {
 		keys = append(keys, metric.Key)
 	}
 	require.NoError(t, registry.CheckRelated(keys))
+	for _, runner := range DefaultQueries() {
+		require.Equal(t, 5*time.Minute, runner.Spec().CacheTTL, runner.Spec().ID)
+	}
 }

@@ -109,5 +109,6 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 	svc = built
 	healthSvc = built
 	scoreSvc = built
+	trustSvc = built
 	return nil
 }

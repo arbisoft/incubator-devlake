@@ -27,6 +27,10 @@ const (
 	QueryRecoverySummary    QueryID = "landing.recovery_summary"
 	QueryPeriodPrs          QueryID = "landing.period_prs"
 	QueryAiVsOther          QueryID = "landing.ai_vs_other"
+	QueryActionQueue        QueryID = "landing.action_queue"
+	QueryDataTrustChecks    QueryID = "landing.data_trust_checks"
+	QueryAiAttribution      QueryID = "landing.ai_attribution"
+	QueryBranchProtection   QueryID = "landing.branch_protection"
 )
 
 type Bucket string
@@ -154,4 +158,57 @@ type AiVsOtherRow struct {
 	Other  *float64        `json:"other" gorm:"column:other"`
 	AiN    int64           `json:"aiN" gorm:"column:ai_n"`
 	OtherN int64           `json:"otherN" gorm:"column:other_n"`
+}
+
+type ActionType string
+
+const (
+	ActionTypePrAwaitingReview          ActionType = "pr_awaiting_review"
+	ActionTypeAgingWorkItem             ActionType = "aging_work_item"
+	ActionTypeFailingPipeline           ActionType = "failing_pipeline"
+	ActionTypeMergedWithoutReview       ActionType = "merged_without_review"
+	ActionTypeMergedWithRedCi           ActionType = "merged_with_red_ci"
+	ActionTypeAiPrReworked              ActionType = "ai_pr_reworked"
+	ActionTypeDominantAuthor            ActionType = "dominant_author"
+	ActionTypeOpenFailedDeployment      ActionType = "open_failed_deployment"
+	ActionTypeRecoveredFailedDeployment ActionType = "recovered_failed_deployment"
+	ActionTypeAiPrFailedDeployment      ActionType = "ai_pr_failed_deployment"
+)
+
+type ActionItemRow struct {
+	Type            ActionType `json:"type" gorm:"column:type"`
+	Axis            Axis       `json:"axis" gorm:"column:axis"`
+	Severity        int64      `json:"severity" gorm:"column:severity"`
+	EntityId        string     `json:"entityId" gorm:"column:entity_id"`
+	Title           string     `json:"title" gorm:"column:title"`
+	Url             string     `json:"url" gorm:"column:url"`
+	AgeDays         *float64   `json:"ageDays" gorm:"column:age_days"`
+	Owner           string     `json:"owner" gorm:"column:owner"`
+	Hours           *float64   `json:"hours" gorm:"column:hours"`
+	Lines           *int64     `json:"lines" gorm:"column:lines"`
+	Failed          *int64     `json:"failed" gorm:"column:failed"`
+	Total           *int64     `json:"total" gorm:"column:total"`
+	Share           *float64   `json:"share" gorm:"column:share"`
+	ItemsTotal      int64      `json:"itemsTotal" gorm:"column:items_total"`
+	Urgent          int64      `json:"urgent" gorm:"column:urgent"`
+	FlowCount       int64      `json:"flowCount" gorm:"column:flow_count"`
+	QualityCount    int64      `json:"qualityCount" gorm:"column:quality_count"`
+	StabilityCount  int64      `json:"stabilityCount" gorm:"column:stability_count"`
+	CiHealthCount   int64      `json:"ciHealthCount" gorm:"column:ci_health_count"`
+	AiLeverageCount int64      `json:"aiLeverageCount" gorm:"column:ai_leverage_count"`
+}
+
+type AiAttributionRow struct {
+	ByRepo        int64 `json:"byRepo" gorm:"column:by_repo"`
+	ByConnection  int64 `json:"byConnection" gorm:"column:by_connection"`
+	Attributed    int64 `json:"attributed" gorm:"column:attributed"`
+	OrgPrompts    int64 `json:"orgPrompts" gorm:"column:org_prompts"`
+	OrgAttributed int64 `json:"orgAttributed" gorm:"column:org_attributed"`
+}
+
+type BranchProtectionRow struct {
+	DirectPushes          int64    `json:"directPushes" gorm:"column:direct_pushes"`
+	MergedPrs             int64    `json:"mergedPrs" gorm:"column:merged_prs"`
+	MergedWithoutApproval int64    `json:"mergedWithoutApproval" gorm:"column:merged_without_approval"`
+	MeanApprovers         *float64 `json:"meanApprovers" gorm:"column:mean_approvers"`
 }
