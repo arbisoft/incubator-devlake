@@ -271,6 +271,8 @@ type pluginGate interface {
 	OwnedConnectionScope(pluginName string) gin.HandlerFunc
 	// CreateConnection admits a new connection only for a project the caller reaches.
 	CreateConnection() gin.HandlerFunc
+	// ConnectionOwners returns the owner project of every owned connection of the plugin, for the connection list.
+	ConnectionOwners(pluginName string) (map[uint64]string, errors.Error)
 }
 
 var _ pluginGate = (*projectguard.Guard)(nil)
@@ -375,8 +377,12 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 			if filter != nil {
 				checks = append(checks, gate.Scope())
 			}
+			var names ownerNames
+			if listsOwners(pluginName, method, resourcePath) {
+				names = func() (map[uint64]string, errors.Error) { return gate.ConnectionOwners(pluginName) }
+			}
 			r.Handle(method, fullPath, append(checks,
-				handlePluginCall(basicRes, notices, owners, pluginName, resourcePath, method, h, filter))...)
+				handlePluginCall(basicRes, notices, owners, pluginName, resourcePath, method, h, filter, names))...)
 		}
 	}
 }
@@ -464,7 +470,7 @@ func storedHostFrom(pluginName string, apiResources map[string]map[string]plugin
 	}
 }
 
-func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners *connectionOwners, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter) func(c *gin.Context) {
+func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners *connectionOwners, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter, names ownerNames) func(c *gin.Context) {
 	ownedFilter := connectionFilterFor(pluginName, method, resourcePath)
 	return func(c *gin.Context) {
 		var err errors.Error
@@ -551,6 +557,15 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners 
 					output.Body = filtered
 				}
 			}
+		}
+		// after the filter above, so a name is given only for a connection the caller sees
+		if names != nil && err == nil && output != nil {
+			named, namesErr := addOwnerProjects(output.Body, names)
+			if namesErr != nil {
+				shared.ApiOutputError(c, errors.Default.Wrap(namesErr, "error naming the owner projects of the connections"))
+				return
+			}
+			output.Body = named
 		}
 		if err != nil {
 			err = shared.NormalizeError(err)

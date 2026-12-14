@@ -31,6 +31,8 @@ import (
 	"github.com/apache/incubator-devlake/core/plugin"
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
 	"github.com/apache/incubator-devlake/impls/logruslog"
+	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/projectguard"
 )
 
 func mineOnly(name string) bool { return name == "Mine" }
@@ -207,6 +209,81 @@ func TestProjectFilterFor(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			if got := projectFilterFor(testCase.method, testCase.fullPath, testCase.resourcePath) != nil; got != testCase.want {
 				t.Fatalf("projectFilterFor() has filter = %t, want %t", got, testCase.want)
+			}
+		})
+	}
+}
+
+// failingOwners can't read the owners of a plugin's connections.
+type failingOwners struct{ noOwners }
+
+func (failingOwners) ConnectionOwners(string) (map[uint64]string, errors.Error) {
+	return nil, errors.Default.New("db down")
+}
+
+// TestPluginEndpointNamesOwnerProjects checks the owner project that the connection list gives each connection.
+func TestPluginEndpointNamesOwnerProjects(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	list := []map[string]interface{}{{"id": 1, "rateLimit": json.Number("9007199254740993")}, {"id": 2}}
+	testCases := []struct {
+		name    string
+		role    string
+		plugin  string
+		body    interface{}
+		failing bool
+		want    int
+		answer  string
+	}{
+		{name: "an admin sees owned and unowned", role: access.RoleCustomerAdmin, body: list, want: http.StatusOK, answer: `[{"id":1,"ownerProject":"Mine","rateLimit":9007199254740993},{"id":2,"ownerProject":""}]`},
+		{name: "an editor's list is filtered, then named", role: access.RoleEditor, body: list, want: http.StatusOK, answer: `[{"id":1,"ownerProject":"Mine","rateLimit":9007199254740993}]`},
+		{name: "claude_otel is unchanged", role: access.RoleCustomerAdmin, plugin: "claude_otel", body: []map[string]interface{}{{"id": 1}}, want: http.StatusOK, answer: `[{"id":1}]`},
+		{name: "a body that is not a list is unchanged", role: access.RoleCustomerAdmin, body: map[string]interface{}{"id": 1}, want: http.StatusOK, answer: `{"id":1}`},
+		{name: "a lookup error gives no list", role: access.RoleCustomerAdmin, body: list, failing: true, want: http.StatusInternalServerError},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			var reach interface {
+				CanAccessProject(*access.Principal, string) (bool, errors.Error)
+				AllowedProjects(*access.Principal) ([]string, bool, errors.Error)
+			} = reachOnly{"Mine": true}
+			if testCase.role == access.RoleCustomerAdmin {
+				reach = everyProject{}
+			}
+			guard, err := projectguard.New(access.Default(), reach, noOwners{})
+			if testCase.failing {
+				guard, err = projectguard.New(access.Default(), reach, failingOwners{})
+			}
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			pluginName := testCase.plugin
+			if pluginName == "" {
+				pluginName = "github"
+			}
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: testCase.role, Email: "person@example.com"})
+				c.Next()
+			})
+			handler := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Body: testCase.body, Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, guard, nil, nil, pluginName, map[string]map[string]plugin.ApiResourceHandler{
+				"connections": {http.MethodGet: handler},
+			})
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/plugins/"+pluginName+"/connections", nil))
+
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
+			}
+			if testCase.answer != "" && response.Body.String() != testCase.answer {
+				t.Errorf("body = %s, want %s", response.Body.String(), testCase.answer)
+			}
+			if testCase.failing && strings.Contains(response.Body.String(), `"rateLimit"`) {
+				t.Errorf("a failed lookup sent the list: %s", response.Body.String())
 			}
 		})
 	}

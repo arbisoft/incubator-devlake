@@ -117,6 +117,10 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		if got, err := owners.ConnectionOwner("guard_test", 2); err != nil || got != "Guard Test B" {
 			t.Errorf("ConnectionOwner(2) = %q, %v, want Guard Test B", got, err)
 		}
+		all, err := owners.ConnectionOwners("guard_test")
+		if want := map[uint64]string{1: "Guard Test A", 2: "Guard Test B"}; err != nil || !reflect.DeepEqual(all, want) {
+			t.Errorf("ConnectionOwners() = %v, %v, want %v, without another plugin's", all, err, want)
+		}
 		if got, err := owners.ConnectionOwner("guard_test", 3); err != nil || got != "" {
 			t.Errorf("ConnectionOwner of an unowned connection = %q, %v, want none", got, err)
 		}

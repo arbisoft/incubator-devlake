@@ -68,6 +68,8 @@ type owners interface {
 	ConnectionOwner(pluginName string, connectionID uint64) (string, errors.Error)
 	// OwnedConnections returns the ids of the plugin's connections owned by any of projects.
 	OwnedConnections(pluginName string, projects []string) ([]uint64, errors.Error)
+	// ConnectionOwners returns the owner project of every owned connection of the plugin, by connection id.
+	ConnectionOwners(pluginName string) (map[uint64]string, errors.Error)
 }
 
 var (

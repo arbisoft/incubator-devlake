@@ -83,6 +83,9 @@ func (noOwners) ConnectionProjects(string, uint64) ([]string, errors.Error)     
 func (noOwners) ScopeProjects(string, uint64, []string) ([]string, errors.Error)    { return nil, nil }
 func (noOwners) ConnectionOwner(string, uint64) (string, errors.Error)              { return "Mine", nil }
 func (noOwners) OwnedConnections(string, []string) ([]uint64, errors.Error)         { return []uint64{1}, nil }
+func (noOwners) ConnectionOwners(string) (map[uint64]string, errors.Error) {
+	return map[uint64]string{1: "Mine"}, nil
+}
 
 // testRoles builds the guard over the package's access service. Editors and Viewers reach only the project "Mine".
 func testRoles(t *testing.T) *projectguard.Guard {
@@ -762,8 +765,8 @@ func TestPluginEndpointConnectionOwnership(t *testing.T) {
 		want   int
 		answer string
 	}{
-		{name: "list is cut to owned connections", role: access.RoleEditor, method: http.MethodGet, path: "connections", target: "/plugins/github/connections", want: http.StatusOK, answer: `[{"id":1}]`},
-		{name: "an admin lists all", role: access.RoleCustomerAdmin, method: http.MethodGet, path: "connections", target: "/plugins/github/connections", want: http.StatusOK, answer: `[{"id":1},{"id":2}]`},
+		{name: "list is cut to owned connections", role: access.RoleEditor, method: http.MethodGet, path: "connections", target: "/plugins/github/connections", want: http.StatusOK, answer: `[{"id":1,"ownerProject":"Mine"}]`},
+		{name: "an admin lists all", role: access.RoleCustomerAdmin, method: http.MethodGet, path: "connections", target: "/plugins/github/connections", want: http.StatusOK, answer: `[{"id":1,"ownerProject":"Mine"},{"id":2,"ownerProject":""}]`},
 		{name: "claude_otel list keeps its own filter", role: access.RoleCustomerAdmin, plugin: "claude_otel", method: http.MethodGet, path: "connections", target: "/plugins/claude_otel/connections", want: http.StatusOK, answer: `[{"id":1},{"id":2}]`},
 		{name: "get an owned one", role: access.RoleViewer, method: http.MethodGet, path: one, target: "/plugins/github/connections/1", want: http.StatusOK},
 		{name: "get another's", role: access.RoleEditor, method: http.MethodGet, path: one, target: "/plugins/github/connections/2", want: http.StatusNotFound},

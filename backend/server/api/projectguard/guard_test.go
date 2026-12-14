@@ -104,6 +104,15 @@ func (f fakeOwners) OwnedConnections(_ string, projects []string) ([]uint64, err
 	}
 	return ids, f.err
 }
+func (f fakeOwners) ConnectionOwners(pluginName string) (map[uint64]string, errors.Error) {
+	owners := map[uint64]string{}
+	for connection, project := range f.ownerOf {
+		if connection.PluginName == pluginName {
+			owners[connection.ConnectionId] = project
+		}
+	}
+	return owners, f.err
+}
 func (f fakeOwners) ScopeProjects(_ string, _ uint64, scopeIDs []string) ([]string, errors.Error) {
 	var names []string
 	for _, id := range scopeIDs {

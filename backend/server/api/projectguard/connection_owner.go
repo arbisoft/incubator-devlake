@@ -173,3 +173,9 @@ func (g *Guard) reachesOwner(principal *access.Principal, pluginName string, con
 	}
 	return g.projects.CanAccessProject(principal, owner)
 }
+
+// ConnectionOwners returns the owner project of every owned connection of the plugin, by connection id. It checks no
+// caller, so give a name only to one who may see its connection.
+func (g *Guard) ConnectionOwners(pluginName string) (map[uint64]string, errors.Error) {
+	return g.owners.ConnectionOwners(pluginName)
+}

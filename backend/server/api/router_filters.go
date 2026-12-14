@@ -25,6 +25,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/apache/incubator-devlake/core/errors"
 )
 
 // projectFilter removes from a plugin's JSON answer every project the caller does not reach. body is the answer
@@ -118,6 +120,45 @@ func applyConnectionFilter(body interface{}, filter connectionFilter, allows fun
 	return filter(generic, allows), nil
 }
 
+// ownerProjectField is the field of a listed connection that names its owner project.
+const ownerProjectField = "ownerProject"
+
+// ownerNames returns the owner project of every owned connection of one plugin, by connection id.
+type ownerNames func() (map[uint64]string, errors.Error)
+
+// listsOwners reports whether the answer of a plugin route is a connection list that names each owner project.
+// claude_otel places a connection in many projects and names them itself.
+func listsOwners(pluginName, method, resourcePath string) bool {
+	return pluginName != claudeOtelPlugin && method == http.MethodGet && resourcePath == connectionsResource
+}
+
+// addOwnerProjects gives each connection of a list the name of its owner project, "" when it has none. A body that is
+// not a list is returned as it is, without a lookup.
+func addOwnerProjects(body interface{}, lookup ownerNames) (interface{}, errors.Error) {
+	generic, err := toGenericJSON(body)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "read the connection list")
+	}
+	items, ok := generic.([]interface{})
+	if !ok {
+		return body, nil
+	}
+	names, lookupErr := lookup()
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
+	for _, item := range items {
+		if object, ok := item.(map[string]interface{}); ok {
+			var name string
+			if id, ok := idOf(object, "id"); ok {
+				name = names[id]
+			}
+			object[ownerProjectField] = name
+		}
+	}
+	return items, nil
+}
+
 // keepOwnedConnections keeps the connections of a list whose "id" is allowed. A body that is not a list gives an empty
 // one.
 func keepOwnedConnections(body interface{}, allows func(uint64) bool) interface{} {
@@ -154,16 +195,21 @@ func allowedItems(list interface{}, field string, allows func(uint64) bool) []in
 		if !ok {
 			continue
 		}
-		number, ok := object[field].(json.Number)
-		if !ok {
-			continue
-		}
-		id, err := strconv.ParseUint(number.String(), 10, 64)
-		if err == nil && allows(id) {
+		if id, ok := idOf(object, field); ok && allows(id) {
 			kept = append(kept, object)
 		}
 	}
 	return kept
+}
+
+// idOf returns the connection id in field of a decoded JSON object.
+func idOf(object map[string]interface{}, field string) (uint64, bool) {
+	number, ok := object[field].(json.Number)
+	if !ok {
+		return 0, false
+	}
+	id, err := strconv.ParseUint(number.String(), 10, 64)
+	return id, err == nil
 }
 
 // toGenericJSON returns body as decoded JSON, with numbers as json.Number.
