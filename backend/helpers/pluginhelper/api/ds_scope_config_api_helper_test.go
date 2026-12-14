@@ -40,7 +40,9 @@ type fakeConnection struct{ common.Model }
 func (fakeConnection) TableName() string      { return "fake_connections" }
 func (c fakeConnection) ConnectionId() uint64 { return c.ID }
 
-type fakeScope struct{ common.Scope }
+type fakeScope struct {
+	common.Scope `mapstructure:",squash"`
+}
 
 func (fakeScope) TableName() string        { return "fake_scopes" }
 func (fakeScope) ScopeId() string          { return "" }

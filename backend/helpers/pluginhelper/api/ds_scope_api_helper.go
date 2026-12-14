@@ -19,8 +19,12 @@ package api
 
 import (
 	"fmt"
+	"math"
+	"strconv"
+	"strings"
 
 	"github.com/apache/incubator-devlake/core/context"
+	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/plugin"
@@ -30,6 +34,14 @@ import (
 )
 
 type ScopeRefDoc = serviceHelper.BlueprintProjectPairs
+
+const (
+	// scopeConfigIdField is the body field of a scope that names its scope config.
+	scopeConfigIdField = "scopeConfigId"
+	// foreignScopeConfigMessage answers both another connection's scope config and one that does not exist, so that
+	// ids can't be probed.
+	foreignScopeConfigMessage = "The scope config does not belong to this connection."
+)
 
 type PutScopesReqBody[T any] struct {
 	Data []*T `json:"data"`
@@ -111,12 +123,18 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) PutMultiple(input *plugin.ApiResourc
 	if !ok {
 		return nil, errors.BadInput.New("invalid data")
 	}
-	for _, row := range data {
+	rows := make([]map[string]interface{}, len(data))
+	for i, row := range data {
 		dict, ok := row.(map[string]interface{})
 		if !ok {
 			return nil, errors.BadInput.New("invalid data row")
 		}
 		dict["connectionId"] = connectionId
+		rows[i] = dict
+	}
+	// every row, before any is saved
+	if err := scopeApi.checkScopeConfigs(connectionId, rows...); err != nil {
+		return nil, err
 	}
 	return scopeApi.ModelApiHelper.PutMultipleCb(input, func(m *S) errors.Error {
 		ok := setRawDataOrigin(m, common.RawDataOrigin{
@@ -128,6 +146,87 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) PutMultiple(input *plugin.ApiResourc
 		}
 		return nil
 	})
+}
+
+// Patch changes one scope. A scopeConfigId in the body must be 0 or a scope config of the URL's connection.
+func (scopeApi *DsScopeApiHelper[C, S, SC]) Patch(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	connectionId, err := extractConnectionId(input)
+	if err != nil {
+		return nil, err
+	}
+	if err := scopeApi.checkScopeConfigs(connectionId, input.Body); err != nil {
+		return nil, err
+	}
+	return scopeApi.ModelApiHelper.Patch(input)
+}
+
+// checkScopeConfigs refuses scope bodies that name a scope config of another connection. It writes each value back as
+// the number it checked, so that the decoder can't read it another way ("010" is 8 to it).
+func (scopeApi *DsScopeApiHelper[C, S, SC]) checkScopeConfigs(connectionId uint64, rows ...map[string]interface{}) errors.Error {
+	checked := map[uint64]bool{}
+	for _, row := range rows {
+		// the decoder matches names ignoring case, so every spelling is checked
+		for key, value := range row {
+			if !strings.EqualFold(key, scopeConfigIdField) || value == nil {
+				continue
+			}
+			id, ok := toScopeConfigId(value)
+			if !ok {
+				return errors.BadInput.New("invalid data row")
+			}
+			row[key] = id
+			if id == 0 || checked[id] {
+				continue
+			}
+			if err := scopeApi.checkScopeConfig(connectionId, id); err != nil {
+				return err
+			}
+			checked[id] = true
+		}
+	}
+	return nil
+}
+
+func (scopeApi *DsScopeApiHelper[C, S, SC]) checkScopeConfig(connectionId, scopeConfigId uint64) errors.Error {
+	var scopeConfig SC
+	// a plugin without scope configs has no table to look in
+	if _, none := any(scopeConfig).(srvhelper.NoScopeConfig); none {
+		return errors.BadInput.New(foreignScopeConfigMessage)
+	}
+	db := scopeApi.ModelApiHelper.basicRes.GetDal()
+	if err := db.First(&scopeConfig, dal.Where("id = ?", scopeConfigId)); err != nil {
+		if db.IsErrorNotFound(err) {
+			return errors.BadInput.New(foreignScopeConfigMessage)
+		}
+		return errors.Default.Wrap(err, fmt.Sprintf("look up scope config %d", scopeConfigId))
+	}
+	if scopeConfig.ScopeConfigConnectionId() != connectionId {
+		return errors.BadInput.New(foreignScopeConfigMessage)
+	}
+	return nil
+}
+
+// toScopeConfigId reads a scopeConfigId as it arrives in a body: a JSON number, a string of digits, or an integer that
+// a plugin filled in. It reports false for anything that is not a non-negative whole number.
+func toScopeConfigId(value interface{}) (uint64, bool) {
+	switch v := value.(type) {
+	case float64:
+		if v < 0 || v > math.MaxInt64 || v != math.Trunc(v) {
+			return 0, false
+		}
+		return uint64(v), true
+	case string:
+		id, err := strconv.ParseUint(v, 10, 64)
+		return id, err == nil
+	case int:
+		return uint64(v), v >= 0
+	case uint:
+		return uint64(v), true
+	case uint64:
+		return v, true
+	default:
+		return 0, false
+	}
 }
 
 func (scopeApi *DsScopeApiHelper[C, S, SC]) Delete(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {

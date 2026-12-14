@@ -179,6 +179,12 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) PutScopes(input *plug
 			return nil, errors.Default.Wrap(err, "error verifying scope")
 		}
 	}
+	// every scope, before any is saved
+	for _, scope := range scopes {
+		if err := gs.checkScopeConfig(params.connectionId, scopeConfigIdOf(scope)); err != nil {
+			return nil, err
+		}
+	}
 	gs.setRawDataOrigin(scopes...)
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "error saving scope")
@@ -207,6 +213,7 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) UpdateScope(input *pl
 	if err != nil {
 		return nil, err
 	}
+	storedScopeConfigId := scopeConfigIdOf(scope)
 	// the scope is saved by its primary key, so the body must not move the write to another scope
 	err = KeepPrimaryKey(scope, func() errors.Error {
 		if err := DecodeMapStruct(input.Body, scope, true); err != nil {
@@ -220,6 +227,12 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) UpdateScope(input *pl
 	err = gs.verifyScope(scope, gs.validator)
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "Invalid scope")
+	}
+	// a change that leaves the scope config alone must not fail on the one the scope already has
+	if id := scopeConfigIdOf(scope); id != storedScopeConfigId || namesScopeConfig(input.Body) {
+		if err := gs.checkScopeConfig(params.connectionId, id); err != nil {
+			return nil, err
+		}
 	}
 	gs.setRawDataOrigin(scope)
 	err = gs.dbHelper.UpdateScope(scope)
@@ -336,6 +349,45 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) DeleteScope(input *pl
 		errors.Must(gs.dbHelper.DeleteScope(scope))
 	}
 	return nil, nil
+}
+
+// checkScopeConfig refuses a scope config that is not one of the connection's. 0 means none.
+func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) checkScopeConfig(connectionId, scopeConfigId uint64) errors.Error {
+	if scopeConfigId == 0 {
+		return nil
+	}
+	scopeConfig, err := gs.dbHelper.GetScopeConfig(scopeConfigId)
+	if err != nil {
+		if gs.db.IsErrorNotFound(err) {
+			return errors.BadInput.New(foreignScopeConfigMessage)
+		}
+		return errors.Default.Wrap(err, fmt.Sprintf("look up scope config %d", scopeConfigId))
+	}
+	// remote plugins build their scope config type at run time, so the field is read by name
+	owner := reflectField(scopeConfig, "ConnectionId")
+	if !owner.IsValid() || owner.Uint() != connectionId {
+		return errors.BadInput.New(foreignScopeConfigMessage)
+	}
+	return nil
+}
+
+// scopeConfigIdOf returns the scope config of a scope, or 0 when it has none.
+func scopeConfigIdOf(scope any) uint64 {
+	field := reflectField(scope, "ScopeConfigId")
+	if !field.IsValid() {
+		return 0
+	}
+	return field.Uint()
+}
+
+// namesScopeConfig reports whether a body sets the scope config, in any spelling the decoder takes.
+func namesScopeConfig(body map[string]interface{}) bool {
+	for key := range body {
+		if strings.EqualFold(key, scopeConfigIdField) {
+			return true
+		}
+	}
+	return false
 }
 
 func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) addScopeConfig(scopes ...*Scope) ([]*ScopeRes[Scope, ScopeConfig], errors.Error) {
