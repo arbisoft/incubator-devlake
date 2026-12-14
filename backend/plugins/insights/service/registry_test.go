@@ -231,3 +231,48 @@ func TestValidateSQLOptionalNames(t *testing.T) {
 		})
 	}
 }
+
+func TestPresentWindowRegistry(t *testing.T) {
+	present := func(sqlText string, mutate func(s *Spec)) Spec {
+		spec := validSpec()
+		spec.SQL = sqlText
+		spec.PresentWindow = 90 * 24 * time.Hour
+		if mutate != nil {
+			mutate(&spec)
+		}
+		return spec
+	}
+	const usesWindow = "SELECT 1 AS n WHERE 1 IN @projects AND NOW() >= @from AND NOW() < @to"
+	t.Run("sql may use from and to without declaring them", func(t *testing.T) {
+		_, err := NewRegistry(DefineQuery[stubRow](present(usesWindow, nil)))
+		require.NoError(t, err)
+	})
+	t.Run("sql may leave them unused", func(t *testing.T) {
+		_, err := NewRegistry(DefineQuery[stubRow](present("SELECT 1 AS n WHERE 1 IN @projects", nil)))
+		require.NoError(t, err)
+	})
+	t.Run("without a present window from is undeclared", func(t *testing.T) {
+		spec := present(usesWindow, func(s *Spec) { s.PresentWindow = 0 })
+		_, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "undeclared parameter")
+	})
+	t.Run("declaring from or to is rejected", func(t *testing.T) {
+		for _, name := range []string{"from", "to"} {
+			spec := present(usesWindow, func(s *Spec) { s.Params = []Param{TimeParam(name)} })
+			_, err := NewRegistry(DefineQuery[stubRow](spec))
+			require.Error(t, err, name)
+			require.Contains(t, err.Error(), "reserved", name)
+		}
+	})
+	t.Run("a present window with a range is rejected", func(t *testing.T) {
+		spec := rangeMutate(func(s *Spec) { s.PresentWindow = time.Hour })
+		_, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "range")
+	})
+	t.Run("a negative present window is rejected", func(t *testing.T) {
+		_, err := NewRegistry(DefineQuery[stubRow](present(usesWindow, func(s *Spec) { s.PresentWindow = -time.Hour })))
+		require.Error(t, err)
+	})
+}

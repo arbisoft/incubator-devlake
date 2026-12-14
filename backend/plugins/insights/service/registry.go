@@ -86,6 +86,9 @@ type Spec struct {
 	Timeout  time.Duration // 0 = defaultTimeout
 	Range    *RangeRule
 	Related  []models.MetricKey
+
+	// PresentWindow, when above 0, binds @from and @to to the window ending at the server clock.
+	PresentWindow time.Duration
 }
 
 type Response interface {
@@ -241,7 +244,22 @@ func validateSpec(spec Spec) string {
 			return reason
 		}
 	}
-	return validateSQL(spec.SQL, spec.Params, serverParamNames)
+	optional := serverParamNames
+	if spec.PresentWindow < 0 {
+		return "present window must not be negative"
+	}
+	if spec.PresentWindow > 0 {
+		if spec.Range != nil {
+			return "a present window and a range cannot be combined"
+		}
+		for _, param := range spec.Params {
+			if param.Name == fromParam || param.Name == toParam {
+				return fmt.Sprintf("parameter name %s is reserved", param.Name)
+			}
+		}
+		optional = append(append([]string{}, serverParamNames...), fromParam, toParam)
+	}
+	return validateSQL(spec.SQL, spec.Params, optional)
 }
 
 func validateRange(rule *RangeRule, params []Param) string {

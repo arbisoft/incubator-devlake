@@ -53,6 +53,12 @@ pr_deploy AS (
   JOIN cicd_deployment_commits cdc ON cdc.id = pmx.deployment_commit_id
   WHERE LOWER(cdc.environment) REGEXP @prod_pattern
 ),
+deploy_reverted AS (
+  SELECT DISTINCT d.id
+  FROM pr_deploy d
+  JOIN revert_prs x ON x.merged_date >= d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
+  WHERE d.result = 'SUCCESS'
+),
 pr_models AS (
   SELECT
     prc.pull_request_id AS id,
@@ -87,10 +93,7 @@ SELECT
   CASE
     WHEN rd.id IS NOT NULL THEN 'failed_deployment'
     WHEN pd.result = 'FAILURE' AND pd.cancelled = 0 THEN 'failed_deployment'
-    WHEN pd.result = 'SUCCESS' AND EXISTS (
-      SELECT 1 FROM revert_prs x
-      WHERE x.merged_date >= pd.finished_date AND x.merged_date <= pd.finished_date + INTERVAL 7 DAY
-    ) THEN 'failed_deployment'
+    WHEN dr.id IS NOT NULL THEN 'failed_deployment'
     WHEN rw.id IS NOT NULL THEN 'reworked'
     WHEN pd.id IS NULL OR pd.result <> 'SUCCESS' THEN 'not_deployed'
     ELSE 'clean'
@@ -105,5 +108,6 @@ LEFT JOIN project_pr_metrics pr ON pr.id = m.id AND pr.project_name IN (@project
 LEFT JOIN reverted rd ON rd.id = m.id
 LEFT JOIN reworked rw ON rw.id = m.id
 LEFT JOIN pr_deploy pd ON pd.id = m.id
+LEFT JOIN deploy_reverted dr ON dr.id = m.id
 ORDER BY m.merged_date DESC, m.id
 LIMIT @limit OFFSET @offset

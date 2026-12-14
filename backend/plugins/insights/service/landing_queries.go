@@ -117,5 +117,47 @@ func DefaultQueries() []Runner {
 				models.MetricReviewRoundsP50, models.MetricPrSizeLocP50,
 			},
 		}),
+		DefineQuery[models.ActionItemRow](Spec{
+			ID:  models.QueryActionQueue,
+			SQL: mustLandingSQL("action_queue"),
+			Params: []Param{
+				EnumParam("axis", "all", string(models.AxisFlow), string(models.AxisQuality), string(models.AxisStability), string(models.AxisCIHealth), string(models.AxisAILeverage)),
+				IntParam("limit", 1, 100),
+				IntParam("offset", 0, 100000),
+			},
+			PresentWindow: 90 * 24 * time.Hour,
+			CacheTTL:      5 * time.Minute,
+			MaxRows:       100,
+			Timeout:       20 * time.Second,
+			Related: []models.MetricKey{
+				models.MetricUnreviewedMergeRate, models.MetricCiPassRate, models.MetricCiBeforeMergeShare, models.MetricAgingWipShare,
+				models.MetricKnowledgeConcentration, models.MetricReworkRate, models.MetricAiDefectRatio, models.MetricChangeFailureRate,
+				models.MetricRecoveryHP50, models.MetricPickupTimeHP50,
+			},
+		}),
+		DefineQuery[models.DataTrustCheckRow](Spec{
+			ID:            models.QueryDataTrustChecks,
+			SQL:           mustLandingSQL("data_trust_checks"),
+			CacheTTL:      5 * time.Minute,
+			PresentWindow: 90 * 24 * time.Hour,
+			MaxRows:       10,
+			Timeout:       20 * time.Second,
+		}),
+		DefineQuery[models.AiAttributionRow](Spec{
+			ID:            models.QueryAiAttribution,
+			SQL:           mustLandingSQL("ai_attribution"),
+			CacheTTL:      5 * time.Minute,
+			PresentWindow: 28 * 24 * time.Hour,
+			MaxRows:       1,
+			Related:       []models.MetricKey{models.MetricAiUnmappedRepoShare},
+		}),
+		DefineQuery[models.BranchProtectionRow](Spec{
+			ID:            models.QueryBranchProtection,
+			SQL:           mustLandingSQL("branch_protection"),
+			CacheTTL:      5 * time.Minute,
+			PresentWindow: 28 * 24 * time.Hour,
+			MaxRows:       1,
+			Related:       []models.MetricKey{models.MetricDirectPushShare, models.MetricUnreviewedMergeRate},
+		}),
 	}
 }
