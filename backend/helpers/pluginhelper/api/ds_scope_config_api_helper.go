@@ -79,11 +79,21 @@ func (connApi *DsScopeConfigApiHelper[C, S, SC]) Post(input *plugin.ApiResourceI
 	return connApi.ModelApiHelper.Post(input)
 }
 
+// Patch changes a scope config of the connection in the URL. The config is looked up by its own id and the body is
+// then given the URL's connectionId, so without the ownership check a caller could edit another connection's config
+// and move it to their own. A config of another connection is answered as not found, so ids can't be probed.
 func (connApi *DsScopeConfigApiHelper[C, S, SC]) Patch(input *plugin.ApiResourceInput) (out *plugin.ApiResourceOutput, err errors.Error) {
 	// fix connectionId
 	connectionId, err := extractConnectionId(input)
 	if err != nil {
 		return nil, err
+	}
+	scopeConfig, err := connApi.FindByPk(input)
+	if err != nil {
+		return nil, err
+	}
+	if (*scopeConfig).ScopeConfigConnectionId() != connectionId {
+		return nil, errors.NotFound.New("scope config not found")
 	}
 	input.Body["connectionId"] = connectionId
 	return connApi.ModelApiHelper.Patch(input)
