@@ -25,6 +25,7 @@ import {
   MarkAreaComponent,
   MarkLineComponent,
   PolarComponent,
+  TitleComponent,
   TooltipComponent,
 } from 'echarts/components';
 import * as echarts from 'echarts/core';
@@ -35,6 +36,7 @@ echarts.use([
   BarChart,
   ScatterChart,
   PolarComponent,
+  TitleComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,

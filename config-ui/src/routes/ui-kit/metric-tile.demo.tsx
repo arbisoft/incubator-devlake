@@ -80,6 +80,11 @@ export const MetricTileDemo = () => {
           />
         </TopRow>
       </DemoCase>
+      <DemoCase label={METRIC_TILE_DEMO.cases.valueTone}>
+        <TopRow>
+          <MetricTile label={METRIC_TILE_DEMO.clickable} value={7} valueTone="danger" bordered />
+        </TopRow>
+      </DemoCase>
       <DemoCase label={COPY.cases.onBrand}>
         <BrandBackdrop>
           <MetricTile label={text.onBrandLabel} value={text.onBrandValue} tone={METRIC_TILE_TONE.ON_BRAND} />

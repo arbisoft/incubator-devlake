@@ -96,3 +96,26 @@ describe('TrendTab for a stored metric', () => {
     expect(screen.queryByText(T.noHistory)).toBeNull();
   });
 });
+
+describe('TrendTab table view', () => {
+  beforeEach(() => {
+    api.getTrend.mockReset();
+  });
+
+  it('lists the weeks with the axis score, then a metric value', async () => {
+    api.getTrend.mockResolvedValue(
+      trend([trendPoint({ score: 70.5 }), trendPoint({ end: '2026-12-10T00:00:00Z', score: 92.8 })]),
+    );
+    renderTab([metric({ key: KEY, label: 'Stored', kind: KIND.WINDOW, unit: 'hours' })]);
+    fireEvent.click(await screen.findByRole('button', { name: T.viewAsTable }));
+    const table = await screen.findByRole('table', { name: T.tableLabel(T.axisScore) });
+    expect(table.textContent).toContain('W-1');
+    expect(table.textContent).toContain('70.5');
+    expect(table.textContent).toContain('92.8');
+    expect(screen.getByRole('columnheader', { name: T.columns.score })).toBeTruthy();
+    await choose('Stored');
+    expect(screen.getByRole('columnheader', { name: T.columns.value })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: T.viewAsChart }));
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+});

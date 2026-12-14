@@ -68,6 +68,7 @@ describe('formatTokens', () => {
     [999, '999'],
     [1500, '2K'],
     [2_000_000, '2M'],
+    [1_450_000, '1.45M'],
     [3_500_000_000, '3.50B'],
   ])('formats %s as %s', (value, expected) => {
     expect(formatTokens(value)).toBe(expected);

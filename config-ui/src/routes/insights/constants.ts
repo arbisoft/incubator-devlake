@@ -18,16 +18,25 @@
 
 import type { ActionType, Axis, Band, GateType, Liveness } from '@/api/insights';
 
+import { DORA_COPY } from './dora-copy';
 import { DRAWER_COPY } from './drawer-copy';
 
-export const PARAM = { PROJECT: 'project', AS_OF: 'asOf', OVERLAY: 'overlay' } as const;
+export const PARAM = {
+  PROJECT: 'project',
+  AS_OF: 'asOf',
+  OVERLAY: 'overlay',
+  DORA_METRIC: 'doraMetric',
+  TOKENS: 'tokens',
+  CADENCE: 'cadence',
+  DEFECTS: 'defects',
+} as const;
 export const OVERLAY_OFF = 'off';
 export const LAST_PROJECT_KEY = 'insights.lastProject';
 export const AS_OF_FORMAT = 'YYYY-MM-DD';
 export const AS_OF_DISPLAY_FORMAT = 'D MMM YYYY';
 
 export const AXIS_STATUS = { PENDING: 'pending', READY: 'ready', FAILED: 'failed' } as const;
-export const DRAWER_KIND = { AXIS: 'axis' } as const;
+export const DRAWER_KIND = { AXIS: 'axis', PERIOD: 'period', DORA: 'dora', QUEUE: 'queue', TRUST: 'trust' } as const;
 export const AXIS_TAB = { METRICS: 'metrics', TREND: 'trend', QUEUE: 'queue', FORMULA: 'formula' } as const;
 export const OVERLAY_VALUE = { ON: 'on', OFF: 'off' } as const;
 export const VERDICT_KIND = {
@@ -236,5 +245,5 @@ export const COPY = {
     emptyTable: 'No axis scores yet',
   },
   drawer: DRAWER_COPY,
-  placeholders: { dora: 'Loads after the health scores.', doraTitle: 'DORA vs AI token usage and escaped defects' },
+  dora: DORA_COPY,
 } as const;

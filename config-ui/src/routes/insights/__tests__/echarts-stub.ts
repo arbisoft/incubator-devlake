@@ -18,6 +18,17 @@
 
 import { vi } from 'vitest';
 
-const instance = () => ({ setOption: vi.fn(), on: vi.fn(), off: vi.fn(), resize: vi.fn(), dispose: vi.fn() });
+const zr = { on: vi.fn(), off: vi.fn() };
+
+const instance = () => ({
+  setOption: vi.fn(),
+  on: vi.fn(),
+  off: vi.fn(),
+  resize: vi.fn(),
+  dispose: vi.fn(),
+  getZr: () => zr,
+  containPixel: vi.fn(),
+  convertFromPixel: vi.fn(),
+});
 
 export const echartsStub = () => ({ use: vi.fn(), registerTheme: vi.fn(), init: vi.fn(instance) });
