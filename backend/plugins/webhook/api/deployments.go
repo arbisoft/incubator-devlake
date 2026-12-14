@@ -134,6 +134,12 @@ func PostDeploymentsByProjectName(input *plugin.ApiResourceInput) (*plugin.ApiRe
 	return postDeployments(input, connection, err)
 }
 
+// getProject and getBlueprint are variables so that tests can run getOrCreateConnection without the services package.
+var (
+	getProject   = services.GetProject
+	getBlueprint = services.GetBlueprint
+)
+
 func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConnection, errors.Error, bool) {
 	connection := &models.WebhookConnection{}
 	projectName := input.Params["projectName"]
@@ -153,7 +159,7 @@ func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConne
 		connection.Name = webhookName
 
 		// find the project and blueprint with which we will associate this connection
-		projectOutput, err := services.GetProject(projectName)
+		projectOutput, err := getProject(projectName)
 		if err != nil {
 			logger.Error(err, "failed to find project for webhook connection", "projectName", projectName)
 			return nil, err, true
@@ -186,7 +192,7 @@ func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConne
 
 		// get the blueprint
 		blueprintId := projectOutput.Blueprint.ID
-		blueprint, err := services.GetBlueprint(blueprintId, true)
+		blueprint, err := getBlueprint(blueprintId, true)
 
 		if err != nil {
 			logger.Error(err, "failed to find blueprint for webhook connection", "blueprintId", blueprintId)
@@ -207,7 +213,31 @@ func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConne
 			return nil, err, true
 		}
 	}
-	return connection, err, false
+	// this also repairs a webhook that an earlier push created without an owner
+	if err := ensureProjectOwner(connection.ID, projectName); err != nil {
+		logger.Error(err, "failed to set the owner of the webhook connection", "projectName", projectName)
+		return nil, err, true
+	}
+	return connection, nil, false
+}
+
+// ensureProjectOwner makes the project own the webhook connection unless it already has an owner. An existing owner
+// is never replaced, because an admin may have chosen it.
+func ensureProjectOwner(connectionID uint64, projectName string) errors.Error {
+	db := basicRes.GetDal()
+	err := db.First(&coremodels.ConnectionOwner{}, dal.Where("plugin_name = ? AND connection_id = ?", pluginName, connectionID))
+	if err == nil {
+		return nil
+	}
+	if !db.IsErrorNotFound(err) {
+		return errors.Default.Wrap(err, "look up the owner of a webhook connection")
+	}
+	// does nothing if another request has added the row since the lookup
+	err = db.CreateIfNotExist(&coremodels.ConnectionOwner{PluginName: pluginName, ConnectionId: connectionID, ProjectName: projectName})
+	if err != nil {
+		return errors.Default.Wrap(err, "save the owner of a webhook connection")
+	}
+	return nil
 }
 
 func postDeployments(input *plugin.ApiResourceInput, connection *models.WebhookConnection, err errors.Error) (*plugin.ApiResourceOutput, errors.Error) {
