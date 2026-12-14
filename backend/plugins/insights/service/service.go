@@ -247,6 +247,11 @@ func (s *Insights) ListProjects(ctx context.Context, caller Caller) ([]models.Pr
 }
 
 func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.QueryRequest) (Response, errors.Error) {
+	return s.runQuery(ctx, caller, req, false)
+}
+
+// runQuery is RunQuery; with noCache it neither reads nor stores the result cache, and concurrent identical runs still share one flight.
+func (s *Insights) runQuery(ctx context.Context, caller Caller, req models.QueryRequest, noCache bool) (Response, errors.Error) {
 	runner, ok := s.registry.Get(req.Query)
 	if !ok {
 		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
@@ -277,19 +282,21 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 	if len(projects) == 0 {
 		return runner.Empty(), nil
 	}
-	if cached, hit := s.cache.Get(args.Key()); hit {
-		meta := cached.ResultMeta()
-		meta.Cached = true
-		meta.TookMs = 0
-		return cached.WithMeta(meta), nil
+	if !noCache {
+		if cached, hit := s.cache.Get(args.Key()); hit {
+			meta := cached.ResultMeta()
+			meta.Cached = true
+			meta.TookMs = 0
+			return cached.WithMeta(meta), nil
+		}
 	}
 	return sharedRun(ctx, &s.flights, args.Key(), "insights query", true, func(context.Context) (Response, errors.Error) {
 		// the query is detached: it runs to the end and a returning caller joins it
-		return s.runAndCache(context.Background(), runner, spec, args, len(projects))
+		return s.runAndCache(context.Background(), runner, spec, args, len(projects), noCache)
 	})
 }
 
-func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int) (Response, errors.Error) {
+func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int, noCache bool) (Response, errors.Error) {
 	start := s.now()
 	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
 	took := s.now().Sub(start)
@@ -300,7 +307,9 @@ func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, ar
 	meta := resp.ResultMeta()
 	meta.TookMs = took.Milliseconds()
 	resp = resp.WithMeta(meta)
-	s.cache.Set(args.Key(), resp, spec.CacheTTL)
+	if !noCache {
+		s.cache.Set(args.Key(), resp, spec.CacheTTL)
+	}
 	return resp, nil
 }
 

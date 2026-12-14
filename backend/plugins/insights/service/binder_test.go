@@ -263,3 +263,37 @@ func TestBindServerValues(t *testing.T) {
 		require.Len(t, args.Named(), 1)
 	})
 }
+
+func TestBindPresentWindow(t *testing.T) {
+	now := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
+	spec := serverSpec("SELECT 1 WHERE x IN @projects AND y >= @from AND y < @to")
+	spec.PresentWindow = 90 * 24 * time.Hour
+
+	t.Run("binds the window ending now", func(t *testing.T) {
+		args, err := Bind(spec, nil, []string{"Alpha"}, ServerValues{Now: now})
+		require.NoError(t, err)
+		require.Equal(t, now, namedValue(t, args, "to"))
+		require.Equal(t, now.AddDate(0, 0, -90), namedValue(t, args, "from"))
+	})
+	t.Run("the window is UTC", func(t *testing.T) {
+		zone := time.FixedZone("x", 5*3600)
+		args, err := Bind(spec, nil, []string{"Alpha"}, ServerValues{Now: now.In(zone)})
+		require.NoError(t, err)
+		require.Equal(t, time.UTC, namedValue(t, args, "to").(time.Time).Location())
+	})
+	t.Run("now is part of the key even when the sql does not use it", func(t *testing.T) {
+		a, err := Bind(spec, nil, []string{"Alpha"}, ServerValues{Now: now})
+		require.NoError(t, err)
+		b, err := Bind(spec, nil, []string{"Alpha"}, ServerValues{Now: now.Add(15 * time.Minute)})
+		require.NoError(t, err)
+		require.NotEqual(t, a.Key(), b.Key())
+	})
+	t.Run("a query without a present window is unchanged", func(t *testing.T) {
+		plain := serverSpec("SELECT 1 WHERE x IN @projects")
+		a, err := Bind(plain, nil, []string{"Alpha"}, ServerValues{Now: now})
+		require.NoError(t, err)
+		b, err := Bind(plain, nil, []string{"Alpha"}, ServerValues{Now: now.Add(time.Hour)})
+		require.NoError(t, err)
+		require.Equal(t, a.Key(), b.Key())
+	})
+}

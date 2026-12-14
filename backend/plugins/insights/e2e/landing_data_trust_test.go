@@ -1,0 +1,318 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"testing"
+	"time"
+
+	"github.com/apache/incubator-devlake/core/models/common"
+	"github.com/apache/incubator-devlake/core/models/domainlayer"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/codequality"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
+	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/apache/incubator-devlake/plugins/insights/service"
+	"github.com/stretchr/testify/require"
+)
+
+const trustDay = 24 * 60
+
+var trustChecks = []models.DataTrustCheck{
+	models.DataTrustGitCommitsFreshness, models.DataTrustPullRequestsFreshness, models.DataTrustIssueChangelogsPresent,
+	models.DataTrustPrDeploymentLink, models.DataTrustClaudeIdentityJoin, models.DataTrustCiQueueTime, models.DataTrustOtelRepoAttribution,
+	models.DataTrustClaudeEventsLanded, models.DataTrustRepoScopeCoverage, models.DataTrustSonarFreshness,
+}
+
+type wantCheck struct {
+	status models.DataTrustStatus
+	value  *float64
+	sample int64
+	note   models.DataTrustNote
+	seen   bool
+}
+
+func (w *world) trustProject(name string) *service.Insights {
+	w.landingProject(name)
+	require.NoError(w.t, w.tester.Dal.AutoMigrate(&codequality.CqProject{}))
+	require.NoError(w.t, w.tester.Dal.Exec("DELETE FROM cq_projects"))
+	return w.insightsAt(fixedNow)
+}
+
+func trustRows(t *testing.T, svc *service.Insights, project string) []models.DataTrustCheckRow {
+	return runLanding[models.DataTrustCheckRow](t, svc, models.QueryDataTrustChecks, project, nil)
+}
+
+func requireChecks(t *testing.T, rows []models.DataTrustCheckRow, want map[models.DataTrustCheck]wantCheck) {
+	require.Len(t, rows, len(trustChecks))
+	for i, row := range rows {
+		require.Equal(t, trustChecks[i], row.Check, "row order")
+		expected, ok := want[row.Check]
+		require.True(t, ok, row.Check)
+		require.Equal(t, expected.status, row.Status, string(row.Check))
+		requireFloatPtr(t, expected.value, row.Value, string(row.Check)+" value")
+		require.Equal(t, expected.sample, row.Sample, string(row.Check)+" sample")
+		require.Equal(t, expected.note, row.Note, string(row.Check)+" note")
+		require.Equal(t, expected.seen, row.LastSeen != nil, string(row.Check)+" last seen")
+	}
+}
+
+func trustPrompt(id, started, email, url string, conn uint64) *promptSpec {
+	return &promptSpec{id: id, session: "s-" + id, started: started, email: email, url: url, conn: conn, input: 1, cost: "1.00"}
+}
+
+func (w *world) trustPrompts(specs ...*promptSpec) {
+	for _, spec := range specs {
+		w.create(promptRow(*spec))
+	}
+}
+
+func trustIssue(key, updated string, withChangelog bool) []interface{} {
+	id := "jira:JiraIssue:2:" + key
+	rows := []interface{}{
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: id}, UpdatedDate: ptrTime(updated), CreatedDate: ptrTime(updated)},
+		&ticket.BoardIssue{BoardId: landingBoard, IssueId: id},
+	}
+	if withChangelog {
+		rows = append(rows, &ticket.IssueChangelogs{DomainEntity: domainlayer.DomainEntity{Id: "cl-" + key}, IssueId: id, FieldName: "status", CreatedDate: at(updated)})
+	}
+	return rows
+}
+
+func trustPipeline(id string, finished string, queued *float64) *devops.CICDPipeline {
+	t := at(finished)
+	return &devops.CICDPipeline{
+		DomainEntity: domainlayer.DomainEntity{Id: id}, Name: "ci", Result: "SUCCESS", CicdScopeId: landingScope, QueuedDurationSec: queued,
+		TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: t, FinishedDate: &t},
+	}
+}
+
+func (w *world) mapSonar(project, id string, analysed time.Time) {
+	w.create(
+		&codequality.CqProject{DomainEntityExtended: domainlayer.DomainEntityExtended{Id: id}, LastAnalysisDate: &common.Iso8601Time{Time: analysed}},
+		&crossdomain.ProjectMapping{ProjectName: project, Table: "cq_projects", RowId: id},
+	)
+}
+
+func TestDataTrustChecksAllOk(t *testing.T) {
+	w := newWorld(t)
+	svc := w.trustProject("TrustOk")
+	const url = "https://github.com/acme/api"
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "TrustOk", Table: "cicd_scopes", RowId: "aws:AwsPipeline:1:arn"},
+		&otelConnectionProject{ID: 1, ConnectionId: 7, ProjectName: "TrustOk"},
+		&crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: "acct:dev"}, Email: "Dev@Example.test"},
+	)
+	w.create(commitRows("sha-1", landingRepo, "alice", "alice@example.test", ago(2*trustDay))...)
+	w.create(actionPR("t1", ago(trustDay), nil))
+	// four of five recently updated issues have a changelog
+	for i, key := range []string{"1", "2", "3", "4", "5"} {
+		w.create(trustIssue(key, ago(trustDay), i < 4)...)
+	}
+	w.create(trustIssue("old", ago(100*trustDay), false)...)
+	// one of two merged pull requests is linked to a deployment
+	w.create(
+		prMetric("github:GithubPullRequest:2:1", "TrustOk", func(m *crossdomain.ProjectPrMetric) {
+			m.PrMergedDate, m.PrDeployedDate, m.DeploymentCommitId = ptrTime(ago(trustDay)), ptrTime(ago(trustDay-60)), "jenkins:Deploy:2:1"
+		}),
+		prMetric("github:GithubPullRequest:2:2", "TrustOk", func(m *crossdomain.ProjectPrMetric) { m.PrMergedDate = ptrTime(ago(trustDay)) }),
+	)
+	// four of five pipelines carry a queue time
+	queued := 5.0
+	for i, id := range []string{"1", "2", "3", "4", "5"} {
+		var q *float64
+		if i < 4 {
+			q = &queued
+		}
+		w.create(trustPipeline("jenkins:Pipeline:3:"+id, ago(trustDay), q))
+	}
+	// ten prompts: eight match the repo, two the connection, nine have a known email
+	for i := 0; i < 8; i++ {
+		w.trustPrompts(trustPrompt("p"+string(rune('a'+i)), ago(3*trustDay), "dev@example.test", url, 0))
+	}
+	w.trustPrompts(
+		trustPrompt("pi", ago(3*trustDay), "dev@example.test", "", 7),
+		trustPrompt("pj", ago(2*trustDay), "ghost@example.test", "", 7),
+	)
+	w.mapSonar("TrustOk", "sonar:SonarqubeProject:1:p", at(ago(7*trustDay)))
+
+	requireChecks(t, trustRows(t, svc, "TrustOk"), map[models.DataTrustCheck]wantCheck{
+		models.DataTrustGitCommitsFreshness:    {status: "ok", value: ptr(2), seen: true},
+		models.DataTrustPullRequestsFreshness:  {status: "ok", value: ptr(1), seen: true},
+		models.DataTrustIssueChangelogsPresent: {status: "ok", value: ptr(0.8), sample: 5},
+		models.DataTrustPrDeploymentLink:       {status: "ok", value: ptr(0.5), sample: 2},
+		models.DataTrustClaudeIdentityJoin:     {status: "ok", value: ptr(0.9), sample: 10},
+		models.DataTrustCiQueueTime:            {status: "ok", value: ptr(0.8), sample: 5},
+		models.DataTrustOtelRepoAttribution:    {status: "ok", value: ptr(0.8), sample: 10},
+		models.DataTrustClaudeEventsLanded:     {status: "ok", value: ptr(2), sample: 10, seen: true},
+		models.DataTrustRepoScopeCoverage:      {status: "ok", value: ptr(1), sample: 1},
+		models.DataTrustSonarFreshness:         {status: "ok", value: ptr(7), sample: 1, seen: true},
+	})
+}
+
+func TestDataTrustChecksPartialStaleAndDead(t *testing.T) {
+	w := newWorld(t)
+	svc := w.trustProject("TrustMid")
+	const url = "https://github.com/acme/api"
+	const second = "github:GithubRepo:1:102"
+	w.create(
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: second}, Name: "acme/web", Url: "https://github.com/acme/web"},
+		&crossdomain.ProjectMapping{ProjectName: "TrustMid", Table: "repos", RowId: second},
+		&otelConnectionProject{ID: 1, ConnectionId: 7, ProjectName: "TrustMid"},
+		&crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: "acct:dev"}, Email: "dev@example.test"},
+	)
+	// the newest commit is exactly 14 days old, the newest pull request a minute older
+	w.create(commitRows("sha-1", landingRepo, "alice", "alice@example.test", ago(14*trustDay))...)
+	w.create(actionPR("t1", ago(14*trustDay+1), func(p *code.PullRequest) { p.CreatedDate = at(ago(30 * trustDay)) }))
+	for i, key := range []string{"1", "2", "3", "4", "5"} {
+		w.create(trustIssue(key, ago(trustDay), i < 1)...)
+	}
+	w.create(
+		prMetric("github:GithubPullRequest:2:1", "TrustMid", func(m *crossdomain.ProjectPrMetric) {
+			m.PrMergedDate, m.PrDeployedDate, m.DeploymentCommitId = ptrTime(ago(trustDay)), ptrTime(ago(trustDay-60)), "jenkins:Deploy:2:1"
+		}),
+		prMetric("github:GithubPullRequest:2:2", "TrustMid", func(m *crossdomain.ProjectPrMetric) { m.PrMergedDate = ptrTime(ago(trustDay)) }),
+		prMetric("github:GithubPullRequest:2:3", "TrustMid", func(m *crossdomain.ProjectPrMetric) { m.PrMergedDate = ptrTime(ago(trustDay)) }),
+	)
+	queued := 5.0
+	for i, id := range []string{"1", "2", "3", "4", "5"} {
+		var q *float64
+		if i < 2 {
+			q = &queued
+		}
+		w.create(trustPipeline("jenkins:Pipeline:3:"+id, ago(trustDay), q))
+	}
+	w.trustPrompts(
+		trustPrompt("pa", ago(3*trustDay), "dev@example.test", url, 0),
+		trustPrompt("pb", ago(3*trustDay), "ghost@example.test", "", 7),
+	)
+	w.mapSonar("TrustMid", "sonar:SonarqubeProject:1:p", at(ago(30*trustDay)))
+
+	requireChecks(t, trustRows(t, svc, "TrustMid"), map[models.DataTrustCheck]wantCheck{
+		models.DataTrustGitCommitsFreshness:    {status: "stale", value: ptr(14), seen: true},
+		models.DataTrustPullRequestsFreshness:  {status: "dead", value: ptr(14 + 1.0/1440), seen: true},
+		models.DataTrustIssueChangelogsPresent: {status: "partial", value: ptr(0.2), sample: 5},
+		models.DataTrustPrDeploymentLink:       {status: "partial", value: ptr(1.0 / 3), sample: 3},
+		models.DataTrustClaudeIdentityJoin:     {status: "partial", value: ptr(0.5), sample: 2},
+		models.DataTrustCiQueueTime:            {status: "partial", value: ptr(0.4), sample: 5, note: models.DataTrustNoteExpectedWithoutAws},
+		models.DataTrustOtelRepoAttribution:    {status: "partial", value: ptr(0.5), sample: 2},
+		models.DataTrustClaudeEventsLanded:     {status: "stale", value: ptr(3), sample: 2, seen: true},
+		models.DataTrustRepoScopeCoverage:      {status: "partial", value: ptr(0.5), sample: 2},
+		models.DataTrustSonarFreshness:         {status: "stale", value: ptr(30), sample: 1, seen: true},
+	})
+}
+
+func TestDataTrustChecksMissingAndDead(t *testing.T) {
+	w := newWorld(t)
+	svc := w.trustProject("TrustNone")
+	// two recently updated issues without a changelog, and a prompt too old for the 28 day checks
+	w.create(trustIssue("1", ago(trustDay), false)...)
+	w.create(trustIssue("2", ago(trustDay), false)...)
+	w.trustPrompts(trustPrompt("pa", ago(40*trustDay), "dev@example.test", "https://github.com/acme/api", 0))
+	rows := trustRows(t, svc, "TrustNone")
+	requireChecks(t, rows, map[models.DataTrustCheck]wantCheck{
+		models.DataTrustGitCommitsFreshness:    {status: "missing"},
+		models.DataTrustPullRequestsFreshness:  {status: "missing"},
+		models.DataTrustIssueChangelogsPresent: {status: "missing", value: ptr(0), sample: 2},
+		models.DataTrustPrDeploymentLink:       {status: "missing"},
+		models.DataTrustClaudeIdentityJoin:     {status: "missing"},
+		models.DataTrustCiQueueTime:            {status: "missing", note: models.DataTrustNoteExpectedWithoutAws},
+		models.DataTrustOtelRepoAttribution:    {status: "missing"},
+		models.DataTrustClaudeEventsLanded:     {status: "dead", value: ptr(40), sample: 1, seen: true},
+		models.DataTrustRepoScopeCoverage:      {status: "missing", value: ptr(0), sample: 1},
+		models.DataTrustSonarFreshness:         {status: "missing"},
+	})
+}
+
+func TestLandingAiAttribution(t *testing.T) {
+	w := newWorld(t)
+	w.landingProject("Attr")
+	const other = "github:GithubRepo:1:201"
+	w.create(
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: other}, Name: "acme/other", Url: "https://github.com/acme/other"},
+		&crossdomain.ProjectMapping{ProjectName: "Other2", Table: "repos", RowId: other},
+		&otelConnectionProject{ID: 1, ConnectionId: 7, ProjectName: "Attr"},
+		&otelConnectionProject{ID: 2, ConnectionId: 9, ProjectName: "Other2"},
+		&otelConnectionProject{ID: 3, ConnectionId: 8, ProjectName: "Attr"},
+		&otelConnectionProject{ID: 4, ConnectionId: 8, ProjectName: "Other2"},
+	)
+	svc := w.insightsAt(fixedNow)
+	const mine, theirs = "https://github.com/acme/api", "https://github.com/acme/other"
+	w.trustPrompts(
+		trustPrompt("p1", ago(trustDay), "", mine, 0),
+		trustPrompt("p2", ago(trustDay), "", mine+".git", 0),
+		trustPrompt("p3", ago(trustDay), "", "", 7),
+		trustPrompt("p4", ago(trustDay), "", theirs, 0),
+		trustPrompt("p5", ago(trustDay), "", theirs, 7),
+		trustPrompt("p6", ago(trustDay), "", "", 9),
+		trustPrompt("p7", ago(trustDay), "", "", 8),
+		trustPrompt("p8", ago(trustDay), "", "https://github.com/acme/unmapped", 7),
+		trustPrompt("p9", ago(29*trustDay), "", mine, 0),
+		trustPrompt("p10", ago(trustDay), "", "", 0),
+	)
+	rows := runLanding[models.AiAttributionRow](t, svc, models.QueryAiAttribution, "Attr", nil)
+	require.Equal(t, []models.AiAttributionRow{{ByRepo: 2, ByConnection: 2, Attributed: 4, OrgPrompts: 9, OrgAttributed: 7}}, rows)
+}
+
+func TestLandingBranchProtection(t *testing.T) {
+	w := newWorld(t)
+	w.landingProject("Prot")
+	svc := w.insightsAt(fixedNow)
+	const reviewer2, reviewer4 = "github:GithubAccount:1:2", "github:GithubAccount:1:4"
+	w.create(&crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: actionBot}, UserName: "ci[bot]"})
+	// cm1 is a direct push, cm2 belongs to a pull request, cm3 is a merge commit, cm4 is a bot's, cm5 is too old
+	w.create(commitRows("cm1", landingRepo, "alice", "alice@example.test", ago(5*trustDay))...)
+	w.create(commitRows("cm2", landingRepo, "alice", "alice@example.test", ago(5*trustDay))...)
+	w.create(commitRows("cm3", landingRepo, "alice", "alice@example.test", ago(5*trustDay))...)
+	w.create(commitRows("cm4", landingRepo, "dep[bot]", "dep[bot]@example.test", ago(5*trustDay))...)
+	w.create(commitRows("cm5", landingRepo, "alice", "alice@example.test", ago(40*trustDay))...)
+	w.create(&code.PullRequestCommit{PullRequestId: prID("q1"), CommitSha: "cm2", CommitAuthoredDate: at(ago(5 * trustDay))})
+	merged := ago(2 * trustDay)
+	w.create(
+		actionPR("q0", merged, nil), actionPR("q1", merged, nil), actionPR("q2", merged, nil), actionPR("q3", merged, nil), actionPR("q4", merged, nil),
+		actionPR("q5", ago(30*trustDay), nil),
+		actionPR("q6", merged, func(p *code.PullRequest) { p.MergeCommitSha = "cm3" }),
+		prComment("a0", prID("q0"), reviewer2, "REVIEW", "COMMENTED", ago(3*trustDay)),
+		prComment("a1", prID("q1"), reviewer2, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a2", prID("q2"), reviewer2, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a3", prID("q2"), reviewer2, "REVIEW", "APPROVED", ago(3*trustDay-10)),
+		prComment("a4", prID("q2"), reviewer4, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a5", prID("q3"), actionAuthor, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a6", prID("q3"), actionBot, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a7", prID("q4"), reviewer2, "REVIEW", "APPROVED", ago(trustDay)),
+		prComment("a8", prID("q6"), reviewer2, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a9", prID("q6"), reviewer4, "REVIEW", "APPROVED", ago(3*trustDay)),
+		prComment("a10", prID("q6"), "github:GithubAccount:1:5", "REVIEW", "APPROVED", ago(3*trustDay)),
+	)
+	rows := runLanding[models.BranchProtectionRow](t, svc, models.QueryBranchProtection, "Prot", nil)
+	require.Len(t, rows, 1)
+	require.Equal(t, int64(1), rows[0].DirectPushes)
+	require.Equal(t, int64(6), rows[0].MergedPrs)
+	require.Equal(t, int64(3), rows[0].MergedWithoutApproval)
+	requireFloatPtr(t, ptr(6.0/6), rows[0].MeanApprovers, "mean approvers")
+}
+
+func TestLandingBranchProtectionWithoutMergedPrs(t *testing.T) {
+	w := newWorld(t)
+	w.landingProject("ProtEmpty")
+	svc := w.insightsAt(fixedNow)
+	rows := runLanding[models.BranchProtectionRow](t, svc, models.QueryBranchProtection, "ProtEmpty", nil)
+	require.Equal(t, []models.BranchProtectionRow{{}}, rows)
+}

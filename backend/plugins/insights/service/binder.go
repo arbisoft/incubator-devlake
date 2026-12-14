@@ -94,10 +94,15 @@ func Bind(spec Spec, params map[string]string, projects []string, server ServerV
 	sort.Strings(keyParts)
 
 	used := usedParams(spec.SQL)
+	now := server.Now.UTC()
 	if _, ok := used[nowParam]; ok {
-		now := server.Now.UTC()
 		named = append(named, sql.Named(nowParam, now))
+	}
+	if _, ok := used[nowParam]; ok || spec.PresentWindow > 0 {
 		keyParts = append(keyParts, "@now="+now.Format(time.RFC3339))
+	}
+	if spec.PresentWindow > 0 {
+		named = append(named, presentWindowArgs(used, now, spec.PresentWindow)...)
 	}
 	if usesSettings(used) {
 		if server.Settings == nil && len(projects) > 0 {
@@ -116,6 +121,18 @@ func Bind(spec Spec, params map[string]string, projects []string, server ServerV
 	parts := append([]string{string(spec.ID)}, keyParts...)
 	parts = append(parts, sortedProjects...)
 	return BoundArgs{named: named, key: strings.Join(parts, keySeparator)}, nil
+}
+
+// presentWindowArgs binds @from and @to to the window that ends at now, for the ones the SQL uses.
+func presentWindowArgs(used map[string]struct{}, now time.Time, window time.Duration) []interface{} {
+	args := make([]interface{}, 0, 2)
+	if _, ok := used[toParam]; ok {
+		args = append(args, sql.Named(toParam, now))
+	}
+	if _, ok := used[fromParam]; ok {
+		args = append(args, sql.Named(fromParam, now.Add(-window)))
+	}
+	return args
 }
 
 // snapRange validates the requested range, then widens it to whole buckets when the rule has a bucket.

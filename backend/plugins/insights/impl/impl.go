@@ -182,6 +182,9 @@ func (p Insights) ApiResources() map[string]map[string]plugin.ApiResourceHandler
 		"health/projects/:project/axes/:axis/trend": {
 			"GET": api.GetAxisTrend,
 		},
+		"data-trust/projects/:project": {
+			"GET": api.GetDataTrust,
+		},
 		"health/settings": {
 			"GET": api.GetHealthSettings,
 			"PUT": api.PutHealthSettings,
