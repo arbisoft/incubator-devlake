@@ -64,7 +64,7 @@ func (w *world) seedNamedProjects(names ...string) {
 }
 
 func bindProjects(t *testing.T, spec service.Spec, projects ...string) service.BoundArgs {
-	args, err := service.Bind(spec, nil, projects)
+	args, err := service.Bind(spec, nil, projects, service.ServerValues{})
 	require.NoError(t, err)
 	return args
 }

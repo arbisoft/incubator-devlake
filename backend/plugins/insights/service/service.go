@@ -251,13 +251,26 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 	if !ok {
 		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
 	}
+	spec := runner.Spec()
+	needsSettings := usesSettings(usedParams(spec.SQL))
+	if needsSettings && len(req.Projects) != 1 {
+		return nil, errors.BadInput.New("this query takes exactly one project")
+	}
 	allowed, err := s.scope.Allowed(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
 	projects := resolveProjects(allowed, req.Projects)
-	spec := runner.Spec()
-	args, err := Bind(spec, req.Params, projects)
+	server := ServerValues{Now: s.now().UTC().Truncate(endGranularity), Logger: s.logger}
+	if needsSettings && len(projects) == 1 {
+		stored, err := s.settings.Get(projects[0])
+		if err != nil {
+			return nil, err
+		}
+		server.Project = projects[0]
+		server.Settings = &stored.Settings
+	}
+	args, err := Bind(spec, req.Params, projects, server)
 	if err != nil {
 		return nil, err
 	}

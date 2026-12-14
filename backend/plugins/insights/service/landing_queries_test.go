@@ -29,4 +29,9 @@ func TestDefaultQueriesRegister(t *testing.T) {
 	require.NoError(t, err)
 	_, found := registry.Get(models.QueryTokensByModel)
 	require.True(t, found)
+	keys := make([]models.MetricKey, 0)
+	for _, metric := range DefaultMetrics() {
+		keys = append(keys, metric.Key)
+	}
+	require.NoError(t, registry.CheckRelated(keys))
 }
