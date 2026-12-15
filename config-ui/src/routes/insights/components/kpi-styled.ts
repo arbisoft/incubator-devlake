@@ -20,13 +20,31 @@ import styled from 'styled-components';
 
 import { toneColors } from '@/ui/style-helpers';
 
+// Three over two on tablets, so the fifth tile never sits alone on its row.
 export const Grid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(${({ theme }) => theme.layout.insightsTileMinWidth}px, 1fr));
   gap: ${({ theme }) => theme.space.md}px;
 
+  @media (min-width: ${({ theme }) => theme.layout.breakpointTablet}px) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+
+    & > * {
+      grid-column: span 2;
+    }
+
+    & > :nth-child(n + 4) {
+      grid-column: span 3;
+    }
+  }
+
   @media (min-width: ${({ theme }) => theme.layout.breakpointDesktop}px) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+
+    & > *,
+    & > :nth-child(n + 4) {
+      grid-column: auto;
+    }
   }
 `;
 
