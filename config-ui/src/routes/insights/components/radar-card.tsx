@@ -22,7 +22,8 @@ import { useMemo, useState } from 'react';
 import { useTheme } from 'styled-components';
 
 import type { Axis } from '@/api/insights';
-import { EChart, IconButton, SectionCard } from '@/ui';
+import { IconButton, SectionCard } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { AXIS_STATUS, COPY, OVERLAY_VALUE } from '../constants';
 import { useElementSize } from '../hooks/use-element-size';

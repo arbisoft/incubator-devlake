@@ -26,7 +26,6 @@ import API from '@/api';
 import { BUSY_STATUS, KIND, METRIC_STATE, type HealthAxis, type TrendResponse } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
 import {
-  EChart,
   EMPTY_STATE_SIZE,
   EmptyState,
   IconButton,
@@ -35,6 +34,7 @@ import {
   StatusBadge,
   useRefreshVersion,
 } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { TREND } from '../../chart-constants';
 import { COPY, TREND_SERIES_AXIS } from '../../constants';

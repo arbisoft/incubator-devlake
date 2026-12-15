@@ -23,7 +23,8 @@ import { useTheme } from 'styled-components';
 import API from '@/api';
 import { QUERY_ID, STAGE_WINDOW, type DoraStagesRow } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
-import { EChart, VerdictBanner, useRefreshVersion } from '@/ui';
+import { VerdictBanner, useRefreshVersion } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { STAGES_CHART } from '../../chart-constants';
 import { COPY } from '../../constants';

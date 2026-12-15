@@ -66,7 +66,12 @@ const GateForm = ({ gates, onDone }: GateFormProps) => {
           }
           defaultText={String(gate.default)}
           overridden={gate.overridden}
-          reset={{ kind: HEALTH_SETTING_KIND.GATE_THRESHOLD, settingKey: gate.key, name: G.name(gateLabel(gate.key)) }}
+          reset={{
+            kind: HEALTH_SETTING_KIND.GATE_THRESHOLD,
+            settingKey: gate.key,
+            name: G.name(gateLabel(gate.key)),
+            onDone,
+          }}
           problem={problems[gate.key]}
         />
       ))}

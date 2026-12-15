@@ -39,6 +39,7 @@ const C = COPY.dora.card;
 const periods = buildPeriods('2026-12-10T09:30:00Z', CADENCE.WEEKS_4);
 
 const charts = (overrides: Partial<LandingCharts> = {}): LandingCharts => ({
+  settled: true,
   bucket: 'week',
   periods,
   points: buildPoints(periods, [doraRow()], [tokenRow()]),
@@ -72,7 +73,6 @@ const card = (props: Props = {}) => (
     states={allReady()}
     charts={charts()}
     controls={controls()}
-    settled
     dormant={false}
     stacked={false}
     onOpenPeriod={vi.fn()}
@@ -86,7 +86,7 @@ const busy = new AxiosError('busy', undefined, undefined, undefined, { status: 5
 
 describe('DoraCard states', () => {
   it('waits for the radar with the toolbar and a caption', () => {
-    render({ settled: false, charts: charts({ doraLoaded: false, tokensLoaded: false }) });
+    render({ charts: charts({ settled: false, doraLoaded: false, tokensLoaded: false }) });
     expect(screen.getByRole('combobox', { name: C.metricLabel })).toBeTruthy();
     expect(screen.getByText(C.waiting)).toBeTruthy();
     expect(screen.queryByText(C.caption)).toBeNull();
@@ -182,7 +182,7 @@ describe('DoraCard chart', () => {
 
   it('survives new data while the chart is swapped out for a skeleton', () => {
     const { rerender } = render();
-    expect(() => rerender(card({ settled: false, charts: charts() }))).not.toThrow();
+    expect(() => rerender(card({ charts: charts({ settled: false }) }))).not.toThrow();
     expect(() => rerender(card({ charts: charts() }))).not.toThrow();
   });
 

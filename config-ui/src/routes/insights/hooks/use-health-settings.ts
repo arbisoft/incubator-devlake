@@ -19,16 +19,20 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import API from '@/api';
-import type { HealthMetricSetting } from '@/api/insights';
+import type { HealthMetricSetting, HealthSettingsResponse } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
 
 // Weights and anchors are not in the health response; they load once, when the first drawer opens.
 export const useHealthSettings = (requested: boolean) => {
   const [version, setVersion] = useState(0);
-  const { data, error } = useRefreshData(
+  const { data: fetched, error } = useRefreshData(
     (signal) => (requested ? API.insights.getHealthSettings(signal) : Promise.resolve(undefined)),
     [requested, version],
   );
+  const [last, setLast] = useState<HealthSettingsResponse>();
+  if (fetched && fetched !== last) setLast(fetched);
+  // Settings are global: a reload keeps showing the last answer until the new one lands.
+  const data = error === undefined ? (fetched ?? last) : undefined;
   const byKey = useMemo(
     () => new Map<string, HealthMetricSetting>((data?.metrics ?? []).map((setting) => [setting.key, setting])),
     [data],

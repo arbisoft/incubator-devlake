@@ -293,6 +293,11 @@ export class InsightsOverviewPage extends BasePage implements Screen {
     return this.drawer.getByRole('button', { name: SCORING_COPY.axisWeight.editLabel(axisLabel) });
   }
 
+  // Shown only once the scoring settings have loaded.
+  get metricAnchorsLine(): Locator {
+    return this.drawer.getByText(COPY.drawer.metrics.detail.anchors('', '', '', 0).split(':')[0]);
+  }
+
   get metricEditButton(): Locator {
     return this.drawer.getByRole('button', { name: SCORING_COPY.edit, exact: true });
   }

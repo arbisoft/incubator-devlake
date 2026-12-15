@@ -18,10 +18,9 @@
 
 import type { ReactNode } from 'react';
 
-import type { HealthSettingKind } from '@/api/insights';
 import { STATUS_BADGE_VARIANT, STATUS_TONE, StatusBadge } from '@/ui';
 
-import { ResetControl } from './reset-control';
+import { ResetControl, type ResetControlProps } from './reset-control';
 import { SCORING_COPY } from './scoring-copy';
 import { Controls, Note, Problem, Row, RowHead } from './styled';
 
@@ -30,7 +29,7 @@ type FieldRowProps = {
   control: ReactNode;
   defaultText: string;
   overridden: boolean;
-  reset: { kind: HealthSettingKind; settingKey: string; name: string };
+  reset: ResetControlProps;
   problem?: string;
 };
 

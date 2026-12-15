@@ -193,6 +193,7 @@ export const DORA_COPY = {
     caption: 'AI ÷ other. Lower is better on every row; 1× is parity. Correlation, not causation.',
     chartLabel: 'AI-assisted versus other pull requests, ratio by metric',
     parity: 'parity',
+    axisTick: (value: number) => `${value}×`,
     ai: (value: string) => `AI-assisted: ${value}`,
     other: (value: string) => `Other PRs: ${value}`,
     ratio: (ratio: string, better: boolean) => `Ratio ${ratio} (${better ? 'AI better or equal' : 'AI worse'})`,

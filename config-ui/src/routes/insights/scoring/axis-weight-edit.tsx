@@ -17,7 +17,7 @@
  */
 
 import { Button, InputNumber, Popover } from 'antd';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ElementRef, type KeyboardEvent } from 'react';
 
 import { HEALTH_SETTING_KIND, type Axis, type HealthAxisSetting } from '@/api/insights';
 
@@ -32,21 +32,31 @@ import { SCORING_COPY } from './scoring-copy';
 import { Controls, NumberBox, Note, PopoverBody } from './styled';
 
 const A = SCORING_COPY.axisWeight;
+const ESCAPE_KEY = 'Escape';
 const { weightMin, weightMax, weightStep } = SCORING_LIMITS;
 
 type WeightFormProps = { setting: HealthAxisSetting; label: string; onDone: () => void };
 
 const WeightForm = ({ setting, label, onDone }: WeightFormProps) => {
   const [value, setValue] = useState<number | null>(setting.weight);
+  const input = useRef<ElementRef<typeof InputNumber>>(null);
+  useEffect(() => input.current?.focus(), []);
   const problem = validateWeight(value);
   const request = axisWeightPatch(setting, value);
+  // Escape closes the popover only, not the drawer behind it.
+  const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== ESCAPE_KEY) return;
+    event.stopPropagation();
+    onDone();
+  };
   return (
-    <PopoverBody>
+    <PopoverBody onKeyDown={closeOnEscape}>
       <FieldRow
         label={A.field}
         control={
           <NumberBox>
             <InputNumber
+              ref={input}
               aria-label={A.field}
               min={weightMin}
               max={weightMax}
@@ -58,7 +68,7 @@ const WeightForm = ({ setting, label, onDone }: WeightFormProps) => {
         }
         defaultText={formatFixed(setting.defaultWeight, WEIGHT_DECIMALS)}
         overridden={setting.overridden}
-        reset={{ kind: HEALTH_SETTING_KIND.AXIS_WEIGHT, settingKey: setting.key, name: A.name(label) }}
+        reset={{ kind: HEALTH_SETTING_KIND.AXIS_WEIGHT, settingKey: setting.key, name: A.name(label), onDone }}
         problem={problem}
       />
       <EditFooter request={request} valid={problem === undefined} onDone={onDone} />
@@ -73,14 +83,16 @@ export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) =
   if (!canEdit || !setting) return null;
   return (
     <Controls>
-      <Note>{`w ${formatFixed(setting.weight, WEIGHT_DECIMALS)}`}</Note>
+      <Note>{A.caption(formatFixed(setting.weight, WEIGHT_DECIMALS))}</Note>
       <Popover
         open={open}
-        trigger={[]}
+        trigger="click"
+        onOpenChange={setOpen}
+        getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
         placement="bottomLeft"
         content={<WeightForm setting={setting} label={label} onDone={() => setOpen(false)} />}
       >
-        <Button type="link" size="small" aria-label={A.editLabel(label)} onClick={() => setOpen((current) => !current)}>
+        <Button type="link" size="small" aria-label={A.editLabel(label)}>
           {SCORING_COPY.edit}
         </Button>
       </Popover>

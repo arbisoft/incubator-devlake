@@ -30,11 +30,16 @@ import { buildPeriods, rangeFor, type Period } from '../utils/periods';
 type Scope = { project: string; end: string; cadence: Cadence; settled: boolean; reload: number };
 
 // The two chart queries start once the radar has settled; each retries on its own.
-export const useLandingCharts = ({ project, end, cadence, settled, reload }: Scope) => {
+export const useLandingCharts = ({ project, end, cadence, settled: radarSettled, reload }: Scope) => {
   const [retries, setRetries] = useState({ dora: 0, tokens: 0 });
   const range = useMemo(() => rangeFor(end, cadence), [end, cadence]);
   const periods: Period[] = useMemo(() => buildPeriods(end, cadence), [end, cadence]);
   const params = { from: range.from, to: range.to, bucket: range.bucket };
+  const scopeKey = `${project}|${end}|${cadence}|${reload}`;
+  const [latch, setLatch] = useState({ key: scopeKey, settled: radarSettled });
+  if (latch.key !== scopeKey || (radarSettled && !latch.settled)) setLatch({ key: scopeKey, settled: radarSettled });
+  // Once settled, a retried axis in the same scope doesn't reset the charts.
+  const settled = radarSettled || (latch.key === scopeKey && latch.settled);
 
   const dora = useRefreshData(
     (signal) =>
@@ -62,6 +67,7 @@ export const useLandingCharts = ({ project, end, cadence, settled, reload }: Sco
   const retryTokens = useCallback(() => setRetries((current) => ({ ...current, tokens: current.tokens + 1 })), []);
 
   return {
+    settled,
     bucket: range.bucket,
     periods,
     points,

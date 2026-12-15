@@ -64,6 +64,7 @@ const open = () => {
   );
 };
 
+const QUERY_IDS = ['landing.action_queue', 'landing.dora_series', 'landing.tokens_by_model'];
 const queriesFor = (id: string) => api.runQuery.mock.calls.filter(([queryId]) => queryId === id);
 
 describe('ProjectOverview charts', () => {
@@ -172,12 +173,15 @@ describe('ProjectOverview charts', () => {
       expect(screen.queryByText(SCORING_COPY.gates.title)).toBeNull();
     });
 
-    it('lets a customer admin save a gate and then re-requests the axes and the settings', async () => {
+    it('lets a customer admin save a gate and then re-requests only the axes and the settings', async () => {
       access.current.mockResolvedValue({ enabled: true, role: 'customer_admin' });
       api.getHealthSettings.mockResolvedValue(settingsResponse());
       api.putHealthSettings.mockResolvedValue(settingsResponse());
       await openGates();
       fireEvent.click(await screen.findByRole('button', { name: SCORING_COPY.edit }));
+      await waitFor(() => expect(queriesFor('landing.tokens_by_model')).toHaveLength(1));
+      const counts = () => [api.getDataTrust.mock.calls.length, ...QUERY_IDS.map((id) => queriesFor(id).length)];
+      const before = counts();
       fireEvent.change(
         screen.getByRole('spinbutton', { name: SCORING_COPY.gates.name(SCORING_COPY.gates.labels.team_size) }),
         {
@@ -188,6 +192,7 @@ describe('ProjectOverview charts', () => {
       await waitFor(() => expect(api.putHealthSettings).toHaveBeenCalledWith({ gateThresholds: { team_size: 5 } }));
       await waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(16));
       expect(api.getHealthSettings).toHaveBeenCalledTimes(2);
+      expect(counts()).toEqual(before);
     });
   });
 });

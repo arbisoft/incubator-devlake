@@ -23,7 +23,8 @@ import { useTheme } from 'styled-components';
 import API from '@/api';
 import { QUERY_ID, type CycleTimeHistogramRow } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
-import { EChart, useRefreshVersion } from '@/ui';
+import { useRefreshVersion } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { COPY } from '../../constants';
 import { DAYS_28, DAY_MS } from '../../dora-constants';

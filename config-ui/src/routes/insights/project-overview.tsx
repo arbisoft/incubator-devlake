@@ -40,6 +40,7 @@ import { useDoraControls } from './hooks/use-dora-controls';
 import { useHealthSettings } from './hooks/use-health-settings';
 import { useLandingCharts } from './hooks/use-landing-charts';
 import { useMediaQuery } from './hooks/use-media-query';
+import { useSetParam } from './hooks/use-set-param';
 import { ScoringEditContext } from './scoring/scoring-context';
 import { CardRow, Page } from './styled';
 import { TRUST_TAB } from './trust-constants';
@@ -54,7 +55,7 @@ type ProjectOverviewProps = { projects: string[]; project: string; onProjectChan
 
 export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectOverviewProps) => {
   const { layout } = useTheme();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const asOf = params.get(PARAM.AS_OF) ?? undefined;
   const overlay = params.get(PARAM.OVERLAY) !== OVERLAY_OFF;
   const stacked = !useMediaQuery(`(min-width: ${layout.breakpointDesktop}px)`);
@@ -63,7 +64,8 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
   const [settingsRequested, setSettingsRequested] = useState(false);
 
   const queue = useActionSummary(project, version);
-  const { states, retryAxes } = useAxisHealth(project, asOf, version);
+  const [rescore, setRescore] = useState(0);
+  const { states, retryAxes } = useAxisHealth(project, asOf, version + rescore);
   const trust = useDataTrust(project, version);
   const settings = useHealthSettings(settingsRequested);
   const canEdit = useCanEditScoring();
@@ -74,27 +76,15 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
       settings: settings.data,
       onChanged: () => {
         reloadHealthSettings();
-        refresh();
+        setRescore((count) => count + 1);
       },
     }),
-    [canEdit, settings.data, reloadHealthSettings, refresh],
+    [canEdit, settings.data, reloadHealthSettings],
   );
   const controls = useDoraControls();
   const end = useChartEnd(states, asOf);
 
-  const setParam = useCallback(
-    (name: string, value: string | undefined) =>
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          if (value === undefined) next.delete(name);
-          else next.set(name, value);
-          return next;
-        },
-        { replace: true },
-      ),
-    [setParams],
-  );
+  const setParam = useSetParam();
   const openAxis = useCallback(
     (axis: Axis, tab?: AxisTab) => {
       setSettingsRequested(true);
@@ -170,7 +160,6 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
           states={states}
           charts={charts}
           controls={controls}
-          settled={settled}
           dormant={liveness === LIVENESS.DORMANT}
           stacked={stacked}
           onOpenPeriod={openPeriod}

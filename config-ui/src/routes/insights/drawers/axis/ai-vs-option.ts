@@ -62,7 +62,7 @@ export const buildAiVsOption = ({ rows, chart, colors }: AiVsOptionInput) => {
       min: 0,
       max: axisMax(ratios),
       interval: AI_VS_CHART.axisStep,
-      axisLabel: { color: colors.textSecondary, formatter: (value: number) => `${value}×` },
+      axisLabel: { color: colors.textSecondary, formatter: A.axisTick },
       splitLine: { lineStyle: { color: chart.grid } },
     },
     yAxis: {

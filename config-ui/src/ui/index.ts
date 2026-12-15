@@ -25,7 +25,6 @@ export * from './connection-health';
 export * from './constants';
 export * from './data-table';
 export * from './detail-drawer';
-export * from './echart';
 export * from './empty-state';
 export * from './external-link';
 export * from './filter-tabs';

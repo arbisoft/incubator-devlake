@@ -22,6 +22,8 @@ import { useSearchParams } from 'react-router-dom';
 import { LAST_PROJECT_KEY, PARAM } from '../constants';
 import { chooseProject } from '../utils/project';
 
+import { useSetParam } from './use-set-param';
+
 const readStored = (): string | null => {
   try {
     return window.localStorage.getItem(LAST_PROJECT_KEY);
@@ -39,22 +41,16 @@ const writeStored = (project: string) => {
 };
 
 export const useProjectChoice = (names: string[]) => {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const setParam = useSetParam();
   const project = chooseProject({ names, fromUrl: params.get(PARAM.PROJECT), stored: readStored() });
 
   const setProject = useCallback(
     (next: string) => {
       writeStored(next);
-      setParams(
-        (current) => {
-          const updated = new URLSearchParams(current);
-          updated.set(PARAM.PROJECT, next);
-          return updated;
-        },
-        { replace: true },
-      );
+      setParam(PARAM.PROJECT, next);
     },
-    [setParams],
+    [setParam],
   );
 
   return { project, setProject };
