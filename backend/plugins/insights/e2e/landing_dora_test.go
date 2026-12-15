@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/models/domainlayer"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
@@ -130,6 +131,7 @@ func (w *world) seedDoraSeries() *service.Insights {
 		landingPR("github:GithubPullRequest:1:101", 101, "101", "2026-11-03 09:00"),
 		landingPR("github:GithubPullRequest:1:102", 102, "102", "2026-11-09 12:00"),
 		landingPR("github:GithubPullRequest:1:103", 103, "103", "2026-11-10 12:00"),
+		landingPR("github:GithubPullRequest:1:104", 104, "104", "2026-11-17 12:00"),
 		prMetric("github:GithubPullRequest:1:101", "Dora", func(m *crossdomain.ProjectPrMetric) {
 			m.FirstCommitAuthoredDate, m.PrMergedDate, m.PrDeployedDate = ptrTime("2026-11-02 08:00"), ptrTime("2026-11-03 09:00"), ptrTime("2026-11-03 10:00")
 			m.DeploymentCommitId = "jenkins:Deploy:1:1"
@@ -185,6 +187,8 @@ func TestLandingDoraSeries(t *testing.T) {
 			{period: "2026-11-02", deploys: 2, failures: 1, prs: 1, defectsProd: 1, cfr: ptr(1.0 / 3), lead: ptr(26), recovery: ptr(6), prodPer100: ptr(100), stagingPer100: ptr(0)},
 			// week of 9 November: i3 follows both a prod and a dev deploy and counts as prod only
 			{period: "2026-11-09", deploys: 1, prs: 2, defectsProd: 1, cfr: ptr(0), lead: ptr(177), prodPer100: ptr(50), stagingPer100: ptr(0)},
+			// week of 16 November: a merged PR and no defects is a rate of zero, so the defect line stays joined
+			{period: "2026-11-16", prs: 1, prodPer100: ptr(0), stagingPer100: ptr(0)},
 			// week of 30 November: only a staging defect, i2, with no merged PRs
 			{period: "2026-11-30", defectsStage: 1},
 		})
@@ -192,7 +196,7 @@ func TestLandingDoraSeries(t *testing.T) {
 
 	t.Run("monthly buckets", func(t *testing.T) {
 		check(t, run(map[string]string{"from": "2026-11-01", "to": "2026-12-14", "bucket": "month"}), []want{
-			{period: "2026-11-01", deploys: 3, failures: 1, prs: 3, defectsProd: 2, cfr: ptr(0.25), lead: ptr(26), recovery: ptr(6), prodPer100: ptr(200.0 / 3), stagingPer100: ptr(0)},
+			{period: "2026-11-01", deploys: 3, failures: 1, prs: 4, defectsProd: 2, cfr: ptr(0.25), lead: ptr(26), recovery: ptr(6), prodPer100: ptr(50), stagingPer100: ptr(0)},
 			{period: "2026-12-01", defectsStage: 1},
 		})
 	})
@@ -204,6 +208,15 @@ func TestLandingDoraSeries(t *testing.T) {
 		require.Equal(t, int64(1), rows[0].Deploys)
 		require.Zero(t, rows[0].Failures)
 		require.Zero(t, rows[0].DefectsProd)
+	})
+
+	t.Run("a project with no board has no defect rate rather than zero", func(t *testing.T) {
+		require.NoError(t, w.tester.Dal.Delete(&crossdomain.ProjectMapping{}, dal.Where("project_name = ? AND `table` = ?", "Dora", "boards")))
+		rows := run(weekParams("2026-11-16", "2026-11-23"))
+		require.Len(t, rows, 1)
+		require.Equal(t, int64(1), rows[0].PrsMerged)
+		require.Nil(t, rows[0].DefectsProdPer100)
+		require.Nil(t, rows[0].DefectsStagingPer100)
 	})
 }
 

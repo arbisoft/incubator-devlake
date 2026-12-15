@@ -211,6 +211,11 @@ defect_stats AS (
   FROM defects_flagged
   GROUP BY 1
 ),
+tracking AS (
+  SELECT COUNT(*) > 0 AS has_board
+  FROM project_mapping
+  WHERE `table` = 'boards' AND project_name IN (@projects)
+),
 periods AS (
   SELECT period FROM deploy_stats
   UNION
@@ -232,9 +237,10 @@ SELECT
   COALESCE(ps.prs_merged, 0) AS prs_merged,
   COALESCE(fs.defects_prod, 0) AS defects_prod,
   COALESCE(fs.defects_staging, 0) AS defects_staging,
-  CAST(fs.defects_prod AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_prod_per100,
-  CAST(fs.defects_staging AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_staging_per100
+  CAST(IF(t.has_board, COALESCE(fs.defects_prod, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_prod_per100,
+  CAST(IF(t.has_board, COALESCE(fs.defects_staging, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_staging_per100
 FROM periods p
+CROSS JOIN tracking t
 LEFT JOIN deploy_stats ds ON ds.period = p.period
 LEFT JOIN pr_stats ps ON ps.period = p.period
 LEFT JOIN lead_stats ls ON ls.period = p.period
