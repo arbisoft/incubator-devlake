@@ -36,7 +36,7 @@ type Series = {
 type DormantNote = { x: number; style: { text: string; width: number; overflow: string; align: string } };
 type Option = {
   series: Series[];
-  polar: { radius: string; center: string[] };
+  polar: { radius: string | number; center: string[] };
   angleAxis: { axisLabel: { margin: number; formatter: (v: number) => string } };
 };
 
@@ -120,6 +120,13 @@ describe('buildRadarOption', () => {
   it('shrinks the polar radius when compact', () => {
     expect(build().polar.radius).toBe(RADAR.radius);
     expect(build(allReady(), { compact: true }).polar.radius).toBe(RADAR.radiusCompact);
+  });
+
+  it('keeps room for the axis labels above and below the rings on a short canvas', () => {
+    const reserve = RADAR.labelMargin + RADAR.labelLines * RADAR.labelLineHeight;
+    const short = { width: 600, height: 260 };
+    expect(build(allReady(), { size: short }).polar.radius).toBeCloseTo(0.48 * 260 - reserve, 5);
+    expect(build(allReady(), { size: { width: 600, height: 400 } }).polar.radius).toBeCloseTo((0.64 * 400) / 2, 5);
   });
 });
 

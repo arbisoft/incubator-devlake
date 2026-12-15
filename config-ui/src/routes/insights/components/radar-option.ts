@@ -25,6 +25,8 @@ import { AXIS_STATUS, COPY, DEFAULT_TARGET } from '../constants';
 import { formatCoverage, formatScore, formatSigned, formatBand } from '../utils/format';
 import type { RadarAxis } from '../utils/radar-axes';
 
+import { dormantNote, polarRadius } from './radar-geometry';
+
 export type RadarOptionInput = {
   axes: RadarAxis[];
   overlay: boolean;
@@ -103,36 +105,6 @@ export const axisFromClick = (params: unknown, axes: RadarAxis[]): Axis | undefi
   return click.data?.axis;
 };
 
-const PERCENT_DIVISOR = 100;
-const share = (value: string | number) => parseFloat(String(value)) / PERCENT_DIVISOR;
-
-// Dormant note drawn at the polar centre, wrapped to fit inside the rings.
-const dormantNote = (
-  { width, height }: { width: number; height: number },
-  compact: boolean,
-  colors: AppTheme['colors'],
-  fontFamily: string,
-) => {
-  const radius = (share(compact ? RADAR.radiusCompact : RADAR.radius) * Math.min(width, height)) / 2;
-  const boxWidth = radius * RADAR.captionWidthFactor;
-  const [cx, cy] = RADAR.center;
-  return {
-    type: 'text',
-    silent: true,
-    x: share(cx) * width,
-    y: share(cy) * height,
-    style: {
-      text: COPY.radar.dormant,
-      width: boxWidth,
-      overflow: 'break',
-      align: 'center',
-      verticalAlign: 'middle',
-      fill: colors.textSecondary,
-      fontFamily,
-    },
-  };
-};
-
 export const buildRadarOption = ({
   axes,
   overlay,
@@ -145,6 +117,9 @@ export const buildRadarOption = ({
   fontFamily,
 }: RadarOptionInput) => {
   const count = axes.length;
+  const sized = size && size.width > 0 && size.height > 0 ? size : undefined;
+  const fallbackRadius = compact ? RADAR.radiusCompact : RADAR.radius;
+  const radius = sized ? polarRadius(sized, compact) : fallbackRadius;
   const complete = !dormant && isComplete(axes);
   const labelBase = { fontFamily, fontSize: RADAR.labelSize };
   const current = axes.map((axis, index) => ({ value: [axis.score, index], axis: axis.key }));
@@ -153,8 +128,8 @@ export const buildRadarOption = ({
 
   return {
     aria: { enabled: true, label: { description: radarDescription(axes) } },
-    graphic: dormant && size && size.width > 0 ? [dormantNote(size, compact, colors, fontFamily)] : [],
-    polar: { radius: compact ? RADAR.radiusCompact : RADAR.radius, center: RADAR.center },
+    graphic: dormant && sized ? [dormantNote(sized, compact, colors, fontFamily)] : [],
+    polar: { radius, center: RADAR.center },
     angleAxis: {
       type: 'value',
       min: 0,
