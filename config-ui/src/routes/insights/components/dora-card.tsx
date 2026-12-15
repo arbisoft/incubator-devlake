@@ -143,7 +143,6 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
     body = (
       <>
         <EChart option={option} height={height} ariaLabel={C.chartLabel} onReady={setChart} />
-        <FailedNotice failed={failed} busy={busy} charts={charts} />
         <DoraKeyboardList points={points} onOpenPeriod={onOpenPeriod} />
       </>
     );
@@ -164,6 +163,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
       }
     >
       <DoraToolbar controls={controls} />
+      {chartShown && <FailedNotice failed={failed} busy={busy} charts={charts} />}
       <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked)}>
         {body}
       </Frame>
