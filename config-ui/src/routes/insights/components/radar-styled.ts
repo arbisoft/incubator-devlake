@@ -28,33 +28,47 @@ export const Scale = styled.p`
   color: ${({ theme }) => theme.colors.textTertiary};
 `;
 
+// When it fills the card, the chart is laid over the frame so its own height can't grow the frame it measures.
 export const ChartFrame = styled.div<{ $stacked: boolean }>`
   position: relative;
-  flex: ${({ $stacked }) => ($stacked ? 'none' : '1 1 0')};
+  flex: none;
   min-width: 0;
-  min-height: ${({ $stacked, theme }) => ($stacked ? 0 : theme.layout.insightsChartHeight.radarCompact)}px;
+  min-height: ${({ $stacked, theme }) => ($stacked ? 0 : theme.layout.insightsChartHeight.radar)}px;
+  ${({ $stacked }) =>
+    !$stacked &&
+    css`
+      & > [role='img'] {
+        position: absolute;
+        inset: 0 0 auto;
+      }
+    `}
 `;
 
+// The leading spacer mirrors the side column to centre the radar, and gives way before the chart turns compact.
 export const WideBody = styled.div`
-  display: flex;
-  flex: 1 1 0;
-  min-height: 0;
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns:
+    minmax(0, ${({ theme }) => theme.layout.insightsRadarSideWidth}px)
+    minmax(${({ theme }) => theme.layout.insightsRadarCompactBreakpoint}px, 1fr)
+    ${({ theme }) => theme.layout.insightsRadarSideWidth}px;
   gap: ${({ theme }) => theme.space.md}px;
+
+  &::before {
+    content: '';
+  }
 `;
 
 export const TableSlot = styled.div`
-  flex: 1 1 0;
   min-width: 0;
   overflow: auto;
 `;
 
 export const SideColumn = styled.div`
   display: flex;
-  flex: none;
   flex-direction: column;
   justify-content: center;
   gap: ${({ theme }) => theme.space.sm}px;
-  width: ${({ theme }) => theme.layout.insightsRadarSideWidth}px;
 
   & > p {
     margin: 0;
