@@ -25,10 +25,8 @@ export const AppShell = ({ sidebar, banner, children }: AppShellProps) => (
   <Root>
     {sidebar}
     <Column>
-      <Main>
-        {banner && <Banner>{banner}</Banner>}
-        {children}
-      </Main>
+      {banner && <Banner>{banner}</Banner>}
+      <Main>{children}</Main>
       <PageFooter />
     </Column>
   </Root>
