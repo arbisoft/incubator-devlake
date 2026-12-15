@@ -79,6 +79,23 @@ describe('Claude Code OTel actions', () => {
   });
 });
 
+describe('Claude Code OTel empty list', () => {
+  const { empty, emptyReadOnly } = COPY.connections;
+
+  it.each([
+    [ACCESS_ROLE.CUSTOMER_ADMIN, empty, emptyReadOnly],
+    [ACCESS_ROLE.EDITOR, empty, emptyReadOnly],
+    [ACCESS_ROLE.VIEWER, emptyReadOnly, empty],
+  ])('tells a %s only what they may do', async (role, own, other) => {
+    mocks.list = () => Promise.resolve([]);
+    renderAs(role, '/', <Otel />);
+
+    expect(await screen.findByText(own.description)).toBeTruthy();
+    expect(screen.queryByText(other.description)).toBeNull();
+    mocks.list = undefined;
+  });
+});
+
 describe('Claude Code OTel notices', () => {
   const needsAttention = {
     connection: { id: 1, status: 'active', teamName: 'Platform' },

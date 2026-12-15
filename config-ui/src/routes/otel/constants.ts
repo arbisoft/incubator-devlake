@@ -87,7 +87,7 @@ export const COPY = {
       admin:
         'The Collector credential verifier is unavailable. Revoke the affected connection, then generate new Claude settings to restore telemetry.',
       member:
-        'The Collector credential verifier is unavailable. Ask an administrator to revoke the affected connection, then generate new Claude settings to restore telemetry.',
+        'The Collector credential verifier is unavailable. Ask an administrator to revoke the affected connection. An editor or an administrator can then generate new Claude settings to restore telemetry.',
     },
     storage: {
       admin:
@@ -103,6 +103,11 @@ export const COPY = {
     empty: {
       title: 'No Claude Code OTel connections yet',
       description: 'Generate Claude settings to create a connection and its telemetry credential.',
+    },
+    // for viewers, who may not generate settings
+    emptyReadOnly: {
+      title: 'No Claude Code OTel connections yet',
+      description: 'An editor or an administrator can generate Claude settings to create one.',
     },
     columns: {
       team: 'Team',

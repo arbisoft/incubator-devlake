@@ -152,12 +152,13 @@ export const Otel = () => {
     [isAdmin, registerActionButton, start],
   );
 
+  const emptyCopy = canWrite ? COPY.connections.empty : COPY.connections.emptyReadOnly;
   const empty = buildListEmpty({
     failed,
     onRetry: refresh,
     filtered: false,
-    empty: { ...COPY.connections.empty, illustration: EMPTY_ILLUSTRATION.NO_CONNECTION },
-    noResults: COPY.connections.empty,
+    empty: { ...emptyCopy, illustration: EMPTY_ILLUSTRATION.NO_CONNECTION },
+    noResults: emptyCopy,
   });
 
   return (
