@@ -44,7 +44,8 @@ var projectFilteredPluginResources = map[string]projectFilter{
 
 // projectFilteredPluginRoutes are the GET routes, as "METHOD path", whose answers name projects.
 var projectFilteredPluginRoutes = map[string]projectFilter{
-	"GET /plugins/claude_otel/connections": keepOtelConnectionProjects,
+	"GET /plugins/claude_otel/connections":                       keepOtelConnectionProjects,
+	"GET /plugins/claude_otel/projects/:projectName/connections": keepOtelConnectionProjects,
 }
 
 // scopeResourcePrefix starts the resource path of one data scope, as in connections/:connectionId/scopes/:scopeId.

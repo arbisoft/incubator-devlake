@@ -202,6 +202,7 @@ func TestProjectFilterFor(t *testing.T) {
 		{"scope config projects", http.MethodGet, "/plugins/github/scope-config/:scopeConfigId/projects", "scope-config/:scopeConfigId/projects", true},
 		{"python scope config projects", http.MethodGet, "/plugins/azuredevops/scope-config/:id/projects", "scope-config/:id/projects", true},
 		{"otel connections", http.MethodGet, "/plugins/claude_otel/connections", "connections", true},
+		{"otel connections of a project", http.MethodGet, "/plugins/claude_otel/projects/:projectName/connections", "projects/:projectName/connections", true},
 		{"another plugin's connections", http.MethodGet, "/plugins/github/connections", "connections", false},
 		{"scope list put", http.MethodPut, "/plugins/github/connections/:connectionId/scopes", "connections/:connectionId/scopes", false},
 	}
