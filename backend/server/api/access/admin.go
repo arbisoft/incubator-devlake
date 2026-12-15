@@ -230,6 +230,11 @@ func (s *Service) updateUser(actor string, id uint64, role, status string, hide 
 				return errors.BadInput.New("keep at least one active customer administrator")
 			}
 		}
+		// Projects are matched by email, so without one an editor or a viewer reaches nothing. Only a change of role is
+		// refused: a user who already is one can still be disabled and enabled.
+		if !hide && role != user.Role && role != RoleCustomerAdmin && normalizeEmail(user.Email) == "" {
+			return errors.BadInput.New("This user has no email. Editors and viewers need one, which gives them their projects.", errors.WithData(ErrCodeEmailRequired))
+		}
 		user.Role = role
 		user.Status = status
 		if status == StatusDisabled {

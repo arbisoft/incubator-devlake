@@ -67,6 +67,7 @@ const (
 	ErrCodeProjectForbidden         = "PROJECT_FORBIDDEN"
 	ErrCodeRoleForbidden            = "ROLE_FORBIDDEN"
 	ErrCodeUserBlocked              = "USER_BLOCKED"
+	ErrCodeEmailRequired            = "EMAIL_REQUIRED"
 
 	OIDCProviderSourceKey                = "default"
 	OIDCProviderStatusPending            = "pending"
