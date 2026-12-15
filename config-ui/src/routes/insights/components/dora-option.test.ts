@@ -146,13 +146,17 @@ describe('buildDoraOption', () => {
     expect(option.series[1].data).toEqual([0, 0, 100, 1000]);
   });
 
-  it('leaves out the series of a query that failed', () => {
-    expect(names(buildDoraOption(input({ available: { dora: false, tokens: true } })))).toEqual(['Opus', 'Sonnet']);
-    expect(names(buildDoraOption(input({ available: { dora: true, tokens: false } })))).toEqual([
+  it('leaves out the series and hides the axes of a query that failed', () => {
+    const noDora = buildDoraOption(input({ available: { dora: false, tokens: true } }));
+    expect(names(noDora)).toEqual(['Opus', 'Sonnet']);
+    expect(noDora.yAxis.map((axis) => axis.show)).toEqual([false, true, false]);
+    const noTokens = buildDoraOption(input({ available: { dora: true, tokens: false } }));
+    expect(names(noTokens)).toEqual([
       COPY.dora.card.shortMetrics.lead_time,
       COPY.dora.card.legendDefects.production,
       COPY.dora.card.legendDefects.staging,
     ]);
+    expect(noTokens.yAxis.map((axis) => axis.show)).toEqual([true, false, true]);
   });
 
   it('uses the chosen metric for the bars', () => {

@@ -20,8 +20,6 @@ import styled from 'styled-components';
 
 import { textStyle } from '@/ui/style-helpers';
 
-import { DORA_CHART } from '../chart-constants';
-
 export const Strip = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -50,17 +48,12 @@ export const Frame = styled.div<{ $stacked: boolean; $minHeight: number }>`
 `;
 
 export const Notice = styled.div`
-  position: absolute;
-  top: ${DORA_CHART.gridTop}px;
-  left: 50%;
-  z-index: 1;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: ${({ theme }) => theme.space.xs}px;
-  padding: ${({ theme }) => theme.space.sm}px ${({ theme }) => theme.space.md}px;
-  transform: translateX(-50%);
-  background: ${({ theme }) => theme.colors.bgContainer};
+  gap: ${({ theme }) => theme.space.sm}px;
+  margin-top: ${({ theme }) => theme.space.sm}px;
+  padding: ${({ theme }) => theme.space.xs}px ${({ theme }) => theme.space.md}px;
   border: 1px dashed ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.md}px;
 `;

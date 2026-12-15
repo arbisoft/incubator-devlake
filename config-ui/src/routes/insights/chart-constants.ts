@@ -93,7 +93,6 @@ export const DORA_CHART = {
   stagingDash: [5, 3],
   symbolSize: 7,
   tooltipMinWidth: 275,
-  tooltipSwatch: 8,
 } as const;
 
 export const DORA_TILE_MIN_WIDTH = 132;

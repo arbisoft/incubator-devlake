@@ -61,9 +61,11 @@ const axisBase = (colors: AppTheme['colors']) => ({
   },
 });
 
-const yAxes = ({ metric, defects, chart, colors }: DoraOptionInput) => [
+// An axis shows only when its series loaded, so a failed query leaves no empty scale behind.
+const yAxes = ({ metric, defects, available, chart, colors }: DoraOptionInput) => [
   {
     ...axisBase(colors),
+    show: available.dora,
     name: doraLabel(metric),
     nameLocation: 'middle',
     nameGap: DORA_CHART.leftNameGap,
@@ -71,6 +73,7 @@ const yAxes = ({ metric, defects, chart, colors }: DoraOptionInput) => [
   },
   {
     ...axisBase(colors),
+    show: available.tokens,
     name: C.tokensAxis,
     nameLocation: 'middle',
     nameGap: DORA_CHART.rightNameGap,
@@ -81,7 +84,7 @@ const yAxes = ({ metric, defects, chart, colors }: DoraOptionInput) => [
     ...axisBase(colors),
     name: C.defectsAxis,
     offset: DORA_CHART.defectAxisOffset,
-    show: defects !== DEFECT_MODE.OFF,
+    show: available.dora && defects !== DEFECT_MODE.OFF,
     splitLine: { show: false },
   },
 ];
@@ -174,7 +177,7 @@ export const buildDoraOption = (input: DoraOptionInput) => {
     aria: { enabled: true, label: { description: C.chartLabel } },
     grid: {
       left: DORA_CHART.gridLeft,
-      right: defects === DEFECT_MODE.OFF ? DORA_CHART.gridRight : DORA_CHART.gridRightDefects,
+      right: available.dora && defects !== DEFECT_MODE.OFF ? DORA_CHART.gridRightDefects : DORA_CHART.gridRight,
       top: DORA_CHART.gridTop,
       bottom: DORA_CHART.gridBottom,
     },
