@@ -21,7 +21,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import API from '@/api';
-import { getErrorResponse } from '@/features/connections';
+import { ACCESS_ERROR_CODE } from '@/api/access';
+import { getErrorResponse, OWNER_COPY } from '@/features/connections';
 import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { getPluginConfig } from '@/plugins/utils';
 import { toScopeRows, type ScopeListItem } from '@/routes/connection/scope-table';
@@ -119,7 +120,12 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
     operator(() => API.blueprint.update(blueprint.id, { ...blueprint, connections }), {
       setOperating: setLoading,
       formatMessage: () => DETAIL_COPY.messages.updated,
-      formatReason: (error) => toUserMessage(error, {}, COPY.errors.update),
+      formatReason: (error) =>
+        toUserMessage(
+          error,
+          { [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.notInProject },
+          COPY.errors.update,
+        ),
     });
 
   const changeScopes = async (scopeIds: ID[]) => {

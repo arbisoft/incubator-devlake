@@ -31,7 +31,8 @@ export const OWNER_COPY = {
   noOwner: 'No owner',
   required: 'Choose the project this connection is for.',
   noProject: "You aren't in any project yet. Ask an admin to add you to one.",
-  notInProject: 'You can add only connections that belong to this project.',
+  notInProject:
+    'You can add only connections that belong to this project, and only data scopes of those connections. Reload the page and try again.',
   updated: 'Owner project updated.',
   updateFailed: 'The connection was saved, but its owner project was not changed. Try saving again.',
 };
