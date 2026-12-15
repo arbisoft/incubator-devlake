@@ -75,9 +75,9 @@ func scopeInURL(pluginName, param string, get plugin.ApiResourceHandler) project
 		if err != nil {
 			return 0, nil, err
 		}
-		// a wildcard parameter keeps its leading slash, and the handlers trim every one of them
-		scopeID := strings.TrimLeft(c.Param(param), "/")
-		if scopeID == "" {
+		// The id goes to the GET route as it came, leading slashes included: plugins trim them differently, and the GET of a
+		// plugin must read the id as its PATCH does, or this would check another scope than the one that changes.
+		if strings.Trim(c.Param(param), "/") == "" {
 			return connectionID, nil, nil
 		}
 		if get == nil {
@@ -87,7 +87,6 @@ func scopeInURL(pluginName, param string, get plugin.ApiResourceHandler) project
 		for _, p := range c.Params {
 			input.Params[p.Key] = p.Value
 		}
-		input.Params[param] = scopeID
 		output, getErr := get(input)
 		if getErr != nil {
 			if getErr.GetType() == errors.NotFound {

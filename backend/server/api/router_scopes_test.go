@@ -198,7 +198,8 @@ func TestPluginEndpointFindsAWildcardScope(t *testing.T) {
 			}
 			// the stored scope's id is "shared" once the folder and the leading slashes are gone
 			get := func(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-				if input.Params["scopeId"] != "org/shared" {
+				// like the jenkins handler, which trims every leading slash
+				if strings.TrimLeft(input.Params["scopeId"], "/") != "org/shared" {
 					return nil, errors.NotFound.New("scope not found")
 				}
 				return &plugin.ApiResourceOutput{Body: map[string]interface{}{"id": "shared"}}, nil
@@ -312,5 +313,41 @@ func TestWebhookPushByAPIKeyStaysOpen(t *testing.T) {
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s, want 200", response.Code, response.Body.String())
+	}
+}
+
+// TestPluginEndpointReadsAPythonScopeAsItsPatchDoes checks a scope id that starts with a slash. The python handlers strip
+// one leading slash, so the guard must look up the same id as the PATCH handler writes.
+func TestPluginEndpointReadsAPythonScopeAsItsPatchDoes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, scopesUsedBy{})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	router := gin.New()
+	router.Use(asEditor())
+	get := func(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+		if strings.TrimPrefix(input.Params["scopeId"], "/") != "/odd" {
+			return nil, errors.NotFound.New("scope not found")
+		}
+		return &plugin.ApiResourceOutput{Body: map[string]interface{}{"id": "shared"}}, nil
+	}
+	patched := false
+	patch := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+		patched = true
+		return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+	}
+	basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+	registerPluginEndpoints(router, basicRes, guard, nil, nil, "azuredevops", map[string]map[string]plugin.ApiResourceHandler{
+		"connections/:connectionId/scopes/*scopeId": {http.MethodGet: get, http.MethodPatch: patch},
+	})
+
+	request := httptest.NewRequest(http.MethodPatch, "/plugins/azuredevops/connections/1/scopes//odd", strings.NewReader(`{}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusForbidden || patched {
+		t.Fatalf("status = %d patched=%v body=%s, want 403 and no patch", response.Code, patched, response.Body.String())
 	}
 }
