@@ -387,6 +387,41 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 	}
 }
 
+// numericIDParams are the URL parameters of plugin routes that hold a numeric database id.
+var numericIDParams = map[string]bool{connectionIDParam: true, "scopeConfigId": true}
+
+// numericIDs refuses a request whose connection or scope config id is not a number with 400, or returns nil when the
+// route has no such id. MySQL reads "5abc" as 5, so a handler would change row 5, while the code around it, which parses
+// the id, would skip the change notice and the owner cleanup. A wildcard parameter keeps its leading slashes, which the
+// handlers trim.
+func numericIDs(resourcePath string) gin.HandlerFunc {
+	wildcard := map[string]bool{}
+	var params []string
+	for _, segment := range strings.Split(resourcePath, "/") {
+		if len(segment) > 1 && (segment[0] == ':' || segment[0] == '*') && numericIDParams[segment[1:]] {
+			params = append(params, segment[1:])
+			wildcard[segment[1:]] = segment[0] == '*'
+		}
+	}
+	if len(params) == 0 {
+		return nil
+	}
+	return func(c *gin.Context) {
+		for _, param := range params {
+			id := c.Param(param)
+			if wildcard[param] {
+				id = strings.TrimLeft(id, "/")
+			}
+			if _, err := strconv.ParseUint(id, 10, 64); err != nil {
+				shared.ApiOutputError(c, errors.BadInput.New(param+" must be a number"))
+				c.Abort()
+				return
+			}
+		}
+		c.Next()
+	}
+}
+
 // pluginChecks returns the middleware in front of one plugin route: the role check first, then the project checks.
 func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler, method, fullPath, resourcePath string) []gin.HandlerFunc {
 	// The OTLP ingest paths are public: the collector signs in with its own credential, not a session.
@@ -407,6 +442,10 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	// first after the role check, so a connection of another project is not found whatever else the request says
 	if owned && strings.Contains(resourcePath, ":"+connectionIDParam) {
 		checks = append(checks, gate.ConnectionOwner(pluginName, connectionIDParam))
+	}
+	// after the owner check, which answers a non-admin's bad connection id with 404
+	if check := numericIDs(resourcePath); check != nil {
+		checks = append(checks, check)
 	}
 	if connectionFilterFor(pluginName, method, resourcePath) != nil {
 		checks = append(checks, gate.OwnedConnectionScope(pluginName))
