@@ -21,7 +21,7 @@ import { useMemo } from 'react';
 import { PAGE_SIZE_OPTIONS } from '@/ui/constants';
 import { EmptyState } from '@/ui/empty-state';
 
-import { Table } from './styled';
+import { LoadingBody, Table } from './styled';
 import type { DataTableProps } from './types';
 import { getHorizontalScroll, toSortState, withSortOrder } from './utils';
 
@@ -68,7 +68,7 @@ export const DataTable = <T extends object, S extends string = string>({
       onRow={onRow}
       scroll={fitWidth ? undefined : { x: getHorizontalScroll(columns) }}
       tableLayout={fitWidth ? 'fixed' : undefined}
-      locale={{ emptyText: firstLoad ? null : <EmptyState {...empty} /> }}
+      locale={{ emptyText: firstLoad ? <LoadingBody /> : <EmptyState {...empty} /> }}
       pagination={
         pagination
           ? {
