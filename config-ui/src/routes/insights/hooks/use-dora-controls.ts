@@ -16,7 +16,6 @@
  *
  */
 
-import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { PARAM } from '../constants';
@@ -32,30 +31,21 @@ import {
 } from '../dora-constants';
 import type { Cadence, DefectMode, DoraMetric, TokenMode } from '../types';
 
+import { useSetParam } from './use-set-param';
+
 const pick = <T extends string>(allowed: Record<string, T>, value: string | null, fallback: T): T =>
   Object.values(allowed).find((option) => option === value) ?? fallback;
 
 // The four toolbar controls live in the URL; the default of each is left out of it.
 export const useDoraControls = () => {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const metric = pick<DoraMetric>(DORA_METRIC, params.get(PARAM.DORA_METRIC), DEFAULT_DORA_METRIC);
   const tokenMode = pick<TokenMode>(TOKEN_MODE, params.get(PARAM.TOKENS), DEFAULT_TOKEN_MODE);
   const cadence = pick<Cadence>(CADENCE, params.get(PARAM.CADENCE), DEFAULT_CADENCE);
   const defects = pick<DefectMode>(DEFECT_MODE, params.get(PARAM.DEFECTS), DEFAULT_DEFECT_MODE);
 
-  const set = useCallback(
-    (name: string, value: string, fallback: string) =>
-      setParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          if (value === fallback) next.delete(name);
-          else next.set(name, value);
-          return next;
-        },
-        { replace: true },
-      ),
-    [setParams],
-  );
+  const setParam = useSetParam();
+  const set = (name: string, value: string, fallback: string) => setParam(name, value === fallback ? undefined : value);
 
   return {
     metric,

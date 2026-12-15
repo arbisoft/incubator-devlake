@@ -23,7 +23,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from 'styled-components';
 
 import {
-  EChart,
   EMPTY_STATE_SIZE,
   EmptyState,
   IconButton,
@@ -32,6 +31,7 @@ import {
   STATUS_TONE,
   StatusBadge,
 } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { DORA_PANEL } from '../chart-constants';
 import { BAND_LABEL, COPY } from '../constants';
@@ -55,7 +55,6 @@ type DoraCardProps = {
   states: AxisStates;
   charts: LandingCharts;
   controls: DoraControls;
-  settled: boolean;
   dormant: boolean;
   stacked: boolean;
   onOpenPeriod: (period: string) => void;
@@ -72,7 +71,7 @@ const BandChip = ({ states, controls, dormant }: Pick<DoraCardProps, 'states' | 
   ) : null;
 };
 
-export const DoraCard = ({ states, charts, controls, settled, dormant, stacked, onOpenPeriod }: DoraCardProps) => {
+export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPeriod }: DoraCardProps) => {
   const theme = useTheme();
   const [tableView, setTableView] = useState(false);
   const [frameRef, size] = useElementSize();
@@ -129,7 +128,7 @@ export const DoraCard = ({ states, charts, controls, settled, dormant, stacked, 
   const empty = available.dora && available.tokens && !charts.hasRows;
   const busy = isBusy(doraError) || isBusy(tokensError);
   let body: React.ReactNode;
-  if (!settled) body = <Skeleton active />;
+  if (!charts.settled) body = <Skeleton active />;
   else if (dormant) {
     body = (
       <Dormant $height={height}>
@@ -198,7 +197,7 @@ export const DoraCard = ({ states, charts, controls, settled, dormant, stacked, 
       <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked, controls.defects)}>
         {body}
       </Frame>
-      <Footer>{settled ? C.caption : C.waiting}</Footer>
+      <Footer>{charts.settled ? C.caption : C.waiting}</Footer>
     </SectionCard>
   );
 };

@@ -27,13 +27,13 @@ import { operator } from '@/utils';
 import { useScoringEdit } from './scoring-context';
 import { SCORING_COPY } from './scoring-copy';
 
-type ResetControlProps = { kind: HealthSettingKind; settingKey: string; name: string };
+export type ResetControlProps = { kind: HealthSettingKind; settingKey: string; name: string; onDone?: () => void };
 
 const HTTP_FORBIDDEN = '403';
 const ERROR_MAP: Record<string, string> = { [HTTP_FORBIDDEN]: SCORING_COPY.forbidden };
 const C = SCORING_COPY.confirm;
 
-export const ResetControl = ({ kind, settingKey, name }: ResetControlProps) => {
+export const ResetControl = ({ kind, settingKey, name, onDone }: ResetControlProps) => {
   const { onChanged } = useScoringEdit();
   const resolve = useCallback(
     () => ({
@@ -49,10 +49,13 @@ export const ResetControl = ({ kind, settingKey, name }: ResetControlProps) => {
         formatMessage: () => SCORING_COPY.resetDone(name),
         formatReason: (error) => toUserMessage(error, ERROR_MAP, SCORING_COPY.resetFailed),
       });
-      if (ok) onChanged();
+      if (ok) {
+        onChanged();
+        onDone?.();
+      }
       return ok;
     },
-    [kind, settingKey, name, onChanged],
+    [kind, settingKey, name, onChanged, onDone],
   );
   const { request, confirmProps } = useConfirmFlow<true>({ resolve, run });
   return (

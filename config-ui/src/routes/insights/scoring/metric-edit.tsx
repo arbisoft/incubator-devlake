@@ -53,6 +53,7 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
     kind,
     settingKey: setting.key,
     name: M.name(M.kinds[what], setting.label),
+    onDone,
   });
   const { defaults, overridden } = setting;
 

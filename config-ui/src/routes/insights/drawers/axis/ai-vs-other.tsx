@@ -26,7 +26,6 @@ import { AI_VS_OTHER_METRIC, QUERY_ID, type AiVsOtherRow, type HealthAxis, type 
 import { useRefreshData } from '@/hooks';
 import {
   DataTable,
-  EChart,
   EMPTY_STATE_SIZE,
   IconButton,
   STATUS_BADGE_VARIANT,
@@ -34,6 +33,7 @@ import {
   StatusBadge,
   useRefreshVersion,
 } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { COPY, METRIC_KEY } from '../../constants';
 import { DAYS_28, DAY_MS } from '../../dora-constants';

@@ -280,12 +280,13 @@ test.describe('AI-SDLC overview', () => {
     const { context: memberContext, page: memberPage } = await signInNewMember(page, api, browser, project);
     try {
       const overview = new InsightsOverviewPage(memberPage);
-      await overview.openSettled(project);
+      const accessChecked = memberPage.waitForResponse((response) => response.url().endsWith('/access/me'));
+      await Promise.all([accessChecked, overview.openSettled(project)]);
       await overview.openAxis(SCORED_AXIS);
       await expect(overview.axisDrawer(SCORED_AXIS)).toBeVisible();
       const label = (await getMetricSetting(api, SCORED_METRIC))?.label ?? '';
-      await expect(overview.metricExpander(label)).toBeVisible();
       await overview.expandMetric(label);
+      await expect(overview.metricAnchorsLine).toBeVisible();
       await expect(overview.axisWeightEdit(AXIS_META[SCORED_AXIS].label)).toHaveCount(0);
       await expect(overview.metricEditButton).toHaveCount(0);
     } finally {
