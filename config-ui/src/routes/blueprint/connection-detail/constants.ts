@@ -62,6 +62,7 @@ export const COPY = {
     load: 'The connection could not be loaded.',
     update: 'The data scope could not be saved. Try again in a moment.',
     remove: 'The connection could not be removed. Try again in a moment.',
+    stale: 'This blueprint has changed since you opened the page. Reload the page and try again.',
   },
   noBlueprint: {
     title: 'No blueprint',

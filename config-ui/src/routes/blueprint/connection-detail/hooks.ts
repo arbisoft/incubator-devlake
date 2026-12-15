@@ -158,7 +158,13 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
         {
           setOperating: setLoading,
           formatMessage: () => COPY.messages.removed,
-          formatReason: (error) => toUserMessage(error, {}, COPY.errors.remove),
+          // removing adds nothing, so this code means that the page holds an old copy of the blueprint
+          formatReason: (error) =>
+            toUserMessage(
+              error,
+              { [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: COPY.errors.stale },
+              COPY.errors.remove,
+            ),
         },
       );
       if (success) setFollowUp({ open: true, kind: FOLLOW_UP.REMOVAL });

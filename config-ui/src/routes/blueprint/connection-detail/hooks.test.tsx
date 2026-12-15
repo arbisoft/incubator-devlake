@@ -29,6 +29,7 @@ import { OWNER_COPY } from '@/features/connections';
 import type { IBlueprint } from '@/types';
 import { messageMock } from '@/ui/__tests__/mock-message';
 
+import { COPY } from './constants';
 import { useConnectionActions } from './hooks';
 
 vi.mock('@/api', () => ({ default: { blueprint: { update: vi.fn() } } }));
@@ -76,5 +77,17 @@ describe('useConnectionActions', () => {
     await act(async () => result.current.changeScopes(['a', 'b']));
 
     expect(messageMock.error).toHaveBeenCalledWith(OWNER_COPY.notInProject);
+  });
+
+  it('asks for a reload when the connection is removed from an old copy of the blueprint', async () => {
+    vi.mocked(API.blueprint.update).mockRejectedValue({
+      response: { status: 403, data: { code: ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT } },
+    });
+    const { result } = setup();
+
+    act(() => result.current.requestRemove());
+    await act(async () => result.current.removeProps.onConfirm());
+
+    expect(messageMock.error).toHaveBeenCalledWith(COPY.errors.stale);
   });
 });
