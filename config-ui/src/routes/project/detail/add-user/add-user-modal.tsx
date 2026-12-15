@@ -41,6 +41,7 @@ export const AddUserModal = ({ open, projectName, onClose, onAdded }: AddUserMod
     { onClose, required: ['email'], disabledReason: COPY.addUser.disabledReason },
   );
   const validEmail = isValidEmail(values.email);
+  const invalidEmail = hasInvalidEmail(values.email);
   const { role, failed, pending } = useUserRole(projectName, values.email, open && validEmail);
   const notice = getRoleNotice(role);
   const blocked = role?.blocked === true;
@@ -69,13 +70,13 @@ export const AddUserModal = ({ open, projectName, onClose, onAdded }: AddUserMod
       <FormField
         label={COPY.addUser.email.label}
         required
-        description={hasInvalidEmail(values.email) ? COPY.addUser.email.invalid : undefined}
+        description={invalidEmail ? COPY.addUser.email.invalid : undefined}
       >
         {(control) => (
           <Input
             {...control}
             size="large"
-            status={hasInvalidEmail(values.email) ? 'error' : undefined}
+            status={invalidEmail ? 'error' : undefined}
             type="email"
             placeholder={COPY.addUser.email.placeholder}
             value={values.email}
