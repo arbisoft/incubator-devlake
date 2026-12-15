@@ -17,7 +17,7 @@
  */
 
 import { TableOutlined } from '@ant-design/icons';
-import { Button, Skeleton } from 'antd';
+import { Skeleton } from 'antd';
 import type { EChartsType } from 'echarts/core';
 import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from 'styled-components';
@@ -33,7 +33,6 @@ import {
 } from '@/ui';
 import { EChart } from '@/ui/echart';
 
-import { DORA_PANEL } from '../chart-constants';
 import { BAND_LABEL, COPY } from '../constants';
 import type { DoraControls } from '../hooks/use-dora-controls';
 import { useElementSize } from '../hooks/use-element-size';
@@ -44,8 +43,8 @@ import { doraHealthKey, findHealthMetric } from '../utils/dora-metrics';
 import { bandTone } from '../utils/tones';
 
 import { periodAtPixel } from './dora-click';
-import { buildDoraOption, chartHeightFor, frameMinHeight, panelIds, panelLayout } from './dora-option';
-import { DoraKeyboardList, DoraTable, FailedPanel } from './dora-parts';
+import { buildDoraOption, chartHeightFor, frameMinHeight } from './dora-option';
+import { DoraKeyboardList, DoraTable, FailedBoth, FailedNotice } from './dora-parts';
 import { Dormant, Footer, Frame, OverlayText, OverlayTitle } from './dora-styled';
 import { DoraToolbar } from './dora-toolbar';
 
@@ -87,9 +86,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
     stacked,
     size.height || theme.layout.insightsChartHeight.dora,
     theme.layout.insightsChartHeight.dora,
-    controls.defects,
   );
-  const ids = panelIds(controls.defects);
 
   const option = useMemo(
     () =>
@@ -99,32 +96,29 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
         metric: controls.metric,
         tokenMode: controls.tokenMode,
         defects: controls.defects,
-        height,
         available,
         chart: theme.chart,
         colors: theme.colors,
       }),
-    [points, families, controls.metric, controls.tokenMode, controls.defects, height, available, theme],
+    [points, families, controls.metric, controls.tokenMode, controls.defects, available, theme],
   );
-
-  const boxes = panelLayout(height, ids);
-  const spanTop = boxes[0]?.top ?? 0;
-  const last = boxes[boxes.length - 1];
-  const spanBottom = last ? last.top + last.height : 0;
 
   useEffect(() => {
     // The chart may already be disposed when the card has swapped it for a skeleton or the table.
     if (!chart || chart.isDisposed()) return undefined;
     const zr = chart.getZr();
     const handler = ({ offsetX, offsetY }: ClickEvent) => {
-      const span = { top: spanTop, bottom: spanBottom };
-      const index = periodAtPixel(chart, [offsetX, offsetY], span, points.length);
+      const index = periodAtPixel(chart, [offsetX, offsetY], points.length);
       if (index !== undefined) onOpenPeriod(points[index].period.key);
     };
     zr.on('click', handler);
     return () => zr.off('click', handler);
-  }, [chart, spanTop, spanBottom, points, onOpenPeriod]);
+  }, [chart, points, onOpenPeriod]);
 
+  const retryBoth = () => {
+    charts.retryDora();
+    charts.retryTokens();
+  };
   const empty = available.dora && available.tokens && !charts.hasRows;
   const busy = isBusy(doraError) || isBusy(tokensError);
   let body: React.ReactNode;
@@ -140,23 +134,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
     );
   } else if (loading) body = <Skeleton active />;
   else if (failed.dora && failed.tokens) {
-    body = (
-      <EmptyState
-        size={EMPTY_STATE_SIZE.SECTION}
-        title={C.failedChart}
-        description={busy ? C.busy : undefined}
-        action={
-          <Button
-            onClick={() => {
-              charts.retryDora();
-              charts.retryTokens();
-            }}
-          >
-            {C.retry}
-          </Button>
-        }
-      />
-    );
+    body = <FailedBoth busy={busy} onRetry={retryBoth} />;
   } else if (empty) body = <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={C.empty} />;
   else if (tableView)
     body = <DoraTable points={points} families={families} metric={controls.metric} available={available} />;
@@ -165,17 +143,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
     body = (
       <>
         <EChart option={option} height={height} ariaLabel={C.chartLabel} onReady={setChart} />
-        {boxes
-          .filter(({ id }) => (id === DORA_PANEL.TOKENS ? failed.tokens : failed.dora))
-          .map(({ id, top, height: boxHeight }) => (
-            <FailedPanel
-              key={id}
-              top={top}
-              height={boxHeight}
-              busy={busy}
-              onRetry={id === DORA_PANEL.TOKENS ? charts.retryTokens : charts.retryDora}
-            />
-          ))}
+        <FailedNotice failed={failed} busy={busy} charts={charts} />
         <DoraKeyboardList points={points} onOpenPeriod={onOpenPeriod} />
       </>
     );
@@ -196,7 +164,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
       }
     >
       <DoraToolbar controls={controls} />
-      <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked, controls.defects)}>
+      <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked)}>
         {body}
       </Frame>
       {(chartShown || !charts.settled) && <Footer>{charts.settled ? C.caption : C.waiting}</Footer>}

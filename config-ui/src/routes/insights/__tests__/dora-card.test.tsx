@@ -141,24 +141,26 @@ describe('DoraCard states', () => {
     expect(both.retryTokens).toHaveBeenCalledOnce();
   });
 
-  it('keeps the other panels when the DORA query failed: its two grids show Couldn’t load', () => {
+  it('shows one notice with a retry when only the DORA query failed', () => {
     const one = charts({ doraError: new Error('x'), doraLoaded: false });
     render({ charts: one });
-    const notices = screen.getAllByText(C.failedPanel);
-    expect(notices).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole('button', { name: C.retry })[0]);
+    expect(screen.getAllByText(C.failedDora)).toHaveLength(1);
+    expect(screen.queryByText(C.failedTokens)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: C.retry }));
     expect(one.retryDora).toHaveBeenCalledOnce();
     expect(one.retryTokens).not.toHaveBeenCalled();
     expect(screen.queryByText(C.failedChart)).toBeNull();
   });
 
-  it('marks only the token panel when the token query failed', () => {
+  it('shows one notice with a retry when only the token query failed, and names a busy database', () => {
     const one = charts({ tokensError: busy, tokensLoaded: false });
     render({ charts: one, controls: controls({ defects: DEFECT_MODE.OFF }) });
-    expect(screen.getAllByText(C.failedPanel)).toHaveLength(1);
+    expect(screen.getAllByText(C.failedTokens)).toHaveLength(1);
+    expect(screen.queryByText(C.failedDora)).toBeNull();
     expect(screen.getByText(C.busy)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: C.retry }));
     expect(one.retryTokens).toHaveBeenCalledOnce();
+    expect(one.retryDora).not.toHaveBeenCalled();
   });
 });
 
