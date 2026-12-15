@@ -36,6 +36,7 @@ import {
 } from '../support/api';
 import { PROJECT_DETAIL_COPY as COPY } from '../support/app-copy';
 import { deleteOtelConnectionsOfTeam } from '../support/db';
+import { OtelPage } from '../support/pages/otel';
 import { PATHS } from '../support/pages/paths';
 import { ProjectPage, ProjectsPage } from '../support/pages/projects';
 
@@ -102,7 +103,11 @@ test.describe.serial('project tabs', () => {
 
     await projectPage.openAtTab('claude-code-otel');
     await projectPage.otel.add();
-    await expect(page).toHaveURL(new RegExp(`${PATHS.otel}\\?project=${encodeURIComponent(solo)}&create=true$`));
+    // The OTel page consumes the create intent and then clears it from the URL.
+    const { credentialDialog } = new OtelPage(page);
+    await expect(credentialDialog.dialog).toBeVisible();
+    await expect(credentialDialog.projectTags).toHaveText(solo);
+    await expect(page).toHaveURL(new RegExp(`${PATHS.otel}$`));
   });
 
   test('the Claude Code OTel tab says so when nothing is linked', async ({ page }) => {
