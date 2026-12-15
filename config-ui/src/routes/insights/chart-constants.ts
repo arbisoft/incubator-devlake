@@ -38,6 +38,8 @@ export const RADAR = {
   changeSize: 11,
   labelWeight: 600,
   labelMargin: 22,
+  labelLines: 2,
+  labelLineHeight: 17,
   captionWidthFactor: 1.2,
 } as const;
 
@@ -114,7 +116,7 @@ export const HISTOGRAM_CHART = { barRadius: 3, barMaxWidth: 36, labelSize: 11, p
 export const AI_VS_CHART = {
   gridLeft: 170,
   gridRight: 56,
-  gridTop: 12,
+  gridTop: 24,
   gridBottom: 24,
   barMaxHeight: 18,
   barRadius: 3,
