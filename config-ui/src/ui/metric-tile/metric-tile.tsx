@@ -62,7 +62,7 @@ export const MetricTile = ({
           {hoverHint}
         </HoverHint>
       )}
-      <Label as={part} $tone={tone} $variant={labelVariant}>
+      <Label as={part} $tone={tone} $variant={labelVariant} $reserveHint={Boolean(hoverHint)}>
         {label}
       </Label>
       {adornment ? (

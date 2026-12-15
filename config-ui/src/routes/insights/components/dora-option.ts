@@ -22,7 +22,7 @@ import { DORA_CHART, DORA_PANEL } from '../chart-constants';
 import { COPY } from '../constants';
 import { DEFECT_MODE, FAMILY_ORDER, TOKEN_MODE } from '../dora-constants';
 import type { DefectMode, DoraMetric, ModelFamily, TokenMode } from '../types';
-import { doraLabel, doraValue } from '../utils/dora-metrics';
+import { doraLabel, doraShortLabel, doraValue } from '../utils/dora-metrics';
 import type { PeriodPoint } from '../utils/dora-series';
 import { formatTokens } from '../utils/format';
 import { formatTick } from '../utils/periods';
@@ -127,7 +127,7 @@ const barBase = (index: number) => ({
 
 const doraSeries = ({ points, metric, chart }: DoraOptionInput) => ({
   ...barBase(0),
-  name: doraLabel(metric),
+  name: doraShortLabel(metric),
   data: points.map((point) => doraValue(metric, point)),
   itemStyle: { color: chart.dora, borderRadius: [DORA_CHART.barRadius, DORA_CHART.barRadius, 0, 0] },
 });
@@ -139,7 +139,7 @@ const tokenSeries = ({ points, families, tokenMode, chart, colors }: DoraOptionI
     return [
       {
         ...barBase(1),
-        name: C.tokensTotal,
+        name: C.tokensPanel,
         data: points.map((point) => point.tokens),
         itemStyle: { color: chart.models.total },
       },
@@ -169,7 +169,7 @@ const defectLine = (name: string, data: (number | null)[], color: string, width:
 
 const defectSeries = ({ points, defects, chart }: DoraOptionInput) => [
   defectLine(
-    C.escaped(C.production),
+    C.legendDefects.production,
     points.map((point) => point.defectsProdPer100),
     chart.defectProd,
     DORA_CHART.prodWidth,
@@ -177,7 +177,7 @@ const defectSeries = ({ points, defects, chart }: DoraOptionInput) => [
   ...(defects === DEFECT_MODE.BOTH
     ? [
         defectLine(
-          C.escaped(C.staging),
+          C.legendDefects.staging,
           points.map((point) => point.defectsStagingPer100),
           chart.defectStaging,
           DORA_CHART.stagingWidth,
@@ -186,6 +186,31 @@ const defectSeries = ({ points, defects, chart }: DoraOptionInput) => [
       ]
     : []),
 ];
+
+const hasValue = (values: (number | null)[]) => values.some((value) => value !== null);
+
+// Which panels have something to draw in this range.
+const panelHasData = (id: PanelId, { points, metric, defects }: DoraOptionInput): boolean => {
+  if (id === DORA_PANEL.DORA) return hasValue(points.map((point) => doraValue(metric, point)));
+  if (id === DORA_PANEL.TOKENS) return points.some((point) => point.tokens > 0);
+  const staging = defects === DEFECT_MODE.BOTH ? points.map((point) => point.defectsStagingPer100) : [];
+  return hasValue([...points.map((point) => point.defectsProdPer100), ...staging]);
+};
+
+const emptyNotes = (boxes: PanelBox[], input: DoraOptionInput) => {
+  const { available, colors } = input;
+  const { noteSize, noteLineHeight } = DORA_CHART;
+  return boxes
+    .filter(({ id }) => (id === DORA_PANEL.TOKENS ? available.tokens : available.dora) && !panelHasData(id, input))
+    .map(({ id, top, height: boxHeight }) => ({
+      id: `empty-${id}`,
+      type: 'text',
+      silent: true,
+      left: 'center',
+      top: top + (boxHeight - noteLineHeight) / 2,
+      style: { text: C.panelEmpty, fontSize: noteSize, lineHeight: noteLineHeight, fill: colors.textTertiary },
+    }));
+};
 
 export const buildDoraOption = (input: DoraOptionInput) => {
   const { points, defects, height, available, colors, chart } = input;
@@ -199,6 +224,7 @@ export const buildDoraOption = (input: DoraOptionInput) => {
   const last = boxes.length - 1;
   return {
     aria: { enabled: true, label: { description: C.chartLabel } },
+    graphic: emptyNotes(boxes, input),
     title: boxes.map((box) => titleFor(box, input)),
     grid: boxes.map(({ top, height: boxHeight }) => ({
       left: DORA_CHART.gridLeft,

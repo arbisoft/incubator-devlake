@@ -22,6 +22,7 @@ import { getTheme } from '@/theme/tokens';
 
 import { allReady, FAILED, PENDING, ready, statesOf } from '../__tests__/fixtures';
 import { RADAR, RADAR_SERIES } from '../chart-constants';
+import { COPY } from '../constants';
 import type { AxisState } from '../types';
 import { toRadarAxes } from '../utils/radar-axes';
 
@@ -32,6 +33,7 @@ type Series = {
   data: { value?: (number | null)[]; symbolSize?: number }[] | (number | null)[][];
   areaStyle?: unknown;
 };
+type DormantNote = { x: number; style: { text: string; width: number; overflow: string; align: string } };
 type Option = {
   series: Series[];
   polar: { radius: string; center: string[] };
@@ -96,6 +98,17 @@ describe('buildRadarOption', () => {
     const option = build(allReady(), { dormant: true });
     expect(ids(option)).toEqual([RADAR_SERIES.TARGET, RADAR_SERIES.SUPPRESSED]);
     expect(find(option, RADAR_SERIES.SUPPRESSED)?.data).toHaveLength(8);
+  });
+
+  it('wraps the dormant note inside the rings, and draws it only when dormant', () => {
+    const size = { width: 600, height: 400 };
+    const [note] = (build(allReady(), { dormant: true, size }) as unknown as { graphic: DormantNote[] }).graphic;
+    expect(note.style.text).toBe(COPY.radar.dormant);
+    expect(note.style.overflow).toBe('break');
+    expect(note.style.align).toBe('center');
+    expect(note.style.width).toBeCloseTo(((0.64 * 400) / 2) * RADAR.captionWidthFactor, 5);
+    expect(note.x).toBeCloseTo(300, 5);
+    expect((build(allReady(), { size }) as unknown as { graphic: unknown[] }).graphic).toEqual([]);
   });
 
   it('centres the plot and pushes the axis labels clear of it', () => {

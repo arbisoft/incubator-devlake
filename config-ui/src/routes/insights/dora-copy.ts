@@ -32,6 +32,18 @@ export const DORA_COPY = {
       [DORA_METRIC.DEPLOY_FREQ]: 'Deployment frequency (deploys/week)',
       [DORA_METRIC.RECOVERY]: 'Time to recover (hours)',
     },
+    shortMetrics: {
+      [DORA_METRIC.LEAD_TIME]: 'Lead time (h)',
+      [DORA_METRIC.CHANGE_FAILURE]: 'Change failure (%)',
+      [DORA_METRIC.DEPLOY_FREQ]: 'Deploys / week',
+      [DORA_METRIC.RECOVERY]: 'Recovery (h)',
+    },
+    shortDefects: {
+      [DEFECT_MODE.BOTH]: 'Defects: prod + staging',
+      [DEFECT_MODE.PROD]: 'Defects: prod only',
+      [DEFECT_MODE.OFF]: 'Defects: off',
+    },
+    legendDefects: { production: 'Defects · prod', staging: 'Defects · staging' },
     tokens: { [TOKEN_MODE.BY_MODEL]: 'By model', [TOKEN_MODE.TOTAL]: 'Total' },
     cadences: { [CADENCE.WEEKS_4]: '4 weeks', [CADENCE.WEEKS_8]: '8 weeks', [CADENCE.MONTHS_4]: '4 months' },
     defects: {
@@ -56,6 +68,7 @@ export const DORA_COPY = {
     dormantText: 'No commits, PRs, deployments or AI usage were found, so the chart is hidden.',
     suppressed: 'Suppressed',
     empty: 'No deployments or AI usage in this range',
+    panelEmpty: 'No data in this range',
     failedPanel: "Couldn't load",
     failedChart: "Couldn't load the chart",
     busy: 'The database is busy. Try again in a moment.',

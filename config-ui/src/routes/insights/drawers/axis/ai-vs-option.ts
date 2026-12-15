@@ -96,7 +96,7 @@ export const buildAiVsOption = ({ rows, chart, colors }: AiVsOptionInput) => {
           lineStyle: { type: 'dashed', width: AI_VS_CHART.parityWidth, color: chart.target },
           label: {
             formatter: A.parity,
-            position: 'end',
+            position: 'start',
             color: colors.textSecondary,
             fontSize: AI_VS_CHART.labelSize,
           },

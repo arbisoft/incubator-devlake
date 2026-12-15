@@ -23,7 +23,7 @@ import { LIVENESS_COPY } from '../../constants';
 import { TRUST_COPY } from '../../trust-copy';
 import { formatCount, formatFixed, formatShare } from '../../utils/format';
 import { livenessTone } from '../../utils/trust';
-import { TileRow } from '../styled';
+import { TileRow, VolumeRow } from '../styled';
 
 import { Part } from './part-notice';
 
@@ -39,14 +39,14 @@ export const LivenessPart = ({ liveness }: { liveness: DataTrustLiveness }) => {
       <VerdictBanner tone={livenessTone(state)} tag={LIVENESS_COPY[state].tag}>
         {LIVENESS_COPY[state].text}
       </VerdictBanner>
-      <TileRow role="group" aria-label={TRUST_COPY.volumesLabel}>
+      <VolumeRow role="group" aria-label={TRUST_COPY.volumesLabel}>
         <MetricTile label={V.commits} value={formatCount(volumes.commits)} bordered />
         <MetricTile label={V.prs} value={formatCount(volumes.prs)} bordered />
         <MetricTile label={V.ci} value={formatCount(volumes.ci)} bordered />
         <MetricTile label={V.deploys} value={formatCount(volumes.deploys)} bordered />
         <MetricTile label={V.issues} value={formatCount(volumes.issues)} bordered />
         <MetricTile label={V.prompts} value={formatCount(volumes.prompts)} bordered />
-      </TileRow>
+      </VolumeRow>
     </Part>
   );
 };

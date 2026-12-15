@@ -77,6 +77,7 @@ export const ActionTable = ({ rows, loading, paging }: ActionTableProps) => {
         title: Q.columns.owner,
         key: 'owner',
         width: QUEUE_COLUMN_WIDTH.owner,
+        ellipsis: true,
         render: (_, row) => row.owner || COPY.emptyValue,
       },
     ],

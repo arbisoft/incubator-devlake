@@ -29,6 +29,7 @@ import { formatFixed } from './format';
 const ONE_DECIMAL = 1;
 
 export const doraLabel = (metric: DoraMetric): string => COPY.dora.card.metrics[metric];
+export const doraShortLabel = (metric: DoraMetric): string => COPY.dora.card.shortMetrics[metric];
 export const doraHealthKey = (metric: DoraMetric): string => DORA_HEALTH_KEY[metric];
 
 export const doraValue = (metric: DoraMetric, point: PeriodPoint): number | null => {

@@ -97,6 +97,18 @@ describe('MetricTile', () => {
     expect(screen.getByText('Last week')).toBeTruthy();
   });
 
+  it('reserves room at the end of the label only when the hover hint is shown', () => {
+    const { layout } = getTheme('light');
+    renderWithTheme(
+      <>
+        <MetricTile label="With hint" value={1} hoverHint="Drill down" onClick={vi.fn()} />
+        <MetricTile label="No hint" value={2} />
+      </>,
+    );
+    expect(getComputedStyle(screen.getByText('With hint')).paddingInlineEnd).toBe(`${layout.metricTileHintReserve}px`);
+    expect(getComputedStyle(screen.getByText('No hint')).paddingInlineEnd).toBe('0px');
+  });
+
   it('draws a stripe in the tone colour', () => {
     const { colors } = getTheme('light');
     renderWithTheme(<MetricTile label="Late" value={2} stripeTone={METRIC_TILE_TONE.DANGER} />);

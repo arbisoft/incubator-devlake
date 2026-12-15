@@ -55,6 +55,8 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
   const [frameRef, size] = useElementSize();
   const { width } = size;
   const axes = useMemo(() => toRadarAxes(states), [states]);
+  const { radar, radarCompact } = theme.layout.insightsChartHeight;
+  const chartHeight = stacked ? radarCompact : size.height || radar;
   const compact = width > 0 && width < theme.layout.insightsRadarCompactBreakpoint;
   const option = useMemo(
     () =>
@@ -63,11 +65,12 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
         overlay,
         compact,
         dormant,
+        size: dormant ? { width, height: chartHeight } : undefined,
         chart: theme.chart,
         colors: theme.colors,
         fontFamily: theme.typography.fontFamily,
       }),
-    [axes, overlay, compact, dormant, theme],
+    [axes, overlay, compact, dormant, width, chartHeight, theme],
   );
   const events = useMemo(
     () => ({
@@ -80,15 +83,12 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
   );
   const pending = countByStatus(states, AXIS_STATUS.PENDING);
   const loaded = countByStatus(states, AXIS_STATUS.READY);
-  const { radar, radarCompact } = theme.layout.insightsChartHeight;
-  const chartHeight = stacked ? radarCompact : size.height || radar;
 
   return (
     <SectionCard
       title={COPY.radar.title}
       description={COPY.radar.description}
       fill
-      singleLineHead
       actions={
         <>
           <Segmented
@@ -112,7 +112,6 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
         <ChartFrame ref={frameRef} $stacked={stacked}>
           <EChart option={option} height={chartHeight} ariaLabel={radarDescription(axes)} onEvents={events} />
           {pending === axes.length && <CenterCaption>{COPY.radar.scoring}</CenterCaption>}
-          {dormant && <CenterCaption>{COPY.radar.dormant}</CenterCaption>}
         </ChartFrame>
       )}
       <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />

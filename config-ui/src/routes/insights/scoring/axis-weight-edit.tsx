@@ -79,8 +79,14 @@ const WeightForm = ({ setting, label, onDone }: WeightFormProps) => {
 export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) => {
   const { canEdit, settings } = useScoringEdit();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const setting = settings?.axes.find((item) => item.key === axis);
   if (!canEdit || !setting) return null;
+  // Closing from inside the popover hands focus back to its Edit button.
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   return (
     <Controls>
       <Note>{A.caption(formatFixed(setting.weight, WEIGHT_DECIMALS))}</Note>
@@ -90,9 +96,9 @@ export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) =
         onOpenChange={setOpen}
         getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
         placement="bottomLeft"
-        content={<WeightForm setting={setting} label={label} onDone={() => setOpen(false)} />}
+        content={<WeightForm setting={setting} label={label} onDone={close} />}
       >
-        <Button type="link" size="small" aria-label={A.editLabel(label)}>
+        <Button ref={trigger} type="link" size="small" aria-label={A.editLabel(label)}>
           {SCORING_COPY.edit}
         </Button>
       </Popover>

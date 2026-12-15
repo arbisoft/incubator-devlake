@@ -69,7 +69,7 @@ describe('buildAiVsOption', () => {
     ).toBe(2.5);
     expect(option.series[0].markLine.data).toEqual([{ xAxis: 1 }]);
     expect(option.series[0].markLine.label.formatter).toBe('parity');
-    expect(option.series[0].markLine.label.position).toBe('end');
+    expect(option.series[0].markLine.label.position).toBe('start');
   });
 });
 

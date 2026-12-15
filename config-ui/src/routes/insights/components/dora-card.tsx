@@ -128,6 +128,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
   const empty = available.dora && available.tokens && !charts.hasRows;
   const busy = isBusy(doraError) || isBusy(tokensError);
   let body: React.ReactNode;
+  let chartShown = false;
   if (!charts.settled) body = <Skeleton active />;
   else if (dormant) {
     body = (
@@ -160,6 +161,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
   else if (tableView)
     body = <DoraTable points={points} families={families} metric={controls.metric} available={available} />;
   else {
+    chartShown = true;
     body = (
       <>
         <EChart option={option} height={height} ariaLabel={C.chartLabel} onReady={setChart} />
@@ -197,7 +199,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
       <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked, controls.defects)}>
         {body}
       </Frame>
-      <Footer>{charts.settled ? C.caption : C.waiting}</Footer>
+      {(chartShown || !charts.settled) && <Footer>{charts.settled ? C.caption : C.waiting}</Footer>}
     </SectionCard>
   );
 };
