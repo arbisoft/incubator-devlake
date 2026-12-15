@@ -29,16 +29,16 @@ const WEBHOOK = { id: 3, name: 'deploys' };
 vi.mock('@/features/connections', () => ({ selectWebhooks: () => [WEBHOOK] }));
 
 vi.mock('@/hooks', () => ({
-  useAccessPermissions: () => ({ canWrite: true, canDelete: false }),
+  useAccessPermissions: () => ({ canWrite: true, canDelete: true }),
   useAppSelector: (selector: () => unknown) => selector(),
 }));
 
 vi.mock('./components', async () => ({
   ...(await vi.importActual<typeof import('./components/detach-dialog')>('./components/detach-dialog')),
   CreateDialog: () => null,
-  DeleteDialog: () => null,
-  EditDialog: () => null,
-  ViewDialog: () => null,
+  DeleteDialog: ({ open }: { open: boolean }) => open && <div data-testid="delete-dialog" />,
+  EditDialog: ({ open }: { open: boolean }) => open && <div data-testid="edit-dialog" />,
+  ViewDialog: ({ open }: { open: boolean }) => open && <div data-testid="view-dialog" />,
 }));
 
 const detach = COPY.actions.detach(WEBHOOK.name);
@@ -56,6 +56,19 @@ describe('WebHookConnection', () => {
       fireEvent.click(screen.getByRole('button', { name: COPY.detach.confirm }));
     });
     expect(onDetach).toHaveBeenCalledWith(WEBHOOK);
+  });
+
+  it.each([
+    [COPY.actions.view, 'view-dialog'],
+    [COPY.actions.edit, 'edit-dialog'],
+    [COPY.actions.remove, 'delete-dialog'],
+  ])('opens only its own dialog for %s', (action, testId) => {
+    renderWithTheme(<WebHookConnection />);
+
+    fireEvent.click(screen.getByRole('button', { name: action(WEBHOOK.name) }));
+
+    const shown = ['view-dialog', 'edit-dialog', 'delete-dialog'].filter((id) => screen.queryByTestId(id) !== null);
+    expect(shown).toEqual([testId]);
   });
 
   it('disables Detach while the project is being updated', () => {

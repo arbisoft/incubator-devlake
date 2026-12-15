@@ -50,7 +50,16 @@ export type DetachDialogProps = WebhookDialogProps & {
   onConfirm: (webhook: IWebhook) => Promise<boolean>;
 };
 
+export type DeleteDialogProps = WebhookDialogProps & {
+  onSubmitAfter?: (id: ID) => void;
+};
+
 export type WebhookDialogKind = (typeof WEBHOOK_DIALOG)[keyof typeof WEBHOOK_DIALOG];
+
+export type WebhookRowDialog = {
+  dialog: WebhookDialogKind;
+  render: (props: WebhookDialogProps) => ReactNode;
+};
 
 export type WebHookConnectionProps = {
   filterIds?: ID[];

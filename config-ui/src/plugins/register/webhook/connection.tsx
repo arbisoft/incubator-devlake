@@ -18,7 +18,7 @@
 
 import { PlusOutlined } from '@ant-design/icons';
 import { Button, Tooltip } from 'antd';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 
 import { selectWebhooks } from '@/features/connections';
 import { useAccessPermissions, useAppSelector } from '@/hooks';
@@ -29,7 +29,7 @@ import { getColumns } from './columns';
 import { CreateDialog, DeleteDialog, DetachDialog, EditDialog, ViewDialog } from './components';
 import { COPY, WEBHOOK_DIALOG } from './constants';
 import { Actions, Stack } from './styled';
-import type { WebHookConnectionProps, WebhookDialogKind } from './types';
+import type { WebHookConnectionProps, WebhookDialogKind, WebhookRowDialog } from './types';
 
 export const WebHookConnection = ({
   filterIds,
@@ -69,6 +69,16 @@ export const WebHookConnection = ({
   const hide = () => setKind(undefined);
   const forget = () => setTarget(undefined);
 
+  const rowDialogs: WebhookRowDialog[] = [
+    { dialog: WEBHOOK_DIALOG.VIEW, render: (props) => <ViewDialog {...props} /> },
+    { dialog: WEBHOOK_DIALOG.EDIT, render: (props) => <EditDialog {...props} /> },
+    {
+      dialog: WEBHOOK_DIALOG.DETACH,
+      render: (props) => onDetach && <DetachDialog {...props} operating={detaching} onConfirm={onDetach} />,
+    },
+    { dialog: WEBHOOK_DIALOG.DELETE, render: (props) => <DeleteDialog {...props} onSubmitAfter={onDeleteAfter} /> },
+  ];
+
   return (
     <Stack>
       <DataTable<IWebhook>
@@ -101,43 +111,12 @@ export const WebHookConnection = ({
         onCancel={hide}
         onSubmitAfter={onCreateAfter}
       />
-      {target && (
-        <>
-          <ViewDialog
-            key={`view-${target.id}`}
-            open={kind === WEBHOOK_DIALOG.VIEW}
-            webhook={target}
-            onCancel={hide}
-            afterClose={forget}
-          />
-          <EditDialog
-            key={`edit-${target.id}`}
-            open={kind === WEBHOOK_DIALOG.EDIT}
-            webhook={target}
-            onCancel={hide}
-            afterClose={forget}
-          />
-          {onDetach && (
-            <DetachDialog
-              key={`detach-${target.id}`}
-              open={kind === WEBHOOK_DIALOG.DETACH}
-              webhook={target}
-              operating={detaching}
-              onConfirm={onDetach}
-              onCancel={hide}
-              afterClose={forget}
-            />
-          )}
-          <DeleteDialog
-            key={`delete-${target.id}`}
-            open={kind === WEBHOOK_DIALOG.DELETE}
-            webhook={target}
-            onCancel={hide}
-            afterClose={forget}
-            onSubmitAfter={onDeleteAfter}
-          />
-        </>
-      )}
+      {target &&
+        rowDialogs.map(({ dialog, render }) => (
+          <Fragment key={`${dialog}-${target.id}`}>
+            {render({ open: kind === dialog, webhook: target, onCancel: hide, afterClose: forget })}
+          </Fragment>
+        ))}
     </Stack>
   );
 };

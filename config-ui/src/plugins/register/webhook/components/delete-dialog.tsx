@@ -24,11 +24,7 @@ import { CONFIRM_TONE, ConfirmModal, toUserMessage } from '@/ui';
 import { operator } from '@/utils';
 
 import { COPY, ERROR_MAP, FALLBACK_ERROR } from '../constants';
-import type { WebhookDialogProps } from '../types';
-
-type DeleteDialogProps = WebhookDialogProps & {
-  onSubmitAfter?: (id: ID) => void;
-};
+import type { DeleteDialogProps } from '../types';
 
 export const DeleteDialog = ({ open, webhook, onCancel, afterClose, onSubmitAfter }: DeleteDialogProps) => {
   const [operating, setOperating] = useState(false);
