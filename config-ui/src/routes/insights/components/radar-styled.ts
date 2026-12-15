@@ -31,7 +31,35 @@ export const Scale = styled.p`
 export const ChartFrame = styled.div<{ $stacked: boolean }>`
   position: relative;
   flex: ${({ $stacked }) => ($stacked ? 'none' : '1 1 0')};
+  min-width: 0;
+  min-height: ${({ $stacked, theme }) => ($stacked ? 0 : theme.layout.insightsChartHeight.radarCompact)}px;
+`;
+
+export const WideBody = styled.div`
+  display: flex;
+  flex: 1 1 0;
   min-height: 0;
+  gap: ${({ theme }) => theme.space.md}px;
+`;
+
+export const TableSlot = styled.div`
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: auto;
+`;
+
+export const SideColumn = styled.div`
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: ${({ theme }) => theme.space.sm}px;
+  width: ${({ theme }) => theme.layout.insightsRadarSideWidth}px;
+
+  & > p {
+    margin: 0;
+    text-align: left;
+  }
 `;
 
 export const CenterCaption = styled.p`
@@ -48,13 +76,15 @@ export const CenterCaption = styled.p`
   pointer-events: none;
 `;
 
-export const Legend = styled.ul`
+export const Legend = styled.ul<{ $vertical?: boolean }>`
   ${textStyle('caption')}
   display: flex;
+  flex-direction: ${({ $vertical }) => ($vertical ? 'column' : 'row')};
   flex-wrap: wrap;
-  justify-content: center;
+  align-items: ${({ $vertical }) => ($vertical ? 'flex-start' : 'stretch')};
+  justify-content: ${({ $vertical }) => ($vertical ? 'flex-start' : 'center')};
   gap: ${({ theme }) => theme.space.xxs}px ${({ theme }) => theme.space.md}px;
-  margin: ${({ theme }) => theme.space.sm}px 0 0;
+  margin: ${({ $vertical, theme }) => ($vertical ? 0 : theme.space.sm)}px 0 0;
   padding: 0;
   list-style: none;
   color: ${({ theme }) => theme.colors.textSecondary};

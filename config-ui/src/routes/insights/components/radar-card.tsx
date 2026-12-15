@@ -31,9 +31,10 @@ import type { AxisStates, OverlayValue } from '../types';
 import { countByStatus } from '../utils/axes';
 import { toRadarAxes } from '../utils/radar-axes';
 
+import { radarMode, RADAR_MODE } from './radar-geometry';
 import { axisFromClick, buildRadarOption, radarDescription } from './radar-option';
 import { RadarKeyboardList, RadarLegend, RadarTable } from './radar-parts';
-import { CenterCaption, ChartFrame, PartialCaption, Scale } from './radar-styled';
+import { CenterCaption, ChartFrame, PartialCaption, Scale, SideColumn, TableSlot, WideBody } from './radar-styled';
 
 type RadarCardProps = {
   states: AxisStates;
@@ -55,22 +56,24 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
   const [frameRef, size] = useElementSize();
   const { width } = size;
   const axes = useMemo(() => toRadarAxes(states), [states]);
-  const { radar, radarCompact } = theme.layout.insightsChartHeight;
-  const chartHeight = stacked ? radarCompact : size.height || radar;
+  const { radarCompact } = theme.layout.insightsChartHeight;
+  const chartHeight = stacked ? radarCompact : Math.max(size.height, radarCompact);
   const compact = width > 0 && width < theme.layout.insightsRadarCompactBreakpoint;
+  const wide = radarMode(compact, !stacked) === RADAR_MODE.WIDE;
   const option = useMemo(
     () =>
       buildRadarOption({
         axes,
         overlay,
         compact,
+        wide,
         dormant,
         size: { width, height: chartHeight },
         chart: theme.chart,
         colors: theme.colors,
         fontFamily: theme.typography.fontFamily,
       }),
-    [axes, overlay, compact, dormant, width, chartHeight, theme],
+    [axes, overlay, compact, wide, dormant, width, chartHeight, theme],
   );
   const events = useMemo(
     () => ({
@@ -83,12 +86,21 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
   );
   const pending = countByStatus(states, AXIS_STATUS.PENDING);
   const loaded = countByStatus(states, AXIS_STATUS.READY);
+  const partial = pending > 0 && loaded > 0 && <PartialCaption>{COPY.radar.partial(loaded)}</PartialCaption>;
+  const chartFrame = (
+    <ChartFrame ref={frameRef} $stacked={stacked}>
+      <EChart option={option} height={chartHeight} ariaLabel={radarDescription(axes)} onEvents={events} />
+      {pending === axes.length && <CenterCaption>{COPY.radar.scoring}</CenterCaption>}
+    </ChartFrame>
+  );
+  const table = <RadarTable axes={axes} />;
 
   return (
     <SectionCard
       title={COPY.radar.title}
       description={COPY.radar.description}
       fill
+      singleLineHead={!stacked}
       actions={
         <>
           <Segmented
@@ -106,18 +118,25 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
         </>
       }
     >
-      {tableView ? (
-        <RadarTable axes={axes} />
+      {stacked ? (
+        <>
+          {tableView ? table : chartFrame}
+          <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />
+          <RadarLegend overlay={overlay} />
+          <Scale>{COPY.radar.scale}</Scale>
+          {partial}
+        </>
       ) : (
-        <ChartFrame ref={frameRef} $stacked={stacked}>
-          <EChart option={option} height={chartHeight} ariaLabel={radarDescription(axes)} onEvents={events} />
-          {pending === axes.length && <CenterCaption>{COPY.radar.scoring}</CenterCaption>}
-        </ChartFrame>
+        <WideBody>
+          {tableView ? <TableSlot>{table}</TableSlot> : chartFrame}
+          <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />
+          <SideColumn>
+            <RadarLegend overlay={overlay} vertical />
+            <Scale>{COPY.radar.scale}</Scale>
+            {partial}
+          </SideColumn>
+        </WideBody>
       )}
-      <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />
-      <RadarLegend overlay={overlay} />
-      <Scale>{COPY.radar.scale}</Scale>
-      {pending > 0 && loaded > 0 && <PartialCaption>{COPY.radar.partial(loaded)}</PartialCaption>}
     </SectionCard>
   );
 };

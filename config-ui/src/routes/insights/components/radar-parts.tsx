@@ -36,8 +36,8 @@ const axisSummary = (axis: RadarAxis): string => {
   return COPY.radar.summaryScored(formatScore(axis.score), formatBand(axis.band));
 };
 
-export const RadarLegend = ({ overlay }: { overlay: boolean }) => (
-  <Legend aria-label={COPY.radar.chartLabel}>
+export const RadarLegend = ({ overlay, vertical = false }: { overlay: boolean; vertical?: boolean }) => (
+  <Legend $vertical={vertical} aria-label={COPY.radar.chartLabel}>
     <LegendItem>
       <Swatch $kind="current" aria-hidden />
       {COPY.radar.legend.current}
