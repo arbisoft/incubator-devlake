@@ -173,12 +173,17 @@ func TestKeepOtelConnectionProjects(t *testing.T) {
 		{
 			name:     "cuts the projects to the reached ones",
 			document: `[{"connection":{"id":1},"projects":[{"name":"Mine"},{"name":"Theirs"}]}]`,
-			want:     `[{"connection":{"id":1},"projects":[{"name":"Mine"}]}]`,
+			want:     `[{"connection":{"id":1},"otherProjects":1,"projects":[{"name":"Mine"}]}]`,
+		},
+		{
+			name:     "counts the hidden projects without naming them",
+			document: `[{"connection":{"id":1},"projects":[{"name":"Theirs"},{"name":"Mine"},{"name":"Also theirs"}]}]`,
+			want:     `[{"connection":{"id":1},"otherProjects":2,"projects":[{"name":"Mine"}]}]`,
 		},
 		{
 			name:     "leaves out a connection with no reached project",
 			document: `[{"connection":{"id":1},"projects":[{"name":"Theirs"}]},{"connection":{"id":2},"projects":[]},{"connection":{"id":3},"projects":[{"name":"Mine"}]}]`,
-			want:     `[{"connection":{"id":3},"projects":[{"name":"Mine"}]}]`,
+			want:     `[{"connection":{"id":3},"otherProjects":0,"projects":[{"name":"Mine"}]}]`,
 		},
 		{name: "an empty list stays empty", document: `[]`, want: `[]`},
 		{name: "an unexpected shape shows nothing", document: `{"connections":[]}`, want: `null`},

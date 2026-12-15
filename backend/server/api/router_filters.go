@@ -280,7 +280,7 @@ func keepScopeConfigProjects(body interface{}, allows func(string) bool) interfa
 }
 
 // keepOtelConnectionProjects cuts each Claude OTel connection's projects to the ones the caller reaches, and leaves out
-// a connection that has none of them.
+// a connection that has none of them. otherProjects counts the projects left out.
 func keepOtelConnectionProjects(body interface{}, allows func(string) bool) interface{} {
 	connections, ok := body.([]interface{})
 	if !ok {
@@ -296,6 +296,8 @@ func keepOtelConnectionProjects(body interface{}, allows func(string) bool) inte
 		if len(projects) == 0 {
 			continue
 		}
+		// the caller still learns that the connection is shared, but not with whom
+		item["otherProjects"] = hiddenProjects(item["projects"], allows)
 		item["projects"] = projects
 		kept = append(kept, item)
 	}
