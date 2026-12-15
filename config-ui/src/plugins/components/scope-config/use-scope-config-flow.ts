@@ -67,7 +67,8 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
 
     const projects = toRelatedProjects(res.projects);
     const others = res.otherProjects ?? 0;
-    if (projects.length + others > 1) {
+    // one hidden project is enough: the change reaches someone else, even when none of the caller's projects is listed
+    if (others > 0 || projects.length > 1) {
       setRelatedProjects(projects);
       setOtherProjects(others);
       setDialog(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);

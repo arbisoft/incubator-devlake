@@ -129,6 +129,15 @@ describe('useScopeConfigFlow', () => {
     expect(result.current.otherProjects).toBe(2);
   });
 
+  it('asks first when only a project the caller cannot see uses the config', async () => {
+    checkConfig.mockResolvedValue({ count: 0, otherProjects: 1, projects: [] });
+    const { result } = setup(5);
+    await act(async () => result.current.openUpdate());
+    expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
+    expect(result.current.relatedProjects).toEqual([]);
+    expect(result.current.otherProjects).toBe(1);
+  });
+
   it('does nothing when there is no config to edit', async () => {
     const { result } = setup();
     await act(async () => result.current.openUpdate());
