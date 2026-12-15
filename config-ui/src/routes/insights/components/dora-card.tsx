@@ -114,7 +114,8 @@ export const DoraCard = ({ states, charts, controls, settled, dormant, stacked, 
   const spanBottom = last ? last.top + last.height : 0;
 
   useEffect(() => {
-    if (!chart) return undefined;
+    // The chart may already be disposed when the card has swapped it for a skeleton or the table.
+    if (!chart || chart.isDisposed()) return undefined;
     const zr = chart.getZr();
     const handler = ({ offsetX, offsetY }: ClickEvent) => {
       const span = { top: spanTop, bottom: spanBottom };
