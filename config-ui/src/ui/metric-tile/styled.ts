@@ -128,9 +128,10 @@ export const TileButton = styled.button<TileProps>`
 const labelScale = ({ $variant }: { $variant: MetricTileLabelVariant }) =>
   $variant === METRIC_TILE_LABEL_VARIANT.OVERLINE ? 'overline' : 'caption';
 
-export const Label = styled.dt<ToneProps & { $variant: MetricTileLabelVariant }>`
+export const Label = styled.dt<ToneProps & { $variant: MetricTileLabelVariant; $reserveHint?: boolean }>`
   ${(props) => textStyle(labelScale(props))(props)}
   order: ${(props) => (onBrand(props) ? 2 : 0)};
+  padding-inline-end: ${({ theme, $reserveHint }) => ($reserveHint ? theme.layout.metricTileHintReserve : 0)}px;
   color: ${({ theme, $tone }) => (onBrand({ $tone }) ? theme.sidebar.textMuted : theme.colors.textSecondary)};
 `;
 

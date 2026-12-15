@@ -20,6 +20,7 @@ import { BarChart, LineChart, ScatterChart } from 'echarts/charts';
 import {
   AriaComponent,
   AxisPointerComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -38,6 +39,7 @@ echarts.use([
   PolarComponent,
   TitleComponent,
   GridComponent,
+  GraphicComponent,
   TooltipComponent,
   LegendComponent,
   MarkLineComponent,

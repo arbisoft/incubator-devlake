@@ -34,7 +34,7 @@ export const TRUST_COPY = {
   copyError: 'Copy error message',
   volumes: {
     commits: 'Commits',
-    prs: 'PRs merged',
+    prs: 'PRs opened',
     ci: 'CI runs',
     deploys: 'Deployments',
     issues: 'Tickets',

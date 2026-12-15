@@ -104,7 +104,7 @@ describe('axis weight', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
   });
 
-  it('focuses the weight input and closes only the popover on Escape', async () => {
+  it('focuses the weight input, closes only the popover on Escape and refocuses Edit', async () => {
     const onClose = vi.fn();
     withScoring(
       <Drawer open onClose={onClose}>
@@ -120,7 +120,7 @@ describe('axis weight', () => {
     fireEvent.keyDown(input, { key: 'Escape', keyCode: 27 });
     await waitFor(() => expect(document.querySelector('.ant-popover')?.className).toMatch(/leave|hidden/));
     expect(onClose).not.toHaveBeenCalled();
-    expect(document.body.contains(edit)).toBe(true);
+    expect(document.activeElement).toBe(edit);
   });
 
   it('blocks a weight above 5', () => {

@@ -158,11 +158,11 @@ describe('buildDoraOption', () => {
   it('stacks one bar per active model family, with a series per defect line', () => {
     const option = buildDoraOption(input());
     expect(names(option)).toEqual([
-      COPY.dora.card.metrics.lead_time,
+      COPY.dora.card.shortMetrics.lead_time,
       'Opus',
       'Sonnet',
-      COPY.dora.card.escaped('production'),
-      COPY.dora.card.escaped('staging'),
+      COPY.dora.card.legendDefects.production,
+      COPY.dora.card.legendDefects.staging,
     ]);
     expect(option.series.filter((item) => 'stack' in item && item.stack === 'tokens')).toHaveLength(2);
     expect(option.legend.data).toEqual(names(option));
@@ -177,9 +177,9 @@ describe('buildDoraOption', () => {
   it('draws a single total bar and a production line only', () => {
     const option = buildDoraOption(input({ tokenMode: TOKEN_MODE.TOTAL, defects: DEFECT_MODE.PROD }));
     expect(names(option)).toEqual([
-      COPY.dora.card.metrics.lead_time,
-      COPY.dora.card.tokensTotal,
-      COPY.dora.card.escaped('production'),
+      COPY.dora.card.shortMetrics.lead_time,
+      COPY.dora.card.tokensPanel,
+      COPY.dora.card.legendDefects.production,
     ]);
     expect(option.series[1].data).toEqual([0, 0, 100, 1000]);
   });
@@ -187,21 +187,46 @@ describe('buildDoraOption', () => {
   it('removes the defect grid and lines when defects are off', () => {
     const option = buildDoraOption(input({ defects: DEFECT_MODE.OFF }));
     expect(option.grid).toHaveLength(2);
-    expect(names(option)).not.toContain(COPY.dora.card.escaped('production'));
+    expect(names(option)).not.toContain(COPY.dora.card.legendDefects.production);
   });
 
   it('leaves out the series of a query that failed', () => {
     expect(names(buildDoraOption(input({ available: { dora: false, tokens: true } })))).toEqual(['Opus', 'Sonnet']);
     expect(names(buildDoraOption(input({ available: { dora: true, tokens: false } })))).toEqual([
-      COPY.dora.card.metrics.lead_time,
-      COPY.dora.card.escaped('production'),
-      COPY.dora.card.escaped('staging'),
+      COPY.dora.card.shortMetrics.lead_time,
+      COPY.dora.card.legendDefects.production,
+      COPY.dora.card.legendDefects.staging,
     ]);
   });
 
   it('uses the chosen metric for the bars', () => {
     const option = buildDoraOption(input({ metric: DORA_METRIC.CHANGE_FAILURE }));
     expect(option.series[0].data[3]).toBeCloseTo(14, 5);
+  });
+});
+
+describe('empty panel notes', () => {
+  const blank = (change: Partial<(typeof points)[number]>) => points.map((point) => ({ ...point, ...change }));
+  const notes = (option: ReturnType<typeof buildDoraOption>) => option.graphic.map(({ id, style }) => [id, style.text]);
+
+  it('draws no note when every panel has data', () => {
+    expect(buildDoraOption(input()).graphic).toEqual([]);
+  });
+
+  it.each([
+    ['dora', { leadTimeP50H: null }],
+    ['tokens', { tokens: 0 }],
+    ['defects', { defectsProdPer100: null, defectsStagingPer100: null }],
+  ])('draws the %s panel note when that panel has no value in the range', (panel, change) => {
+    const option = buildDoraOption(input({ points: blank(change) }));
+    expect(notes(option)).toEqual([[`empty-${panel}`, COPY.dora.card.panelEmpty]]);
+  });
+
+  it('draws no note for a panel whose query failed', () => {
+    const option = buildDoraOption(
+      input({ points: blank({ leadTimeP50H: null }), available: { dora: false, tokens: true } }),
+    );
+    expect(option.graphic).toEqual([]);
   });
 });
 

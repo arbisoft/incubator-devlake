@@ -66,14 +66,15 @@ const MetricCell = ({
   expanded: boolean;
   onToggle: () => void;
 }) => {
-  const { gate } = metric.current;
+  const { gate, state } = metric.current;
+  const showGate = gate && state !== METRIC_STATE.TIMED_OUT;
   return (
     <Cell>
       <ChevronButton type="button" aria-expanded={expanded} aria-label={M.expand(metric.label)} onClick={onToggle}>
         {expanded ? <DownOutlined aria-hidden /> : <RightOutlined aria-hidden />}
         {metric.label}
       </ChevronButton>
-      {gate && (
+      {showGate && (
         <>
           <StatusBadge tone={gateTone(gate.type)} label={GATE_LABEL[gate.type]} variant={chip} />
           <Caption>{gate.reason}</Caption>

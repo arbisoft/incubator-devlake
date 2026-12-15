@@ -50,6 +50,13 @@ export const Strong = styled.span`
   color: ${({ theme }) => theme.colors.text};
 `;
 
+export const DetailLine = styled.span`
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.xs}px;
+`;
+
 export const Cell = styled.div<{ $align?: 'right' }>`
   display: flex;
   flex-direction: column;
@@ -77,6 +84,12 @@ export const TileRow = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(${({ theme }) => theme.layout.metricTileMinWidth}px, 1fr));
   gap: ${({ theme }) => theme.space.sm}px;
+`;
+
+const VOLUME_COLUMNS = 3;
+
+export const VolumeRow = styled(TileRow)`
+  grid-template-columns: repeat(${VOLUME_COLUMNS}, minmax(0, 1fr));
 `;
 
 export const DoraTileRow = styled(TileRow)`

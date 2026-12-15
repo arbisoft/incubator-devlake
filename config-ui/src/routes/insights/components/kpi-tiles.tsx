@@ -33,6 +33,7 @@ export const MetricTile = (props: MetricTileProps) => (
   <BaseMetricTile
     labelVariant={METRIC_TILE_LABEL_VARIANT.OVERLINE}
     valueVariant={METRIC_TILE_VALUE_VARIANT.FIGURE}
+    bordered
     {...props}
   />
 );
