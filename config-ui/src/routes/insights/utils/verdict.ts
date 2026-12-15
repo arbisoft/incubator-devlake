@@ -77,7 +77,8 @@ export const deriveVerdict = (axes: HealthAxis[], liveness: Liveness): Verdict =
         target: { type: VERDICT_TARGET.AXIS, axis: AXIS.QUALITY },
       };
     }
-    if ((dQuality ?? 0) >= 0 && (dStability ?? 0) >= 0) {
+    // Healthy needs both changes known; a failed or suppressed axis is not "holding".
+    if (dQuality !== null && dStability !== null && dQuality >= 0 && dStability >= 0) {
       return {
         kind: VERDICT_KIND.HEALTHY,
         tone: VERDICT_TONE.SUCCESS,
