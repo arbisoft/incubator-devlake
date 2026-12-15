@@ -24,5 +24,6 @@ export type ConnectionHealthProps = {
   label?: string;
   message?: string;
   testing: boolean;
-  onRetest: () => void;
+  /** Left out for people who may not test a connection, such as viewers. */
+  onRetest?: () => void;
 };

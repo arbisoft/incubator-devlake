@@ -25,7 +25,7 @@ import {
   toConnectionActionErrorMessage,
   toHealthView,
 } from '@/features/connections';
-import { useAppDispatch, useAppSelector } from '@/hooks';
+import { useAccessPermissions, useAppDispatch, useAppSelector } from '@/hooks';
 import { IConnectionStatus } from '@/types';
 import { ConnectionHealth } from '@/ui';
 import { operator } from '@/utils';
@@ -34,6 +34,7 @@ import type { ConnectionStatusProps } from './types';
 
 export const ConnectionStatus = ({ connection }: ConnectionStatusProps) => {
   const dispatch = useAppDispatch();
+  const { canWrite } = useAccessPermissions();
   const entry = useAppSelector((state) => selectHealth(state)[connection.unique]);
 
   const retest = () =>
@@ -59,7 +60,8 @@ export const ConnectionStatus = ({ connection }: ConnectionStatusProps) => {
     <ConnectionHealth
       {...toHealthView(entry)}
       testing={connection.status === IConnectionStatus.TESTING}
-      onRetest={retest}
+      // a Viewer's test is refused with 403, which would be stored as rejected credentials
+      onRetest={canWrite ? retest : undefined}
     />
   );
 };

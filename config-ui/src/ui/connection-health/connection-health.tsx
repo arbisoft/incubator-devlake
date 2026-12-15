@@ -40,16 +40,18 @@ export const ConnectionHealth = ({ state, testedAt, label, message, testing, onR
         <span tabIndex={message && !testing ? 0 : undefined}>{badge}</span>
       </Tooltip>
       {testedAt !== undefined && !testing && <TestedAt>{COPY.testedAt(formatRelativeTime(testedAt))}</TestedAt>}
-      <Tooltip title={COPY.retest}>
-        <Button
-          type="text"
-          size="small"
-          icon={<ReloadOutlined spin={testing} />}
-          aria-label={COPY.retest}
-          disabled={testing}
-          onClick={onRetest}
-        />
-      </Tooltip>
+      {onRetest && (
+        <Tooltip title={COPY.retest}>
+          <Button
+            type="text"
+            size="small"
+            icon={<ReloadOutlined spin={testing} />}
+            aria-label={COPY.retest}
+            disabled={testing}
+            onClick={onRetest}
+          />
+        </Tooltip>
+      )}
     </Root>
   );
 };

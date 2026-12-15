@@ -60,6 +60,12 @@ describe('ConnectionHealth', () => {
     expect(onRetest).toHaveBeenCalledOnce();
   });
 
+  it('hides retest when there is no handler', () => {
+    setup({ onRetest: undefined });
+    expect(screen.getByText(COPY.online)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: COPY.retest })).toBeNull();
+  });
+
   it('shows the time of the last test', () => {
     const testedAt = Date.now() - FIVE_MINUTES_MS;
     setup({ testedAt });

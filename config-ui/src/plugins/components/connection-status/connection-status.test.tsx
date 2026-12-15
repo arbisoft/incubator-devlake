@@ -31,9 +31,11 @@ import { ConnectionStatus } from './connection-status';
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   selector: undefined as ((state: unknown) => unknown) | undefined,
+  canWrite: true,
 }));
 
 vi.mock('@/hooks', () => ({
+  useAccessPermissions: () => ({ canWrite: mocks.canWrite }),
   useAppDispatch: () => mocks.dispatch,
   useAppSelector: (selector: (state: unknown) => unknown) => {
     mocks.selector = selector;
@@ -68,6 +70,7 @@ const performRetest = () => {
 describe('ConnectionStatus retest feedback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.canWrite = true;
   });
 
   it('shows a failure toast when the fulfilled test result is offline', async () => {
@@ -117,6 +120,14 @@ describe('ConnectionStatus retest feedback', () => {
 
     await waitFor(() => expect(messageMock.success).toHaveBeenCalledWith('Operation successfully completed'));
     expect(messageMock.error).not.toHaveBeenCalled();
+  });
+
+  it('shows the status without a retest button when the user may not write', () => {
+    mocks.canWrite = false;
+    renderWithTheme(<ConnectionStatus connection={connection} />);
+
+    expect(screen.getByText(HEALTH_VIEW_COPY.unknown)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: HEALTH_VIEW_COPY.retest })).toBeNull();
   });
 
   it('selects only this connection health entry', () => {
