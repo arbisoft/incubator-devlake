@@ -271,11 +271,11 @@ func keepScopeConfigProjects(body interface{}, allows func(string) bool) interfa
 	if !ok {
 		return nil
 	}
-	all, _ := root["projects"].([]interface{})
+	hidden := hiddenProjects(root["projects"], allows)
 	kept := reachedProjects(root["projects"], allows)
 	root["projects"] = kept
 	root["count"] = len(kept)
-	root["otherProjects"] = len(all) - len(kept)
+	root["otherProjects"] = hidden
 	return root
 }
 
@@ -316,4 +316,21 @@ func reachedProjects(list interface{}, allows func(string) bool) []interface{} {
 		}
 	}
 	return kept
+}
+
+// hiddenProjects counts the items of a JSON list of {"name": ...} objects whose name the caller does not reach. An item
+// with no name is a blueprint with no project, so it is not counted.
+func hiddenProjects(list interface{}, allows func(string) bool) int {
+	projects, _ := list.([]interface{})
+	hidden := 0
+	for _, project := range projects {
+		item, ok := project.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if name, ok := item["name"].(string); ok && name != "" && !allows(name) {
+			hidden++
+		}
+	}
+	return hidden
 }

@@ -114,6 +114,11 @@ func TestKeepScopeConfigProjects(t *testing.T) {
 			document: `{"projects":[{"name":"Theirs"}],"count":1}`,
 			want:     `{"count":0,"otherProjects":1,"projects":[]}`,
 		},
+		{
+			name:     "a blueprint with no project is not another project",
+			document: `{"projects":[{"name":""},{"name":"Theirs"},{"name":"Mine"}],"count":3}`,
+			want:     `{"count":1,"otherProjects":1,"projects":[{"name":"Mine"}]}`,
+		},
 		{name: "a missing list is an empty list", document: `{"count":3}`, want: `{"count":0,"otherProjects":0,"projects":[]}`},
 	}
 	for _, testCase := range testCases {
