@@ -25,12 +25,13 @@ import { AXIS_STATUS, COPY, DEFAULT_TARGET } from '../constants';
 import { formatCoverage, formatScore, formatSigned, formatBand } from '../utils/format';
 import type { RadarAxis } from '../utils/radar-axes';
 
-import { dormantNote, polarRadius } from './radar-geometry';
+import { dormantNote, polarRadius, radarMode, radiusShare } from './radar-geometry';
 
 export type RadarOptionInput = {
   axes: RadarAxis[];
   overlay: boolean;
   compact: boolean;
+  wide: boolean;
   dormant: boolean;
   size?: { width: number; height: number };
   target?: number;
@@ -109,6 +110,7 @@ export const buildRadarOption = ({
   axes,
   overlay,
   compact,
+  wide,
   dormant,
   size,
   target = DEFAULT_TARGET,
@@ -118,8 +120,8 @@ export const buildRadarOption = ({
 }: RadarOptionInput) => {
   const count = axes.length;
   const sized = size && size.width > 0 && size.height > 0 ? size : undefined;
-  const fallbackRadius = compact ? RADAR.radiusCompact : RADAR.radius;
-  const radius = sized ? polarRadius(sized, compact) : fallbackRadius;
+  const mode = radarMode(compact, wide);
+  const radius = sized ? polarRadius(sized, mode) : radiusShare(mode);
   const complete = !dormant && isComplete(axes);
   const labelBase = { fontFamily, fontSize: RADAR.labelSize };
   const current = axes.map((axis, index) => ({ value: [axis.score, index], axis: axis.key }));
@@ -128,7 +130,7 @@ export const buildRadarOption = ({
 
   return {
     aria: { enabled: true, label: { description: radarDescription(axes) } },
-    graphic: dormant && sized ? [dormantNote(sized, compact, colors, fontFamily)] : [],
+    graphic: dormant && sized ? [dormantNote(sized, mode, colors, fontFamily)] : [],
     polar: { radius, center: RADAR.center },
     angleAxis: {
       type: 'value',

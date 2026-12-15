@@ -71,6 +71,7 @@ export type LayoutTokens = {
   insightsChartHeight: Record<'radar' | 'radarCompact' | 'dora' | 'trend' | 'aiVs' | 'histogram', number>;
   insightsCardMinHeight: number;
   insightsRadarCompactBreakpoint: number;
+  insightsRadarSideWidth: number;
   verdictBannerMinHeight: number;
   confirmModalWidth: number;
   pipelineTaskIdWidth: number;
@@ -175,6 +176,7 @@ export const LAYOUT: LayoutTokens = {
   insightsChartHeight: { radar: 470, radarCompact: 420, dora: 440, trend: 260, aiVs: 230, histogram: 112 },
   insightsCardMinHeight: 460,
   insightsRadarCompactBreakpoint: 560,
+  insightsRadarSideWidth: 200,
   verdictBannerMinHeight: 44,
   confirmModalWidth: 416,
   pipelineTaskIdWidth: 84,

@@ -27,23 +27,39 @@ const PERCENT_DIVISOR = 100;
 const share = (value: string) => parseFloat(value) / PERCENT_DIVISOR;
 const HALF = 2;
 
+export const RADAR_MODE = { DEFAULT: 'default', COMPACT: 'compact', WIDE: 'wide' } as const;
+export type RadarMode = (typeof RADAR_MODE)[keyof typeof RADAR_MODE];
+
+const RADIUS_BY_MODE: Record<RadarMode, string> = {
+  [RADAR_MODE.DEFAULT]: RADAR.radius,
+  [RADAR_MODE.COMPACT]: RADAR.radiusCompact,
+  [RADAR_MODE.WIDE]: RADAR.radiusWide,
+};
+
+export const radarMode = (compact: boolean, wide: boolean): RadarMode => {
+  if (compact) return RADAR_MODE.COMPACT;
+  return wide ? RADAR_MODE.WIDE : RADAR_MODE.DEFAULT;
+};
+
+export const radiusShare = (mode: RadarMode): string => RADIUS_BY_MODE[mode];
+
 // Polar radius in pixels, shrunk so the two-line axis labels above and below the rings stay inside the canvas.
-export const polarRadius = ({ width, height }: Size, compact: boolean): number => {
-  const preferred = (share(compact ? RADAR.radiusCompact : RADAR.radius) * Math.min(width, height)) / HALF;
+export const polarRadius = ({ width, height }: Size, mode: RadarMode): number => {
+  const preferred = (share(RADIUS_BY_MODE[mode]) * Math.min(width, height)) / HALF;
   const cy = share(RADAR.center[1]);
   const reserve = RADAR.labelMargin + RADAR.labelLines * RADAR.labelLineHeight;
   return Math.max(0, Math.min(preferred, cy * height - reserve, (1 - cy) * height - reserve));
 };
 
 // Dormant note drawn at the polar centre, wrapped to fit inside the rings.
-export const dormantNote = (size: Size, compact: boolean, colors: AppTheme['colors'], fontFamily: string) => ({
+export const dormantNote = (size: Size, mode: RadarMode, colors: AppTheme['colors'], fontFamily: string) => ({
   type: 'text',
   silent: true,
   x: share(RADAR.center[0]) * size.width,
   y: share(RADAR.center[1]) * size.height,
   style: {
     text: COPY.radar.dormant,
-    width: polarRadius(size, compact) * RADAR.captionWidthFactor,
+    width: polarRadius(size, mode) * RADAR.captionWidthFactor,
     overflow: 'break',
     align: 'center',
     verticalAlign: 'middle',

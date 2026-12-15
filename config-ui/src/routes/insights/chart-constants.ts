@@ -19,6 +19,7 @@
 export const RADAR = {
   radius: '64%',
   radiusCompact: '60%',
+  radiusWide: '76%',
   center: ['50%', '52%'],
   loopAngle: 8,
   ringMax: 100,

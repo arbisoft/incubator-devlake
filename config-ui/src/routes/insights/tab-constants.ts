@@ -19,12 +19,7 @@
 import { PATHS } from '@/config';
 import type { RouteTab } from '@/ui/types';
 
-export const OVERVIEW_TAB = { HEALTH: 'health', DELIVERY: 'delivery' } as const;
-
-const TAB_COPY = {
-  health: 'Health',
-  delivery: 'Delivery & AI',
-} as const;
+import { OVERVIEW_TAB, TAB_COPY } from './tab-copy';
 
 export const OVERVIEW_TABS: RouteTab[] = [
   { key: OVERVIEW_TAB.HEALTH, label: TAB_COPY.health, path: PATHS.OVERVIEW() },
