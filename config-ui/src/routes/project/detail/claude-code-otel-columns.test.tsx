@@ -50,6 +50,12 @@ describe('Claude Code OTel project columns', () => {
     expect(screen.getByText(COPY.otel.shared(2))).toBeTruthy();
   });
 
+  it("counts the projects the caller can't see", () => {
+    cell(columns, OTEL_COLUMN.PLACEMENT, record({ otherProjects: 1 }));
+    expect(screen.getByText(COPY.otel.shared(2))).toBeTruthy();
+    expect(screen.queryByText(COPY.otel.projectOnly)).toBeNull();
+  });
+
   it('marks a project-only placement', () => {
     cell(columns, OTEL_COLUMN.PLACEMENT, record());
     expect(screen.getByText(COPY.otel.projectOnly)).toBeTruthy();

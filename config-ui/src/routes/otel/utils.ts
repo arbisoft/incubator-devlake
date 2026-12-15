@@ -62,6 +62,12 @@ import type { ConnectionState, LifecycleAction, OtelAttentionState, ReplayDateLi
 /** Picks the version of a text that names only actions the reader may take. */
 export const forRole = ({ admin, member }: RoleCopy, isAdmin: boolean) => (isAdmin ? admin : member);
 
+/** Counts every project of a connection, with the ones the caller can't see. */
+export const countOtelProjects = ({
+  projects,
+  otherProjects = 0,
+}: Pick<OtelConnectionResponse, 'projects' | 'otherProjects'>) => projects.length + otherProjects;
+
 const HEALTH_THRESHOLD = {
   DEGRADED_BACKLOG_SECONDS: 5 * SECONDS_PER_MINUTE,
   UNHEALTHY_BACKLOG_SECONDS: 30 * SECONDS_PER_MINUTE,

@@ -72,6 +72,8 @@ export type OtelConnectionResponse = {
   recoveryRequired: boolean;
   storageNeedsApplying: boolean;
   projects: OtelProject[];
+  /** How many more projects use it that the caller can't see. Left out for administrators, who see them all. */
+  otherProjects?: number;
 };
 
 export type AiSourcePreference = {

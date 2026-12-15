@@ -21,7 +21,7 @@ import { Button, type TableColumnsType } from 'antd';
 import type { OtelConnectionResponse } from '@/api/otel';
 import { COPY as OTEL_COPY } from '@/routes/otel/constants';
 import { CONNECTION_STATE_TONE } from '@/routes/otel/tones';
-import { getOtelConnectionStatus } from '@/routes/otel/utils';
+import { countOtelProjects, getOtelConnectionStatus } from '@/routes/otel/utils';
 import { STATUS_BADGE_VARIANT, StatusBadge } from '@/ui';
 import { STATUS_TONE } from '@/ui/constants';
 
@@ -32,16 +32,14 @@ export const getClaudeCodeOtelProjectColumns = (onManage: () => void): TableColu
   {
     key: OTEL_COLUMN.PLACEMENT,
     title: COPY.otel.columns.placement,
-    render: (_, { projects }) =>
-      projects.length > 1 ? (
-        <StatusBadge
-          tone={STATUS_TONE.INFO}
-          label={COPY.otel.shared(projects.length)}
-          variant={STATUS_BADGE_VARIANT.TEXT}
-        />
+    render: (_, record) => {
+      const count = countOtelProjects(record);
+      return count > 1 ? (
+        <StatusBadge tone={STATUS_TONE.INFO} label={COPY.otel.shared(count)} variant={STATUS_BADGE_VARIANT.TEXT} />
       ) : (
         <StatusBadge tone={STATUS_TONE.NEUTRAL} label={COPY.otel.projectOnly} variant={STATUS_BADGE_VARIANT.DOT} />
-      ),
+      );
+    },
   },
   {
     key: OTEL_COLUMN.STATUS,

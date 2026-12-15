@@ -45,7 +45,7 @@ import { REPLAY_COPY } from './replay-constants';
 import { ActionRow, TagRow } from './styled';
 import { CONNECTION_STATE_TONE, CREDENTIAL_TONE } from './tones';
 import type { ConnectionColumnActions } from './types';
-import { forRole, getOtelConnectionStatus, isActionAllowed } from './utils';
+import { countOtelProjects, forRole, getOtelConnectionStatus, isActionAllowed } from './utils';
 
 const ACTION_BUTTONS = [
   { action: LIFECYCLE_ACTION.ROTATE, icon: <ReloadOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DEFAULT },
@@ -55,7 +55,8 @@ const ACTION_BUTTONS = [
   { action: LIFECYCLE_ACTION.HIDE, icon: <DeleteOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DANGER },
 ];
 
-const renderProjects = ({ projects }: OtelConnectionResponse) => {
+const renderProjects = (record: OtelConnectionResponse) => {
+  const { projects } = record;
   if (projects.length === 0) {
     return (
       <Tooltip title={COPY.placement.unassignedHelp}>
@@ -80,7 +81,7 @@ const renderProjects = ({ projects }: OtelConnectionResponse) => {
           node: <StatusBadge tone={STATUS_TONE.NEUTRAL} label={name} variant={STATUS_BADGE_VARIANT.TEXT} />,
         }))}
       />
-      {projects.length > 1 && (
+      {countOtelProjects(record) > 1 && (
         <StatusBadge tone={STATUS_TONE.INFO} label={COPY.placement.shared} variant={STATUS_BADGE_VARIANT.TEXT} />
       )}
     </TagRow>

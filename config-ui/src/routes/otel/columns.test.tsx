@@ -83,6 +83,17 @@ describe('getConnectionColumns', () => {
     expect(screen.getByText(NEW_ORGANIZATION)).toBeTruthy();
   });
 
+  it.each([
+    [undefined, false],
+    [0, false],
+    [1, true],
+  ])('with one visible project and %s hidden, marks the connection as shared: %s', (otherProjects, shared) => {
+    renderWithTheme(table({ ...revoked, projects: [{ name: 'mine' }], otherProjects }, vi.fn(), false));
+
+    expect(screen.getByText('mine')).toBeTruthy();
+    expect(screen.queryByText(COPY.placement.shared) !== null).toBe(shared);
+  });
+
   it('keeps Change organization enabled for a revoked connection', () => {
     const onRebind = vi.fn();
     renderWithTheme(table(revoked, onRebind));
