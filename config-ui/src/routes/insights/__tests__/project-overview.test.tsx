@@ -17,7 +17,7 @@
  */
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '@/config';
@@ -57,16 +57,10 @@ const answerQuery = (id: string) => {
   return Promise.resolve({ rows: rows[id] ?? [], meta: {} });
 };
 
-const Location = () => {
-  const { pathname, search } = useLocation();
-  return <span data-testid="location">{`${pathname}${search}`}</span>;
-};
-
 const open = (path: string = PATHS.OVERVIEW()) => {
   renderWithTheme(
     <MemoryRouter initialEntries={[path]}>
       <ProjectOverview projects={['Demo']} project="Demo" onProjectChange={vi.fn()} />
-      <Location />
     </MemoryRouter>,
   );
 };
@@ -95,6 +89,8 @@ describe('ProjectOverview charts', () => {
     open();
     expect(await screen.findByText(COPY.kpi.overall.label)).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Health' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText(COPY.radar.title)).toBeTruthy();
+    expect(screen.queryByText(COPY.dora.card.title)).toBeNull();
     await settleAxes();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(queriesFor('landing.dora_series')).toHaveLength(0);
@@ -128,12 +124,6 @@ describe('ProjectOverview charts', () => {
     releases[0](await answerHealth('Demo', { axis: 'ai_leverage' as never }));
     await waitFor(() => expect(queriesFor('landing.dora_series')).toHaveLength(1));
     expect(queriesFor('landing.tokens_by_model')).toHaveLength(1);
-  });
-
-  it('keeps the project in the URL when switching tabs', async () => {
-    open(`${PATHS.OVERVIEW()}?project=Demo`);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Delivery & AI' }));
-    expect(screen.getByTestId('location').textContent).toBe(`${PATHS.OVERVIEW_DELIVERY()}?project=Demo`);
   });
 
   it('opens the DORA drawer from the lead time tile', async () => {

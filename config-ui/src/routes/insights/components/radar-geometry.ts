@@ -45,7 +45,7 @@ export const radiusShare = (mode: RadarMode): string => RADIUS_BY_MODE[mode];
 
 // Polar radius in pixels, shrunk so the two-line axis labels above and below the rings stay inside the canvas.
 export const polarRadius = ({ width, height }: Size, mode: RadarMode): number => {
-  const preferred = (share(RADIUS_BY_MODE[mode]) * Math.min(width, height)) / HALF;
+  const preferred = (share(radiusShare(mode)) * Math.min(width, height)) / HALF;
   const cy = share(RADAR.center[1]);
   const reserve = RADAR.labelMargin + RADAR.labelLines * RADAR.labelLineHeight;
   return Math.max(0, Math.min(preferred, cy * height - reserve, (1 - cy) * height - reserve));
