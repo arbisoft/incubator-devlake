@@ -31,7 +31,7 @@ import type { AxisStates, OverlayValue } from '../types';
 import { countByStatus } from '../utils/axes';
 import { toRadarAxes } from '../utils/radar-axes';
 
-import { radarMode, RADAR_MODE } from './radar-geometry';
+import { radarMode } from './radar-geometry';
 import { axisFromClick, buildRadarOption, radarDescription } from './radar-option';
 import { RadarKeyboardList, RadarLegend, RadarTable } from './radar-parts';
 import { CenterCaption, ChartFrame, PartialCaption, Scale, SideColumn, TableSlot, WideBody } from './radar-styled';
@@ -59,21 +59,20 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
   const { radar, radarCompact } = theme.layout.insightsChartHeight;
   const chartHeight = stacked ? radarCompact : Math.max(size.height, radar);
   const compact = width > 0 && width < theme.layout.insightsRadarCompactBreakpoint;
-  const wide = radarMode(compact, !stacked) === RADAR_MODE.WIDE;
+  const mode = radarMode(compact, !stacked);
   const option = useMemo(
     () =>
       buildRadarOption({
         axes,
         overlay,
-        compact,
-        wide,
+        mode,
         dormant,
         size: { width, height: chartHeight },
         chart: theme.chart,
         colors: theme.colors,
         fontFamily: theme.typography.fontFamily,
       }),
-    [axes, overlay, compact, wide, dormant, width, chartHeight, theme],
+    [axes, overlay, mode, dormant, width, chartHeight, theme],
   );
   const events = useMemo(
     () => ({
@@ -94,6 +93,13 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
     </ChartFrame>
   );
   const table = <RadarTable axes={axes} />;
+  const captions = (
+    <>
+      <RadarLegend overlay={overlay} vertical={!stacked} />
+      <Scale>{COPY.radar.scale}</Scale>
+      {partial}
+    </>
+  );
 
   return (
     <SectionCard
@@ -118,23 +124,16 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
         </>
       }
     >
+      <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />
       {stacked ? (
         <>
           {tableView ? table : chartFrame}
-          <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />
-          <RadarLegend overlay={overlay} />
-          <Scale>{COPY.radar.scale}</Scale>
-          {partial}
+          {captions}
         </>
       ) : (
         <WideBody>
           {tableView ? <TableSlot>{table}</TableSlot> : chartFrame}
-          <RadarKeyboardList axes={axes} onOpenAxis={onOpenAxis} />
-          <SideColumn>
-            <RadarLegend overlay={overlay} vertical />
-            <Scale>{COPY.radar.scale}</Scale>
-            {partial}
-          </SideColumn>
+          <SideColumn>{captions}</SideColumn>
         </WideBody>
       )}
     </SectionCard>

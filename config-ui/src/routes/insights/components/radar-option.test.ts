@@ -26,6 +26,7 @@ import { COPY } from '../constants';
 import type { AxisState } from '../types';
 import { toRadarAxes } from '../utils/radar-axes';
 
+import { RADAR_MODE } from './radar-geometry';
 import { axisFromClick, axisLabelText, buildRadarOption, radarDescription, tooltipText } from './radar-option';
 
 type Series = {
@@ -45,8 +46,7 @@ const build = (states = allReady(), overrides: Partial<Parameters<typeof buildRa
   buildRadarOption({
     axes: toRadarAxes(states),
     overlay: true,
-    compact: false,
-    wide: false,
+    mode: RADAR_MODE.DEFAULT,
     dormant: false,
     chart: theme.chart,
     colors: theme.colors,
@@ -120,18 +120,17 @@ describe('buildRadarOption', () => {
 
   it('shrinks the polar radius when compact', () => {
     expect(build().polar.radius).toBe(RADAR.radius);
-    expect(build(allReady(), { compact: true }).polar.radius).toBe(RADAR.radiusCompact);
+    expect(build(allReady(), { mode: RADAR_MODE.COMPACT }).polar.radius).toBe(RADAR.radiusCompact);
   });
 
   it('widens the polar radius on a wide card and still keeps the label reserve', () => {
     const reserve = RADAR.labelMargin + RADAR.labelLines * RADAR.labelLineHeight;
     const wideSize = { width: 1100, height: 430 };
-    expect(build(allReady(), { wide: true }).polar.radius).toBe(RADAR.radiusWide);
-    expect(build(allReady(), { wide: true, size: wideSize }).polar.radius).toBeCloseTo(
+    expect(build(allReady(), { mode: RADAR_MODE.WIDE }).polar.radius).toBe(RADAR.radiusWide);
+    expect(build(allReady(), { mode: RADAR_MODE.WIDE, size: wideSize }).polar.radius).toBeCloseTo(
       Math.min(0.38 * 430, 0.48 * 430 - reserve),
       5,
     );
-    expect(build(allReady(), { wide: true, compact: true }).polar.radius).toBe(RADAR.radiusCompact);
   });
 
   it('keeps room for the axis labels above and below the rings on a short canvas', () => {
