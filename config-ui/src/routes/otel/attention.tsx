@@ -22,6 +22,7 @@ import { useNavigate } from 'react-router-dom';
 
 import API from '@/api';
 import { PATHS } from '@/config';
+import { useAccessPermissions } from '@/hooks';
 
 import { COPY, OTEL_ATTENTION_CHANGED_EVENT, OTEL_REFRESH_INTERVAL_MS, OTEL_VISIBILITY_THROTTLE_MS } from './constants';
 import { AttentionAlert, AttentionRegion } from './styled';
@@ -34,6 +35,7 @@ export const OtelAttention = () => {
   const abortController = useRef<AbortController | undefined>(undefined);
   const lastRefreshedAt = useRef(0);
   const navigate = useNavigate();
+  const { isAdmin } = useAccessPermissions();
 
   const refresh = useCallback(async (force = false) => {
     if (!force && document.visibilityState === 'hidden') return;
@@ -86,7 +88,7 @@ export const OtelAttention = () => {
   if (!attention || (!attention.restartRequired && !attention.recoveryRequired)) return null;
 
   const storageRecovery = attention.recoveryRequired > 0;
-  const description = getAttentionDescription(attention);
+  const description = getAttentionDescription(attention, isAdmin);
 
   return (
     <AttentionRegion role="region" aria-live="polite" aria-label={COPY.attention.region}>

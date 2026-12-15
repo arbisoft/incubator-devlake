@@ -81,19 +81,20 @@ describe('routes/otel/utils', () => {
     const duplicate = createAxiosError(HttpStatusCode.Conflict, {
       message: 'a Claude Code OTel connection already exists for this team',
     });
-    expect(getOtelCreateError(duplicate)).toBe(COPY.errors.duplicateTeam);
-    expect(getOtelCreateError(createAxiosError(HttpStatusCode.BadRequest, { message: 'internal details' }))).toBe(
+    expect(getOtelCreateError(duplicate, true)).toBe(COPY.errors.duplicateTeam.admin);
+    expect(getOtelCreateError(duplicate, false)).toBe(COPY.errors.duplicateTeam.member);
+    expect(getOtelCreateError(createAxiosError(HttpStatusCode.BadRequest, { message: 'internal details' }), true)).toBe(
       COPY.errors.createValidation,
     );
     expect(
-      getOtelCreateError(createAxiosError(HttpStatusCode.Conflict, { message: 'internal conflict details' })),
-    ).toBe(COPY.errors.duplicateTeam);
-    expect(getOtelCreateError(createAxiosError(HttpStatusCode.ServiceUnavailable, { message: 'htpasswd' }))).toBe(
+      getOtelCreateError(createAxiosError(HttpStatusCode.Conflict, { message: 'internal conflict details' }), true),
+    ).toBe(COPY.errors.duplicateTeam.admin);
+    expect(getOtelCreateError(createAxiosError(HttpStatusCode.ServiceUnavailable, { message: 'htpasswd' }), true)).toBe(
       COPY.errors.credentialStorage,
     );
-    expect(getOtelCreateError(createAxiosError(HttpStatusCode.InternalServerError, { message: 'sql: boom' }))).toBe(
-      COPY.errors.create,
-    );
+    expect(
+      getOtelCreateError(createAxiosError(HttpStatusCode.InternalServerError, { message: 'sql: boom' }), true),
+    ).toBe(COPY.errors.create);
   });
 
   it('maps lifecycle failures to safe copy', () => {
@@ -114,12 +115,14 @@ describe('routes/otel/utils', () => {
   });
 
   it.each([
-    ['Collector is cooling down. Retry Apply in about 9 seconds.', 'applyCooldown', 'memberApplyCooldown'],
-    ['Collector restart is already in progress.', 'applyInProgress', 'memberApplyInProgress'],
-    ['internal helper details /etc/secret', 'apply', 'memberApply'],
-  ] as const)('maps the restart hint "%s" to safe copy for the role', (restartHint, admin, member) => {
-    expect(getOtelApplyError({ restartHint }, true)).toBe(COPY.errors[admin]);
-    expect(getOtelApplyError({ restartHint }, false)).toBe(COPY.errors[member]);
+    ['Collector is cooling down. Retry Apply in about 9 seconds.', 'cooldown'],
+    ['Collector restart is already in progress.', 'inProgress'],
+    ['internal helper details /etc/secret', 'failed'],
+    [undefined, 'failed'],
+  ] as const)('maps the restart hint "%s" to safe copy for the role', (restartHint, reason) => {
+    const { applyReason, applyNextStep } = COPY.errors;
+    expect(getOtelApplyError({ restartHint }, true)).toBe(`${applyReason[reason]} ${applyNextStep.admin}`);
+    expect(getOtelApplyError({ restartHint }, false)).toBe(`${applyReason[reason]} ${applyNextStep.member}`);
   });
 
   it('derives a consistent OTel connection display state', () => {
@@ -145,14 +148,22 @@ describe('routes/otel/utils', () => {
     expect(isSameAttentionState(undefined, state)).toBe(false);
   });
 
-  it('describes what needs attention and what to do', () => {
-    expect(getAttentionDescription({ connectionsNeedingAttention: 1, restartRequired: 1, recoveryRequired: 0 })).toBe(
-      `1 connection needs attention: 1 connection with pending credential changes. ${COPY.attention.restartAdvice}`,
+  it.each([
+    [true, 'admin'],
+    [false, 'member'],
+  ] as const)('describes what needs attention and what to do for %s', (isAdmin, role) => {
+    expect(
+      getAttentionDescription({ connectionsNeedingAttention: 1, restartRequired: 1, recoveryRequired: 0 }, isAdmin),
+    ).toBe(
+      `1 connection needs attention: 1 connection with pending credential changes. ${COPY.attention.restartAdvice[role]}`,
     );
-    const both = getAttentionDescription({ connectionsNeedingAttention: 2, restartRequired: 1, recoveryRequired: 1 });
+    const both = getAttentionDescription(
+      { connectionsNeedingAttention: 2, restartRequired: 1, recoveryRequired: 1 },
+      isAdmin,
+    );
     expect(both).toContain('2 connections need attention');
-    expect(both).toContain(COPY.attention.recoveryAdvice);
-    expect(both).toContain(COPY.attention.restartAdvice);
+    expect(both).toContain(COPY.attention.recoveryAdvice[role]);
+    expect(both).toContain(COPY.attention.restartAdvice[role]);
   });
 
   it('flags storage recovery and pending applies across connections', () => {

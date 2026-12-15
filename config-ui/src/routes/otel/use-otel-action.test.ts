@@ -25,8 +25,9 @@ import API from '@/api';
 import { OTEL_STATUS, type OtelConnectionResponse } from '@/api/otel';
 import { CONFIRM_TONE } from '@/ui/confirm-modal/constants';
 
-import { COPY, LIFECYCLE_ACTION, OTEL_ATTENTION_CHANGED_EVENT } from './constants';
+import { COPY, LIFECYCLE_ACTION, OTEL_ATTENTION_CHANGED_EVENT, RESTART_HINT_MARKER } from './constants';
 import { useOtelAction } from './use-otel-action';
+import { getOtelApplyError } from './utils';
 
 vi.mock('@/api', () => ({
   default: {
@@ -125,7 +126,7 @@ describe('useOtelAction', () => {
     const { result, onCredential, stop } = setup();
     act(() => result.current.start(LIFECYCLE_ACTION.APPLY, response()));
     await act(() => result.current.confirmProps.onConfirm());
-    expect(message.error).toHaveBeenCalledWith(COPY.errors.applyCooldown);
+    expect(message.error).toHaveBeenCalledWith(getOtelApplyError({ restartHint: RESTART_HINT_MARKER.COOLDOWN }, true));
     expect(message.success).not.toHaveBeenCalled();
     expect(onCredential).not.toHaveBeenCalled();
     expect(result.current.confirmProps.open).toBe(true);
@@ -137,7 +138,7 @@ describe('useOtelAction', () => {
     const { result, stop } = setup();
     act(() => result.current.start(LIFECYCLE_ACTION.APPLY, response()));
     await act(() => result.current.confirmProps.onConfirm());
-    expect(message.error).toHaveBeenCalledWith(COPY.errors.apply);
+    expect(message.error).toHaveBeenCalledWith(getOtelApplyError({}, true));
     stop();
   });
 

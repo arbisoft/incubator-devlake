@@ -53,7 +53,7 @@ export class OtelCredentialDialog {
   }
 
   get bindingNotice(): Locator {
-    return this.dialog.getByText(OTEL_COPY.organization.createNotice);
+    return this.dialog.getByText(OTEL_COPY.organization.createNotice.admin);
   }
 
   get submitButton(): Locator {

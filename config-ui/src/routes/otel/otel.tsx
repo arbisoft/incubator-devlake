@@ -48,6 +48,7 @@ import type { LifecycleAction, OtelModal, PendingCredentialFocus } from './types
 import { useClientPagination } from './use-client-pagination';
 import { useOtelAction } from './use-otel-action';
 import {
+  forRole,
   getCreateIntent,
   hasRecoveryRequired,
   hasStorageNeedsApplying,
@@ -176,8 +177,10 @@ export const Otel = () => {
           )
         }
       />
-      {hasRecoveryRequired(rows) && <Alert type="error" showIcon title={COPY.notices.recovery} />}
-      {hasStorageNeedsApplying(rows) && <Alert type="warning" showIcon title={COPY.notices.storage} />}
+      {hasRecoveryRequired(rows) && <Alert type="error" showIcon title={forRole(COPY.notices.recovery, isAdmin)} />}
+      {hasStorageNeedsApplying(rows) && (
+        <Alert type="warning" showIcon title={forRole(COPY.notices.storage, isAdmin)} />
+      )}
       <SectionCard title={COPY.connections.title} count={connections.data && rows.length}>
         {rows.length > 0 && <Hint>{COPY.connections.scrollHint}</Hint>}
         <DataTable

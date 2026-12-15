@@ -37,14 +37,12 @@ import { formatPlural } from '@/utils/text';
 
 import {
   CONNECTION_STATE,
-  APPLY_ERROR_MAP,
   OWN_PROJECTS_LIMIT,
   COPY,
   CREATE_ERROR_MAP,
   CREATE_INTENT_PARAM,
   LIFECYCLE_ACTION,
   LIFECYCLE_ERROR_MAP,
-  MEMBER_APPLY_ERROR_MAP,
   OTEL_ATTENTION_CHANGED_EVENT,
   PROJECT_ERROR_MAP,
   RESTART_HINT_MARKER,
@@ -59,7 +57,10 @@ import {
   REPLAY_ERROR_MAP,
   REPLAY_MAX_LOOKBACK_DAYS,
 } from './replay-constants';
-import type { ConnectionState, LifecycleAction, OtelAttentionState, ReplayDateLimits } from './types';
+import type { ConnectionState, LifecycleAction, OtelAttentionState, ReplayDateLimits, RoleCopy } from './types';
+
+/** Picks the version of a text that names only actions the reader may take. */
+export const forRole = ({ admin, member }: RoleCopy, isAdmin: boolean) => (isAdmin ? admin : member);
 
 const HEALTH_THRESHOLD = {
   DEGRADED_BACKLOG_SECONDS: 5 * SECONDS_PER_MINUTE,
@@ -132,7 +133,7 @@ export const getOtelConnectionStatus = ({
   return CONNECTION_STATE.READY;
 };
 
-export const getAttentionDescription = (attention: OtelAttentionState): string => {
+export const getAttentionDescription = (attention: OtelAttentionState, isAdmin: boolean): string => {
   const copy = COPY.attention;
   const details: string[] = [];
   if (attention.recoveryRequired > 0) {
@@ -146,8 +147,8 @@ export const getAttentionDescription = (attention: OtelAttentionState): string =
   const parts = [
     copy.summary(formatPlural(attention.connectionsNeedingAttention, 'connection'), verb, details.join('; ')),
   ];
-  if (attention.recoveryRequired > 0) parts.push(copy.recoveryAdvice);
-  if (attention.restartRequired > 0) parts.push(copy.restartAdvice);
+  if (attention.recoveryRequired > 0) parts.push(forRole(copy.recoveryAdvice, isAdmin));
+  if (attention.restartRequired > 0) parts.push(forRole(copy.restartAdvice, isAdmin));
   return parts.join(' ');
 };
 
@@ -178,23 +179,27 @@ export const getConverterLabel = ({ converterLease }: Pick<OtelIngestionStatus, 
   return converterLease.active ? COPY.health.converter.active : COPY.health.converter.expired;
 };
 
-export const getOtelCreateError = (error: unknown) => toUserMessage(error, CREATE_ERROR_MAP, COPY.errors.create);
+export const getOtelCreateError = (error: unknown, isAdmin: boolean) =>
+  toUserMessage(
+    error,
+    { ...CREATE_ERROR_MAP, [HttpStatusCode.Conflict]: forRole(COPY.errors.duplicateTeam, isAdmin) },
+    COPY.errors.create,
+  );
 
 export const getOtelProjectError = (error: unknown) => toUserMessage(error, PROJECT_ERROR_MAP, COPY.errors.projects);
 
 export const getOtelLifecycleError = (error: unknown) =>
   toUserMessage(error, LIFECYCLE_ERROR_MAP, COPY.errors.lifecycle);
 
-export const getOtelApplyError = (response: Pick<OtelConnectionResponse, 'restartHint'>, isAdmin: boolean) => {
-  const hint = response.restartHint?.toLowerCase() ?? '';
-  let status: HttpStatusCode | undefined;
-  if (hint.includes(RESTART_HINT_MARKER.COOLDOWN)) status = HttpStatusCode.TooManyRequests;
-  else if (hint.includes(RESTART_HINT_MARKER.IN_PROGRESS)) status = HttpStatusCode.Conflict;
-  const [errorMap, fallback] = isAdmin
-    ? [APPLY_ERROR_MAP, COPY.errors.apply]
-    : [MEMBER_APPLY_ERROR_MAP, COPY.errors.memberApply];
-  return toUserMessage({ response: { status } }, errorMap, fallback);
+const getApplyReason = (restartHint = '') => {
+  const { cooldown, inProgress, failed } = COPY.errors.applyReason;
+  const hint = restartHint.toLowerCase();
+  if (hint.includes(RESTART_HINT_MARKER.COOLDOWN)) return cooldown;
+  return hint.includes(RESTART_HINT_MARKER.IN_PROGRESS) ? inProgress : failed;
 };
+
+export const getOtelApplyError = ({ restartHint }: Pick<OtelConnectionResponse, 'restartHint'>, isAdmin: boolean) =>
+  `${getApplyReason(restartHint)} ${forRole(COPY.errors.applyNextStep, isAdmin)}`;
 
 export const getCreateIntent = (params: URLSearchParams) => {
   const projectName = params.get(CREATE_INTENT_PARAM.PROJECT);

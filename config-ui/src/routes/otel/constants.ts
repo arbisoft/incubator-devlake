@@ -72,6 +72,10 @@ export const POLICY_COLUMN = { WORKSPACE: 'workspace', FAMILY: 'family', SOURCE:
 
 export const OTEL_MODAL = { CREATE: 'create', PROJECTS: 'projects', REBIND: 'rebind' } as const;
 
+/*
+ * Only an administrator may apply, revoke or rebind a connection, so copy that names one of those actions comes in
+ * two versions. Pick one with forRole.
+ */
 export const COPY = {
   title: 'Claude Code OTel',
   description: 'Generate and manage the Basic Auth credential used by Claude Code telemetry.',
@@ -79,10 +83,18 @@ export const COPY = {
   generate: 'Generate Claude Settings',
   projectOptionsUnavailable: 'DevLake projects could not be loaded.',
   notices: {
-    recovery:
-      'The Collector credential verifier is unavailable. Revoke the affected connection, then generate new Claude settings to restore telemetry.',
-    storage:
-      'Credential storage differs from the registered credentials. Select Apply to reconcile the telemetry endpoint.',
+    recovery: {
+      admin:
+        'The Collector credential verifier is unavailable. Revoke the affected connection, then generate new Claude settings to restore telemetry.',
+      member:
+        'The Collector credential verifier is unavailable. Ask an administrator to revoke the affected connection, then generate new Claude settings to restore telemetry.',
+    },
+    storage: {
+      admin:
+        'Credential storage differs from the registered credentials. Select Apply to reconcile the telemetry endpoint.',
+      member:
+        'Credential storage differs from the registered credentials. Ask an administrator to apply the change to the telemetry endpoint.',
+    },
   },
   connections: {
     title: 'Connections',
@@ -122,9 +134,16 @@ export const COPY = {
   organization: {
     pending: 'Pending first telemetry',
     pendingHelp: 'This connection binds to the first Anthropic organization UUID it receives.',
-    boundHelp: 'Only telemetry from this Anthropic organization is accepted. Use Change organization to correct it.',
-    createNotice:
-      'This connection binds to the first Anthropic organization UUID it receives. Use Change organization to set or correct it.',
+    boundHelp: {
+      admin: 'Only telemetry from this Anthropic organization is accepted. Use Change organization to correct it.',
+      member: 'Only telemetry from this Anthropic organization is accepted. Ask an administrator to correct it.',
+    },
+    createNotice: {
+      admin:
+        'This connection binds to the first Anthropic organization UUID it receives. Use Change organization to set or correct it.',
+      member:
+        'This connection binds to the first Anthropic organization UUID it receives. Only an administrator can change it later.',
+    },
   },
   actions: {
     projects: (name: string) => `Manage projects for ${name}`,
@@ -199,12 +218,21 @@ export const COPY = {
     summary: (connections: string, verb: string, details: string) => `${connections} ${verb}: ${details}.`,
     needsAttention: 'needs attention',
     needAttention: 'need attention',
-    recoveryAdvice: 'Revoke affected connections and generate new Claude settings to restore telemetry.',
-    restartAdvice: 'Open Claude Code OTel to apply pending credential changes.',
+    recoveryAdvice: {
+      admin: 'Revoke affected connections and generate new Claude settings to restore telemetry.',
+      member: 'Ask an administrator to revoke affected connections, so that telemetry can be restored.',
+    },
+    restartAdvice: {
+      admin: 'Open Claude Code OTel to apply pending credential changes.',
+      member: 'Ask an administrator to apply pending credential changes.',
+    },
   },
   errors: {
-    duplicateTeam:
-      'Claude Code OTel credentials already exist for this team. Revoke them before generating new settings.',
+    duplicateTeam: {
+      admin: 'Claude Code OTel credentials already exist for this team. Revoke them before generating new settings.',
+      member:
+        'Claude Code OTel credentials already exist for this team. Use another team name, or ask an administrator to revoke them.',
+    },
     create: 'Unable to generate Claude settings. Please try again or contact support.',
     createValidation: 'Check the team name and project selection, then try again.',
     credentialStorage: 'Telemetry credential storage is temporarily unavailable. Please retry shortly.',
@@ -212,14 +240,12 @@ export const COPY = {
     projects: 'Unable to update Claude Code OTel project placements. Please try again or contact support.',
     projectsValidation: 'Check the selected projects and try again.',
     lifecycleConflict: 'This connection changed before the action completed. Refresh the page and try again.',
-    applyCooldown: 'The telemetry endpoint restarted recently. Retry Apply shortly.',
-    applyInProgress: 'A telemetry endpoint restart is already in progress. Retry Apply shortly.',
-    apply: 'Credential changes were saved, but the telemetry endpoint could not apply them. Retry Apply shortly.',
-    // only an administrator may apply, so everyone else is told who to ask
-    memberApplyCooldown: 'The telemetry endpoint restarted recently. Ask an administrator to apply it.',
-    memberApplyInProgress: 'A telemetry endpoint restart is already in progress. Ask an administrator to apply it.',
-    memberApply:
-      'Credential changes were saved, but the telemetry endpoint could not apply them. Ask an administrator to apply it.',
+    applyReason: {
+      cooldown: 'The telemetry endpoint restarted recently.',
+      inProgress: 'A telemetry endpoint restart is already in progress.',
+      failed: 'Credential changes were saved, but the telemetry endpoint could not apply them.',
+    },
+    applyNextStep: { admin: 'Retry Apply shortly.', member: 'Ask an administrator to apply it.' },
   },
 };
 
@@ -229,7 +255,6 @@ const STORAGE_ERROR_MAP: Record<string, string> = {
 
 export const CREATE_ERROR_MAP: Record<string, string> = {
   [HttpStatusCode.BadRequest]: COPY.errors.createValidation,
-  [HttpStatusCode.Conflict]: COPY.errors.duplicateTeam,
   ...STORAGE_ERROR_MAP,
 };
 
@@ -243,15 +268,4 @@ export const LIFECYCLE_ERROR_MAP: Record<string, string> = {
   [HttpStatusCode.BadRequest]: COPY.errors.lifecycle,
   [HttpStatusCode.Conflict]: COPY.errors.lifecycleConflict,
   ...STORAGE_ERROR_MAP,
-};
-
-export const APPLY_ERROR_MAP: Record<string, string> = {
-  ...LIFECYCLE_ERROR_MAP,
-  [HttpStatusCode.TooManyRequests]: COPY.errors.applyCooldown,
-  [HttpStatusCode.Conflict]: COPY.errors.applyInProgress,
-};
-
-export const MEMBER_APPLY_ERROR_MAP: Record<string, string> = {
-  [HttpStatusCode.TooManyRequests]: COPY.errors.memberApplyCooldown,
-  [HttpStatusCode.Conflict]: COPY.errors.memberApplyInProgress,
 };

@@ -50,7 +50,12 @@ vi.mock('@/hooks', async (importOriginal) => ({
 
 vi.mock('@/routes/onboard/components', () => ({ OnboardCard: () => <div data-testid="onboard-card" /> }));
 
-vi.mock('@/routes/otel/attention', () => ({ OtelAttention: () => null }));
+vi.mock('@/routes/otel/attention', async () => {
+  const { useAccessPermissions } = await import('@/hooks/use-access-permissions');
+  return {
+    OtelAttention: () => <div data-testid="otel-attention">{useAccessPermissions().isAdmin ? 'admin' : 'member'}</div>,
+  };
+});
 
 const RouteErrorProbe = () => {
   const error = useRouteError();
@@ -129,5 +134,16 @@ describe('Layout initialization state', () => {
 
     expect(await screen.findByText('Layout child')).toBeTruthy();
     expect(screen.queryByTestId('onboard-card') !== null).toBe(shown);
+  });
+
+  it.each([
+    { role: ACCESS_ROLE.CUSTOMER_ADMIN, seen: 'admin' },
+    { role: ACCESS_ROLE.EDITOR, seen: 'member' },
+    { role: ACCESS_ROLE.VIEWER, seen: 'member' },
+  ])('lets the OTel banner see a $role as $seen', async ({ role, seen }) => {
+    mocks.status = 'ready';
+    renderLayout({ role });
+
+    expect((await screen.findByTestId('otel-attention')).textContent).toBe(seen);
   });
 });

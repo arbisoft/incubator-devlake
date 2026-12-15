@@ -21,13 +21,14 @@ import { Input, message } from 'antd';
 import { useEffect } from 'react';
 
 import API from '@/api';
+import { useAccessPermissions } from '@/hooks';
 import { FormField, FormModal, MODAL_WIDTH, useModalForm } from '@/ui';
 import { operator } from '@/utils';
 
 import { COPY as OTEL_COPY } from '../constants';
 import { Fields, Hint, Notes } from '../styled';
 import type { CreateModalProps } from '../types';
-import { getOtelCreateError } from '../utils';
+import { forRole, getOtelCreateError } from '../utils';
 
 import { COPY, TEAM_NAME_MAX_LENGTH } from './constants';
 import { ProjectSelectField } from './project-select';
@@ -35,6 +36,7 @@ import { ProjectSelectField } from './project-select';
 const INITIAL_FORM: { teamName: string; projectNames: string[] } = { teamName: '', projectNames: [] };
 
 export const CreateModal = ({ open, presetProject, projectOptions, onClose, onCreated }: CreateModalProps) => {
+  const { isAdmin } = useAccessPermissions();
   const { values, setField, reset, setSaving, modalProps } = useModalForm(INITIAL_FORM, {
     onClose,
     required: [],
@@ -53,7 +55,7 @@ export const CreateModal = ({ open, presetProject, projectOptions, onClose, onCr
       hideToast: true,
     });
     if (!success) {
-      message.error(getOtelCreateError(response));
+      message.error(getOtelCreateError(response, isAdmin));
       return;
     }
     reset();
@@ -92,7 +94,7 @@ export const CreateModal = ({ open, presetProject, projectOptions, onClose, onCr
         />
         <Notes>
           <Hint>{COPY.create.teamNotice}</Hint>
-          <Hint>{OTEL_COPY.organization.createNotice}</Hint>
+          <Hint>{forRole(OTEL_COPY.organization.createNotice, isAdmin)}</Hint>
         </Notes>
       </Fields>
     </FormModal>

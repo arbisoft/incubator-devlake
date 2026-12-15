@@ -94,42 +94,42 @@ export const Layout = () => {
   }
 
   return (
-    <AppShell
-      sidebar={
-        <SidebarNav
-          items={navItems}
-          activePath={pathname}
-          collapsed={collapsed}
-          onCollapsedChange={setCollapsed}
-          header={<BrandBlock collapsed={collapsed} />}
-          footer={
-            <>
-              <AccountBlock
-                name={name}
-                secondary={secondary}
-                collapsed={collapsed}
-                menu={accountMenuItems}
-                onOpenChange={loadLinkableProviders}
-              />
-              {!collapsed && (
-                <PoweredByRow>
-                  {version && <PoweredByDetail>{COPY.account.version(version)}</PoweredByDetail>}
-                </PoweredByRow>
-              )}
-            </>
-          }
-        />
-      }
-      banner={
-        <>
-          <OtelAttention />
-          {permissions.isAdmin && <OnboardCard />}
-        </>
-      }
-    >
-      <AccessPermissionsContext.Provider value={permissions}>
+    <AccessPermissionsContext.Provider value={permissions}>
+      <AppShell
+        sidebar={
+          <SidebarNav
+            items={navItems}
+            activePath={pathname}
+            collapsed={collapsed}
+            onCollapsedChange={setCollapsed}
+            header={<BrandBlock collapsed={collapsed} />}
+            footer={
+              <>
+                <AccountBlock
+                  name={name}
+                  secondary={secondary}
+                  collapsed={collapsed}
+                  menu={accountMenuItems}
+                  onOpenChange={loadLinkableProviders}
+                />
+                {!collapsed && (
+                  <PoweredByRow>
+                    {version && <PoweredByDetail>{COPY.account.version(version)}</PoweredByDetail>}
+                  </PoweredByRow>
+                )}
+              </>
+            }
+          />
+        }
+        banner={
+          <>
+            <OtelAttention />
+            {permissions.isAdmin && <OnboardCard />}
+          </>
+        }
+      >
         <Outlet />
-      </AccessPermissionsContext.Provider>
-    </AppShell>
+      </AppShell>
+    </AccessPermissionsContext.Provider>
   );
 };

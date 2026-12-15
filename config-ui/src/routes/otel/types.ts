@@ -45,6 +45,9 @@ export type OptionMeta = {
 };
 export type OptionCopy = { label: string; description: string; details: readonly string[] };
 
+/** A text in two versions: one for administrators, one for everyone else. */
+export type RoleCopy = { admin: string; member: string };
+
 export type PendingOtelAction = { action: LifecycleAction; connection: OtelConnectionResponse };
 export type PendingCredentialFocus = { connectionId?: string | number; action?: LifecycleAction };
 

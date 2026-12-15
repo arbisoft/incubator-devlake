@@ -45,7 +45,7 @@ import { REPLAY_COPY } from './replay-constants';
 import { ActionRow, TagRow } from './styled';
 import { CONNECTION_STATE_TONE, CREDENTIAL_TONE } from './tones';
 import type { ConnectionColumnActions } from './types';
-import { getOtelConnectionStatus, isActionAllowed } from './utils';
+import { forRole, getOtelConnectionStatus, isActionAllowed } from './utils';
 
 const ACTION_BUTTONS = [
   { action: LIFECYCLE_ACTION.ROTATE, icon: <ReloadOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DEFAULT },
@@ -87,9 +87,9 @@ const renderProjects = ({ projects }: OtelConnectionResponse) => {
   );
 };
 
-const renderOrganization = ({ connection }: OtelConnectionResponse) =>
+const renderOrganization = ({ connection }: OtelConnectionResponse, canManage: boolean) =>
   connection.organizationId ? (
-    <Tooltip title={COPY.organization.boundHelp}>
+    <Tooltip title={forRole(COPY.organization.boundHelp, canManage)}>
       {/* Keyed so antd re-measures its ellipsis label when the organization changes. */}
       <Typography.Text key={connection.organizationId} code copyable ellipsis>
         {connection.organizationId}
@@ -168,7 +168,7 @@ export const getConnectionColumns = ({
       key: CONNECTION_COLUMN.ORGANIZATION,
       title: COPY.connections.columns.organization,
       width: LAYOUT.otelOrganizationColumnWidth,
-      render: (_, record) => renderOrganization(record),
+      render: (_, record) => renderOrganization(record, canManage),
     },
     {
       key: CONNECTION_COLUMN.ENDPOINT,
