@@ -48,6 +48,7 @@ vi.mock('@/api', () => ({
     project: { update: vi.fn(), remove: vi.fn() },
     otel: { listForProject: vi.fn(), validateProjectRemoval: vi.fn() },
     complianceScorecard: { list: vi.fn() },
+    insights: { getProjectSettings: vi.fn(() => new Promise(() => undefined)), putProjectSettings: vi.fn() },
   },
 }));
 

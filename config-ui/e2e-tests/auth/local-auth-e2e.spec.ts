@@ -886,7 +886,7 @@ test.describe('Local Password Authentication - Phases 1-4 Full E2E Suite', () =>
       captured.reset();
       await loginPage.openWithReturnPath(returnPath);
       await loginPage.signInSafely(dummyUser, dummyPassword);
-      await loginPage.waitForPathname(PATHS.projects);
+      await loginPage.waitForPathname(PATHS.overview);
       expect(captured.current(), `return path variant ${index}`).toBe(PATHS.root);
       expect(new URL(page.url()).origin, `return path variant ${index}`).toBe(appOrigin);
     }

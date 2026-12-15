@@ -22,6 +22,7 @@ import type { HealthAxis } from '@/api/insights';
 import { VerdictBanner } from '@/ui';
 
 import { COPY } from '../../constants';
+import { AxisWeightEdit } from '../../scoring/axis-weight-edit';
 import { coverageCounts } from '../../utils/coverage';
 import { formatCoverage, formatScore, formatSigned } from '../../utils/format';
 import { summaryTone } from '../../utils/tones';
@@ -49,6 +50,7 @@ export const AxisSummary = ({ axis, onRetry }: AxisSummaryProps) => (
     >
       {summaryText(axis)}
     </VerdictBanner>
+    <AxisWeightEdit axis={axis.key} label={axis.label} />
     {axis.incomplete && (
       <Alert
         showIcon

@@ -67,19 +67,20 @@ const controls = (overrides: Partial<DoraControls> = {}): DoraControls => ({
 
 type Props = { [K in keyof Parameters<typeof DoraCard>[0]]?: Parameters<typeof DoraCard>[0][K] };
 
-const render = (props: Props = {}) =>
-  renderWithTheme(
-    <DoraCard
-      states={allReady()}
-      charts={charts()}
-      controls={controls()}
-      settled
-      dormant={false}
-      stacked={false}
-      onOpenPeriod={vi.fn()}
-      {...props}
-    />,
-  );
+const card = (props: Props = {}) => (
+  <DoraCard
+    states={allReady()}
+    charts={charts()}
+    controls={controls()}
+    settled
+    dormant={false}
+    stacked={false}
+    onOpenPeriod={vi.fn()}
+    {...props}
+  />
+);
+
+const render = (props: Props = {}) => renderWithTheme(card(props));
 
 const busy = new AxiosError('busy', undefined, undefined, undefined, { status: 503 } as never);
 
@@ -177,6 +178,12 @@ describe('DoraCard chart', () => {
     const [, handler] = instance.getZr().on.mock.calls.find(([name]: [string]) => name === 'click');
     handler({ offsetX: 120, offsetY: 80 });
     expect(onOpenPeriod).toHaveBeenCalledWith('2026-11-30');
+  });
+
+  it('survives new data while the chart is swapped out for a skeleton', () => {
+    const { rerender } = render();
+    expect(() => rerender(card({ settled: false, charts: charts() }))).not.toThrow();
+    expect(() => rerender(card({ charts: charts() }))).not.toThrow();
   });
 
   it('swaps the chart for a table of the same numbers', () => {

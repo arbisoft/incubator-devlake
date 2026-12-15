@@ -78,6 +78,19 @@ describe('useAxisHealth', () => {
     expect(api.getHealth.mock.calls[8][1]).toMatchObject({ asOf: '2026-12-03' });
   });
 
+  it('keeps the last answer on screen while a reload is in flight, but not for another end date', async () => {
+    const { result, rerender } = renderHook(({ asOf, reload }) => useAxisHealth('Demo', asOf, reload), {
+      initialProps: { asOf: undefined as string | undefined, reload: 0 },
+    });
+    await waitFor(() => expect(result.current.states.quality.status).toBe(AXIS_STATUS.READY));
+    api.getHealth.mockImplementation(() => new Promise(() => undefined));
+    rerender({ asOf: undefined, reload: 1 });
+    await waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(16));
+    expect(result.current.states.quality.status).toBe(AXIS_STATUS.READY);
+    rerender({ asOf: '2026-12-03', reload: 1 });
+    await waitFor(() => expect(result.current.states.quality.status).toBe(AXIS_STATUS.PENDING));
+  });
+
   describe('while a response is refreshing', () => {
     afterEach(() => {
       vi.useRealTimers();

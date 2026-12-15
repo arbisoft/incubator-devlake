@@ -21,6 +21,7 @@ import { useMemo } from 'react';
 
 import { CODE_LANGUAGE, CodeBlock, DataTable, EMPTY_STATE_SIZE, STATUS_BADGE_VARIANT, StatusBadge } from '@/ui';
 
+import { GateThresholds } from '../../scoring/gate-thresholds';
 import { TRUST_COPY } from '../../trust-copy';
 import type { AxisStates } from '../../types';
 import { summarizeSuppressed, suppressedChip, type SuppressedRow } from '../../utils/suppressed';
@@ -81,6 +82,7 @@ export const SuppressedTab = ({ states }: { states: AxisStates }) => {
           empty={{ title: S.none, size: EMPTY_STATE_SIZE.SECTION }}
         />
       )}
+      <GateThresholds />
     </Stack>
   );
 };
