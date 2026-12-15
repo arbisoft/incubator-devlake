@@ -56,6 +56,5 @@ export const useScoringSave = () => {
     [onChanged],
   );
 
-  const clearError = useCallback(() => setError(undefined), []);
-  return { saving, error, save, clearError };
+  return { saving, error, save };
 };

@@ -17,6 +17,7 @@
  */
 
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { Drawer } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
@@ -26,6 +27,7 @@ import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 import { COPY } from '../constants';
 import { AxisSummary } from '../drawers/axis/axis-summary';
 import { MetricsTab } from '../drawers/axis/metrics-tab';
+import { useHealthSettings } from '../hooks/use-health-settings';
 import { GateThresholds } from '../scoring/gate-thresholds';
 import { ScoringEditContext, type ScoringEdit } from '../scoring/scoring-context';
 import { SCORING_COPY } from '../scoring/scoring-copy';
@@ -38,7 +40,7 @@ vi.mock('antd', async (importOriginal) =>
 );
 
 vi.mock('@/api', () => ({
-  default: { insights: { putHealthSettings: vi.fn(), resetHealthSetting: vi.fn() } },
+  default: { insights: { getHealthSettings: vi.fn(), putHealthSettings: vi.fn(), resetHealthSetting: vi.fn() } },
 }));
 
 const insights = vi.mocked(API.insights);
@@ -100,6 +102,25 @@ describe('axis weight', () => {
     save();
     await waitFor(() => expect(insights.putHealthSettings).toHaveBeenCalledWith({ axisWeights: { throughput: 2.25 } }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it('focuses the weight input and closes only the popover on Escape', async () => {
+    const onClose = vi.fn();
+    withScoring(
+      <Drawer open onClose={onClose}>
+        <AxisSummary axis={axis(AXIS.THROUGHPUT)} onRetry={vi.fn()} />
+      </Drawer>,
+      admin(),
+    );
+    const edit = screen.getByRole('button', { name: S.axisWeight.editLabel('throughput') });
+    fireEvent.click(edit);
+    const input = screen.getByRole('spinbutton', { name: S.axisWeight.field });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(edit.parentElement?.contains(input)).toBe(true);
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 27 });
+    await waitFor(() => expect(document.querySelector('.ant-popover')?.className).toMatch(/leave|hidden/));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.contains(edit)).toBe(true);
   });
 
   it('blocks a weight above 5', () => {
@@ -182,6 +203,28 @@ describe('metric scoring', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: S.confirm.confirm }));
     await waitFor(() => expect(insights.resetHealthSetting).toHaveBeenCalledWith('metric_weight', 'lead_time_h_p50'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('spinbutton', { name: S.metric.weight })).toBeNull();
+  });
+
+  it('keeps the open form while the settings reload', async () => {
+    const setting = metricSetting();
+    insights.getHealthSettings.mockResolvedValueOnce(settingsResponse({ metrics: [setting] }));
+    const Harness = () => {
+      const loaded = useHealthSettings(true);
+      return (
+        <ScoringEditContext.Provider value={{ canEdit: true, settings: loaded.data, onChanged }}>
+          <button onClick={loaded.reload}>reload</button>
+          <MetricsTab axis={axis(AXIS.THROUGHPUT, { metrics: [metric()] })} settings={loaded.byKey} />
+        </ScoringEditContext.Provider>
+      );
+    };
+    withScoring(<Harness />);
+    expand();
+    fireEvent.click(await screen.findByRole('button', { name: S.edit }));
+    insights.getHealthSettings.mockReturnValueOnce(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'reload' }));
+    await waitFor(() => expect(insights.getHealthSettings).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('spinbutton', { name: S.metric.weight })).toBeTruthy();
   });
 });
 

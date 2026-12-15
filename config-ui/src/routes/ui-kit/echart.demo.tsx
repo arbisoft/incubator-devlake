@@ -18,7 +18,7 @@
 
 import { useTheme } from 'styled-components';
 
-import { EChart } from '@/ui';
+import { EChart } from '@/ui/echart';
 
 import { COPY, SECTION } from './constants';
 import { DemoCase, DemoSection } from './demo-section';

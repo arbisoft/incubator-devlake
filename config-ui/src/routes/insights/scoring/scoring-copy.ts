@@ -42,6 +42,7 @@ export const SCORING_COPY = {
     editLabel: (axis: string) => `Edit the weight of ${axis}`,
     name: (axis: string) => `The weight of ${axis}`,
     field: 'Weight',
+    caption: (weight: string) => `w ${weight}`,
   },
   metric: {
     enabled: 'Counts toward the score',
