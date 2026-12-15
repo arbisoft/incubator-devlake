@@ -24,7 +24,7 @@ import { operator } from '@/utils';
 
 import { AccessFormModal, TextField } from '../../components';
 import { COPY } from '../../constants';
-import { getCreateUserError, hasInvalidEmail, isValidEmail } from '../../utils';
+import { getCreateUserError, hasInvalidEmail, isValidEmail, normalizeEmail } from '../../utils';
 
 import type { AddUserModalProps } from './types';
 
@@ -41,7 +41,7 @@ export const AddUserModal = ({ open, onClose, onCreated }: AddUserModalProps) =>
     required={['email']}
     isValid={({ email }) => isValidEmail(email)}
     submit={async ({ email, role }, setSaving) => {
-      const [success] = await operator(() => API.access.createUser({ email: email.trim().toLowerCase(), role }), {
+      const [success] = await operator(() => API.access.createUser({ email: normalizeEmail(email), role }), {
         setOperating: setSaving,
         formatReason: getCreateUserError,
       });

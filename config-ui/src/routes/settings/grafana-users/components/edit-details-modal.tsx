@@ -23,9 +23,9 @@ import API from '@/api';
 import { ConfirmModal, FormModal, useModalForm } from '@/ui';
 
 import { Fields, FormNote, TextField } from '../../components';
-import { hasInvalidEmail, isValidEmail } from '../../utils';
+import { hasInvalidEmail, isValidEmail, normalizeEmail } from '../../utils';
 import { COPY, GRAFANA_FLOW_ERRORS } from '../constants';
-import { buildDetailsPatch, getFlowError, getUserDisplayName, hasPatchChanges, normalizeEmail } from '../utils';
+import { buildDetailsPatch, getFlowError, getUserDisplayName, hasPatchChanges } from '../utils';
 
 import type { UserDialogProps } from './types';
 

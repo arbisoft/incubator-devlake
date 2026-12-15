@@ -80,13 +80,15 @@ export const hasInvalidEmail = (email: string) => email.trim() !== '' && !isVali
 
 export const isValidLocalLoginName = (value: string) => /^[a-z0-9][a-z0-9._-]{2,63}$/i.test(value.trim());
 
+export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
 export const toCreateLocalUserRequest = ({
   loginName,
   displayName,
   email,
   role,
 }: Required<CreateLocalUserRequest>): CreateLocalUserRequest => {
-  const address = email.trim().toLowerCase();
+  const address = normalizeEmail(email);
   return {
     loginName: loginName.trim(),
     displayName: displayName.trim(),

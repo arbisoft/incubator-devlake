@@ -27,7 +27,7 @@ import type { GrafanaRole, GrafanaUser } from '@/api/grafana-users/types';
 import { FormField, FormModal, useModalForm } from '@/ui';
 
 import { Fields, TextField } from '../../components';
-import { hasInvalidEmail } from '../../utils';
+import { hasInvalidEmail, normalizeEmail } from '../../utils';
 import { COPY, GRAFANA_FLOW_ERRORS, GRAFANA_ROLE_OPTIONS } from '../constants';
 import type { DevlakeUserOption } from '../types';
 import {
@@ -37,7 +37,6 @@ import {
   getPartialUserId,
   isUserNotFoundError,
   isValidNewUser,
-  normalizeEmail,
 } from '../utils';
 
 import { DevlakeUserSelect } from './devlake-user-select';

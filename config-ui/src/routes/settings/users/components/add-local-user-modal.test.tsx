@@ -76,4 +76,15 @@ describe('AddLocalUserModal', () => {
       role: ACCESS_ROLE.EDITOR,
     });
   });
+
+  it('says in the Create tooltip that an editor or viewer needs an email', async () => {
+    setup();
+
+    type(COPY.modals.username.label, 'alice');
+    fireEvent.mouseEnter(submit());
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toBe(copy.disabledReason);
+    expect(copy.disabledReason).toMatch(/email/);
+  });
 });

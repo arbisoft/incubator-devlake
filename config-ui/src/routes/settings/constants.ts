@@ -212,7 +212,7 @@ export const COPY = {
     addLocalUser: {
       title: 'Add local DevLake user',
       submit: 'Create',
-      disabledReason: 'Enter a valid username.',
+      disabledReason: 'Enter a valid username, and an email for an editor or viewer.',
       name: { label: 'Name' },
       emailHelp: 'Gives the person their projects. Required for editors and viewers.',
       role: { label: 'Role' },

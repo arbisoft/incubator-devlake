@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react';
 
 import API from '@/api';
 import type { ProjectUserRole } from '@/api/project';
+import { normalizeEmail } from '@/routes/settings/utils';
 
 import { ADD_USER_LOOKUP_DELAY_MS } from '../constants';
 
@@ -29,7 +30,7 @@ type RoleLookup = { email: string; role?: ProjectUserRole; failed: boolean };
 // The result belongs to the email it was looked up for, so a stale answer is never shown for another email.
 export const useUserRole = (projectName: string, email: string, enabled: boolean) => {
   const [lookup, setLookup] = useState<RoleLookup>();
-  const target = email.trim().toLowerCase();
+  const target = normalizeEmail(email);
 
   useEffect(() => {
     if (!enabled) return;

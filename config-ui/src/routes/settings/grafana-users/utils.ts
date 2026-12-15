@@ -30,7 +30,7 @@ import type {
 import { toUserMessage } from '@/ui/utils';
 
 import type { RowIconAction } from '../columns.types';
-import { isValidEmail, toAccessPagination } from '../utils';
+import { isValidEmail, normalizeEmail, toAccessPagination } from '../utils';
 
 import {
   COPY,
@@ -94,8 +94,6 @@ export const isValidPassword = (password: string) =>
 
 export const isValidNewUser = ({ email, name, password }: { email: string; name: string; password: string }) =>
   isValidEmail(email) && name.trim() !== '' && isValidPassword(password);
-
-export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 export const getUserDisplayName = ({ name, email }: GrafanaUser) => name || email;
 
