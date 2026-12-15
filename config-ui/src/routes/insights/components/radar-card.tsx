@@ -56,8 +56,8 @@ export const RadarCard = ({ states, overlay, onOverlayChange, dormant, stacked, 
   const [frameRef, size] = useElementSize();
   const { width } = size;
   const axes = useMemo(() => toRadarAxes(states), [states]);
-  const { radarCompact } = theme.layout.insightsChartHeight;
-  const chartHeight = stacked ? radarCompact : Math.max(size.height, radarCompact);
+  const { radar, radarCompact } = theme.layout.insightsChartHeight;
+  const chartHeight = stacked ? radarCompact : Math.max(size.height, radar);
   const compact = width > 0 && width < theme.layout.insightsRadarCompactBreakpoint;
   const wide = radarMode(compact, !stacked) === RADAR_MODE.WIDE;
   const option = useMemo(

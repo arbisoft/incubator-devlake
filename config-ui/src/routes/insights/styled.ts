@@ -25,18 +25,18 @@ export const Page = styled.div`
   gap: ${({ theme }) => theme.space.md}px;
 `;
 
+// Panels grow to fill the page but never shrink below their cards, so a tall chart scrolls the page.
 export const Panel = styled.div`
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   flex-direction: column;
-  min-height: 0;
   gap: ${({ theme }) => theme.space.md}px;
 `;
 
 export const CardSlot = styled.div<{ $stacked: boolean }>`
   display: grid;
-  flex: ${({ $stacked }) => ($stacked ? 'none' : '1 1 auto')};
+  flex: ${({ $stacked }) => ($stacked ? 'none' : '1 0 auto')};
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: ${({ $stacked }) => ($stacked ? 'auto' : 'minmax(0, 1fr)')};
+  grid-template-rows: ${({ $stacked }) => ($stacked ? 'auto' : 'minmax(min-content, 1fr)')};
   min-height: ${({ theme }) => theme.layout.insightsCardMinHeight}px;
 `;

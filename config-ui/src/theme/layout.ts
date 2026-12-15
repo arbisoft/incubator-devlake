@@ -173,7 +173,7 @@ export const LAYOUT: LayoutTokens = {
   insightsToolbarSelectWidth: 208,
   insightsScoringPopoverWidth: 280,
   insightsScoringInputWidth: 120,
-  insightsChartHeight: { radar: 470, radarCompact: 420, dora: 440, trend: 260, aiVs: 230, histogram: 112 },
+  insightsChartHeight: { radar: 390, radarCompact: 420, dora: 440, trend: 260, aiVs: 230, histogram: 112 },
   insightsCardMinHeight: 460,
   insightsRadarCompactBreakpoint: 560,
   insightsRadarSideWidth: 200,
