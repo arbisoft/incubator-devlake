@@ -29,7 +29,13 @@ const api = vi.hoisted(() => ({ runQuery: vi.fn() }));
 
 vi.mock('@/api', () => ({ default: { insights: api } }));
 
-const scope = { project: 'Demo', end: '2026-12-10T09:30:00Z', cadence: CADENCE.WEEKS_4 as Cadence, reload: 0 };
+const scope = {
+  project: 'Demo',
+  end: '2026-12-10T09:30:00Z',
+  cadence: CADENCE.WEEKS_4 as Cadence,
+  enabled: true,
+  reload: 0,
+};
 
 const answer = (id: string) => {
   if (id === 'landing.dora_series') return Promise.resolve({ rows: [doraRow()], meta: {} });
@@ -50,6 +56,16 @@ describe('useLandingCharts', () => {
     expect(api.runQuery).not.toHaveBeenCalled();
     expect(result.current.points).toHaveLength(4);
     rerender({ ...scope, settled: true });
+    await waitFor(() => expect(api.runQuery).toHaveBeenCalledTimes(2));
+  });
+
+  it('starts neither query while the tab has not been opened, even when the radar has settled', async () => {
+    const { rerender } = renderHook((props) => useLandingCharts(props), {
+      initialProps: { ...scope, settled: true, enabled: false },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.runQuery).not.toHaveBeenCalled();
+    rerender({ ...scope, settled: true, enabled: true });
     await waitFor(() => expect(api.runQuery).toHaveBeenCalledTimes(2));
   });
 

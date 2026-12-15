@@ -22,5 +22,6 @@ import type { ROUTE_TABS_VARIANT } from './constants';
 
 export type RouteTabsProps = {
   items: RouteTab[];
+  keepSearch?: boolean;
   variant: (typeof ROUTE_TABS_VARIANT)[keyof typeof ROUTE_TABS_VARIANT];
 };

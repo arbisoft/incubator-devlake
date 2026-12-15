@@ -36,12 +36,15 @@ const ITEMS: RouteTab[] = [
   { key: 'secret', label: 'Secret', path: '/blueprint/secret', visible: false },
 ];
 
-const Location = () => <span data-testid="location">{useLocation().pathname}</span>;
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <span data-testid="location">{`${pathname}${search}`}</span>;
+};
 
-const setup = (variant: RouteTabsProps['variant'], path = CONFIG_PATH) =>
+const setup = (variant: RouteTabsProps['variant'], path = CONFIG_PATH, keepSearch = false) =>
   renderWithTheme(
     <MemoryRouter initialEntries={[path]}>
-      <RouteTabs items={ITEMS} variant={variant} />
+      <RouteTabs items={ITEMS} variant={variant} keepSearch={keepSearch} />
       <Location />
     </MemoryRouter>,
   );
@@ -65,5 +68,11 @@ describe('RouteTabs', () => {
     expect(screen.getByRole('tab', { name: 'Status' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(screen.getByRole('tab', { name: CONFIG_LABEL }));
     expect(screen.getByTestId('location').textContent).toBe(CONFIG_PATH);
+  });
+
+  it('keeps the query string when keepSearch is set', () => {
+    setup(ROUTE_TABS_VARIANT.TABS, `${CONFIG_PATH}?a=1`, true);
+    fireEvent.click(screen.getByRole('tab', { name: 'Status' }));
+    expect(screen.getByTestId('location').textContent).toBe('/blueprint?a=1');
   });
 });
