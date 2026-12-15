@@ -69,12 +69,17 @@ export class ProjectSettings extends BasePage {
     await this.linkerRegexp.fill(value);
   }
 
+  // The Insights card on the same tab has its own Discard button.
+  private get detailsCard(): Locator {
+    return this.page.getByRole('region', { name: SETTINGS_COPY.details, exact: true });
+  }
+
   async save(): Promise<void> {
-    await this.page.getByRole('button', { name: SETTINGS_COPY.save }).click();
+    await this.detailsCard.getByRole('button', { name: SETTINGS_COPY.save }).click();
   }
 
   get discardButton(): Locator {
-    return this.page.getByRole('button', { name: SETTINGS_COPY.discard });
+    return this.detailsCard.getByRole('button', { name: SETTINGS_COPY.discard });
   }
 
   async discard(): Promise<void> {
