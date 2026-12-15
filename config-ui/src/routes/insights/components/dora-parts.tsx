@@ -19,10 +19,11 @@
 import { Button, type TableColumnsType } from 'antd';
 import { useMemo } from 'react';
 
-import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
+import { DataTable, EMPTY_STATE_SIZE, EmptyState } from '@/ui';
 
 import { COPY } from '../constants';
 import { FAMILY_ORDER } from '../dora-constants';
+import type { LandingCharts } from '../hooks/use-landing-charts';
 import type { DoraMetric, ModelFamily } from '../types';
 import { doraLabel, doraValue, formatDoraValue } from '../utils/dora-metrics';
 import type { PeriodPoint } from '../utils/dora-series';
@@ -30,7 +31,7 @@ import { formatCount, formatFixed, formatTokens, formatValue } from '../utils/fo
 import { periodOpenLabel } from '../utils/period-labels';
 import { formatPeriodHeading } from '../utils/periods';
 
-import { Overlay, OverlayText, OverlayTitle } from './dora-styled';
+import { Notice, OverlayText, OverlayTitle } from './dora-styled';
 import { KeyboardList } from './radar-styled';
 
 const C = COPY.dora.card;
@@ -54,16 +55,32 @@ export const DoraKeyboardList = ({
   </KeyboardList>
 );
 
-type FailedPanelProps = { top: number; height: number; busy: boolean; onRetry: () => void };
+type FailedNoticeProps = {
+  failed: { dora: boolean; tokens: boolean };
+  busy: boolean;
+  charts: Pick<LandingCharts, 'retryDora' | 'retryTokens'>;
+};
 
-export const FailedPanel = ({ top, height, busy, onRetry }: FailedPanelProps) => (
-  <Overlay $top={top} $height={height}>
-    <OverlayTitle>{C.failedPanel}</OverlayTitle>
-    {busy && <OverlayText>{C.busy}</OverlayText>}
-    <Button size="small" onClick={onRetry}>
-      {C.retry}
-    </Button>
-  </Overlay>
+export const FailedNotice = ({ failed, busy, charts }: FailedNoticeProps) => {
+  if (!failed.dora && !failed.tokens) return null;
+  return (
+    <Notice role="status">
+      <OverlayTitle>{failed.dora ? C.failedDora : C.failedTokens}</OverlayTitle>
+      {busy && <OverlayText>{C.busy}</OverlayText>}
+      <Button size="small" onClick={failed.dora ? charts.retryDora : charts.retryTokens}>
+        {C.retry}
+      </Button>
+    </Notice>
+  );
+};
+
+export const FailedBoth = ({ busy, onRetry }: { busy: boolean; onRetry: () => void }) => (
+  <EmptyState
+    size={EMPTY_STATE_SIZE.SECTION}
+    title={C.failedChart}
+    description={busy ? C.busy : undefined}
+    action={<Button onClick={onRetry}>{C.retry}</Button>}
+  />
 );
 
 type DoraTableProps = {
