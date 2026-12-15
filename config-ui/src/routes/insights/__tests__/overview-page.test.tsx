@@ -29,7 +29,7 @@ import { OverviewPage } from '../overview-page';
 const api = vi.hoisted(() => ({ listProjects: vi.fn() }));
 const navigate = vi.hoisted(() => vi.fn());
 
-vi.mock('@/api', () => ({ default: { insights: api } }));
+vi.mock('@/api', () => ({ default: { insights: api, access: { current: () => Promise.resolve(null) } } }));
 vi.mock('react-router-dom', async (original) => ({
   ...(await original<typeof import('react-router-dom')>()),
   useNavigate: () => navigate,

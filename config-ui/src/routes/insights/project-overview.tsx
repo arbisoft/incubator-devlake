@@ -16,7 +16,7 @@
  *
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTheme } from 'styled-components';
 
@@ -33,12 +33,14 @@ import { AXIS_STATUS, DRAWER_KIND, OVERLAY_OFF, PARAM } from './constants';
 import { DrawerHost } from './drawers/drawer-host';
 import { useActionSummary } from './hooks/use-action-summary';
 import { useAxisHealth } from './hooks/use-axis-health';
+import { useCanEditScoring } from './hooks/use-can-edit-scoring';
 import { useChartEnd } from './hooks/use-chart-end';
 import { useDataTrust } from './hooks/use-data-trust';
 import { useDoraControls } from './hooks/use-dora-controls';
 import { useHealthSettings } from './hooks/use-health-settings';
 import { useLandingCharts } from './hooks/use-landing-charts';
 import { useMediaQuery } from './hooks/use-media-query';
+import { ScoringEditContext } from './scoring/scoring-context';
 import { CardRow, Page } from './styled';
 import { TRUST_TAB } from './trust-constants';
 import type { AxisTab, DrawerState, QueueAxis, TrustTab } from './types';
@@ -64,6 +66,19 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
   const { states, retryAxes } = useAxisHealth(project, asOf, version);
   const trust = useDataTrust(project, version);
   const settings = useHealthSettings(settingsRequested);
+  const canEdit = useCanEditScoring();
+  const reloadHealthSettings = settings.reload;
+  const scoring = useMemo(
+    () => ({
+      canEdit,
+      settings: settings.data,
+      onChanged: () => {
+        reloadHealthSettings();
+        refresh();
+      },
+    }),
+    [canEdit, settings.data, reloadHealthSettings, refresh],
+  );
   const controls = useDoraControls();
   const end = useChartEnd(states, asOf);
 
@@ -98,7 +113,10 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
     [project],
   );
   const openTrust = useCallback(
-    (tab?: TrustTab) => setOpen({ project, drawer: { kind: DRAWER_KIND.TRUST, tab } }),
+    (tab?: TrustTab) => {
+      setSettingsRequested(true);
+      setOpen({ project, drawer: { kind: DRAWER_KIND.TRUST, tab } });
+    },
     [project],
   );
 
@@ -158,24 +176,26 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
           onOpenPeriod={openPeriod}
         />
       </CardRow>
-      <DrawerHost
-        drawer={drawer}
-        project={project}
-        asOf={asOf}
-        end={end}
-        states={states}
-        settings={settings.byKey}
-        points={charts.points}
-        summary={queue}
-        trust={trust.state}
-        onRetryTrust={trust.retry}
-        onClose={() => setOpen(null)}
-        onOpenAxis={openAxis}
-        onOpenPeriod={openPeriod}
-        onOpenDora={openDora}
-        onOpenQueue={openQueue}
-        onRetryAxis={(axis) => retryAxes([axis])}
-      />
+      <ScoringEditContext.Provider value={scoring}>
+        <DrawerHost
+          drawer={drawer}
+          project={project}
+          asOf={asOf}
+          end={end}
+          states={states}
+          settings={settings.byKey}
+          points={charts.points}
+          summary={queue}
+          trust={trust.state}
+          onRetryTrust={trust.retry}
+          onClose={() => setOpen(null)}
+          onOpenAxis={openAxis}
+          onOpenPeriod={openPeriod}
+          onOpenDora={openDora}
+          onOpenQueue={openQueue}
+          onRetryAxis={(axis) => retryAxes([axis])}
+        />
+      </ScoringEditContext.Provider>
     </Page>
   );
 };

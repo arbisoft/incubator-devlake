@@ -26,6 +26,7 @@ export const PATHS = {
   root: '/',
   login: '/login',
   dbMigrate: '/db-migrate',
+  overview: '/overview',
   projects: '/projects',
   project: (name: string) => `/projects/${encodeURIComponent(name)}`,
   projectTab: (name: string, tab: ProjectTabKey) => `/projects/${encodeURIComponent(name)}/${tab}`,

@@ -25,6 +25,7 @@ import { ApiKeysPage } from '../support/pages/api-keys';
 import { BlueprintPage } from '../support/pages/blueprints';
 import { Screen } from '../support/pages/common';
 import { ConnectionsPage } from '../support/pages/connections';
+import { InsightsOverviewPage } from '../support/pages/insights-overview';
 import { LoginPage } from '../support/pages/login';
 import { OnboardPage } from '../support/pages/onboard';
 import { OtelPage } from '../support/pages/otel';
@@ -40,6 +41,7 @@ interface TopLevelPage {
 }
 
 const TOP_LEVEL_PAGES: TopLevelPage[] = [
+  { path: PATHS.overview, screen: (page) => new InsightsOverviewPage(page) },
   { path: PATHS.projects, screen: (page) => new ProjectsPage(page) },
   { path: PATHS.connections, screen: (page) => new ConnectionsPage(page) },
   { path: PATHS.blueprints, screen: (page) => new BlueprintPage(page) },
@@ -64,8 +66,16 @@ test.describe('authenticated shell', () => {
     });
   }
 
+  test('the app root redirects to the overview', async ({ page, browserErrors }) => {
+    const overview = new InsightsOverviewPage(page);
+    await overview.visit(PATHS.root);
+    await expect(page).toHaveURL(overview.urlPattern);
+    await expect(overview.ready).toBeVisible();
+    expect(browserErrors).toEqual([]);
+  });
+
   test('sidebar navigation moves between the top-level pages', async ({ page, browserErrors }) => {
-    const [projects, connections, blueprints, pipelines, keys, access, otel] = TOP_LEVEL_PAGES.map(({ screen }) =>
+    const [, projects, connections, blueprints, pipelines, keys, access, otel] = TOP_LEVEL_PAGES.map(({ screen }) =>
       screen(page),
     );
     const shell = new ShellPage(page);
@@ -110,9 +120,9 @@ test.describe('authenticated shell', () => {
     await expect(shell.notFoundTitle).toBeVisible();
     await expect(shell.notFoundMessage).toBeVisible();
     await shell.goHome();
-    const projects = TOP_LEVEL_PAGES[0].screen(page);
-    await expect(page).toHaveURL(projects.urlPattern);
-    await expect(projects.ready).toBeVisible();
+    const overview = TOP_LEVEL_PAGES[0].screen(page);
+    await expect(page).toHaveURL(overview.urlPattern);
+    await expect(overview.ready).toBeVisible();
   });
 
   test.describe('onboarding', () => {

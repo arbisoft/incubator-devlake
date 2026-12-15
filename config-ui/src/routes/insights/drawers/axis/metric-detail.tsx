@@ -20,6 +20,7 @@ import { METRIC_STATE, type HealthMetric, type HealthMetricSetting } from '@/api
 import { CODE_LANGUAGE, CodeBlock } from '@/ui';
 
 import { COPY } from '../../constants';
+import { MetricEdit } from '../../scoring/metric-edit';
 import { formatValue } from '../../utils/format';
 import { isDescriptive, windowLabel } from '../../utils/metrics';
 import { Detail, Mono } from '../styled';
@@ -62,6 +63,7 @@ export const MetricDetail = ({ metric, setting }: MetricDetailProps) => {
       {current.state === METRIC_STATE.ERROR && current.error && (
         <CodeBlock value={current.error} language={CODE_LANGUAGE.SHELL} copyLabel={D.copyError} />
       )}
+      <MetricEdit setting={setting} />
     </Detail>
   );
 };

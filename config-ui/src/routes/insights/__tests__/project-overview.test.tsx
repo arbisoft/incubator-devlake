@@ -24,9 +24,11 @@ import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { COPY } from '../constants';
 import { ProjectOverview } from '../project-overview';
+import { SCORING_COPY } from '../scoring/scoring-copy';
 import { TRUST_COPY } from '../trust-copy';
 
 import { actionRow, axis, doraRow, response, tokenRow } from './fixtures';
+import { settingsResponse } from './fixtures-scoring';
 import { trustResponse } from './fixtures-trust';
 
 vi.mock('echarts/core', async () => (await import('./echarts-stub')).echartsStub());
@@ -36,9 +38,11 @@ const api = vi.hoisted(() => ({
   runQuery: vi.fn(),
   getHealthSettings: vi.fn(),
   getDataTrust: vi.fn(),
+  putHealthSettings: vi.fn(),
 }));
+const access = vi.hoisted(() => ({ current: vi.fn() }));
 
-vi.mock('@/api', () => ({ default: { insights: api } }));
+vi.mock('@/api', () => ({ default: { insights: api, access } }));
 
 const answerHealth = (_project: string, { axis: key }: { axis: never }) =>
   Promise.resolve(response([axis(key)], { window: { end: '2026-12-10T09:30:00Z', asOf: null } }));
@@ -68,6 +72,8 @@ describe('ProjectOverview charts', () => {
     api.runQuery.mockReset();
     api.getHealthSettings.mockReset();
     api.getDataTrust.mockReset();
+    api.putHealthSettings.mockReset();
+    access.current.mockResolvedValue(null);
     api.getDataTrust.mockResolvedValue(trustResponse());
     api.getHealth.mockImplementation(answerHealth);
     api.runQuery.mockImplementation(answerQuery);
@@ -150,5 +156,38 @@ describe('ProjectOverview charts', () => {
     api.getDataTrust.mockResolvedValue(trustResponse({ refreshing: true }));
     open();
     expect(await screen.findByText(/A data pipeline is running for this project/)).toBeTruthy();
+  });
+
+  describe('scoring edit', () => {
+    const openGates = async () => {
+      open();
+      fireEvent.click(await screen.findByRole('button', { name: 'Data Trust: 3/4 checks' }));
+      fireEvent.click(await screen.findByRole('tab', { name: TRUST_COPY.tabs.suppressed }));
+    };
+
+    it('shows no gate thresholds to a user who is not a customer admin', async () => {
+      api.getHealthSettings.mockResolvedValue(settingsResponse());
+      await openGates();
+      await waitFor(() => expect(api.getHealthSettings).toHaveBeenCalled());
+      expect(screen.queryByText(SCORING_COPY.gates.title)).toBeNull();
+    });
+
+    it('lets a customer admin save a gate and then re-requests the axes and the settings', async () => {
+      access.current.mockResolvedValue({ enabled: true, role: 'customer_admin' });
+      api.getHealthSettings.mockResolvedValue(settingsResponse());
+      api.putHealthSettings.mockResolvedValue(settingsResponse());
+      await openGates();
+      fireEvent.click(await screen.findByRole('button', { name: SCORING_COPY.edit }));
+      fireEvent.change(
+        screen.getByRole('spinbutton', { name: SCORING_COPY.gates.name(SCORING_COPY.gates.labels.team_size) }),
+        {
+          target: { value: '5' },
+        },
+      );
+      fireEvent.click(screen.getByRole('button', { name: SCORING_COPY.save }));
+      await waitFor(() => expect(api.putHealthSettings).toHaveBeenCalledWith({ gateThresholds: { team_size: 5 } }));
+      await waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(16));
+      expect(api.getHealthSettings).toHaveBeenCalledTimes(2);
+    });
   });
 });

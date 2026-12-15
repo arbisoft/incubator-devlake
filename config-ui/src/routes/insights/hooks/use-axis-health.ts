@@ -19,7 +19,7 @@
 import { useCallback, useState } from 'react';
 
 import API from '@/api';
-import { AXIS, type Axis } from '@/api/insights';
+import { AXIS, type Axis, type HealthResponse } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
 
 import { AXIS_STATUS } from '../constants';
@@ -43,8 +43,19 @@ const useAxisState = (axis: Axis, { project, asOf, reload }: Scope, retry: numbe
     (signal) => API.insights.getHealth(project, { axis, asOf }, signal),
     [project, axis, asOf, reload, retry].join('|'),
   );
-  if (error !== undefined) return { status: AXIS_STATUS.FAILED, error };
   const response = polled ?? data;
+  const scopeKey = `${project}|${asOf ?? ''}`;
+  const [last, setLast] = useState<{ key: string; response: HealthResponse }>();
+  if (response && error === undefined && (last?.response !== response || last.key !== scopeKey)) {
+    setLast({ key: scopeKey, response });
+  }
+  // A reload or a re-score keeps showing the last answer for the same project and date until the new one lands.
+  const stale = error === undefined && last?.key === scopeKey ? last.response : undefined;
+  return toState(axis, response ?? stale, error);
+};
+
+const toState = (axis: Axis, response: HealthResponse | undefined, error: unknown): AxisState => {
+  if (error !== undefined) return { status: AXIS_STATUS.FAILED, error };
   if (!response) return { status: AXIS_STATUS.PENDING };
   const found = response.axes.find((item) => item.key === axis);
   return found

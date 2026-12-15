@@ -1,0 +1,156 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+import { Button, InputNumber, Switch } from 'antd';
+import { useState } from 'react';
+
+import { HEALTH_SETTING_KIND, type HealthMetricSetting, type HealthSettingKind } from '@/api/insights';
+
+import { formatFixed } from '../utils/format';
+import {
+  buildMetricPatch,
+  buildPatch,
+  draftOf,
+  hasKeys,
+  validateMetricDraft,
+  type MetricDraft,
+} from '../utils/scoring';
+
+import { EditFooter } from './edit-footer';
+import { FieldRow } from './field-row';
+import { ANCHOR_LEVELS, DEFAULT_SEPARATOR, SCORING_LIMITS, WEIGHT_DECIMALS } from './scoring-constants';
+import { useScoringEdit } from './scoring-context';
+import { SCORING_COPY } from './scoring-copy';
+import { Form, NumberBox, Note } from './styled';
+
+const M = SCORING_COPY.metric;
+const { weightMin, weightMax, weightStep, minNMin } = SCORING_LIMITS;
+
+type MetricFormProps = { setting: HealthMetricSetting; onDone: () => void };
+
+const MetricForm = ({ setting, onDone }: MetricFormProps) => {
+  const [draft, setDraft] = useState<MetricDraft>(() => draftOf(setting));
+  const descriptive = setting.direction === 0;
+  const problems = validateMetricDraft(draft, setting.direction);
+  const patch = buildMetricPatch(setting, draft);
+  const request = patch && buildPatch({ metrics: { [setting.key]: patch } });
+  const reset = (kind: HealthSettingKind, what: keyof typeof M.kinds) => ({
+    kind,
+    settingKey: setting.key,
+    name: M.name(M.kinds[what], setting.label),
+  });
+  const { defaults, overridden } = setting;
+
+  return (
+    <Form>
+      <FieldRow
+        label={M.enabled}
+        control={
+          <Switch
+            checked={draft.enabled}
+            aria-label={M.enabled}
+            onChange={(enabled) => setDraft((current) => ({ ...current, enabled }))}
+          />
+        }
+        defaultText={defaults.enabled ? SCORING_COPY.on : SCORING_COPY.off}
+        overridden={overridden.enabled}
+        reset={reset(HEALTH_SETTING_KIND.METRIC_ENABLED, 'enabled')}
+      />
+      {descriptive ? (
+        <Note>{M.descriptive}</Note>
+      ) : (
+        <>
+          <FieldRow
+            label={M.weight}
+            control={
+              <NumberBox>
+                <InputNumber
+                  aria-label={M.weight}
+                  min={weightMin}
+                  max={weightMax}
+                  step={weightStep}
+                  value={draft.weight}
+                  onChange={(weight) => setDraft((current) => ({ ...current, weight }))}
+                />
+              </NumberBox>
+            }
+            defaultText={formatFixed(defaults.weight, WEIGHT_DECIMALS)}
+            overridden={overridden.weight}
+            reset={reset(HEALTH_SETTING_KIND.METRIC_WEIGHT, 'weight')}
+            problem={problems.weight}
+          />
+          <FieldRow
+            label={M.anchors}
+            control={ANCHOR_LEVELS.map((level, index) => (
+              <NumberBox key={level}>
+                <InputNumber
+                  aria-label={M.anchorLabels[level]}
+                  value={draft.anchors[index]}
+                  onChange={(value) =>
+                    setDraft((current) => ({
+                      ...current,
+                      anchors: current.anchors.map((item, at) => (at === index ? value : item)),
+                    }))
+                  }
+                />
+              </NumberBox>
+            ))}
+            defaultText={defaults.anchors.join(DEFAULT_SEPARATOR)}
+            overridden={overridden.anchors}
+            reset={reset(HEALTH_SETTING_KIND.METRIC_ANCHORS, 'anchors')}
+            problem={problems.anchors}
+          />
+        </>
+      )}
+      <FieldRow
+        label={M.minN}
+        control={
+          <NumberBox>
+            <InputNumber
+              aria-label={M.minN}
+              min={minNMin}
+              precision={0}
+              value={draft.minN}
+              onChange={(minN) => setDraft((current) => ({ ...current, minN }))}
+            />
+          </NumberBox>
+        }
+        defaultText={String(defaults.minN)}
+        overridden={overridden.minN}
+        reset={reset(HEALTH_SETTING_KIND.METRIC_MIN_N, 'minN')}
+        problem={problems.minN}
+      />
+      <EditFooter request={request} valid={!hasKeys(problems)} onDone={onDone} />
+    </Form>
+  );
+};
+
+export const MetricEdit = ({ setting }: { setting: HealthMetricSetting | undefined }) => {
+  const { canEdit } = useScoringEdit();
+  const [editing, setEditing] = useState(false);
+  if (!canEdit || !setting) return null;
+  return editing ? (
+    <MetricForm setting={setting} onDone={() => setEditing(false)} />
+  ) : (
+    <div>
+      <Button size="small" onClick={() => setEditing(true)}>
+        {SCORING_COPY.edit}
+      </Button>
+    </div>
+  );
+};
