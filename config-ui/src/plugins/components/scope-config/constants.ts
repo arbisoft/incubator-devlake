@@ -45,6 +45,11 @@ export const COPY = {
     title: (scopeConfigName: string | undefined, scopeName: string) => `Edit '${scopeConfigName}' for '${scopeName}'`,
     notice: 'The change will apply to all following projects:',
     others: (count: number) => `and ${count} other ${count === 1 ? 'project' : 'projects'} you can't see`,
+    onlyOthers: (count: number) =>
+      count === 1
+        ? "The change will apply to 1 project you can't see."
+        : `The change will apply to ${count} projects you can't see.`,
+    noProject: 'Blueprint with no project',
     cancel: 'Cancel',
     continue: 'Continue',
     duplicate: (scopeName: string) => `Duplicate a scope config for ${scopeName}`,

@@ -28,14 +28,16 @@ vi.mock('../connection-modal', () => ({
   ConnectionModal: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-const renderDialog = (otherProjects: number) =>
+const MINE = [{ name: 'mine', scopes: [{ scopeName: 'repo' }] }];
+
+const renderDialog = (otherProjects: number, projects = MINE) =>
   renderWithTheme(
     <RelatedProjectsDialog
       open
       plugin="github"
       title="Edit"
       scopeName="repo"
-      projects={[{ name: 'mine', scopes: [{ scopeName: 'repo' }] }]}
+      projects={projects}
       otherProjects={otherProjects}
       onCancel={vi.fn()}
       onContinue={vi.fn()}
@@ -57,5 +59,22 @@ describe('RelatedProjectsDialog', () => {
     renderDialog(0);
 
     expect(screen.queryByText(COPY.related.others(0))).toBeNull();
+  });
+
+  it.each([
+    [1, "The change will apply to 1 project you can't see."],
+    [2, "The change will apply to 2 projects you can't see."],
+  ])('names the %i hidden projects alone when none is visible', (count, text) => {
+    renderDialog(count, []);
+
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText(COPY.related.notice)).toBeNull();
+    expect(screen.queryByText(COPY.related.others(count))).toBeNull();
+  });
+
+  it('gives a blueprint with no project a name', () => {
+    renderDialog(0, [{ name: '', scopes: [{ scopeName: 'repo' }] }]);
+
+    expect(screen.getByText(`${COPY.related.noProject}: repo`)).toBeTruthy();
   });
 });

@@ -39,15 +39,21 @@ export const RelatedProjectsDialog = ({
 }: RelatedProjectsDialogProps) => (
   <ConnectionModal open={open} plugin={plugin} title={title} onCancel={onCancel}>
     <Body>
-      <Message content={COPY.related.notice} />
-      <ProjectList>
-        {projects.map((it) => (
-          <ProjectItem key={it.name}>
-            {it.name}: {it.scopes.map((sc) => sc.scopeName).join(',')}
-          </ProjectItem>
-        ))}
-        {otherProjects > 0 && <ProjectItem>{COPY.related.others(otherProjects)}</ProjectItem>}
-      </ProjectList>
+      {projects.length === 0 ? (
+        <Message content={COPY.related.onlyOthers(otherProjects)} />
+      ) : (
+        <>
+          <Message content={COPY.related.notice} />
+          <ProjectList>
+            {projects.map((it) => (
+              <ProjectItem key={it.name}>
+                {it.name || COPY.related.noProject}: {it.scopes.map((sc) => sc.scopeName).join(',')}
+              </ProjectItem>
+            ))}
+            {otherProjects > 0 && <ProjectItem>{COPY.related.others(otherProjects)}</ProjectItem>}
+          </ProjectList>
+        </>
+      )}
       <Actions>
         <Button type="primary" onClick={onContinue}>
           {COPY.related.continue}
