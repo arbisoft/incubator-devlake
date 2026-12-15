@@ -19,6 +19,7 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { DatePicker, Tooltip } from 'antd';
 import dayjs from 'dayjs';
+import type { ReactNode } from 'react';
 
 import type { HealthResponse } from '@/api/insights';
 import { DATE_TIME_FORMAT, IconButton, PageHeader, formatDateTime, formatRelativeTime } from '@/ui';
@@ -26,7 +27,7 @@ import { DATE_TIME_FORMAT, IconButton, PageHeader, formatDateTime, formatRelativ
 import { AS_OF_FORMAT, COPY, SECOND_MS } from '../constants';
 import type { TrustState } from '../types';
 
-import { AsOfSlot, ControlLabel, Controls, DescriptionRow, ProjectSelect, Stamp } from './header-styled';
+import { AsOfSlot, BadgeGroup, ControlLabel, Controls, DescriptionRow, ProjectSelect, Stamp } from './header-styled';
 import { TrustPill } from './trust-pill';
 
 type OverviewHeaderProps = {
@@ -39,6 +40,7 @@ type OverviewHeaderProps = {
   onReload: () => void;
   trust: TrustState;
   onOpenTrust: () => void;
+  verdict?: ReactNode;
 };
 
 // Picking today means "now", so it clears the date instead of pinning it.
@@ -54,6 +56,7 @@ export const OverviewHeader = ({
   onReload,
   trust,
   onOpenTrust,
+  verdict,
 }: OverviewHeaderProps) => {
   const options = projects.map((name) => ({ label: name, value: name }));
 
@@ -63,7 +66,10 @@ export const OverviewHeader = ({
       description={
         <DescriptionRow>
           <span>{COPY.description}</span>
-          <TrustPill state={trust} onOpen={onOpenTrust} />
+          <BadgeGroup>
+            {verdict}
+            <TrustPill state={trust} onOpen={onOpenTrust} />
+          </BadgeGroup>
         </DescriptionRow>
       }
       switcher={

@@ -148,7 +148,7 @@ export const COPY = {
     retry: 'Retry',
   },
   verdict: {
-    inspect: 'Inspect details →',
+    chipLabel: (tag: string, sentence: string) => `${tag}: ${sentence} Inspect details.`,
     steady: 'Steady',
     dormantText: 'No activity in any source this window, so the radar is suppressed.',
     unknownText: "Activity couldn't be read for this window, so the verdict is unavailable.",

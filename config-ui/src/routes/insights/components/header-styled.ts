@@ -16,6 +16,7 @@
  *
  */
 
+import { RightOutlined } from '@ant-design/icons';
 import { Select } from 'antd';
 import styled from 'styled-components';
 
@@ -59,4 +60,14 @@ export const DescriptionRow = styled.span`
   align-items: center;
   justify-content: space-between;
   gap: ${({ theme }) => theme.space.sm}px;
+`;
+
+export const BadgeGroup = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.xs}px;
+`;
+
+export const ChipIcon = styled(RightOutlined)`
+  ${textStyle('caption')}
 `;

@@ -16,40 +16,37 @@
  *
  */
 
-import { Skeleton } from 'antd';
+import { Button, Skeleton, Tooltip } from 'antd';
 
 import type { Axis } from '@/api/insights';
-import { VerdictBanner } from '@/ui';
+import { STATUS_BADGE_VARIANT, StatusBadge } from '@/ui';
 
 import { COPY, VERDICT_TARGET } from '../constants';
 import type { Verdict } from '../types';
 
-import { SkeletonRow } from './banner-styled';
+import { ChipIcon } from './header-styled';
 
-type VerdictSectionProps = {
+type VerdictChipProps = {
   verdict: Verdict | undefined;
   settled: boolean;
   onOpenAxis: (axis: Axis) => void;
   onOpenTrust: () => void;
 };
 
-export const VerdictSection = ({ verdict, settled, onOpenAxis, onOpenTrust }: VerdictSectionProps) => {
-  if (!settled) {
-    return (
-      <SkeletonRow>
-        <Skeleton.Input active block />
-      </SkeletonRow>
-    );
-  }
+export const VerdictChip = ({ verdict, settled, onOpenAxis, onOpenTrust }: VerdictChipProps) => {
+  if (!settled) return <Skeleton.Button active size="small" />;
   if (!verdict) return null;
-  const { target } = verdict;
-  const action = {
-    label: COPY.verdict.inspect,
-    onClick: target.type === VERDICT_TARGET.AXIS ? () => onOpenAxis(target.axis) : onOpenTrust,
-  };
+  const { target, tag, tone, segments } = verdict;
+  const sentence = segments.map(({ text }) => text).join('');
   return (
-    <VerdictBanner tone={verdict.tone} tag={verdict.tag} action={action}>
-      {verdict.segments.map(({ strong, text }) => (strong ? <strong key={text}>{text}</strong> : text))}
-    </VerdictBanner>
+    <Tooltip title={segments.map(({ strong, text }) => (strong ? <strong key={text}>{text}</strong> : text))}>
+      <Button
+        aria-label={COPY.verdict.chipLabel(tag, sentence)}
+        onClick={target.type === VERDICT_TARGET.AXIS ? () => onOpenAxis(target.axis) : onOpenTrust}
+      >
+        <StatusBadge tone={tone} label={tag} variant={STATUS_BADGE_VARIANT.DOT} />
+        <ChipIcon />
+      </Button>
+    </Tooltip>
   );
 };

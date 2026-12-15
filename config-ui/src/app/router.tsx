@@ -114,6 +114,7 @@ export const routes: RouteObject[] = [
         path: ROUTE_SEGMENTS.OVERVIEW,
         hydrateFallbackElement: <PageLoading />,
         lazy: async () => ({ Component: (await import('@/routes/insights')).OverviewPage }),
+        children: [{ index: true }, { path: ROUTE_SEGMENTS.OVERVIEW_DELIVERY }],
       },
       {
         path: ROUTE_SEGMENTS.PROJECTS,

@@ -110,9 +110,9 @@ describe('landing redirects', () => {
     expect(toOf(matches[matches.length - 1]?.route.element)).toBe(ROUTE_SEGMENTS.OVERVIEW);
   });
 
-  it('serves the overview from a lazy route', () => {
-    const matches = matchRoutes(routes, PATHS.OVERVIEW()) ?? [];
-    expect(matches[matches.length - 1]?.route.lazy).toBeTypeOf('function');
+  it.each([PATHS.OVERVIEW(), PATHS.OVERVIEW_DELIVERY()])('serves %s from the lazy overview route', (path) => {
+    const matches = matchRoutes(routes, path) ?? [];
+    expect(matches.some(({ route }) => typeof route.lazy === 'function')).toBe(true);
   });
 });
 

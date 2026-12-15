@@ -17,12 +17,13 @@
  */
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PATHS } from '@/config';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
-import { COPY } from '../constants';
+import { COPY, LIVENESS_COPY } from '../constants';
 import { ProjectOverview } from '../project-overview';
 import { SCORING_COPY } from '../scoring/scoring-copy';
 import { TRUST_COPY } from '../trust-copy';
@@ -56,13 +57,22 @@ const answerQuery = (id: string) => {
   return Promise.resolve({ rows: rows[id] ?? [], meta: {} });
 };
 
-const open = () => {
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <span data-testid="location">{`${pathname}${search}`}</span>;
+};
+
+const open = (path: string = PATHS.OVERVIEW()) => {
   renderWithTheme(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <ProjectOverview projects={['Demo']} project="Demo" onProjectChange={vi.fn()} />
+      <Location />
     </MemoryRouter>,
   );
 };
+
+const openDelivery = () => open(PATHS.OVERVIEW_DELIVERY());
+const settleAxes = () => waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(8));
 
 const QUERY_IDS = ['landing.action_queue', 'landing.dora_series', 'landing.tokens_by_model'];
 const queriesFor = (id: string) => api.runQuery.mock.calls.filter(([queryId]) => queryId === id);
@@ -81,20 +91,49 @@ describe('ProjectOverview charts', () => {
     api.getHealthSettings.mockResolvedValue({ metrics: [] });
   });
 
-  it('starts the chart queries only after every axis has answered', async () => {
+  it('shows the KPI strip and the radar on Health and asks for neither chart query', async () => {
+    open();
+    expect(await screen.findByText(COPY.kpi.overall.label)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Health' }).getAttribute('aria-selected')).toBe('true');
+    await settleAxes();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queriesFor('landing.dora_series')).toHaveLength(0);
+    expect(queriesFor('landing.tokens_by_model')).toHaveLength(0);
+  });
+
+  it('starts each chart query once when Delivery & AI opens and keeps them across tab switches', async () => {
+    open();
+    await settleAxes();
+    fireEvent.click(screen.getByRole('tab', { name: 'Delivery & AI' }));
+    await waitFor(() => expect(queriesFor('landing.dora_series')).toHaveLength(1));
+    expect(queriesFor('landing.tokens_by_model')).toHaveLength(1);
+    expect(queriesFor('landing.dora_series')[0][2]).toMatchObject({ to: '2026-12-10T09:30:00Z', bucket: 'week' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Health' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Delivery & AI' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queriesFor('landing.dora_series')).toHaveLength(1);
+    expect(queriesFor('landing.tokens_by_model')).toHaveLength(1);
+  });
+
+  it('starts the chart queries on Delivery & AI only after every axis has answered', async () => {
     const releases: ((value: unknown) => void)[] = [];
     api.getHealth.mockImplementation((project: string, params: { axis: never }) =>
       params.axis === 'ai_leverage' ? new Promise((resolve) => releases.push(resolve)) : answerHealth(project, params),
     );
-    open();
-    await waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(8));
+    openDelivery();
+    await settleAxes();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(queriesFor('landing.dora_series')).toHaveLength(0);
     expect(screen.getByText(COPY.dora.card.waiting)).toBeTruthy();
     releases[0](await answerHealth('Demo', { axis: 'ai_leverage' as never }));
     await waitFor(() => expect(queriesFor('landing.dora_series')).toHaveLength(1));
     expect(queriesFor('landing.tokens_by_model')).toHaveLength(1);
-    expect(queriesFor('landing.dora_series')[0][2]).toMatchObject({ to: '2026-12-10T09:30:00Z', bucket: 'week' });
+  });
+
+  it('keeps the project in the URL when switching tabs', async () => {
+    open(`${PATHS.OVERVIEW()}?project=Demo`);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Delivery & AI' }));
+    expect(screen.getByTestId('location').textContent).toBe(`${PATHS.OVERVIEW_DELIVERY()}?project=Demo`);
   });
 
   it('opens the DORA drawer from the lead time tile', async () => {
@@ -109,7 +148,7 @@ describe('ProjectOverview charts', () => {
   });
 
   it('opens the period drawer from the keyboard list', async () => {
-    open();
+    openDelivery();
     const button = await screen.findByRole('button', { name: 'Open week of 7 Dec 2026', hidden: true });
     fireEvent.click(button);
     expect(await screen.findByText('Period details · Demo')).toBeTruthy();
@@ -144,12 +183,13 @@ describe('ProjectOverview charts', () => {
     expect(screen.getByText(COPY.drawer.queueDrawer.eyebrow('Demo'))).toBeTruthy();
   });
 
-  it('opens the Data Trust drawer from the verdict banner when nothing is active', async () => {
+  it('opens the Data Trust drawer from the verdict chip when nothing is active', async () => {
     api.getHealth.mockImplementation((project: string, params: { axis: never }) =>
       answerHealth(project, params).then((value) => ({ ...value, liveness: 'dormant' as const })),
     );
     open();
-    fireEvent.click(await screen.findByRole('button', { name: COPY.verdict.inspect }));
+    const name = COPY.verdict.chipLabel(LIVENESS_COPY.dormant.tag, COPY.verdict.dormantText);
+    fireEvent.click(await screen.findByRole('button', { name }));
     expect(await screen.findByText(TRUST_COPY.title)).toBeTruthy();
   });
 
@@ -161,7 +201,7 @@ describe('ProjectOverview charts', () => {
 
   describe('scoring edit', () => {
     const openGates = async () => {
-      open();
+      openDelivery();
       fireEvent.click(await screen.findByRole('button', { name: 'Data Trust: 3/4 checks' }));
       fireEvent.click(await screen.findByRole('tab', { name: TRUST_COPY.tabs.suppressed }));
     };

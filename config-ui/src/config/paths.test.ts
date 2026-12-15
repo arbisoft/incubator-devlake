@@ -54,6 +54,7 @@ describe('PATHS', () => {
 
   it('builds the fixed paths', () => {
     expect(PATHS.OVERVIEW()).toBe('/overview');
+    expect(PATHS.OVERVIEW_DELIVERY()).toBe('/overview/delivery');
     expect(PATHS.ONBOARD()).toBe('/onboard');
     expect(PATHS.DB_MIGRATE()).toBe('/db-migrate');
     expect(PATHS.DASHBOARDS()).toBe('/api/access/grafana-login');
