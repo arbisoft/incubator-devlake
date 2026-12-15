@@ -20,8 +20,6 @@ import { describe, expect, it } from 'vitest';
 
 import { periodAtPixel, type ClickTarget } from './dora-click';
 
-const SPAN = { top: 20, bottom: 200 };
-
 const chart = (inside: boolean, converted: number | number[] | null): ClickTarget => ({
   containPixel: ({ gridIndex }) => inside && gridIndex === 0,
   convertFromPixel: ({ gridIndex }) => (gridIndex === 0 ? converted : null),
@@ -29,15 +27,13 @@ const chart = (inside: boolean, converted: number | number[] | null): ClickTarge
 
 describe('periodAtPixel', () => {
   it.each([
-    ['a column inside a panel', chart(true, [2.2, 40]), 100, 2],
-    ['a gap between panels', chart(true, [1.4, 0]), 120, 1],
-    ['above the first panel', chart(true, [1, 0]), 10, undefined],
-    ['below the last panel, on the legend', chart(true, [1, 0]), 230, undefined],
-    ['left or right of the plot', chart(false, [1, 0]), 100, undefined],
-    ['left of the first column', chart(true, [-0.9, 0]), 100, undefined],
-    ['right of the last column', chart(true, [3.6, 0]), 100, undefined],
-    ['no value under the pixel', chart(true, null), 100, undefined],
-  ])('%s', (_name, target, y, expected) => {
-    expect(periodAtPixel(target, [10, y], SPAN, 4)).toBe(expected);
+    ['a column inside the plot', chart(true, [2.2, 40]), 2],
+    ['an empty part of a column', chart(true, [1.4, 0]), 1],
+    ['outside the plot, on an axis or the legend', chart(false, [1, 0]), undefined],
+    ['left of the first column', chart(true, [-0.9, 0]), undefined],
+    ['right of the last column', chart(true, [3.6, 0]), undefined],
+    ['no value under the pixel', chart(true, null), undefined],
+  ])('%s', (_name, target, expected) => {
+    expect(periodAtPixel(target, [10, 100], 4)).toBe(expected);
   });
 });

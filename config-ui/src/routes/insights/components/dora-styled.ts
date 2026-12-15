@@ -49,17 +49,17 @@ export const Frame = styled.div<{ $stacked: boolean; $minHeight: number }>`
   margin-top: ${({ theme }) => theme.space.sm}px;
 `;
 
-export const Overlay = styled.div<{ $top: number; $height: number }>`
+export const Notice = styled.div`
   position: absolute;
-  top: ${({ $top }) => $top}px;
-  right: ${DORA_CHART.gridRight}px;
-  left: ${DORA_CHART.gridLeft}px;
+  top: ${DORA_CHART.gridTop}px;
+  left: 50%;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: ${({ theme }) => theme.space.xs}px;
-  height: ${({ $height }) => $height}px;
+  padding: ${({ theme }) => theme.space.sm}px ${({ theme }) => theme.space.md}px;
+  transform: translateX(-50%);
   background: ${({ theme }) => theme.colors.bgContainer};
   border: 1px dashed ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.md}px;

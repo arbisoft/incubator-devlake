@@ -22,6 +22,9 @@ import { INSIGHTS_COPY as COPY, OVERVIEW_TAB, OVERVIEW_TAB_COPY } from '../app-c
 import { InsightsOverviewPage } from './insights-overview';
 import { PATHS } from './paths';
 
+// Middle of the plot, high enough to miss short bars: clicks there land in a column but on no mark.
+const CHART_CLICK = { x: 0.5, y: 0.25 } as const;
+
 type OverviewTabKey = (typeof OVERVIEW_TAB)[keyof typeof OVERVIEW_TAB];
 
 // The overview tabs, the verdict chip and the Delivery & AI DORA card, on top of the overview page.
@@ -76,14 +79,11 @@ export class InsightsOverviewTabsPage extends InsightsOverviewPage {
     return this.page.getByRole('table', { name: COPY.dora.card.tableLabel });
   }
 
-  get periodButtons(): Locator {
-    return this.page.getByRole('list', { name: COPY.dora.card.keyboardLabel }).getByRole('button');
-  }
-
-  // The period buttons are visually hidden, so one is activated from the keyboard.
-  async openFirstPeriod(): Promise<void> {
-    await this.periodButtons.first().focus();
-    await this.page.keyboard.press('Enter');
+  // Clicks the empty upper part of a column in the middle of the plot, the way a user picks a period.
+  async clickChartColumn(): Promise<void> {
+    const box = await this.doraChart.boundingBox();
+    if (!box) throw new Error('DORA chart is not on screen');
+    await this.page.mouse.click(box.x + box.width * CHART_CLICK.x, box.y + box.height * CHART_CLICK.y);
   }
 
   periodDrawer(project: string): Locator {

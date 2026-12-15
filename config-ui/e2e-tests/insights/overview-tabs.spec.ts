@@ -75,9 +75,8 @@ test.describe('AI-SDLC overview tabs', () => {
     await expect.poll(() => overview.pathname).toBe(overview.tabPath(OVERVIEW_TAB.DELIVERY));
     expect(overview.projectInUrl).toBe(project);
     expect(overview.urlParams.get(INSIGHTS_PARAM.AS_OF)).toBe(asOf);
-    await expect(overview.doraChart.or(overview.doraTable)).toBeVisible({ timeout: TREND_LOADED_TIMEOUT_MS });
-    await expect(overview.periodButtons.first()).toBeAttached();
-    await overview.openFirstPeriod();
+    await expect(overview.doraChart).toBeVisible({ timeout: TREND_LOADED_TIMEOUT_MS });
+    await overview.clickChartColumn();
     await expect(overview.periodDrawer(project)).toBeVisible();
     await overview.closeDrawer();
 

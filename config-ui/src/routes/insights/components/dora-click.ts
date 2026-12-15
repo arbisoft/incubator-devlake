@@ -24,20 +24,10 @@ export type ClickTarget = {
   convertFromPixel: (finder: { gridIndex: number }, value: Point) => number | number[] | null;
 };
 
-// Vertical extent of the panels in chart pixels, from the first panel's top to the last panel's bottom.
-export type PanelSpan = { top: number; bottom: number };
-
-// The period index under a pixel: anywhere in a column between the panels counts, gaps included.
-export const periodAtPixel = (
-  chart: ClickTarget,
-  [x, y]: Point,
-  span: PanelSpan,
-  periods: number,
-): number | undefined => {
-  if (y < span.top || y > span.bottom) return undefined;
-  const probe: Point = [x, span.top + 1];
-  if (!chart.containPixel({ gridIndex: 0 }, probe)) return undefined;
-  const converted = chart.convertFromPixel({ gridIndex: 0 }, probe);
+// The period index under a pixel: anywhere inside the plot counts, empty columns included.
+export const periodAtPixel = (chart: ClickTarget, point: Point, periods: number): number | undefined => {
+  if (!chart.containPixel({ gridIndex: 0 }, point)) return undefined;
+  const converted = chart.convertFromPixel({ gridIndex: 0 }, point);
   const value = Array.isArray(converted) ? converted[0] : converted;
   if (value === null || value === undefined) return undefined;
   const index = Math.round(value);

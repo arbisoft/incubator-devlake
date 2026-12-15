@@ -69,21 +69,19 @@ export const TREND = {
 
 export const SEVERITY_CHIP_SIZE = 26;
 
-export const DORA_PANEL = { DORA: 'dora', TOKENS: 'tokens', DEFECTS: 'defects' } as const;
-
 export const DORA_CHART = {
-  weights: { dora: 130, tokens: 150, defects: 90 },
   gridLeft: 64,
-  gridRight: 16,
-  topPad: 6,
-  titleLineHeight: 16,
-  minHeights: { dora: 48, tokens: 56, defects: 40 },
-  panelGap: 4,
-  legendHeight: 28,
-  tickHeight: 20,
-  titleGap: 2,
-  titleSize: 11,
-  titleWeight: 600,
+  gridRight: 72,
+  gridRightDefects: 140,
+  gridTop: 24,
+  gridBottom: 56,
+  minHeight: 320,
+  axisNameSize: 11,
+  axisNameWeight: 600,
+  leftNameGap: 46,
+  rightNameGap: 52,
+  defectAxisOffset: 78,
+  defectZ: 3,
   legendSize: 11.5,
   legendIconWidth: 12,
   legendIconHeight: 8,
@@ -94,11 +92,8 @@ export const DORA_CHART = {
   stagingWidth: 2,
   stagingDash: [5, 3],
   symbolSize: 7,
-  splitNumber: 2,
   tooltipMinWidth: 275,
   tooltipSwatch: 8,
-  noteSize: 12,
-  noteLineHeight: 16,
 } as const;
 
 export const DORA_TILE_MIN_WIDTH = 132;

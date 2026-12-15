@@ -27,15 +27,7 @@ import { CADENCE, DEFECT_MODE, DORA_METRIC, TOKEN_MODE } from '../dora-constants
 import { buildPoints } from '../utils/dora-series';
 import { buildPeriods } from '../utils/periods';
 
-import {
-  buildDoraOption,
-  chartHeightFor,
-  frameMinHeight,
-  minChartHeight,
-  panelIds,
-  panelLayout,
-  type DoraOptionInput,
-} from './dora-option';
+import { buildDoraOption, chartHeightFor, frameMinHeight, type DoraOptionInput } from './dora-option';
 import { doraTooltip } from './dora-tooltip';
 
 const theme = getTheme('light');
@@ -67,7 +59,6 @@ const input = (overrides: Partial<DoraOptionInput> = {}): DoraOptionInput => ({
   metric: DORA_METRIC.LEAD_TIME,
   tokenMode: TOKEN_MODE.BY_MODEL,
   defects: DEFECT_MODE.BOTH,
-  height: 440,
   available: { dora: true, tokens: true },
   chart: theme.chart,
   colors: theme.colors,
@@ -76,86 +67,50 @@ const input = (overrides: Partial<DoraOptionInput> = {}): DoraOptionInput => ({
 
 const names = (option: ReturnType<typeof buildDoraOption>) => option.series.map(({ name }) => name);
 
-describe('panelLayout', () => {
-  const band = DORA_CHART.titleLineHeight + DORA_CHART.titleGap;
-  const fixed = DORA_CHART.topPad + DORA_CHART.legendHeight + DORA_CHART.tickHeight;
-  const { dora: minDora, tokens: minTokens, defects: minDefects } = DORA_CHART.minHeights;
-  const minTotal = minDora + minTokens + minDefects;
-
-  it('gives each panel its minimum plus a 130/150/90 share of the rest, without overlap', () => {
-    const [dora, tokens, defects] = panelLayout(440, panelIds(DEFECT_MODE.BOTH));
-    const extra = 440 - fixed - 3 * (band + DORA_CHART.panelGap) - minTotal;
-    expect(dora.height).toBeCloseTo(minDora + (extra * 130) / 370, 5);
-    expect(tokens.height).toBeCloseTo(minTokens + (extra * 150) / 370, 5);
-    expect(defects.height).toBeCloseTo(minDefects + (extra * 90) / 370, 5);
-    expect(tokens.top - band).toBeGreaterThanOrEqual(dora.top + dora.height);
-    expect(defects.top + defects.height).toBeLessThanOrEqual(440 - DORA_CHART.legendHeight - DORA_CHART.tickHeight);
-  });
-
-  it('falls back to the minimum heights when the measured height is too small', () => {
-    const boxes = panelLayout(100, panelIds(DEFECT_MODE.BOTH));
-    expect(boxes.map(({ height }) => height)).toEqual([minDora, minTokens, minDefects]);
-  });
-
-  it('drops the third panel when defects are off', () => {
-    expect(panelIds(DEFECT_MODE.OFF)).toEqual(['dora', 'tokens']);
-    expect(panelLayout(440, panelIds(DEFECT_MODE.OFF))).toHaveLength(2);
-  });
-
+describe('chart heights', () => {
   it.each([
-    ['stacked, defects on', true, DEFECT_MODE.BOTH, 440],
-    ['stacked, defects off', true, DEFECT_MODE.OFF, 350],
-    ['filling, defects off', false, DEFECT_MODE.OFF, 555],
-  ])('chart height, %s', (_name, stacked, defects, expected) => {
-    expect(chartHeightFor(stacked, 555, 440, defects)).toBe(expected);
+    ['filling, measured above the floor', false, 555, 555],
+    ['filling, measured below the floor', false, 100, DORA_CHART.minHeight],
+    ['stacked', true, 555, 440],
+  ])('chart height, %s', (_name, stacked, measured, expected) => {
+    expect(chartHeightFor(stacked, measured, 440)).toBe(expected);
   });
 
-  it('never fills below the height the panel minimums need', () => {
-    const ids = panelIds(DEFECT_MODE.BOTH);
-    expect(chartHeightFor(false, 100, 440, DEFECT_MODE.BOTH)).toBe(minChartHeight(ids));
-    const boxes = panelLayout(minChartHeight(ids), ids);
-    const last = boxes[boxes.length - 1];
-    expect(last.top + last.height).toBeLessThanOrEqual(
-      minChartHeight(ids) - DORA_CHART.legendHeight - DORA_CHART.tickHeight,
-    );
-  });
-});
-
-describe('frameMinHeight', () => {
-  it.each([
-    ['filling, defects on', false, DEFECT_MODE.BOTH],
-    ['filling, defects off', false, DEFECT_MODE.OFF],
-  ])('is the chart minimum so the card grows, %s', (_name, stacked, defects) => {
-    expect(frameMinHeight(stacked, defects)).toBe(minChartHeight(panelIds(defects)));
-  });
-
-  it('is zero when stacked, where the chart sets its own height', () => {
-    expect(frameMinHeight(true, DEFECT_MODE.BOTH)).toBe(0);
+  it('keeps the filling frame at the chart minimum and the stacked frame free', () => {
+    expect(frameMinHeight(false)).toBe(DORA_CHART.minHeight);
+    expect(frameMinHeight(true)).toBe(0);
   });
 });
 
 describe('buildDoraOption', () => {
-  it('draws three aligned grids sharing the x categories, with an asterisk on the partial tick', () => {
+  it('draws one grid with a category axis and an asterisk on the partial tick', () => {
     const option = buildDoraOption(input());
-    expect(option.grid).toHaveLength(3);
-    option.xAxis.forEach((axis) => expect(axis.data).toEqual(['11/16', '11/23', '11/30', '12/7*']));
-    expect(option.xAxis.map((axis) => axis.axisLabel.show)).toEqual([false, false, true]);
-    expect(option.title.map((title) => title.text)).toEqual([
+    expect(option.grid).toMatchObject({ left: 64, top: 24, bottom: 56 });
+    expect(option.xAxis.data).toEqual(['11/16', '11/23', '11/30', '12/7*']);
+  });
+
+  it.each([
+    [DEFECT_MODE.BOTH, 140],
+    [DEFECT_MODE.OFF, 72],
+  ])('sets the right margin for defects %s', (defects, right) => {
+    expect(buildDoraOption(input({ defects })).grid.right).toBe(right);
+  });
+
+  it('names three y-axes and shows the defect axis only when defects are on', () => {
+    const on = buildDoraOption(input());
+    expect(on.yAxis.map((axis) => axis.name)).toEqual([
       COPY.dora.card.metrics.lead_time,
-      COPY.dora.card.tokensPanel,
-      COPY.dora.card.defectsPanel,
+      COPY.dora.card.tokensAxis,
+      COPY.dora.card.defectsAxis,
     ]);
+    on.yAxis.forEach((axis) => expect(axis.min).toBe(0));
+    expect(on.yAxis[0].splitLine).toEqual({ lineStyle: { color: theme.chart.grid } });
+    expect(on.yAxis[1].splitLine).toEqual({ show: false });
+    expect(on.yAxis[2]).toMatchObject({ show: true, splitLine: { show: false } });
+    expect(buildDoraOption(input({ defects: DEFECT_MODE.OFF })).yAxis[2]).toMatchObject({ show: false });
   });
 
-  it('keeps each title inside the band above its grid and limits the y ticks', () => {
-    const option = buildDoraOption(input());
-    option.title.forEach((title, index) => {
-      expect(title.top + DORA_CHART.titleLineHeight).toBeLessThanOrEqual(option.grid[index].top);
-    });
-    option.yAxis.forEach((axis) => expect(axis).toMatchObject({ min: 0, splitNumber: 2 }));
-  });
-
-  it('stacks one bar per active model family, with a series per defect line', () => {
+  it('puts the DORA bar, token bars and defect lines on their own axes, with two bar stacks', () => {
     const option = buildDoraOption(input());
     expect(names(option)).toEqual([
       COPY.dora.card.shortMetrics.lead_time,
@@ -164,7 +119,14 @@ describe('buildDoraOption', () => {
       COPY.dora.card.legendDefects.production,
       COPY.dora.card.legendDefects.staging,
     ]);
-    expect(option.series.filter((item) => 'stack' in item && item.stack === 'tokens')).toHaveLength(2);
+    expect(option.series.map((item) => item.yAxisIndex)).toEqual([0, 1, 1, 2, 2]);
+    expect(option.series.map((item) => ('stack' in item ? item.stack : undefined))).toEqual([
+      'dora',
+      'tokens',
+      'tokens',
+      undefined,
+      undefined,
+    ]);
     expect(option.legend.data).toEqual(names(option));
   });
 
@@ -178,16 +140,10 @@ describe('buildDoraOption', () => {
     const option = buildDoraOption(input({ tokenMode: TOKEN_MODE.TOTAL, defects: DEFECT_MODE.PROD }));
     expect(names(option)).toEqual([
       COPY.dora.card.shortMetrics.lead_time,
-      COPY.dora.card.tokensPanel,
+      COPY.dora.card.tokensAxis,
       COPY.dora.card.legendDefects.production,
     ]);
     expect(option.series[1].data).toEqual([0, 0, 100, 1000]);
-  });
-
-  it('removes the defect grid and lines when defects are off', () => {
-    const option = buildDoraOption(input({ defects: DEFECT_MODE.OFF }));
-    expect(option.grid).toHaveLength(2);
-    expect(names(option)).not.toContain(COPY.dora.card.legendDefects.production);
   });
 
   it('leaves out the series of a query that failed', () => {
@@ -202,31 +158,6 @@ describe('buildDoraOption', () => {
   it('uses the chosen metric for the bars', () => {
     const option = buildDoraOption(input({ metric: DORA_METRIC.CHANGE_FAILURE }));
     expect(option.series[0].data[3]).toBeCloseTo(14, 5);
-  });
-});
-
-describe('empty panel notes', () => {
-  const blank = (change: Partial<(typeof points)[number]>) => points.map((point) => ({ ...point, ...change }));
-  const notes = (option: ReturnType<typeof buildDoraOption>) => option.graphic.map(({ id, style }) => [id, style.text]);
-
-  it('draws no note when every panel has data', () => {
-    expect(buildDoraOption(input()).graphic).toEqual([]);
-  });
-
-  it.each([
-    ['dora', { leadTimeP50H: null }],
-    ['tokens', { tokens: 0 }],
-    ['defects', { defectsProdPer100: null, defectsStagingPer100: null }],
-  ])('draws the %s panel note when that panel has no value in the range', (panel, change) => {
-    const option = buildDoraOption(input({ points: blank(change) }));
-    expect(notes(option)).toEqual([[`empty-${panel}`, COPY.dora.card.panelEmpty]]);
-  });
-
-  it('draws no note for a panel whose query failed', () => {
-    const option = buildDoraOption(
-      input({ points: blank({ leadTimeP50H: null }), available: { dora: false, tokens: true } }),
-    );
-    expect(option.graphic).toEqual([]);
   });
 });
 
