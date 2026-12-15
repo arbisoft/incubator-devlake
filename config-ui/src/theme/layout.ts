@@ -60,6 +60,7 @@ export type LayoutTokens = {
   brandMarkHeight: number;
   poweredByMarkSize: number;
   metricTileMinWidth: number;
+  metricTileHintReserve: number;
   insightsDrawerWidth: number;
   insightsTileMinWidth: number;
   insightsProjectPickerWidth: number;
@@ -162,10 +163,11 @@ export const LAYOUT: LayoutTokens = {
   brandMarkHeight: 28,
   poweredByMarkSize: 20,
   metricTileMinWidth: 160,
+  metricTileHintReserve: 76,
   insightsDrawerWidth: 800,
   insightsTileMinWidth: 200,
   insightsProjectPickerWidth: 280,
-  insightsToolbarSelectWidth: 180,
+  insightsToolbarSelectWidth: 208,
   insightsScoringPopoverWidth: 280,
   insightsScoringInputWidth: 120,
   insightsChartHeight: { radar: 470, radarCompact: 420, dora: 440, trend: 260, aiVs: 230, histogram: 112 },

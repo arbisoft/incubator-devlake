@@ -38,6 +38,7 @@ export const RADAR = {
   changeSize: 11,
   labelWeight: 600,
   labelMargin: 22,
+  captionWidthFactor: 1.2,
 } as const;
 
 export const RADAR_SERIES = {
@@ -93,6 +94,8 @@ export const DORA_CHART = {
   splitNumber: 2,
   tooltipMinWidth: 275,
   tooltipSwatch: 8,
+  noteSize: 12,
+  noteLineHeight: 16,
 } as const;
 
 export const DORA_TILE_MIN_WIDTH = 132;

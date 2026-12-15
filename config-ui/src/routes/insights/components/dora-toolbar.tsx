@@ -30,10 +30,17 @@ const C = COPY.dora.card;
 const options = <T extends string>(values: Record<string, T>, labels: Record<T, string>) =>
   Object.values(values).map((value) => ({ value, label: labels[value] }));
 
+const shortLabel = <T extends string>(labels: Record<T, string>) => {
+  const render = ({ value }: { value: unknown }) => labels[value as T];
+  return render;
+};
+
 const METRIC_OPTIONS = options(DORA_METRIC, C.metrics);
 const TOKEN_OPTIONS = options(TOKEN_MODE, C.tokens);
 const CADENCE_OPTIONS = options(CADENCE, C.cadences);
 const DEFECT_OPTIONS = options(DEFECT_MODE, C.defects);
+const renderMetric = shortLabel(C.shortMetrics);
+const renderDefect = shortLabel(C.shortDefects);
 
 export const DoraToolbar = ({ controls }: { controls: DoraControls }) => (
   <Strip role="group" aria-label={C.title}>
@@ -43,6 +50,7 @@ export const DoraToolbar = ({ controls }: { controls: DoraControls }) => (
         popupMatchSelectWidth={false}
         aria-label={C.metricLabel}
         options={METRIC_OPTIONS}
+        labelRender={renderMetric}
         value={controls.metric}
         onChange={controls.setMetric}
       />
@@ -67,6 +75,7 @@ export const DoraToolbar = ({ controls }: { controls: DoraControls }) => (
         popupMatchSelectWidth={false}
         aria-label={C.defectLabel}
         options={DEFECT_OPTIONS}
+        labelRender={renderDefect}
         value={controls.defects}
         onChange={controls.setDefects}
       />

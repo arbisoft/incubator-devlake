@@ -30,6 +30,7 @@ export type RadarOptionInput = {
   overlay: boolean;
   compact: boolean;
   dormant: boolean;
+  size?: { width: number; height: number };
   target?: number;
   chart: AppTheme['chart'];
   colors: AppTheme['colors'];
@@ -102,11 +103,42 @@ export const axisFromClick = (params: unknown, axes: RadarAxis[]): Axis | undefi
   return click.data?.axis;
 };
 
+const PERCENT_DIVISOR = 100;
+const share = (value: string | number) => parseFloat(String(value)) / PERCENT_DIVISOR;
+
+// Dormant note drawn at the polar centre, wrapped to fit inside the rings.
+const dormantNote = (
+  { width, height }: { width: number; height: number },
+  compact: boolean,
+  colors: AppTheme['colors'],
+  fontFamily: string,
+) => {
+  const radius = (share(compact ? RADAR.radiusCompact : RADAR.radius) * Math.min(width, height)) / 2;
+  const boxWidth = radius * RADAR.captionWidthFactor;
+  const [cx, cy] = RADAR.center;
+  return {
+    type: 'text',
+    silent: true,
+    x: share(cx) * width,
+    y: share(cy) * height,
+    style: {
+      text: COPY.radar.dormant,
+      width: boxWidth,
+      overflow: 'break',
+      align: 'center',
+      verticalAlign: 'middle',
+      fill: colors.textSecondary,
+      fontFamily,
+    },
+  };
+};
+
 export const buildRadarOption = ({
   axes,
   overlay,
   compact,
   dormant,
+  size,
   target = DEFAULT_TARGET,
   chart,
   colors,
@@ -121,6 +153,7 @@ export const buildRadarOption = ({
 
   return {
     aria: { enabled: true, label: { description: radarDescription(axes) } },
+    graphic: dormant && size && size.width > 0 ? [dormantNote(size, compact, colors, fontFamily)] : [],
     polar: { radius: compact ? RADAR.radiusCompact : RADAR.radius, center: RADAR.center },
     angleAxis: {
       type: 'value',

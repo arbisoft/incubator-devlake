@@ -96,7 +96,7 @@ describe('DoraCard states', () => {
   it('shows a skeleton while a query is out', () => {
     const { container } = render({ charts: charts({ tokensLoaded: false }) });
     expect(container.querySelector('.ant-skeleton')).toBeTruthy();
-    expect(screen.getByText(C.caption)).toBeTruthy();
+    expect(screen.queryByText(C.caption)).toBeNull();
   });
 
   it('covers a dormant window with the overlay and a neutral Suppressed chip', () => {
@@ -105,6 +105,25 @@ describe('DoraCard states', () => {
     expect(screen.getByText(C.dormantTitle)).toBeTruthy();
     expect(screen.getByText(C.dormantText)).toBeTruthy();
     expect(screen.getByText(C.suppressed)).toBeTruthy();
+  });
+
+  it.each([
+    ['dormant', { dormant: true }],
+    ['empty', { charts: charts({ hasRows: false, points: buildPoints(periods, [], []) }) }],
+    [
+      'failed',
+      {
+        charts: charts({
+          doraError: new Error('x'),
+          tokensError: new Error('x'),
+          doraLoaded: false,
+          tokensLoaded: false,
+        }),
+      },
+    ],
+  ])('hides the chart caption while the card is %s', (_name, props) => {
+    render(props);
+    expect(screen.queryByText(C.caption)).toBeNull();
   });
 
   it('says so when there are no rows at all', () => {

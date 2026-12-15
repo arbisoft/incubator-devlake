@@ -22,7 +22,7 @@ import { describe, expect, it } from 'vitest';
 import { AXIS, GATE_TYPE, KIND, METRIC_STATE, type HealthMetricSetting } from '@/api/insights';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
-import { COPY } from '../constants';
+import { COPY, GATE_LABEL } from '../constants';
 import { MetricsTab } from '../drawers/axis/metrics-tab';
 
 import { axis, metric, period } from './fixtures';
@@ -82,6 +82,24 @@ describe('MetricsTab', () => {
       metric({ label: 'Slow', current: period({ value: null, score: null, state: METRIC_STATE.TIMED_OUT }) }),
     ]);
     expect(row('Slow').textContent).toContain(COPY.drawer.metrics.timedOut);
+  });
+
+  it('does not repeat a timed-out metric as a gate chip and reason under its name', () => {
+    renderTab([
+      metric({
+        label: 'Slow',
+        current: period({
+          value: null,
+          score: null,
+          state: METRIC_STATE.TIMED_OUT,
+          gate: { type: GATE_TYPE.NO_DATA, reason: 'timed out' },
+        }),
+      }),
+    ]);
+    const cells = row('Slow').textContent ?? '';
+    expect(cells).toContain(COPY.drawer.metrics.timedOut);
+    expect(cells).not.toContain('timed out');
+    expect(cells).not.toContain(GATE_LABEL[GATE_TYPE.NO_DATA]);
   });
 
   it('shows the database message of a failed metric only when the server sent one', () => {

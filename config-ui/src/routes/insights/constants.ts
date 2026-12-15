@@ -185,7 +185,7 @@ export const COPY = {
     },
     ai: {
       label: 'AI-assisted PRs',
-      detail: (leadTime: string, defects: string) => `AI lead time ${leadTime} · defects ${defects} other PRs`,
+      detail: (leadTime: string, defects: string) => `vs other PRs: lead time ${leadTime} · defects ${defects}`,
     },
     queue: {
       label: 'Escaped defects and queue',
@@ -201,7 +201,7 @@ export const COPY = {
   },
   radar: {
     title: '8-axis project health',
-    description: 'Click an axis label or point to see its metrics, trend, action items and formulas.',
+    description: 'Click an axis for its metrics, trend, items and formulas.',
     scale: '0–100 · outward is better',
     overlayLabel: 'Previous window overlay',
     overlayOn: 'Previous window',

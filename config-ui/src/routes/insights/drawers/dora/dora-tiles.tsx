@@ -27,7 +27,7 @@ import type { AxisStates } from '../../types';
 import { lookupMetric } from '../../utils/axes';
 import { formatFixed, formatValue } from '../../utils/format';
 import { bandTone } from '../../utils/tones';
-import { DoraTileRow, Heading, Section } from '../styled';
+import { DetailLine, DoraTileRow, Heading, Section } from '../styled';
 
 const D = COPY.dora.drawer;
 
@@ -46,8 +46,14 @@ const Tile = ({ label, metric }: { label: string; metric: HealthMetric }) => {
   const chip = band ? (
     <StatusBadge tone={bandTone(band)} label={BAND_LABEL[band]} variant={STATUS_BADGE_VARIANT.CHIP} />
   ) : null;
-  const detail = score === null ? D.noScore : D.score(formatFixed(score, 0));
-  return <MetricTile label={label} value={formatValue(value, metric.unit)} adornment={chip} detail={detail} bordered />;
+  const text = score === null ? D.noScore : D.score(formatFixed(score, 0));
+  const detail = (
+    <DetailLine>
+      {chip}
+      {text}
+    </DetailLine>
+  );
+  return <MetricTile label={label} value={formatValue(value, metric.unit)} detail={detail} bordered />;
 };
 
 export const DoraTiles = ({ states }: { states: AxisStates }) => (
