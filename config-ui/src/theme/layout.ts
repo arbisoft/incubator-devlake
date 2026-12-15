@@ -30,6 +30,7 @@ export type LayoutTokens = {
   focusRingWidth: number;
   keyValueLabelWidth: number;
   emptyStateTextWidth: number;
+  tableLoadingHeight: number;
   standalonePanelWidth: number;
   authAsideWidth: number;
   authFormWidth: number;
@@ -133,6 +134,7 @@ export const LAYOUT: LayoutTokens = {
   focusRingWidth: 2,
   keyValueLabelWidth: 112,
   emptyStateTextWidth: 452,
+  tableLoadingHeight: 200,
   standalonePanelWidth: 600,
   authAsideWidth: 620,
   authFormWidth: 360,

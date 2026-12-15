@@ -35,3 +35,8 @@ export const Table = styled(AntTable)`
     background: transparent;
   }
 ` as typeof AntTable;
+
+// Gives the first-load spinner a body to sit in instead of the column headers.
+export const LoadingBody = styled.div`
+  min-height: ${({ theme }) => theme.layout.tableLoadingHeight}px;
+`;
