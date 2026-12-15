@@ -23,7 +23,3 @@ export const Banners = styled.div`
   flex-direction: column;
   gap: ${({ theme }) => theme.space.xs}px;
 `;
-
-export const SkeletonRow = styled.div`
-  min-height: ${({ theme }) => theme.layout.verdictBannerMinHeight}px;
-`;

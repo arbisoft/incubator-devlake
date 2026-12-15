@@ -16,40 +16,40 @@
  *
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTheme } from 'styled-components';
 
-import { LIVENESS, type Axis } from '@/api/insights';
-import { useRefreshVersion } from '@/ui';
+import { LIVENESS } from '@/api/insights';
+import { ROUTE_TABS_VARIANT, RouteTabs, useRefreshVersion } from '@/ui';
+import { useRouteTab } from '@/ui/hooks';
 
 import { ContextBanners } from './components/context-banners';
-import { DoraCard } from './components/dora-card';
-import { KpiStrip } from './components/kpi-strip';
 import { OverviewHeader } from './components/overview-header';
-import { RadarCard } from './components/radar-card';
-import { VerdictSection } from './components/verdict-section';
-import { AXIS_STATUS, DRAWER_KIND, OVERLAY_OFF, PARAM } from './constants';
+import { VerdictChip } from './components/verdict-chip';
+import { AXIS_STATUS, OVERLAY_OFF, PARAM } from './constants';
+import { DeliveryPanel } from './delivery-panel';
 import { DrawerHost } from './drawers/drawer-host';
+import { HealthPanel } from './health-panel';
 import { useActionSummary } from './hooks/use-action-summary';
 import { useAxisHealth } from './hooks/use-axis-health';
 import { useCanEditScoring } from './hooks/use-can-edit-scoring';
 import { useChartEnd } from './hooks/use-chart-end';
+import { useChartsEnabled } from './hooks/use-charts-enabled';
 import { useDataTrust } from './hooks/use-data-trust';
 import { useDoraControls } from './hooks/use-dora-controls';
 import { useHealthSettings } from './hooks/use-health-settings';
 import { useLandingCharts } from './hooks/use-landing-charts';
 import { useMediaQuery } from './hooks/use-media-query';
+import { useOverviewDrawers } from './hooks/use-overview-drawers';
 import { useSetParam } from './hooks/use-set-param';
 import { ScoringEditContext } from './scoring/scoring-context';
-import { CardRow, Page } from './styled';
+import { Page } from './styled';
+import { OVERVIEW_TAB, OVERVIEW_TABS } from './tab-constants';
 import { TRUST_TAB } from './trust-constants';
-import type { AxisTab, DrawerState, QueueAxis, TrustTab } from './types';
 import { summarizeStates } from './utils/summary';
 import { trustRefreshingSince } from './utils/trust';
 import { deriveVerdict } from './utils/verdict';
-
-type OpenDrawer = { project: string; drawer: DrawerState } | null;
 
 type ProjectOverviewProps = { projects: string[]; project: string; onProjectChange: (project: string) => void };
 
@@ -60,14 +60,15 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
   const overlay = params.get(PARAM.OVERLAY) !== OVERLAY_OFF;
   const stacked = !useMediaQuery(`(min-width: ${layout.breakpointDesktop}px)`);
   const { version, refresh } = useRefreshVersion();
-  const [open, setOpen] = useState<OpenDrawer>(null);
-  const [settingsRequested, setSettingsRequested] = useState(false);
+  const tab = useRouteTab(OVERVIEW_TABS);
+  const drawers = useOverviewDrawers(project);
+  const { drawer, openAxis, openPeriod, openDora, openQueue, openTrust } = drawers;
 
   const queue = useActionSummary(project, version);
   const [rescore, setRescore] = useState(0);
   const { states, retryAxes } = useAxisHealth(project, asOf, version + rescore);
   const trust = useDataTrust(project, version);
-  const settings = useHealthSettings(settingsRequested);
+  const settings = useHealthSettings(drawers.settingsRequested);
   const canEdit = useCanEditScoring();
   const reloadHealthSettings = settings.reload;
   const scoring = useMemo(
@@ -85,34 +86,17 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
   const end = useChartEnd(states, asOf);
 
   const setParam = useSetParam();
-  const openAxis = useCallback(
-    (axis: Axis, tab?: AxisTab) => {
-      setSettingsRequested(true);
-      setOpen({ project, drawer: { kind: DRAWER_KIND.AXIS, axis, tab } });
-    },
-    [project],
-  );
-
-  const openPeriod = useCallback(
-    (period: string) => setOpen({ project, drawer: { kind: DRAWER_KIND.PERIOD, period } }),
-    [project],
-  );
-  const openDora = useCallback(() => setOpen({ project, drawer: { kind: DRAWER_KIND.DORA } }), [project]);
-  const openQueue = useCallback(
-    (axis?: QueueAxis) => setOpen({ project, drawer: { kind: DRAWER_KIND.QUEUE, axis } }),
-    [project],
-  );
-  const openTrust = useCallback(
-    (tab?: TrustTab) => {
-      setSettingsRequested(true);
-      setOpen({ project, drawer: { kind: DRAWER_KIND.TRUST, tab } });
-    },
-    [project],
-  );
-
-  const drawer = open?.project === project ? open.drawer : null;
   const { axes, settled, failed, liveness, refreshingSince, oldest } = summarizeStates(states);
-  const charts = useLandingCharts({ project, end, cadence: controls.cadence, settled, reload: version });
+  const chartsEnabled = useChartsEnabled(project, tab === OVERVIEW_TAB.DELIVERY);
+  const charts = useLandingCharts({
+    project,
+    end,
+    cadence: controls.cadence,
+    settled,
+    enabled: chartsEnabled,
+    reload: version,
+  });
+  const dormant = liveness === LIVENESS.DORMANT;
   const verdict = settled && liveness ? deriveVerdict(axes, liveness) : undefined;
 
   return (
@@ -127,6 +111,9 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
         onReload={refresh}
         trust={trust.state}
         onOpenTrust={() => openTrust()}
+        verdict={
+          <VerdictChip verdict={verdict} settled={settled} onOpenAxis={openAxis} onOpenTrust={() => openTrust()} />
+        }
       />
       <ContextBanners
         asOf={asOf}
@@ -138,33 +125,30 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
         failedAxes={failed.length}
         onRetry={() => retryAxes(failed)}
       />
-      <VerdictSection verdict={verdict} settled={settled} onOpenAxis={openAxis} onOpenTrust={() => openTrust()} />
-      <KpiStrip
-        states={states}
-        queue={queue}
-        onOpenAxis={openAxis}
-        onOpenDora={openDora}
-        onOpenQueue={() => openQueue()}
-        onOpenSuppressed={() => openTrust(TRUST_TAB.SUPPRESSED)}
-      />
-      <CardRow $stacked={stacked}>
-        <RadarCard
-          states={states}
-          overlay={overlay}
-          onOverlayChange={(on) => setParam(PARAM.OVERLAY, on ? undefined : OVERLAY_OFF)}
-          dormant={liveness === LIVENESS.DORMANT}
-          stacked={stacked}
-          onOpenAxis={openAxis}
-        />
-        <DoraCard
+      <RouteTabs items={OVERVIEW_TABS} variant={ROUTE_TABS_VARIANT.TABS} keepSearch />
+      {tab === OVERVIEW_TAB.DELIVERY ? (
+        <DeliveryPanel
           states={states}
           charts={charts}
           controls={controls}
-          dormant={liveness === LIVENESS.DORMANT}
+          dormant={dormant}
           stacked={stacked}
           onOpenPeriod={openPeriod}
         />
-      </CardRow>
+      ) : (
+        <HealthPanel
+          states={states}
+          queue={queue}
+          overlay={overlay}
+          onOverlayChange={(on) => setParam(PARAM.OVERLAY, on ? undefined : OVERLAY_OFF)}
+          dormant={dormant}
+          stacked={stacked}
+          onOpenAxis={openAxis}
+          onOpenDora={openDora}
+          onOpenQueue={() => openQueue()}
+          onOpenSuppressed={() => openTrust(TRUST_TAB.SUPPRESSED)}
+        />
+      )}
       <ScoringEditContext.Provider value={scoring}>
         <DrawerHost
           drawer={drawer}
@@ -177,7 +161,7 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
           summary={queue}
           trust={trust.state}
           onRetryTrust={trust.retry}
-          onClose={() => setOpen(null)}
+          onClose={drawers.close}
           onOpenAxis={openAxis}
           onOpenPeriod={openPeriod}
           onOpenDora={openDora}
