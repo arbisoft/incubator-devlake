@@ -68,6 +68,7 @@ func (f *fakeProjects) AllowedProjects(*access.Principal) ([]string, bool, error
 type fakeOwners struct {
 	projects    map[uint64]string
 	connections []Connection
+	scopes      []BlueprintScope
 	plans       *BlueprintPlans
 	// connectionProjects are the projects that use every connection.
 	connectionProjects []string
@@ -87,7 +88,8 @@ func (f fakeOwners) TaskProject(id uint64) (string, errors.Error)      { return 
 func (f fakeOwners) BlueprintConnections(uint64) ([]Connection, errors.Error) {
 	return f.connections, f.err
 }
-func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error) { return f.plans, f.err }
+func (f fakeOwners) BlueprintScopes(uint64) ([]BlueprintScope, errors.Error) { return f.scopes, f.err }
+func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error)   { return f.plans, f.err }
 func (f fakeOwners) ConnectionProjects(string, uint64) ([]string, errors.Error) {
 	return f.connectionProjects, f.err
 }

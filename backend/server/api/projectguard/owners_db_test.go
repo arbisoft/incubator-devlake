@@ -165,6 +165,15 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		}
 	})
 
+	t.Run("data scopes of a blueprint", func(t *testing.T) {
+		got, err := owners.BlueprintScopes(910001)
+		sort.Slice(got, func(i, j int) bool { return got[i].ScopeId < got[j].ScopeId })
+		connection := Connection{PluginName: "github", ConnectionId: 2}
+		if want := []BlueprintScope{{connection, "s1"}, {connection, "s2"}}; err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("BlueprintScopes() = %+v, %v, want %+v", got, err, want)
+		}
+	})
+
 	t.Run("projects that use a connection", func(t *testing.T) {
 		got, err := owners.ConnectionProjects("github", 2)
 		sort.Strings(got)

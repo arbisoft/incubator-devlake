@@ -86,6 +86,24 @@ func TestDBOwnersBlueprintConnections(t *testing.T) {
 	}
 }
 
+func TestDBOwnersBlueprintScopes(t *testing.T) {
+	db := &mockdal.Dal{}
+	db.On("All", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		*args.Get(0).(*[]models.BlueprintScope) = []models.BlueprintScope{{BlueprintId: 7, PluginName: "github", ConnectionId: 2, ScopeId: "s1"}}
+	}).Return(nil).Once()
+	db.On("All", mock.Anything, mock.Anything).Return(errors.Default.New("db")).Once()
+	owners, _ := NewDBOwners(db)
+
+	got, err := owners.BlueprintScopes(7)
+
+	if want := (BlueprintScope{Connection: Connection{PluginName: "github", ConnectionId: 2}, ScopeId: "s1"}); err != nil || len(got) != 1 || got[0] != want {
+		t.Errorf("got %+v, %v, want only %+v", got, err, want)
+	}
+	if _, err := owners.BlueprintScopes(7); err == nil {
+		t.Error("error = nil on a database failure")
+	}
+}
+
 func TestDBOwnersBlueprintPlans(t *testing.T) {
 	before := models.PipelinePlan{{{Plugin: "org"}}}
 	notFound := errors.NotFound.New("no blueprint")

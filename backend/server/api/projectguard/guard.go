@@ -57,6 +57,8 @@ type owners interface {
 	PipelineProject(id uint64) (string, errors.Error)
 	TaskProject(id uint64) (string, errors.Error)
 	BlueprintConnections(id uint64) ([]Connection, errors.Error)
+	// BlueprintScopes returns the data scopes blueprint id uses, over all its connections.
+	BlueprintScopes(id uint64) ([]BlueprintScope, errors.Error)
 	// BlueprintPlans returns nil when the blueprint does not exist.
 	BlueprintPlans(id uint64) (*BlueprintPlans, errors.Error)
 	// ConnectionProjects returns the names of the projects whose blueprints use the connection, with an empty name for
@@ -81,6 +83,12 @@ var (
 type Connection struct {
 	PluginName   string
 	ConnectionId uint64
+}
+
+// BlueprintScope names a data scope that a blueprint uses.
+type BlueprintScope struct {
+	Connection
+	ScopeId string
 }
 
 // BlueprintPlans holds what decides which tasks a blueprint runs besides those made from its connections: its mode,

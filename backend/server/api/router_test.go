@@ -78,6 +78,9 @@ func (noOwners) TaskProject(uint64) (string, errors.Error)      { return "", nil
 func (noOwners) BlueprintConnections(uint64) ([]projectguard.Connection, errors.Error) {
 	return nil, nil
 }
+func (noOwners) BlueprintScopes(uint64) ([]projectguard.BlueprintScope, errors.Error) {
+	return nil, nil
+}
 func (noOwners) BlueprintPlans(uint64) (*projectguard.BlueprintPlans, errors.Error) { return nil, nil }
 func (noOwners) ConnectionProjects(string, uint64) ([]string, errors.Error)         { return nil, nil }
 func (noOwners) ScopeProjects(string, uint64, []string) ([]string, errors.Error)    { return nil, nil }

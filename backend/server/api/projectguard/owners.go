@@ -85,6 +85,22 @@ func (o *DBOwners) BlueprintConnections(id uint64) ([]Connection, errors.Error) 
 	return connections, nil
 }
 
+// BlueprintScopes returns the data scopes blueprint id uses, over all its connections.
+func (o *DBOwners) BlueprintScopes(id uint64) ([]BlueprintScope, errors.Error) {
+	var rows []models.BlueprintScope
+	if err := o.db.All(&rows, dal.Where("blueprint_id = ?", id)); err != nil {
+		return nil, errors.Default.Wrap(err, "look up the blueprint's data scopes")
+	}
+	scopes := make([]BlueprintScope, 0, len(rows))
+	for _, row := range rows {
+		scopes = append(scopes, BlueprintScope{
+			Connection: Connection{PluginName: row.PluginName, ConnectionId: row.ConnectionId},
+			ScopeId:    row.ScopeId,
+		})
+	}
+	return scopes, nil
+}
+
 // ConnectionProjects returns the names of the projects whose blueprints use the connection. A blueprint with no project
 // gives an empty name.
 func (o *DBOwners) ConnectionProjects(pluginName string, connectionID uint64) ([]string, errors.Error) {
