@@ -20,6 +20,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 import { COPY as PROJECT_FIELD_COPY } from '@/components/project-field/constants';
 import { OWNER_COPY } from '@/features/connections/constants';
 import { messageMock } from '@/ui/__tests__/mock-message';
@@ -68,7 +69,7 @@ describe('CreateDialog owner project', () => {
   });
 
   it('says that the name is reserved and stays open', async () => {
-    mocks.rejection = { response: { status: 400, data: { code: 'WEBHOOK_NAME_RESERVED' } } };
+    mocks.rejection = { response: { status: 400, data: { code: ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED } } };
     const onCancel = vi.fn();
     renderWithTheme(<CreateDialog open projectName="beta" onCancel={onCancel} />);
 

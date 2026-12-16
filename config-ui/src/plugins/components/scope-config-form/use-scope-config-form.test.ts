@@ -20,6 +20,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 import { messageMock } from '@/ui/__tests__/mock-message';
 
 import { COPY, SAVE_ERROR_MAP, SCOPE_CONFIG_STEP } from './constants';
@@ -128,7 +129,7 @@ describe('useScopeConfigForm', () => {
   it('explains a config that another project uses', async () => {
     scopeConfig.get.mockResolvedValue({ id: 5, name: 'existing', entities: ['CICD'] });
     scopeConfig.update.mockRejectedValue({
-      response: { status: 403, data: { code: 'SCOPE_CONFIG_IN_OTHER_PROJECT' } },
+      response: { status: 403, data: { code: ACCESS_ERROR_CODE.SCOPE_CONFIG_IN_OTHER_PROJECT } },
     });
     const { result, onSubmit } = setup({ scopeConfigId: 5 });
     await waitFor(() => expect(result.current.name).toBe('existing'));

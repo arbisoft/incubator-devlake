@@ -19,6 +19,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 import type { IWebhook } from '@/types';
 import { messageMock } from '@/ui/__tests__/mock-message';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
@@ -32,7 +33,8 @@ const mocks = vi.hoisted(() => ({ updateWebhook: vi.fn((payload: { id: ID; name:
 vi.mock('@/features', () => ({ updateWebhook: mocks.updateWebhook }));
 vi.mock('@/hooks', () => ({
   useAppDispatch: () => () => ({
-    unwrap: () => Promise.reject({ response: { status: 400, data: { code: 'WEBHOOK_NAME_RESERVED' } } }),
+    unwrap: () =>
+      Promise.reject({ response: { status: 400, data: { code: ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED } } }),
   }),
 }));
 vi.mock('antd', async (importOriginal) =>

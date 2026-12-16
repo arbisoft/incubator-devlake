@@ -19,6 +19,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 import { IConnectionStatus, type IConnection } from '@/types';
 
 import { HEALTH_FAILURE_REASON } from './constants';
@@ -168,9 +169,11 @@ describe('connection save failures', () => {
           .unwrap(),
     ],
   ])("keeps the server's answer when a webhook can't be %s", async (_, request, save) => {
-    vi.mocked(request).mockRejectedValue({ response: { status: 400, data: { code: 'WEBHOOK_NAME_RESERVED' } } });
+    vi.mocked(request).mockRejectedValue({
+      response: { status: 400, data: { code: ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED } },
+    });
     const caught = await caughtFrom(save);
-    expect(getErrorResponse(caught)?.data.code).toBe('WEBHOOK_NAME_RESERVED');
+    expect(getErrorResponse(caught)?.data.code).toBe(ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED);
   });
 
   it('still rejects without a response when the failure has none', async () => {
