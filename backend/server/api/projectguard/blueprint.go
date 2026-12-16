@@ -18,9 +18,12 @@ limitations under the License.
 package projectguard
 
 import (
+	"bytes"
 	"encoding/json"
+	goerrors "errors"
 	"net/http"
 	"reflect"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -43,6 +46,7 @@ const (
 	webhookLimitMessage   = "A project can take a new webhook only while it has none."
 	projectMovedForbidden = "You cannot move a blueprint to a project you do not have access to."
 	bodyNotJSONMessage    = "The request body must be a JSON object of at most 4 MiB."
+	scopeIDTypeMessage    = "scopeId must be a string or a number."
 	// CodeAdvancedBlueprint is the error code of an Editor creating or changing an ADVANCED blueprint, whose plan can
 	// run any task on any connection.
 	CodeAdvancedBlueprint = "ADVANCED_BLUEPRINT_ADMIN_ONLY"
@@ -51,6 +55,46 @@ const (
 	CodePlanAdminOnly = "PLAN_ADMIN_ONLY"
 	planMessage       = "Only an administrator can change the plans run before and after a blueprint."
 )
+
+// errScopeIDType reports a scopeId in a blueprint body that is neither a string nor a number.
+var errScopeIDType = goerrors.New("scopeId must be a string or a number")
+
+// scopeID is the id of a data scope in a blueprint body. The PATCH handler decodes the body weakly: a number becomes its
+// decimal text and null the empty string, so both are read the same way here.
+type scopeID string
+
+// UnmarshalJSON reads a string, a number or null.
+func (s *scopeID) UnmarshalJSON(raw []byte) error {
+	raw = bytes.TrimSpace(raw)
+	if bytes.Equal(raw, []byte("null")) {
+		*s = ""
+		return nil
+	}
+	if len(raw) > 0 && raw[0] == '"' {
+		var text string
+		if err := json.Unmarshal(raw, &text); err != nil {
+			return err
+		}
+		*s = scopeID(text)
+		return nil
+	}
+	number, err := strconv.ParseFloat(string(raw), 64)
+	if err != nil {
+		return errScopeIDType
+	}
+	// as mapstructure writes a float64 into a string field
+	*s = scopeID(strconv.FormatFloat(number, 'f', -1, 64))
+	return nil
+}
+
+// refuseBody ends a request whose blueprint body can't be read, and says so when only a scope id has the wrong type.
+func refuseBody(c *gin.Context, err error) {
+	if goerrors.Is(err, errScopeIDType) {
+		abort(c, http.StatusBadRequest, scopeIDTypeMessage, "")
+		return
+	}
+	abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+}
 
 // handWrittenPlans is the part of a blueprint body that can name any task on any connection. The plans are raw, not
 // pointers, so that a JSON null, which makes the handler clear the field, is told apart from a missing field.
@@ -65,7 +109,7 @@ type requestedConnection struct {
 	PluginName   string `json:"pluginName"`
 	ConnectionId uint64 `json:"connectionId"`
 	Scopes       []struct {
-		ScopeId string `json:"scopeId"`
+		ScopeId scopeID `json:"scopeId"`
 	} `json:"scopes"`
 }
 
@@ -91,7 +135,7 @@ func withNewScopes(requested []requestedConnection, existing []Connection, store
 			continue
 		}
 		for _, scope := range item.Scopes {
-			if !has[BlueprintScope{Connection: connection, ScopeId: scope.ScopeId}] {
+			if !has[BlueprintScope{Connection: connection, ScopeId: string(scope.ScopeId)}] {
 				grown = append(grown, connection)
 				// one new scope is enough to check the owner, and only once
 				attached[connection] = false
@@ -135,8 +179,12 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 			ProjectName string                `json:"projectName"`
 			Connections []requestedConnection `json:"connections"`
 		}
-		if c.ContentType() != binding.MIMEJSON || peekJSON(c, &body) != nil {
+		if c.ContentType() != binding.MIMEJSON {
 			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			return
+		}
+		if err := peekJSON(c, &body); err != nil {
+			refuseBody(c, err)
 			return
 		}
 		if body.Mode != nil && *body.Mode == models.BLUEPRINT_MODE_ADVANCED {
@@ -261,7 +309,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 			return
 		}
 		if err := peekJSON(c, &body); err != nil {
-			abort(c, http.StatusBadRequest, bodyNotJSONMessage, "")
+			refuseBody(c, err)
 			return
 		}
 		id, found := parseID(c.Param(param))

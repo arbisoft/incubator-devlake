@@ -183,7 +183,7 @@ func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
 	unowned := Connection{PluginName: "github", ConnectionId: 3}
 	otel := Connection{PluginName: "claude_otel", ConnectionId: 9}
 	existing := []Connection{mine, theirs, unowned, otel}
-	stored := []BlueprintScope{{Connection: mine, ScopeId: "m"}, {Connection: theirs, ScopeId: "s"}, {Connection: theirs, ScopeId: "t"}, {Connection: unowned, ScopeId: "u"}}
+	stored := []BlueprintScope{{Connection: mine, ScopeId: "m"}, {Connection: theirs, ScopeId: "s"}, {Connection: theirs, ScopeId: "t"}, {Connection: unowned, ScopeId: "u"}, {Connection: theirs, ScopeId: "42"}, {Connection: theirs, ScopeId: "1234567890123"}}
 	const keepTheirs = `{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"s"},{"scopeId":"t"}]}`
 	cases := []struct {
 		name      string
@@ -206,7 +206,12 @@ func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
 		{name: "claude_otel", principal: editor, body: `{"connections":[{"pluginName":"claude_otel","connectionId":9,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "move and keep scopes", principal: editor, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"m"}]}]}`, want: http.StatusNoContent},
 		{name: "move and grow the old project's", principal: editor, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusForbidden},
-		{name: "a scope id that is a number", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":7}]}]}`, want: http.StatusBadRequest},
+		{name: "a scope id that is a number", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":7}]}]}`, want: http.StatusForbidden},
+		{name: "a number equal to a stored scope", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":42}]}]}`, want: http.StatusNoContent},
+		{name: "a large number equal to a stored scope", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":1234567890123}]}]}`, want: http.StatusNoContent},
+		{name: "a null scope id on the project's own", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":null}]}]}`, want: http.StatusNoContent},
+		{name: "a scope id that is an object", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":{}}]}]}`, want: http.StatusBadRequest},
+		{name: "a scope id that is a boolean", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":true}]}]}`, want: http.StatusBadRequest},
 		{name: "an admin", principal: admin, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "an API key", principal: editor, apiKey: true, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 	}
@@ -224,6 +229,28 @@ func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
 			}
 			if tc.want == http.StatusForbidden && got.Body["code"] != CodeConnectionNotInProject {
 				t.Errorf("code = %v, want %s", got.Body["code"], CodeConnectionNotInProject)
+			}
+		})
+	}
+}
+
+func TestBlueprintScopeIDType(t *testing.T) {
+	const payload = `{"connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":{}}]}]}`
+	cases := []struct {
+		method, route, target string
+		guard                 func(*Guard) gin.HandlerFunc
+	}{
+		{http.MethodPatch, "/b/:id", "/b/7", func(g *Guard) gin.HandlerFunc { return g.BlueprintPatch("id") }},
+		{http.MethodPost, "/b", "/b", func(g *Guard) gin.HandlerFunc { return g.BlueprintCreate() }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method, func(t *testing.T) {
+			g := newGuard(t, editor, &fakeProjects{}, fakeOwners{})
+
+			got := serve(t, tc.method, tc.route, tc.target, payload, false, tc.guard(g))
+
+			if got.Code != http.StatusBadRequest || got.Body["message"] != scopeIDTypeMessage {
+				t.Fatalf("got %d %v, want 400 %q", got.Code, got.Body, scopeIDTypeMessage)
 			}
 		})
 	}
