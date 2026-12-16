@@ -289,6 +289,8 @@ type pluginGate interface {
 	ScopeConfig(pluginName, param string, users projectguard.ScopeConfigUsers) gin.HandlerFunc
 	// ReachedConnectionScope stores the connections the caller's projects own or use, for routes whose answer lists them.
 	ReachedConnectionScope(pluginName string) gin.HandlerFunc
+	// WebhookName refuses a non-admin giving a webhook a name that a push by project name looks for.
+	WebhookName(param string, stored projectguard.StoredName) gin.HandlerFunc
 	// CreateConnection admits a new connection only for a project the caller reaches.
 	CreateConnection() gin.HandlerFunc
 	// ConnectionOwners returns the owner project of every owned connection of the plugin, for the connection list.
@@ -304,6 +306,7 @@ const projectNameParam = "projectName"
 // resource path that tests a stored connection.
 const (
 	connectionIDParam      = "connectionId"
+	webhookPlugin          = "webhook"
 	connectionTestResource = "connections/:connectionId/test"
 )
 
@@ -333,8 +336,8 @@ var adminOnlyPluginRoutes = map[string]bool{
 	"POST /plugins/claude_otel/replays":                                     true,
 	"POST /plugins/claude_otel/replays/:replayId/cancel":                    true,
 	"GET /plugins/claude_otel/replays":                                      true,
-	// CI pushes with the webhook's API key, which Admins still admits, and the UI never pushes with a session. An Editor
-	// pushes for their own project through projects/:projectName/deployments, which checks the project.
+	// CI pushes with an API key, which Admins still admits, and the UI never pushes with a session.
+	"POST /plugins/webhook/projects/:projectName/deployments":                         true,
 	"POST /plugins/webhook/connections/:connectionId/deployments":                     true,
 	"POST /plugins/webhook/connections/:connectionId/pull_requests":                   true,
 	"POST /plugins/webhook/connections/:connectionId/issues":                          true,
@@ -523,6 +526,10 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	if owned && method == http.MethodPost && resourcePath == connectionsResource {
 		checks = append(checks, gate.CreateConnection())
 	}
+	if pluginName == webhookPlugin && ((method == http.MethodPost && resourcePath == connectionsResource) ||
+		(method == http.MethodPatch && resourcePath == connectionResource)) {
+		checks = append(checks, gate.WebhookName(connectionIDParam, storedNameFrom(pluginName, apiResources)))
+	}
 	if strings.Contains(resourcePath, ":"+projectNameParam) {
 		checks = append(checks, gate.ProjectByName(projectNameParam))
 	}
@@ -546,37 +553,59 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 // plugin without that route, or a connection that does not exist, is not found. Nothing else of the connection, the
 // token above all, is read.
 func storedHostFrom(pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) projectguard.StoredHost {
-	handler := apiResources[connectionResource][http.MethodGet]
 	return func(connectionID uint64) (projectguard.Host, bool, errors.Error) {
-		if handler == nil {
-			return projectguard.Host{}, false, nil
-		}
-		output, err := handler(&plugin.ApiResourceInput{Params: map[string]string{
-			"plugin":          pluginName,
-			connectionIDParam: strconv.FormatUint(connectionID, 10),
-		}})
-		if err != nil {
-			if err.GetType() == errors.NotFound {
-				return projectguard.Host{}, false, nil
-			}
-			return projectguard.Host{}, false, err
-		}
-		if output == nil || output.Body == nil {
-			return projectguard.Host{}, false, nil
-		}
-		raw, marshalErr := json.Marshal(output.Body)
-		if marshalErr != nil {
-			return projectguard.Host{}, false, errors.Default.Wrap(marshalErr, "read the stored connection")
-		}
 		var stored struct {
 			Endpoint string `json:"endpoint"`
 			Proxy    string `json:"proxy"`
 		}
-		if unmarshalErr := json.Unmarshal(raw, &stored); unmarshalErr != nil {
-			return projectguard.Host{}, false, errors.Default.Wrap(unmarshalErr, "read the stored connection")
+		found, err := readStoredConnection(pluginName, apiResources, connectionID, &stored)
+		if err != nil || !found {
+			return projectguard.Host{}, false, err
 		}
 		return projectguard.Host{Endpoint: stored.Endpoint, Proxy: stored.Proxy}, true, nil
 	}
+}
+
+// storedNameFrom reads the name of a stored connection.
+func storedNameFrom(pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler) projectguard.StoredName {
+	return func(connectionID uint64) (string, bool, errors.Error) {
+		var stored struct {
+			Name string `json:"name"`
+		}
+		found, err := readStoredConnection(pluginName, apiResources, connectionID, &stored)
+		return stored.Name, found, err
+	}
+}
+
+// readStoredConnection reads fields of a stored connection into out, through the plugin's own GET route for it. It reports
+// false for a plugin without that route and for a connection that does not exist. Read only the fields you need: the
+// answer may carry the token.
+func readStoredConnection(pluginName string, apiResources map[string]map[string]plugin.ApiResourceHandler, connectionID uint64, out interface{}) (bool, errors.Error) {
+	handler := apiResources[connectionResource][http.MethodGet]
+	if handler == nil {
+		return false, nil
+	}
+	output, err := handler(&plugin.ApiResourceInput{Params: map[string]string{
+		"plugin":          pluginName,
+		connectionIDParam: strconv.FormatUint(connectionID, 10),
+	}})
+	if err != nil {
+		if err.GetType() == errors.NotFound {
+			return false, nil
+		}
+		return false, err
+	}
+	if output == nil || output.Body == nil {
+		return false, nil
+	}
+	raw, marshalErr := json.Marshal(output.Body)
+	if marshalErr != nil {
+		return false, errors.Default.Wrap(marshalErr, "read the stored connection")
+	}
+	if unmarshalErr := json.Unmarshal(raw, out); unmarshalErr != nil {
+		return false, errors.Default.Wrap(unmarshalErr, "read the stored connection")
+	}
+	return true, nil
 }
 
 func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners *connectionOwners, pluginName, resourcePath, method string, handler plugin.ApiResourceHandler, filter projectFilter, names ownerNames) func(c *gin.Context) {

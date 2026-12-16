@@ -402,7 +402,7 @@ func TestPluginEndpointProjectChecks(t *testing.T) {
 		body   string
 		want   int
 	}{
-		{name: "editor posts to their project", role: access.RoleEditor, plugin: "webhook", path: "projects/:projectName/deployments", method: http.MethodPost, target: "/plugins/webhook/projects/Mine/deployments", want: http.StatusOK},
+		{name: "editor posts to their project", role: access.RoleEditor, plugin: "webhook", path: "projects/:projectName/deployments", method: http.MethodPost, target: "/plugins/webhook/projects/Mine/deployments", want: http.StatusForbidden},
 		{name: "editor posts to another project", role: access.RoleEditor, plugin: "webhook", path: "projects/:projectName/deployments", method: http.MethodPost, target: "/plugins/webhook/projects/Theirs/deployments", want: http.StatusForbidden},
 		{name: "viewer reads another project", role: access.RoleViewer, plugin: "claude_otel", path: "projects/:projectName/connections", method: http.MethodGet, target: "/plugins/claude_otel/projects/Theirs/connections", want: http.StatusForbidden},
 		{name: "viewer reads their project", role: access.RoleViewer, plugin: "claude_otel", path: "projects/:projectName/connections", method: http.MethodGet, target: "/plugins/claude_otel/projects/Mine/connections", want: http.StatusOK},
@@ -1120,6 +1120,32 @@ func TestPluginEndpointSharedConnection(t *testing.T) {
 			}
 			if testCase.answer != "" && response.Body.String() != testCase.answer {
 				t.Errorf("body = %s, want %s", response.Body.String(), testCase.answer)
+			}
+		})
+	}
+}
+
+func TestPluginEndpointWebhookName(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for pluginName, want := range map[string]int{"webhook": http.StatusBadRequest, "github": http.StatusOK} {
+		t.Run(pluginName, func(t *testing.T) {
+			router := gin.New()
+			router.Use(asEditor())
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, pluginName, map[string]map[string]plugin.ApiResourceHandler{
+				"connections": {http.MethodPost: ok},
+			})
+
+			request := httptest.NewRequest(http.MethodPost, "/plugins/"+pluginName+"/connections", strings.NewReader(`{"name":"x_deployments","projectName":"Mine"}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), want)
 			}
 		})
 	}
