@@ -21,6 +21,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,22 +30,12 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	fromParam = "from"
-	toParam   = "to"
-)
+const toParam = "to"
 
 type Metric struct {
-	Key     models.MetricKey
-	SQL     string
-	Stored  bool          // written once a day by the pipeline step
-	Timeout time.Duration // 0 = defaultTimeout
+	Key models.MetricKey
+	SQL string
 }
-
-func (m Metric) ID() models.QueryID { return models.QueryID("metric." + string(m.Key)) }
-
-// MetricWindow is the half-open window [From, To) a metric is computed for.
-type MetricWindow struct{ From, To time.Time }
 
 type MetricRegistry struct {
 	metrics []Metric
@@ -58,16 +49,10 @@ func NewMetricRegistry(metrics ...Metric) (*MetricRegistry, errors.Error) {
 			return nil, errors.Default.New("metric key is empty")
 		}
 		if _, exists := registry.keys[metric.Key]; exists {
-			return nil, errors.Default.New(fmt.Sprintf("metric %s: registered twice", metric.ID()))
+			return nil, errors.Default.New(fmt.Sprintf("metric %s: registered twice", metric.Key))
 		}
-		if metric.Timeout < 0 {
-			return nil, errors.Default.New(fmt.Sprintf("metric %s: timeout must not be negative", metric.ID()))
-		}
-		if metric.Timeout > 0 && metric.Timeout < time.Second {
-			return nil, errors.Default.New(fmt.Sprintf("metric %s: timeout must be 0 (default) or at least 1s", metric.ID()))
-		}
-		if reason := validateSQL(metric.SQL, nil, []string{fromParam, toParam}); reason != "" {
-			return nil, errors.Default.New(fmt.Sprintf("metric %s: %s", metric.ID(), reason))
+		if reason := validateSQL(metric.SQL, nil, []string{toParam}); reason != "" {
+			return nil, errors.Default.New(fmt.Sprintf("metric %s: %s", metric.Key, reason))
 		}
 		registry.keys[metric.Key] = struct{}{}
 		registry.metrics = append(registry.metrics, metric)
@@ -75,14 +60,8 @@ func NewMetricRegistry(metrics ...Metric) (*MetricRegistry, errors.Error) {
 	return registry, nil
 }
 
-func (r *MetricRegistry) Stored() []Metric {
-	stored := make([]Metric, 0, len(r.metrics))
-	for _, metric := range r.metrics {
-		if metric.Stored {
-			stored = append(stored, metric)
-		}
-	}
-	return stored
+func (r *MetricRegistry) Metrics() []Metric {
+	return append([]Metric(nil), r.metrics...)
 }
 
 func DefaultMetrics() []Metric {
@@ -95,7 +74,7 @@ func DefaultMetrics() []Metric {
 	}
 	metrics := make([]Metric, 0, len(keys))
 	for _, key := range keys {
-		metrics = append(metrics, Metric{Key: key, SQL: mustSQL("sql/metrics/" + string(key) + ".sql"), Stored: true})
+		metrics = append(metrics, Metric{Key: key, SQL: mustSQL("sql/metrics/" + string(key) + ".sql")})
 	}
 	return metrics
 }
@@ -109,50 +88,31 @@ func NewMetricReader(reader *gorm.DB) (*MetricReader, errors.Error) {
 	return &MetricReader{reader: reader}, nil
 }
 
-// Run returns the metric's single row for one project.
-func (r *MetricReader) Run(ctx context.Context, metric Metric, project string, window MetricWindow) (models.MetricRow, errors.Error) {
+// Run returns the metric's single row for one project, computed up to the exclusive end time.
+func (r *MetricReader) Run(ctx context.Context, metric Metric, project string, to time.Time) (models.MetricRow, errors.Error) {
 	if strings.TrimSpace(project) == "" {
 		return models.MetricRow{}, errors.BadInput.New("project is required")
 	}
 	args := []interface{}{sql.Named(projectsParam, []string{project})}
-	used := make(map[string]struct{})
 	for _, match := range namedParamPattern.FindAllStringSubmatch(metric.SQL, -1) {
-		used[match[1]] = struct{}{}
-	}
-	if _, ok := used[fromParam]; ok {
-		args = append(args, sql.Named(fromParam, window.From.UTC()))
-	}
-	if _, ok := used[toParam]; ok {
-		args = append(args, sql.Named(toParam, window.To.UTC()))
-	}
-	limit := metric.Timeout
-	if limit == 0 {
-		limit = defaultTimeout
-	}
-	var rows []models.MetricRow
-	err := ReadOnlyTx(ctx, r.reader, TxLimits{Acquire: defaultAcquireWait, Statement: limit}, func(tx *gorm.DB) error {
-		cursor, err := tx.Raw(metric.SQL, args...).Rows()
-		if err != nil {
-			return err
+		if match[1] == toParam {
+			args = append(args, sql.Named(toParam, to.UTC()))
+			break
 		}
-		defer cursor.Close()
-		for cursor.Next() {
-			var row models.MetricRow
-			if err := tx.ScanRows(cursor, &row); err != nil {
-				return err
-			}
-			rows = append(rows, row)
+	}
+	rows, truncated, err := readRows[models.MetricRow](ctx, r.reader, defaultTimeout, metric.SQL, args, 1, func(columns []string) error {
+		sorted := append([]string(nil), columns...)
+		sort.Strings(sorted)
+		if strings.Join(sorted, ",") != "denominator,n,numerator,value" {
+			return errors.Default.New(fmt.Sprintf("metric %s returns columns %s; want value, n, numerator, denominator", metric.Key, strings.Join(columns, ", ")))
 		}
-		return cursor.Err()
+		return nil
 	})
 	if err != nil {
 		return models.MetricRow{}, err
 	}
-	switch len(rows) {
-	case 0:
-		return models.MetricRow{}, nil
-	case 1:
-		return rows[0], nil
+	if truncated || len(rows) != 1 {
+		return models.MetricRow{}, errors.Default.New(fmt.Sprintf("metric %s must return exactly one row", metric.Key))
 	}
-	return models.MetricRow{}, errors.Default.New("metric query must return one row")
+	return rows[0], nil
 }

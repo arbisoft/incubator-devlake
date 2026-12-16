@@ -26,7 +26,6 @@ import (
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
-	"github.com/apache/incubator-devlake/plugins/insights/service"
 )
 
 const retentionDays = 400
@@ -54,7 +53,7 @@ func storeProjectValues(ctx context.Context, logger log.Logger, data *TaskData) 
 	now := data.Now().UTC()
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	for _, metric := range data.Metrics {
-		row, err := data.Runner.Run(ctx, metric, project, service.MetricWindow{From: now, To: now})
+		row, err := data.Runner.Run(ctx, metric, project, day.AddDate(0, 0, 1))
 		if err != nil {
 			logger.Warn(err, fmt.Sprintf("metric %s for project %s skipped", metric.Key, project))
 			continue

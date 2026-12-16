@@ -80,30 +80,44 @@ func TestRegisteredQueryColumns(t *testing.T) {
 	}
 }
 
-func TestMetricQueryColumns(t *testing.T) {
+func TestMetricQueries(t *testing.T) {
 	w := newWorld(t)
 	w.importMetricFixtures()
 	reader := w.reader()
 	metricReader, err := service.NewMetricReader(reader)
 	require.NoError(t, err)
-	window := service.MetricWindow{From: fixedNow, To: fixedNow}
 	for _, metric := range service.DefaultMetrics() {
-		t.Run(string(metric.ID()), func(t *testing.T) {
-			_, runErr := metricReader.Run(context.Background(), metric, "none", window)
+		t.Run(string(metric.Key), func(t *testing.T) {
+			_, runErr := metricReader.Run(context.Background(), metric, "none", fixedNow)
 			require.NoError(t, runErr)
-			var got []string
 			txErr := service.ReadOnlyTx(context.Background(), reader, service.TxLimits{Acquire: 5 * time.Second, Statement: 10 * time.Second}, func(tx *gorm.DB) error {
-				cursor, queryErr := tx.Raw(metric.SQL, sql.Named("projects", []string{"none"}), sql.Named("from", fixedNow), sql.Named("to", fixedNow)).Rows()
+				cursor, queryErr := tx.Raw(metric.SQL, sql.Named("projects", []string{"alpha", "beta"}), sql.Named("to", fixedNow)).Rows()
 				if queryErr != nil {
 					return queryErr
 				}
-				defer cursor.Close()
-				cols, colErr := cursor.Columns()
-				got = cols
-				return colErr
+				return cursor.Close()
 			})
 			require.NoError(t, txErr)
-			require.Equal(t, []string{"value", "n", "numerator", "denominator"}, got)
+		})
+	}
+}
+
+func TestMetricReaderRejectsBadShape(t *testing.T) {
+	w := newWorld(t)
+	w.importMetricFixtures()
+	metricReader, err := service.NewMetricReader(w.reader())
+	require.NoError(t, err)
+	cases := []struct {
+		name string
+		sql  string
+	}{
+		{"misnamed column", "SELECT 1 AS val, COUNT(*) AS n, NULL AS numerator, NULL AS denominator FROM project_mapping WHERE project_name IN @projects"},
+		{"two rows", "SELECT NULL AS value, COUNT(*) AS n, NULL AS numerator, NULL AS denominator FROM project_mapping WHERE project_name IN @projects GROUP BY row_id"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, runErr := metricReader.Run(context.Background(), service.Metric{Key: "bad", SQL: tc.sql}, "alpha", fixedNow)
+			require.Error(t, runErr)
 		})
 	}
 }

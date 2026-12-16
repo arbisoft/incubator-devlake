@@ -37,7 +37,6 @@ func TestDefaultMetricsRegister(t *testing.T) {
 	require.NoError(t, err)
 	keys := make([]string, 0, len(metrics))
 	for _, metric := range metrics {
-		require.True(t, metric.Stored, metric.Key)
 		keys = append(keys, string(metric.Key))
 	}
 	sort.Strings(keys)
@@ -48,8 +47,7 @@ func TestDefaultMetricsRegister(t *testing.T) {
 		string(models.MetricTechDebtRatio),
 		string(models.MetricTestCoveragePct),
 	}, keys)
-	require.Len(t, registry.Stored(), 5)
-	require.Equal(t, models.QueryID("metric.test_coverage_pct"), Metric{Key: models.MetricTestCoveragePct}.ID())
+	require.Len(t, registry.Metrics(), 5)
 }
 
 func TestNewMetricRegistryRejects(t *testing.T) {
@@ -61,8 +59,7 @@ func TestNewMetricRegistryRejects(t *testing.T) {
 		{"duplicate key", []Metric{{Key: "a", SQL: validMetricSQL}, {Key: "a", SQL: validMetricSQL}}},
 		{"no projects param", []Metric{{Key: "a", SQL: "SELECT 1 AS n"}}},
 		{"undeclared param", []Metric{{Key: "a", SQL: validMetricSQL + " AND 2 = @other"}}},
-		{"negative timeout", []Metric{{Key: "a", SQL: validMetricSQL, Timeout: -1}}},
-		{"timeout below one second", []Metric{{Key: "a", SQL: validMetricSQL, Timeout: 500 * time.Millisecond}}},
+		{"from param", []Metric{{Key: "a", SQL: validMetricSQL + " AND NOW() > @from"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,22 +70,23 @@ func TestNewMetricRegistryRejects(t *testing.T) {
 	}
 }
 
-func TestMetricRegistryAcceptsWindowParams(t *testing.T) {
-	_, err := NewMetricRegistry(Metric{Key: "a", SQL: validMetricSQL + " AND NOW() < @to AND NOW() > @from"})
+func TestMetricRegistryAcceptsToParam(t *testing.T) {
+	_, err := NewMetricRegistry(Metric{Key: "a", SQL: validMetricSQL + " AND NOW() < @to"})
 	require.NoError(t, err)
 }
 
-func TestMetricRegistryStoredFilters(t *testing.T) {
+func TestMetricRegistryMetricsKeepsOrder(t *testing.T) {
 	registry, err := NewMetricRegistry(
-		Metric{Key: "a", SQL: validMetricSQL, Stored: true},
+		Metric{Key: "a", SQL: validMetricSQL},
 		Metric{Key: "b", SQL: validMetricSQL},
-		Metric{Key: "c", SQL: validMetricSQL, Stored: true},
+		Metric{Key: "c", SQL: validMetricSQL},
 	)
 	require.NoError(t, err)
-	stored := registry.Stored()
-	require.Len(t, stored, 2)
-	require.Equal(t, models.MetricKey("a"), stored[0].Key)
-	require.Equal(t, models.MetricKey("c"), stored[1].Key)
+	metrics := registry.Metrics()
+	require.Len(t, metrics, 3)
+	require.Equal(t, models.MetricKey("a"), metrics[0].Key)
+	require.Equal(t, models.MetricKey("b"), metrics[1].Key)
+	require.Equal(t, models.MetricKey("c"), metrics[2].Key)
 }
 
 func TestNewMetricReaderRejectsNil(t *testing.T) {
@@ -100,7 +98,7 @@ func TestNewMetricReaderRejectsNil(t *testing.T) {
 func TestMetricReaderRunRejectsBlankProject(t *testing.T) {
 	reader, err := NewMetricReader(&gorm.DB{})
 	require.NoError(t, err)
-	_, err = reader.Run(context.Background(), Metric{Key: "a", SQL: validMetricSQL}, "  ", MetricWindow{})
+	_, err = reader.Run(context.Background(), Metric{Key: "a", SQL: validMetricSQL}, "  ", time.Time{})
 	require.Error(t, err)
 	require.Equal(t, errors.BadInput.GetHttpCode(), err.GetType().GetHttpCode())
 }

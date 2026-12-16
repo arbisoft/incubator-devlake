@@ -5,4 +5,4 @@ SELECT
   SUM(f.ncloc) * 30 AS denominator
 FROM cq_file_metrics f
 JOIN project_mapping pm ON pm.`table` = 'cq_projects' AND pm.row_id = f.project_key
-WHERE pm.project_name IN (@projects)
+WHERE pm.project_name IN @projects

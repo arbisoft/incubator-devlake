@@ -35,10 +35,12 @@ type fakeRunner struct {
 	failKey models.MetricKey
 	rows    map[models.MetricKey]models.MetricRow
 	calls   []models.MetricKey
+	tos     []time.Time
 }
 
-func (f *fakeRunner) Run(_ context.Context, metric service.Metric, _ string, _ service.MetricWindow) (models.MetricRow, errors.Error) {
+func (f *fakeRunner) Run(_ context.Context, metric service.Metric, _ string, to time.Time) (models.MetricRow, errors.Error) {
 	f.calls = append(f.calls, metric.Key)
+	f.tos = append(f.tos, to)
 	if metric.Key == f.failKey {
 		return models.MetricRow{}, errors.Default.New("boom")
 	}
@@ -70,7 +72,7 @@ func (f *fakeStore) PruneBefore(project string, cutoff time.Time) errors.Error {
 func fiveMetrics() []service.Metric {
 	metrics := make([]service.Metric, 0, 5)
 	for i := 1; i <= 5; i++ {
-		metrics = append(metrics, service.Metric{Key: models.MetricKey(fmt.Sprintf("m%d", i)), Stored: true})
+		metrics = append(metrics, service.Metric{Key: models.MetricKey(fmt.Sprintf("m%d", i))})
 	}
 	return metrics
 }
@@ -150,6 +152,18 @@ func TestStoreProjectValuesDayIsUTC(t *testing.T) {
 				require.True(t, tc.want.Equal(v.Day), "%s != %s", tc.want, v.Day)
 			}
 		})
+	}
+}
+
+func TestStoreProjectValuesPassesEndOfStoredDay(t *testing.T) {
+	want := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	for _, now := range []time.Time{time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC)} {
+		runner := &fakeRunner{}
+		storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(now, runner, &fakeStore{}))
+		require.Len(t, runner.tos, 5)
+		for _, to := range runner.tos {
+			require.True(t, want.Equal(to), "%s != %s", want, to)
+		}
 	}
 }
 

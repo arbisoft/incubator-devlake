@@ -127,32 +127,46 @@ func (q queryRunner[Row]) Columns() []string {
 
 func (q queryRunner[Row]) Empty() Response { return Result[Row]{Rows: []Row{}} }
 
-func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, sqlText string, maxRows int, args BoundArgs) (Response, errors.Error) {
-	limit := q.spec.Timeout
-	if limit == 0 {
-		limit = defaultTimeout
-	}
-	rows := make([]Row, 0)
-	truncated := false
-	err := ReadOnlyTx(ctx, reader, TxLimits{Acquire: defaultAcquireWait, Statement: limit}, func(tx *gorm.DB) error {
-		cursor, err := tx.Raw(sqlText, args.Named()...).Rows()
-		if err != nil {
-			return err
+// readRows scans up to limit rows inside a read-only transaction; truncated reports a further row.
+func readRows[Row any](ctx context.Context, reader *gorm.DB, statement time.Duration, sqlText string, args []interface{}, limit int, checkColumns func([]string) error) (rows []Row, truncated bool, err errors.Error) {
+	rows = make([]Row, 0)
+	err = ReadOnlyTx(ctx, reader, TxLimits{Acquire: defaultAcquireWait, Statement: statement}, func(tx *gorm.DB) error {
+		cursor, queryErr := tx.Raw(sqlText, args...).Rows()
+		if queryErr != nil {
+			return queryErr
 		}
 		defer cursor.Close()
+		if checkColumns != nil {
+			columns, columnsErr := cursor.Columns()
+			if columnsErr != nil {
+				return columnsErr
+			}
+			if checkErr := checkColumns(columns); checkErr != nil {
+				return checkErr
+			}
+		}
 		for cursor.Next() {
-			if len(rows) == maxRows {
+			if len(rows) == limit {
 				truncated = true
 				break
 			}
 			var row Row
-			if err := tx.ScanRows(cursor, &row); err != nil {
-				return err
+			if scanErr := tx.ScanRows(cursor, &row); scanErr != nil {
+				return scanErr
 			}
 			rows = append(rows, row)
 		}
 		return cursor.Err()
 	})
+	return rows, truncated, err
+}
+
+func (q queryRunner[Row]) Run(ctx context.Context, reader *gorm.DB, sqlText string, maxRows int, args BoundArgs) (Response, errors.Error) {
+	statement := q.spec.Timeout
+	if statement == 0 {
+		statement = defaultTimeout
+	}
+	rows, truncated, err := readRows[Row](ctx, reader, statement, sqlText, args.Named(), maxRows, nil)
 	if err != nil {
 		return nil, err
 	}
