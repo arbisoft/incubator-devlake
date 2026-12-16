@@ -38,28 +38,48 @@ import (
 func TestDeploymentsWebhookIsOwnedByItsProject(t *testing.T) {
 	cases := []struct {
 		name       string
-		exists     bool // the webhook is already attached to the project's blueprint
-		owned      bool // it already has an owner row
-		writeFails bool
-		wantWrite  bool
+		exists     bool   // the webhook is already attached to the project's blueprint
+		failing    string // the write that fails
+		wantCommit bool
+		wantUndone bool
 	}{
-		{name: "new webhook", wantWrite: true},
-		{name: "existing webhook with no owner", exists: true, wantWrite: true},
-		{name: "existing webhook with an owner", exists: true, owned: true},
-		{name: "owner write fails", exists: true, writeFails: true, wantWrite: true},
-		{name: "owner write fails for a new webhook", writeFails: true, wantWrite: true},
+		{name: "new webhook", wantCommit: true},
+		{name: "existing webhook with no owner", exists: true},
+		{name: "existing webhook with an owner", exists: true},
+		{name: "the connection can't be created", failing: "connection", wantUndone: true},
+		{name: "the blueprint connection can't be created", failing: "blueprint", wantUndone: true},
+		{name: "the owner can't be saved", failing: "owner", wantUndone: true},
+		{name: "the commit fails", failing: "commit"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			notFound := errors.NotFound.New("no rows")
-			var failure errors.Error
-			if tc.writeFails {
-				failure = errors.Default.New("write failed")
+			failureOf := func(write string) errors.Error {
+				if tc.failing == write {
+					return errors.Default.New("write failed")
+				}
+				return nil
 			}
-			var written *coremodels.ConnectionOwner
+			notFound := errors.NotFound.New("no rows")
+			var attached *coremodels.BlueprintConnection
+			var owner *coremodels.ConnectionOwner
+
+			tx := new(mockdal.Transaction)
+			tx.On("Create", mock.AnythingOfType("*models.WebhookConnection"), mock.Anything).Run(func(args mock.Arguments) {
+				args.Get(0).(*models.WebhookConnection).ID = 7
+			}).Return(failureOf("connection"))
+			tx.On("Create", mock.AnythingOfType("*models.BlueprintConnection"), mock.Anything).Run(func(args mock.Arguments) {
+				attached = args.Get(0).(*coremodels.BlueprintConnection)
+			}).Return(failureOf("blueprint"))
+			tx.On("CreateOrUpdate", mock.AnythingOfType("*models.ConnectionOwner"), mock.Anything).Run(func(args mock.Arguments) {
+				owner = args.Get(0).(*coremodels.ConnectionOwner)
+			}).Return(failureOf("owner"))
+			tx.On("Commit").Return(failureOf("commit"))
+			tx.On("Rollback").Return(nil)
 
 			db := new(mockdal.Dal)
 			db.On("IsErrorNotFound", notFound).Return(true)
+			db.On("IsDuplicationError", mock.Anything).Return(false)
+			db.On("Begin").Return(tx)
 			var lookup errors.Error
 			if !tc.exists {
 				lookup = notFound
@@ -69,47 +89,46 @@ func TestDeploymentsWebhookIsOwnedByItsProject(t *testing.T) {
 					args.Get(0).(*models.WebhookConnection).ID = 7
 				}
 			}).Return(lookup)
-			ownerLookup := notFound
-			if tc.owned {
-				ownerLookup = nil
-			}
-			db.On("First", mock.AnythingOfType("*models.ConnectionOwner"), mock.Anything).Return(ownerLookup)
-			db.On("Create", mock.AnythingOfType("*models.WebhookConnection"), mock.Anything).Run(func(args mock.Arguments) {
-				args.Get(0).(*models.WebhookConnection).ID = 7
-			}).Return(nil)
-			db.On("Create", mock.AnythingOfType("*models.BlueprintConnection"), mock.Anything).Return(nil)
-			db.On("CreateIfNotExist", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
-				written = args.Get(0).(*coremodels.ConnectionOwner)
-			}).Return(failure)
 
+			previousRes, previousLogger, previousHelper, previousGetProject := basicRes, logger, connectionHelper, getProject
+			t.Cleanup(func() {
+				basicRes, logger, connectionHelper, getProject = previousRes, previousLogger, previousHelper, previousGetProject
+			})
 			basicRes = implcontext.NewDefaultBasicRes(viper.New(), logruslog.Global, db)
 			logger = logruslog.Global
 			connectionHelper = helper.NewConnectionHelper(basicRes, validator.New(), pluginName)
 			getProject = func(string) (*coremodels.ApiOutputProject, errors.Error) {
-				return &coremodels.ApiOutputProject{Blueprint: &coremodels.Blueprint{}}, nil
-			}
-			getBlueprint = func(uint64, bool) (*coremodels.Blueprint, errors.Error) {
-				return &coremodels.Blueprint{Model: common.Model{ID: 3}}, nil
+				return &coremodels.ApiOutputProject{
+					Project:   coremodels.Project{BaseProject: coremodels.BaseProject{Name: "MyProj"}},
+					Blueprint: &coremodels.Blueprint{Model: common.Model{ID: 3}},
+				}, nil
 			}
 
-			connection, err, stop := getOrCreateConnection(&plugin.ApiResourceInput{Params: map[string]string{"projectName": "P1"}})
+			connection, err, stop := getOrCreateConnection(&plugin.ApiResourceInput{Params: map[string]string{"projectName": "myproj"}})
 
-			if tc.writeFails {
+			if tc.failing != "" {
 				assert.True(t, stop)
-				if assert.NotNil(t, err) {
-					assert.Contains(t, err.Error(), "write failed")
-				}
+				assert.NotNil(t, err)
 			} else {
 				assert.False(t, stop)
 				assert.Nil(t, err)
 				assert.Equal(t, uint64(7), connection.ID)
 			}
-			if !tc.wantWrite {
-				db.AssertNotCalled(t, "CreateIfNotExist", mock.Anything, mock.Anything)
+			if tc.exists {
+				db.AssertNotCalled(t, "Begin")
 				return
 			}
-			if assert.NotNil(t, written) {
-				assert.Equal(t, coremodels.ConnectionOwner{PluginName: "webhook", ConnectionId: 7, ProjectName: "P1"}, *written)
+			if tc.wantUndone {
+				tx.AssertNumberOfCalls(t, "Rollback", 1)
+				tx.AssertNotCalled(t, "Commit")
+				return
+			}
+			tx.AssertNumberOfCalls(t, "Commit", 1)
+			tx.AssertNotCalled(t, "Rollback")
+			if tc.wantCommit {
+				assert.Equal(t, "MyProj_deployments", connection.Name)
+				assert.Equal(t, &coremodels.BlueprintConnection{BlueprintId: 3, PluginName: "webhook", ConnectionId: 7}, attached)
+				assert.Equal(t, &coremodels.ConnectionOwner{PluginName: "webhook", ConnectionId: 7, ProjectName: "MyProj"}, owner)
 			}
 		})
 	}

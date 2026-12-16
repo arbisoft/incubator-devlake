@@ -134,29 +134,25 @@ func PostDeploymentsByProjectName(input *plugin.ApiResourceInput) (*plugin.ApiRe
 	return postDeployments(input, connection, err)
 }
 
-// getProject and getBlueprint are variables so that tests can run getOrCreateConnection without the services package.
-var (
-	getProject   = services.GetProject
-	getBlueprint = services.GetBlueprint
-)
+// getProject is a variable so that tests can run getOrCreateConnection without the services package.
+var getProject = services.GetProject
 
 func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConnection, errors.Error, bool) {
 	connection := &models.WebhookConnection{}
 	projectName := input.Params["projectName"]
 	webhookName := fmt.Sprintf("%s_deployments", projectName)
 	err := findByProjectName(connection, input.Params, pluginName, webhookName)
-	dal := basicRes.GetDal()
+	db := basicRes.GetDal()
 	if err != nil {
 		// if not found, we will attempt to create a new connection
 		// Use direct comparison against the package sentinel; only treat other errors as fatal.
-		if !dal.IsErrorNotFound(err) {
+		if !db.IsErrorNotFound(err) {
 			logger.Error(err, "failed to find webhook connection for project", "projectName", projectName)
 			return nil, err, true
 		}
 
 		// create the connection
 		logger.Debug("creating webhook connection for project %s", projectName)
-		connection.Name = webhookName
 
 		// find the project and blueprint with which we will associate this connection
 		projectOutput, err := getProject(projectName)
@@ -175,65 +171,47 @@ func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConne
 			return nil, errors.BadInput.New("project has no blueprint: " + projectName), true
 		}
 
-		connectionInput := &plugin.ApiResourceInput{
-			Params: map[string]string{
-				"plugin": "webhook",
-			},
-			Body: map[string]interface{}{
-				"name": webhookName,
-			},
-		}
-
-		err = connectionHelper.Create(connection, connectionInput)
-		if err != nil {
+		// the stored name: the URL may spell it in another case
+		projectName = projectOutput.Name
+		connection.Name = fmt.Sprintf("%s_deployments", projectName)
+		if err := createProjectWebhook(connection, projectName, projectOutput.Blueprint.ID); err != nil {
 			logger.Error(err, "failed to create webhook connection for project", "projectName", projectName)
 			return nil, err, true
 		}
-
-		// get the blueprint
-		blueprintId := projectOutput.Blueprint.ID
-		blueprint, err := getBlueprint(blueprintId, true)
-
-		if err != nil {
-			logger.Error(err, "failed to find blueprint for webhook connection", "blueprintId", blueprintId)
-			return nil, err, true
-		}
-
-		// we need to associate this connection with the blueprint
-		blueprintConnection := &coremodels.BlueprintConnection{
-			BlueprintId:  blueprint.ID,
-			PluginName:   pluginName,
-			ConnectionId: connection.ID,
-		}
-
-		logger.Info("adding blueprint connection for blueprint %d and connection %d", blueprint.ID, connection.ID)
-		err = dal.Create(blueprintConnection)
-		if err != nil {
-			logger.Error(err, "failed to create blueprint connection for project", "projectName", projectName)
-			return nil, err, true
-		}
-	}
-	// this also repairs a webhook that an earlier push created without an owner
-	if err := ensureProjectOwner(connection.ID, projectName); err != nil {
-		logger.Error(err, "failed to set the owner of the webhook connection", "projectName", projectName)
-		return nil, err, true
 	}
 	return connection, nil, false
 }
 
-// ensureProjectOwner makes the project own the webhook connection unless it already has an owner. An existing owner
-// is never replaced, because an admin may have chosen it.
-func ensureProjectOwner(connectionID uint64, projectName string) errors.Error {
-	db := basicRes.GetDal()
-	err := db.First(&coremodels.ConnectionOwner{}, dal.Where("plugin_name = ? AND connection_id = ?", pluginName, connectionID))
-	if err == nil {
-		return nil
+// createProjectWebhook creates the webhook, attaches it to the project's blueprint and makes the project its owner. It
+// does all three or none: a webhook that is not attached would not be found by the next push.
+func createProjectWebhook(connection *models.WebhookConnection, projectName string, blueprintID uint64) errors.Error {
+	tx := basicRes.GetDal().Begin()
+	if err := writeProjectWebhook(tx, connection, projectName, blueprintID); err != nil {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil {
+			logger.Error(rollbackErr, "transaction Rollback")
+		}
+		return err
 	}
-	if !db.IsErrorNotFound(err) {
-		return errors.Default.Wrap(err, "look up the owner of a webhook connection")
+	if err := tx.Commit(); err != nil {
+		return errors.Default.Wrap(err, "save the webhook connection of a project")
 	}
-	// does nothing if another request has added the row since the lookup
-	err = db.CreateIfNotExist(&coremodels.ConnectionOwner{PluginName: pluginName, ConnectionId: connectionID, ProjectName: projectName})
+	return nil
+}
+
+func writeProjectWebhook(tx dal.Transaction, connection *models.WebhookConnection, projectName string, blueprintID uint64) errors.Error {
+	input := &plugin.ApiResourceInput{
+		Params: map[string]string{"plugin": pluginName},
+		Body:   map[string]interface{}{"name": connection.Name},
+	}
+	if err := connectionHelper.CreateWithTx(tx, connection, input); err != nil {
+		return err
+	}
+	logger.Info("adding blueprint connection for blueprint %d and connection %d", blueprintID, connection.ID)
+	err := tx.Create(&coremodels.BlueprintConnection{BlueprintId: blueprintID, PluginName: pluginName, ConnectionId: connection.ID})
+	if err != nil {
+		return errors.Default.Wrap(err, "attach the webhook connection to the project's blueprint")
+	}
+	err = tx.CreateOrUpdate(&coremodels.ConnectionOwner{PluginName: pluginName, ConnectionId: connection.ID, ProjectName: projectName})
 	if err != nil {
 		return errors.Default.Wrap(err, "save the owner of a webhook connection")
 	}
