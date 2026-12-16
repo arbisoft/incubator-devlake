@@ -28,7 +28,6 @@ import { COPY, CUSTOM_CRON_FIELDS, FREQUENCY } from './constants';
 import { SyncPolicyModal } from './sync-policy-modal';
 import type { SyncPolicyValues } from './types';
 
-const ARIA_DISABLED = { TRUE: 'true', FALSE: 'false' } as const;
 const ARIA_DISABLED_ATTRIBUTE = 'aria-disabled';
 const VALUES: SyncPolicyValues = {
   isManual: false,
@@ -87,14 +86,14 @@ describe('SyncPolicyModal', () => {
 
     fireEvent.click(submit);
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(submit.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED.TRUE);
+    expect(submit.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe('true');
   });
 
   it('allows a corrected custom cron code to submit', () => {
     const { onSubmit, submit } = setupWithInvalidCron();
     fireEvent.change(screen.getByRole('textbox', { name: CUSTOM_CRON_FIELDS[0] }), { target: { value: '15' } });
 
-    expect(submit.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED.FALSE);
+    expect(submit.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBeNull();
     fireEvent.click(submit);
     expect(onSubmit).toHaveBeenCalledWith({ ...VALUES, cronConfig: '15 * * * *' });
   });
@@ -103,7 +102,7 @@ describe('SyncPolicyModal', () => {
     const { onSubmit, submit } = setupWithInvalidCron();
     fireEvent.click(screen.getByRole('radio', { name: FREQUENCY.MANUAL }));
 
-    expect(submit.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED.FALSE);
+    expect(submit.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBeNull();
     fireEvent.click(submit);
     expect(onSubmit).toHaveBeenCalledWith({ ...VALUES, isManual: true, cronConfig: 'x * * * *' });
   });

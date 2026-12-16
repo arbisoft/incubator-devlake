@@ -37,7 +37,7 @@ export const EMAIL = 'ann@example.com';
 export const USER_NAME = 'Ann Lee';
 export const PASSWORD = 'Abcdefghijklm1!';
 const ARIA_DISABLED_ATTRIBUTE = 'aria-disabled';
-const ARIA_DISABLED_VALUE = { TRUE: 'true', FALSE: 'false' } as const;
+const ARIA_DISABLED_VALUE = { TRUE: 'true' } as const;
 
 const user = (): GrafanaUser => ({
   id: 5,

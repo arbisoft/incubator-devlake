@@ -17,6 +17,7 @@
  */
 export * from './account-block';
 export * from './app-shell';
+export * from './blocked-button';
 export * from './brand-block';
 export * from './cell-button';
 export * from './code-block';

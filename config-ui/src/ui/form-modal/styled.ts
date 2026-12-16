@@ -16,7 +16,7 @@
  *
  */
 
-import { Button, Modal } from 'antd';
+import { Modal } from 'antd';
 import styled from 'styled-components';
 
 import { scrollableModal, textStyle } from '@/ui/style-helpers';
@@ -52,17 +52,4 @@ export const Footer = styled.div`
   display: flex;
   justify-content: flex-start;
   gap: ${({ theme }) => theme.space.sm}px;
-`;
-
-export const SubmitButton = styled(Button)`
-  &&&[aria-disabled='true'],
-  &&&[aria-disabled='true']:hover,
-  &&&[aria-disabled='true']:focus,
-  &&&[aria-disabled='true']:active {
-    color: ${({ theme }) => theme.colors.textDisabled};
-    background: ${({ theme }) => theme.colors.bgTableHeader};
-    border-color: ${({ theme }) => theme.colors.border};
-    box-shadow: none;
-    cursor: not-allowed;
-  }
 `;

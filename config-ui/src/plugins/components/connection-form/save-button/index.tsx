@@ -16,37 +16,28 @@
  *
  */
 
-import { Tooltip } from 'antd';
-
-import { SubmitButton } from '@/ui';
+import { BlockedButton } from '@/ui';
 
 import { COPY } from '../constants';
 
 type SaveButtonProps = {
   disabled: boolean;
   loading: boolean;
-  /** Blocks the button and says why, on hover and on keyboard focus. */
+  /** Blocks the button and says why. */
   blockedReason?: string;
   onClick: () => void;
 };
 
-const triggers: ('hover' | 'focus')[] = ['hover', 'focus'];
-
-export const SaveButton = ({ disabled, loading, blockedReason, onClick }: SaveButtonProps) => {
-  const isBlocked = blockedReason !== undefined;
-  return (
-    <Tooltip title={blockedReason} trigger={triggers}>
-      {/* a natively disabled button gets no hover or focus, so a blocked one is only aria-disabled */}
-      <SubmitButton
-        htmlType="button"
-        type="primary"
-        loading={loading}
-        disabled={!isBlocked && disabled}
-        aria-disabled={isBlocked || undefined}
-        onClick={isBlocked ? undefined : onClick}
-      >
-        {COPY.save.label}
-      </SubmitButton>
-    </Tooltip>
-  );
-};
+export const SaveButton = ({ disabled, loading, blockedReason, onClick }: SaveButtonProps) => (
+  <BlockedButton
+    htmlType="button"
+    type="primary"
+    loading={loading}
+    disabled={disabled}
+    isBlocked={blockedReason !== undefined}
+    tooltip={blockedReason}
+    onClick={onClick}
+  >
+    {COPY.save.label}
+  </BlockedButton>
+);

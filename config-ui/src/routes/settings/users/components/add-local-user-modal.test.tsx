@@ -65,7 +65,7 @@ describe('AddLocalUserModal', () => {
     expect(submit().getAttribute(ARIA_DISABLED)).toBe('true');
 
     type(COPY.modals.addUser.email.label, ' Alice@Example.COM ');
-    expect(submit().getAttribute(ARIA_DISABLED)).toBe('false');
+    expect(submit().getAttribute(ARIA_DISABLED)).toBeNull();
     fireEvent.click(submit());
 
     await waitFor(() => expect(props.onCreated).toHaveBeenCalled());

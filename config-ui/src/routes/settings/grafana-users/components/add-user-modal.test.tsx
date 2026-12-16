@@ -58,7 +58,7 @@ describe('AddUserModal initial form', () => {
     fillAdd({ password: 'Abcdefghijkl1!' });
     expect(submit(COPY.add.submit).getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED_VALUE.TRUE);
     fillAdd({ password: 'Abcdefghijklm1!' });
-    expect(submit(COPY.add.submit).getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED_VALUE.FALSE);
+    expect(submit(COPY.add.submit).getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBeNull();
     await waitFor(() => expect(projectList).toHaveBeenCalled());
   });
 

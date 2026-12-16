@@ -16,12 +16,13 @@
  *
  */
 
-import { Button, Tooltip } from 'antd';
+import { Button } from 'antd';
 import { useTheme } from 'styled-components';
 
+import { BlockedButton } from '@/ui/blocked-button';
 import { COMMON_COPY, MODAL_WIDTH } from '@/ui/constants';
 
-import { Dialog, Footer, SubmitButton, TitleIcon, TitleRow } from './styled';
+import { Dialog, Footer, TitleIcon, TitleRow } from './styled';
 import type { FormModalProps } from './types';
 
 export const FormModal = ({
@@ -34,7 +35,7 @@ export const FormModal = ({
   dismissible = true,
   width = MODAL_WIDTH.MD,
   loading,
-  submitDisabled,
+  submitDisabled = false,
   disabledReason,
   onSubmit,
   onCancel,
@@ -48,7 +49,7 @@ export const FormModal = ({
     if (canDismiss) onCancel();
   };
   const submit = () => {
-    if (!loading && !submitDisabled) onSubmit();
+    if (!loading) onSubmit();
   };
 
   return (
@@ -70,16 +71,9 @@ export const FormModal = ({
       afterClose={afterClose}
       footer={
         <Footer>
-          <Tooltip title={reason}>
-            <SubmitButton
-              type="primary"
-              loading={loading}
-              aria-disabled={submitDisabled}
-              onClick={loading || submitDisabled ? undefined : submit}
-            >
-              {submitLabel}
-            </SubmitButton>
-          </Tooltip>
+          <BlockedButton type="primary" loading={loading} isBlocked={submitDisabled} tooltip={reason} onClick={submit}>
+            {submitLabel}
+          </BlockedButton>
           {showCancel && (
             <Button disabled={!canDismiss} onClick={cancel}>
               {cancelLabel}
