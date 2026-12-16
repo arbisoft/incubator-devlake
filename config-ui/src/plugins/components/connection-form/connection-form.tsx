@@ -25,7 +25,6 @@ import { addConnection, updateConnection } from '@/features';
 import {
   CONNECTION_COPY,
   CONNECTION_HTTP_STATUS,
-  OWNER_COPY,
   getErrorResponse,
   selectConnection,
   toConnectionActionErrorMessage,
@@ -67,7 +66,10 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
   const [failedTestValues, setFailedTestValues] = useState<ConnectionFormValues>();
   const [connectionDetail, setConnectionDetail] = useState<IConnectionAPI>();
   const testResult = useTestResult(values);
-  const owner = useConnectionOwner({ plugin, connectionId });
+  const { isVisible, hasNoProject, isMissing, blockedReason, projectName, field } = useConnectionOwner({
+    plugin,
+    connectionId,
+  });
 
   const dispatch = useAppDispatch();
   const connection = useAppSelector((state) => selectConnection(state, `${plugin}-${connectionId}`));
@@ -168,17 +170,17 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
       type === CONNECTION_FORM_TYPE.UPDATE ? { ...initialValues, ...selectedConnection } : initialValues,
       { ...values, customHeaders },
     );
-    const { projectName } = owner;
+    const ownerPayload = projectName === undefined ? {} : { projectName };
     const [success, res] = await operator(
       () =>
         !connectionId
           ? dispatch(
-              addConnection({ plugin, ...payload, ...(projectName && { projectName }) } as Parameters<
-                typeof addConnection
-              >[0]),
+              addConnection({ plugin, ...payload, ...ownerPayload } as Parameters<typeof addConnection>[0]),
             ).unwrap()
           : dispatch(
-              updateConnection({ plugin, connectionId, ...payload } as Parameters<typeof updateConnection>[0]),
+              updateConnection({ plugin, connectionId, ...payload, ...ownerPayload } as Parameters<
+                typeof updateConnection
+              >[0]),
             ).unwrap(),
       {
         setOperating: setSaving,
@@ -192,19 +194,7 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
       },
     );
 
-    if (!success) return;
-
-    // A separate step, so that a failure here doesn't read as a connection that was not saved.
-    if (owner.isChanged) {
-      const [ownerSaved] = await operator(owner.save, {
-        setOperating: setSaving,
-        formatMessage: () => OWNER_COPY.updated,
-        formatReason: () => OWNER_COPY.updateFailed,
-      });
-      if (!ownerSaved) return;
-    }
-
-    onSuccess?.(res.id);
+    if (success) onSuccess?.(res.id);
   };
 
   return (
@@ -241,14 +231,14 @@ export const ConnectionForm = ({ plugin, connectionId, onSuccess }: ConnectionFo
           setValues={setValues}
           setErrors={setErrors}
         />
-        {owner.isVisible && <OwnerField hasNoProject={owner.hasNoProject} field={owner.field} />}
+        {isVisible && <OwnerField hasNoProject={hasNoProject} field={field} />}
       </div>
       {renderTestResult && testResult.result && renderTestResult(testResult.result)}
       <Actions>
         <SaveButton
           loading={saving}
-          disabled={disabled || testing || detailsBlocked || owner.isMissing || failedTestValues === values}
-          blockedReason={owner.hasNoProject ? OWNER_COPY.noProject : undefined}
+          disabled={disabled || testing || detailsBlocked || isMissing || failedTestValues === values}
+          blockedReason={blockedReason}
           onClick={handleSave}
         />
         <Button

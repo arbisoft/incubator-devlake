@@ -21,7 +21,7 @@ import { Input } from 'antd';
 import { useMemo, useState } from 'react';
 
 import { addWebhook } from '@/features';
-import { OWNER_COPY, useConnectionOwner, WEBHOOK_PLUGIN } from '@/features/connections';
+import { useConnectionOwner, WEBHOOK_PLUGIN } from '@/features/connections';
 import { useAppDispatch } from '@/hooks';
 import { OwnerField } from '@/plugins/components/owner-field';
 import { FormField, FormModal, MODAL_WIDTH, toUserMessage, useModalForm } from '@/ui';
@@ -47,7 +47,8 @@ export const CreateDialog = ({ open, projectName, onCancel, onSubmitAfter }: Cre
     disabledReason: COPY.create.disabledReason,
   });
 
-  const owner = useConnectionOwner({ plugin: WEBHOOK_PLUGIN, enabled: projectName === undefined });
+  // the dialog stays mounted, so the projects are loaded only once it opens
+  const owner = useConnectionOwner({ plugin: WEBHOOK_PLUGIN, enabled: open && projectName === undefined });
 
   const handleSubmit = async () => {
     const [success, res] = await operator(
@@ -88,7 +89,7 @@ export const CreateDialog = ({ open, projectName, onCancel, onSubmitAfter }: Cre
       onSubmit={commands ? onCancel : handleSubmit}
       {...modalProps}
       submitDisabled={!commands && (modalProps.submitDisabled || owner.isMissing)}
-      disabledReason={owner.hasNoProject ? OWNER_COPY.noProject : modalProps.disabledReason}
+      disabledReason={owner.hasNoProject || values.name ? owner.blockedReason : modalProps.disabledReason}
     >
       {commands ? (
         <Stack>

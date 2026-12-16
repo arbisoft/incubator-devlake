@@ -19,6 +19,8 @@
 import { getPluginConfig } from '@/plugins';
 import { IConnectionAPI, IConnection, IConnectionStatus, IWebhookAPI, IWebhook } from '@/types';
 
+import { OWNER_COPY } from './constants';
+
 export const transformConnection = (plugin: string, connection: IConnectionAPI): IConnection => {
   const config = getPluginConfig(plugin);
   return {
@@ -72,6 +74,14 @@ export const isPickableFor = (
 export const toPresetProject = (names: string[], requested: string | null, isAdmin: boolean): string => {
   if (requested && names.includes(requested)) return requested;
   return !isAdmin && names.length === 1 ? names[0] : '';
+};
+
+type OwnerState = { isMissing: boolean; hasNames: boolean; hasNoProject: boolean };
+
+/** Why someone who must name a project can't save yet. Says nothing until their projects are known. */
+export const getOwnerBlocker = ({ isMissing, hasNames, hasNoProject }: OwnerState) => {
+  if (!isMissing || !hasNames) return undefined;
+  return hasNoProject ? OWNER_COPY.noProject : OWNER_COPY.required;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

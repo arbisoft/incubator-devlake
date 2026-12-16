@@ -16,17 +16,17 @@
  *
  */
 
-import { Alert } from 'antd';
-import type { ComponentProps } from 'react';
+import { describe, expect, it } from 'vitest';
 
-import { ProjectField } from '@/components/project-field';
-import { OWNER_COPY } from '@/features/connections';
+import { toSelectValue } from './utils';
 
-type OwnerFieldProps = {
-  hasNoProject: boolean;
-  field: ComponentProps<typeof ProjectField>;
-};
-
-/** The owner project of the connection, or why there is none to choose. */
-export const OwnerField = ({ hasNoProject, field }: OwnerFieldProps) =>
-  hasNoProject ? <Alert type="info" showIcon title={OWNER_COPY.noProject} /> : <ProjectField {...field} />;
+describe('toSelectValue', () => {
+  it.each([
+    ['a project', 'alpha', [{ value: 'alpha' }], 'alpha'],
+    ['a project that is not listed', 'beta', [{ value: 'alpha' }], 'beta'],
+    ['no project, when that is an option', '', [{ value: '' }], ''],
+    ['no project, when it is not', '', [{ value: 'alpha' }], undefined],
+  ])('shows %s', (_, value, options, shown) => {
+    expect(toSelectValue({ value, options })).toBe(shown);
+  });
+});

@@ -134,6 +134,21 @@ describe('connections health state', () => {
   });
 });
 
+describe('the owner project of a saved connection', () => {
+  it.each([
+    ['changes with the save', { projectName: 'p2' }, 'p2'],
+    ['goes away with the save', { projectName: '' }, ''],
+    ['stays when the save does not name one', {}, 'p1'],
+  ])('%s', (_, sent, ownerProject) => {
+    const state = { ...initial(), connections: [{ ...connection, ownerProject: 'p1' }] };
+    const next = reduce(
+      state,
+      updateConnection.fulfilled(connection, REQUEST_ID, { plugin: 'github', connectionId: 1, ...sent }),
+    );
+    expect(next.connections[0].ownerProject).toBe(ownerProject);
+  });
+});
+
 describe('connection save failures', () => {
   afterEach(() => vi.clearAllMocks());
 

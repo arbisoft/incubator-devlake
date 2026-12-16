@@ -19,9 +19,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { COPY as PROJECT_FIELD_COPY } from '@/components/project-field/constants';
 import { OWNER_COPY } from '@/features/connections/constants';
-import { messageMock } from '@/ui/__tests__/mock-message';
+import { COPY as PROJECT_FIELD_COPY } from '@/plugins/components/owner-field/constants';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import {
@@ -31,13 +30,11 @@ import {
   mocks,
   resetConnectionFormMocks,
   setProjects,
-  updateOwner,
 } from './__tests__/connection-form.test-utils';
-import { COPY } from './constants';
 
 const { ConnectionForm } = await import('./connection-form');
 
-const { label, noOwner } = OWNER_COPY;
+const { label, noOwner, noOwnerHint, required } = OWNER_COPY;
 
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: /Save Connection$/ });
 const field = (name: string) => screen.queryByRole('combobox', { name: new RegExp(`^${name}`) });
@@ -77,7 +74,9 @@ describe('ConnectionForm owner project', () => {
     mocks.isAdmin = false;
     await create();
 
-    expect(save().disabled).toBe(true);
+    await waitFor(() => expect(save().getAttribute('aria-disabled')).toBe('true'));
+    fireEvent.focus(save());
+    expect((await screen.findByRole('tooltip')).textContent).toBe(required);
     await choose(label.member, 'beta');
 
     expect(await savedPayload()).toMatchObject({ projectName: 'beta' });
@@ -105,6 +104,7 @@ describe('ConnectionForm owner project', () => {
 
     expect(field(label.admin)).toBeTruthy();
     expect(screen.getByTitle(noOwner)).toBeTruthy();
+    expect(screen.getByText(noOwnerHint)).toBeTruthy();
     expect(await savedPayload()).not.toHaveProperty('projectName');
   });
 
@@ -122,15 +122,17 @@ describe('ConnectionForm owner project', () => {
     expect(field(label.admin)).toBeNull();
   });
 
-  it('saves the owner an admin changes, after the connection', async () => {
+  it.each([
+    ['the owner an admin changes', 'beta', 'beta'],
+    ['that an admin removes the owner', noOwner, ''],
+  ])('saves %s with the connection', async (_, option, projectName) => {
     const onSuccess = await edit();
-    await choose(label.admin, 'beta');
+    await choose(label.admin, option);
 
     fireEvent.click(save());
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(7));
-    expect(updateOwner).toHaveBeenCalledWith('gitlab', 7, 'beta');
-    expect(mocks.updateConnection.mock.calls[0][0]).not.toHaveProperty('projectName');
+    expect(mocks.updateConnection.mock.calls[0][0]).toMatchObject({ projectName });
   });
 
   it('leaves the owner alone when the admin does not change it', async () => {
@@ -139,20 +141,7 @@ describe('ConnectionForm owner project', () => {
     fireEvent.click(save());
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(7));
-    expect(updateOwner).not.toHaveBeenCalled();
-  });
-
-  it('stays open and says so when the owner could not be changed', async () => {
-    updateOwner.mockRejectedValue(new Error('refused'));
-    const onSuccess = await edit();
-    await choose(label.admin, noOwner);
-
-    fireEvent.click(save());
-
-    await waitFor(() => expect(messageMock.error).toHaveBeenCalledWith(OWNER_COPY.updateFailed));
-    expect(updateOwner).toHaveBeenCalledWith('gitlab', 7, '');
-    expect(onSuccess).not.toHaveBeenCalled();
-    expect(screen.queryByText(COPY.details.failed)).toBeNull();
+    expect(mocks.updateConnection.mock.calls[0][0]).not.toHaveProperty('projectName');
   });
 });
 

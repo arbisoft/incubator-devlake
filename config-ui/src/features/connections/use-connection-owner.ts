@@ -26,7 +26,9 @@ import { useRefreshVersion } from '@/ui';
 import { forRole } from '@/utils/role-copy';
 
 import { OWNER_COPY, PROJECT_PARAM } from './constants';
-import { toPresetProject } from './utils';
+import { getOwnerBlocker, toPresetProject } from './utils';
+
+const NO_NAMES: string[] = [];
 
 type ConnectionOwnerOptions = {
   plugin: string;
@@ -47,15 +49,22 @@ export const useConnectionOwner = ({ plugin, connectionId, enabled = true }: Con
   const isVisible = enabled && plugin !== OTEL_INTEGRATION_KEY && (isAdmin || isNew);
   const { version, refresh } = useRefreshVersion();
 
-  const projects = useRefreshData(
-    async (signal) => (isVisible ? API.project.listNames(signal) : []),
-    [isVisible, version],
-  );
-  const saved = useRefreshData(
+  const {
+    data: names = NO_NAMES,
+    ready: hasNames,
+    pending: isLoadingNames,
+    error: namesError,
+  } = useRefreshData(async (signal) => (isVisible ? API.project.listNames(signal) : NO_NAMES), [isVisible, version]);
+  const {
+    data: savedName = '',
+    ready: hasSavedName,
+    pending: isLoadingSavedName,
+    error: savedNameError,
+  } = useRefreshData(
     async (signal) => {
       if (!isVisible || connectionId === undefined) return undefined;
-      const owner = await API.connectionOwner.get(plugin, connectionId, signal);
-      return owner.projectName;
+      const { projectName } = await API.connectionOwner.get(plugin, connectionId, signal);
+      return projectName;
     },
     [isVisible, plugin, connectionId, version],
   );
@@ -65,36 +74,39 @@ export const useConnectionOwner = ({ plugin, connectionId, enabled = true }: Con
   const [choice, setChoice] = useState<{ key: string; value: string }>();
   const selected = choice?.key === key ? choice.value : undefined;
 
-  const names = projects.data ?? [];
-  const requested = searchParams.get(PROJECT_PARAM);
-  const preset = toPresetProject(names, requested, isAdmin);
-  const value = selected ?? (isNew ? preset : (saved.data ?? ''));
+  const original = isNew ? '' : savedName;
+  const preset = isNew ? toPresetProject(names, searchParams.get(PROJECT_PARAM), isAdmin) : savedName;
+  const value = selected ?? preset;
+  const isOwnerKnown = isNew || hasSavedName;
+  const isMissing = isVisible && !isAdmin && value === '';
+  const hasNoProject = isMissing && hasNames && names.length === 0;
 
   const options = names.map((name) => ({ value: name, label: name }));
 
   return {
     isVisible,
     /** True once someone who must name a project turns out to be in none. */
-    hasNoProject: isVisible && isNew && !isAdmin && projects.ready && names.length === 0,
+    hasNoProject,
     /** True while someone who must name a project hasn't. */
-    isMissing: isVisible && !isAdmin && value === '',
-    /** What to send when the connection is created. */
-    projectName: isVisible && isNew && value !== '' ? value : undefined,
-    isChanged: isVisible && !isNew && saved.ready && selected !== undefined && selected !== saved.data,
-    save: async () => {
-      if (connectionId !== undefined) await API.connectionOwner.update(plugin, connectionId, value);
-    },
+    isMissing,
+    /** Why the connection can't be saved yet. Left out while the projects load, or when they could not be loaded. */
+    blockedReason: getOwnerBlocker({ isMissing, hasNames, hasNoProject }),
+    /** What to send with the connection: the new owner, '' to remove the owner, or nothing when it stays the same. */
+    projectName: isVisible && isOwnerKnown && value !== original ? value : undefined,
     reset: () => setChoice(undefined),
     field: {
       label: forRole(OWNER_COPY.label, isAdmin),
+      description: isAdmin && value === '' && isOwnerKnown ? OWNER_COPY.noOwnerHint : undefined,
       required: !isAdmin,
       value,
       options: isAdmin ? [{ value: '', label: OWNER_COPY.noOwner }, ...options] : options,
-      loading: projects.pending || (!isNew && saved.pending),
-      disabled: !isNew && !saved.ready,
-      failed: projects.error !== undefined || saved.error !== undefined,
+      loading: isLoadingNames || (!isNew && isLoadingSavedName),
+      disabled: !isOwnerKnown,
+      failed: namesError !== undefined || savedNameError !== undefined,
       onRetry: refresh,
       onChange: (next: string) => setChoice({ key, value: next }),
     },
   };
 };
+
+export type ConnectionOwner = ReturnType<typeof useConnectionOwner>;

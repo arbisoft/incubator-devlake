@@ -25,12 +25,11 @@ export const PROJECT_PARAM = 'project';
 export const OWNER_COPY = {
   label: { admin: 'Owner project', member: 'Project' },
   noOwner: 'No owner',
+  noOwnerHint: 'Without an owner, only administrators can edit it or add it to a project.',
   required: 'Choose the project it belongs to.',
   noProject: "You aren't in any project yet. Ask an admin to add you to one.",
   notInProject: 'You can add only connections and webhooks that belong to this project. Reload the page and try again.',
   scopeTaken: 'Another project already collects one of these. Ask an administrator to add it.',
-  updated: 'Owner project updated.',
-  updateFailed: 'The connection was saved, but its owner project was not changed. Try saving again.',
 };
 
 /** Why a connection, or a blueprint that uses it, was refused because of the project it belongs to, by error code. */

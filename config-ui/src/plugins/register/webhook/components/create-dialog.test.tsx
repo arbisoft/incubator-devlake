@@ -21,8 +21,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access/constants';
-import { COPY as PROJECT_FIELD_COPY } from '@/components/project-field/constants';
 import { OWNER_COPY } from '@/features/connections/constants';
+import { COPY as PROJECT_FIELD_COPY } from '@/plugins/components/owner-field/constants';
 import { messageMock } from '@/ui/__tests__/mock-message';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
@@ -87,6 +87,27 @@ describe('CreateDialog owner project', () => {
     expect(mocks.addWebhook).toHaveBeenCalledWith({ name: 'deploys', projectName: 'beta' });
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(listProjects).not.toHaveBeenCalled();
+  });
+
+  it('loads no projects while it is closed', async () => {
+    const { rerender } = renderWithTheme(<CreateDialog open={false} onCancel={vi.fn()} />);
+    // longer than a request waits before it is sent
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(listProjects).not.toHaveBeenCalled();
+
+    rerender(<CreateDialog open onCancel={vi.fn()} />);
+    await waitFor(() => expect(listProjects).toHaveBeenCalledOnce());
+  });
+
+  it('says that a project is missing once a name is typed', async () => {
+    listProjects.mockResolvedValue(['alpha', 'beta']);
+    renderWithTheme(<CreateDialog open onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'deploys' } });
+    await waitFor(() => expect(screen.getByRole('combobox').closest('.ant-select-loading')).toBeNull());
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: COPY.create.submit }));
+
+    expect((await screen.findByRole('tooltip')).textContent).toBe(OWNER_COPY.required);
   });
 
   it('asks for the project when it has none', async () => {

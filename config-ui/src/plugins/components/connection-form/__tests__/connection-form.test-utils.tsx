@@ -59,7 +59,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@/api', () => ({
   default: {
     connection: { get: vi.fn(), test: vi.fn(), testOld: vi.fn() },
-    connectionOwner: { get: vi.fn(), update: vi.fn() },
+    connectionOwner: { get: vi.fn() },
     project: { listNames: vi.fn() },
   },
 }));
@@ -128,7 +128,6 @@ export const test = vi.mocked(API.connection.test);
 export const get = vi.mocked(API.connection.get);
 export const listProjects = vi.mocked(API.project.listNames);
 export const getOwner = vi.mocked(API.connectionOwner.get);
-export const updateOwner = vi.mocked(API.connectionOwner.update);
 export { mocks };
 
 export const setProjects = (...names: string[]) => listProjects.mockResolvedValue(names);
