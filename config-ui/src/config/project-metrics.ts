@@ -16,7 +16,32 @@
  *
  */
 
-const INSIGHTS_PLUGIN = 'insights';
+import type { IProject } from '@/types';
+
+type ProjectMetric = IProject['metrics'][number];
+
+export const PROJECT_PLUGIN = {
+  DORA: 'dora',
+  LINKER: 'linker',
+  ISSUE_TRACE: 'issue_trace',
+  INSIGHTS: 'insights',
+} as const;
 
 // Always on: it stores the daily health values, so every project payload carries it.
-export const INSIGHTS_METRIC = { pluginName: INSIGHTS_PLUGIN, pluginOption: {}, enable: true } as const;
+export const INSIGHTS_METRIC = {
+  pluginName: PROJECT_PLUGIN.INSIGHTS,
+  pluginOption: {},
+  enable: true,
+} as const satisfies ProjectMetric;
+
+const defaultProjectMetrics = [
+  { pluginName: PROJECT_PLUGIN.DORA, pluginOption: {}, enable: true },
+  { pluginName: PROJECT_PLUGIN.ISSUE_TRACE, pluginOption: {}, enable: true },
+  INSIGHTS_METRIC,
+] as const satisfies readonly ProjectMetric[];
+
+export const buildNewProjectPayload = (name: string) => ({
+  name,
+  description: '',
+  metrics: [...defaultProjectMetrics],
+});

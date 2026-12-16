@@ -19,11 +19,11 @@
 import { Input } from 'antd';
 
 import API from '@/api';
+import { buildNewProjectPayload } from '@/config';
 import { FormField, FormModal, useModalForm } from '@/ui';
 import { operator } from '@/utils';
 
 import { COPY } from '../constants';
-import { buildNewProject } from '../utils';
 
 import type { NewProjectModalProps } from './types';
 
@@ -35,7 +35,7 @@ export const NewProjectModal = ({ open, onClose, onCreated }: NewProjectModalPro
   const { name: field } = COPY.create;
 
   const submit = async () => {
-    const [success] = await operator(async () => API.project.create(buildNewProject(values.name)), {
+    const [success] = await operator(async () => API.project.create(buildNewProjectPayload(values.name)), {
       setOperating: setSaving,
     });
     if (success) {

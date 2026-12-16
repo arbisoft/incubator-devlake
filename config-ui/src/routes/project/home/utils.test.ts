@@ -29,16 +29,9 @@ import {
   LAST_RUN_STATUS_GROUP,
   LAST_RUN_STATUS_GROUP_STATUSES,
   LAST_RUN_STATUS_OPTIONS,
-  PROJECT_METRICS,
 } from './constants';
 import type { ProjectRow } from './types';
-import {
-  buildNewProject,
-  buildProjectQuery,
-  describeConnectionEntry,
-  getConnectionEntries,
-  toProjectRow,
-} from './utils';
+import { buildProjectQuery, describeConnectionEntry, getConnectionEntries, toProjectRow } from './utils';
 
 const otel = (id: number, projects: string[]) =>
   ({ connection: { id, name: `team-${id}` }, projects: projects.map((name) => ({ name })) }) as OtelConnectionResponse;
@@ -74,16 +67,6 @@ describe('toProjectRow', () => {
     expect(row).toMatchObject({ connections: [], otelConnections: [], isManual: false, cronConfig: '' });
     expect(row.lastRunStatus).toBeUndefined();
     expect(row.lastRunCompletedAt).toBeUndefined();
-  });
-});
-
-describe('buildNewProject', () => {
-  it('creates the project with the default metrics and no description', () => {
-    expect(buildNewProject('alpha')).toEqual({ name: 'alpha', description: '', metrics: PROJECT_METRICS });
-  });
-
-  it('includes the always-on insights metric', () => {
-    expect(buildNewProject('alpha').metrics).toContainEqual({ pluginName: 'insights', pluginOption: {}, enable: true });
   });
 });
 

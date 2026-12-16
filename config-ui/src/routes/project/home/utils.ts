@@ -29,7 +29,7 @@ import { OTEL_INTEGRATION_KEY } from '@/routes/connection/constants';
 import type { IConnection, IProject, IWebhook } from '@/types';
 import type { ListQuery } from '@/ui';
 
-import { CONNECTION_ENTRY_KIND, COPY, LAST_RUN_STATUS_GROUP_STATUSES, PROJECT_METRICS } from './constants';
+import { CONNECTION_ENTRY_KIND, COPY, LAST_RUN_STATUS_GROUP_STATUSES } from './constants';
 import type {
   CategoryCount,
   ConnectionDetail,
@@ -65,12 +65,6 @@ export const buildProjectQuery = (query: ListQuery<ProjectSortKey>, filters: Pro
     lastRunStatus: statuses.length ? statuses : undefined,
   };
 };
-
-export const buildNewProject = (name: string) => ({
-  name,
-  description: '',
-  metrics: PROJECT_METRICS,
-});
 
 export const getConnectionEntries = ({ connections, otelConnections }: ProjectRow): ConnectionEntry[] => [
   ...connections.map((connection): ConnectionEntry => ({

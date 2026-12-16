@@ -19,6 +19,7 @@
 import { useState, useContext, useMemo } from 'react';
 
 import API from '@/api';
+import { buildNewProjectPayload } from '@/config';
 import { DataScopeRemote, getPluginScopeName } from '@/plugins';
 import type { ScopeItem } from '@/plugins/components/data-scope-remote/types';
 import { operator } from '@/utils';
@@ -30,7 +31,7 @@ import { toOnboardCollectionErrorMessage, triggerOnboardPipeline } from './pipel
 import { StepActions } from './step-actions';
 import * as S from './styled';
 import { useGuide } from './use-guide';
-import { buildOnboardBlueprintUpdatePayload, buildOnboardProjectPayload } from './utils';
+import { buildOnboardBlueprintUpdatePayload } from './utils';
 
 export const Step3 = () => {
   const [operating, setOperating] = useState(false);
@@ -52,7 +53,7 @@ export const Step3 = () => {
 
     const [success] = await operator(
       async () => {
-        const { blueprint } = await API.project.create(buildOnboardProjectPayload(projectName));
+        const { blueprint } = await API.project.create(buildNewProjectPayload(projectName));
 
         await API.scope.batch(plugin, connectionId, { data: scopes.map((it) => it.data) });
 
