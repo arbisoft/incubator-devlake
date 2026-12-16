@@ -31,11 +31,13 @@ import (
 
 	"github.com/apache/incubator-devlake/core/config"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/plugin"
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
 	"github.com/apache/incubator-devlake/impls/logruslog"
 	"github.com/apache/incubator-devlake/server/api/access"
 	"github.com/apache/incubator-devlake/server/api/projectguard"
+	"github.com/apache/incubator-devlake/server/api/shared"
 )
 
 func mineOnly(name string) bool { return name == "Mine" }
@@ -383,5 +385,79 @@ func TestKeepOwnedDuplicates(t *testing.T) {
 				t.Errorf("got %s, want the name and URL", raw)
 			}
 		})
+	}
+}
+
+// TestPluginEndpointHidesTheOwnersFields checks that only the owner project, admins and API keys read the proxy of a
+// connection and the record of a webhook's API key.
+func TestPluginEndpointHidesTheOwnersFields(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	connection := func() map[string]interface{} {
+		return map[string]interface{}{"id": 1, "name": "c", "proxy": "http://user:secret@proxy:8080", "apiKey": map[string]interface{}{"creatorEmail": "admin@example.com"}}
+	}
+	testCases := []struct {
+		name   string
+		role   string
+		apiKey bool
+		owned  bool
+		hidden bool
+	}{
+		{name: "an editor of a project that shares it", role: access.RoleEditor, hidden: true},
+		{name: "a viewer of a project that shares it", role: access.RoleViewer, hidden: true},
+		{name: "an editor of the owner", role: access.RoleEditor, owned: true},
+		{name: "an admin", role: access.RoleCustomerAdmin},
+		{name: "an API key", role: access.RoleViewer, apiKey: true},
+	}
+	for _, testCase := range testCases {
+		for resource, target := range map[string]string{"connections": "connections", "connections/:connectionId": "connections/1"} {
+			t.Run(testCase.name+" "+target, func(t *testing.T) {
+				var reach interface {
+					CanAccessProject(*access.Principal, string) (bool, errors.Error)
+					AllowedProjects(*access.Principal) ([]string, bool, errors.Error)
+				} = reachOnly{"Mine": true}
+				if testCase.role == access.RoleCustomerAdmin {
+					reach = everyProject{}
+				}
+				guard, err := projectguard.New(access.Default(), reach, sharedConnection{})
+				if testCase.owned {
+					guard, err = projectguard.New(access.Default(), reach, noOwners{})
+				}
+				if err != nil {
+					t.Fatalf("New() error = %v", err)
+				}
+				router := gin.New()
+				router.Use(func(c *gin.Context) {
+					if testCase.apiKey {
+						c.Request = shared.SetRestAuthUser(c.Request, &common.User{Name: "key"})
+					} else {
+						access.SetPrincipal(c, &access.Principal{UserID: 3, Role: testCase.role, Email: "person@example.com"})
+					}
+					c.Next()
+				})
+				handler := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+					if resource == "connections" {
+						return &plugin.ApiResourceOutput{Body: []map[string]interface{}{connection()}}, nil
+					}
+					return &plugin.ApiResourceOutput{Body: connection()}, nil
+				}
+				basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+				registerPluginEndpoints(router, basicRes, guard, nil, nil, "webhook", map[string]map[string]plugin.ApiResourceHandler{
+					resource: {http.MethodGet: handler},
+				})
+
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/plugins/webhook/"+target, nil))
+
+				body := response.Body.String()
+				if response.Code != http.StatusOK || !strings.Contains(body, `"name":"c"`) {
+					t.Fatalf("status = %d body=%s, want the connection", response.Code, body)
+				}
+				for _, secret := range []string{"secret", "admin@example.com", `"apiKey"`} {
+					if strings.Contains(body, secret) == testCase.hidden {
+						t.Errorf("body = %s, want %s hidden = %v", body, secret, testCase.hidden)
+					}
+				}
+			})
+		}
 	}
 }

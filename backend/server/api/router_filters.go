@@ -163,6 +163,7 @@ func addOwnerProjects(body interface{}, lookup ownerNames, scope shared.Connecti
 			// the caller learns that the connection is another project's, but not which
 			object[ownerProjectField] = ""
 			object[sharedField] = true
+			hideOwnerFields(object)
 			continue
 		}
 		var name string
@@ -172,6 +173,36 @@ func addOwnerProjects(body interface{}, lookup ownerNames, scope shared.Connecti
 		object[ownerProjectField] = name
 	}
 	return items, nil
+}
+
+// hideOwnerFields removes from a connection what only its owner project may read: the proxy address, which can hold a
+// password, and the record of a webhook's API key, which names who created it.
+func hideOwnerFields(connection map[string]interface{}) {
+	if _, ok := connection["proxy"]; ok {
+		connection["proxy"] = ""
+	}
+	delete(connection, "apiKey")
+}
+
+// readsConnection reports whether a plugin route answers with one connection that a project may share. claude_otel keeps
+// its own list of projects per connection.
+func readsConnection(pluginName, method, resourcePath string) bool {
+	return pluginName != claudeOtelPlugin && method == http.MethodGet && resourcePath == connectionResource
+}
+
+// withoutOwnerFields is hideOwnerFields for the answer of a route that reads one connection. A body that is not an
+// object is returned as it is.
+func withoutOwnerFields(body interface{}) (interface{}, error) {
+	generic, err := toGenericJSON(body)
+	if err != nil {
+		return nil, err
+	}
+	connection, ok := generic.(map[string]interface{})
+	if !ok {
+		return body, nil
+	}
+	hideOwnerFields(connection)
+	return connection, nil
 }
 
 // keepOwnedConnections keeps the connections of a list whose "id" is allowed. A body that is not a list gives an empty

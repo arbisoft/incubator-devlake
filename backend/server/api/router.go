@@ -520,7 +520,7 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	if param, ok := scopeConfigParamOf(resourcePath); ok && owned && method == http.MethodPatch {
 		checks = append(checks, gate.ScopeConfig(pluginName, connectionIDParam, scopeConfigUsers(pluginName, param, resourcePath, apiResources)))
 	}
-	if connectionFilterFor(pluginName, method, resourcePath) != nil {
+	if connectionFilterFor(pluginName, method, resourcePath) != nil || readsConnection(pluginName, method, resourcePath) {
 		checks = append(checks, gate.ReachedConnectionScope(pluginName))
 	}
 	if owned && method == http.MethodPost && resourcePath == connectionsResource {
@@ -704,6 +704,17 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners 
 				return
 			}
 			output.Body = named
+		}
+		if err == nil && output != nil && readsConnection(pluginName, method, resourcePath) {
+			id, _ := strconv.ParseUint(input.Params[connectionIDParam], 10, 64)
+			if !shared.GetConnectionScope(c).Owns(id) {
+				cut, cutErr := withoutOwnerFields(output.Body)
+				if cutErr != nil {
+					shared.ApiOutputError(c, errors.Default.Wrap(cutErr, "error hiding the owner's fields of a connection"))
+					return
+				}
+				output.Body = cut
+			}
 		}
 		if err != nil {
 			err = shared.NormalizeError(err)
