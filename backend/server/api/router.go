@@ -687,7 +687,7 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners 
 				if err != nil {
 					output = nil
 				} else {
-					filtered, filterErr := applyConnectionFilter(output.Body, ownedFilter, scope.Allows)
+					filtered, filterErr := applyConnectionFilter(output.Body, input.Query, ownedFilter, scope.Allows)
 					if filterErr != nil {
 						shared.ApiOutputError(c, errors.Default.Wrap(filterErr, "error filtering the answer by connection"))
 						return

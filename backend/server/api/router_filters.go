@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -88,8 +89,8 @@ func applyProjectFilter(body interface{}, filter projectFilter, allows func(stri
 }
 
 // connectionFilter removes from a plugin's JSON answer every connection that allows refuses. Like projectFilter, it
-// works on generic JSON.
-type connectionFilter func(body interface{}, allows func(uint64) bool) interface{}
+// works on generic JSON. query is the request's query, for an answer that depends on what was asked.
+type connectionFilter func(body interface{}, query url.Values, allows func(uint64) bool) interface{}
 
 const (
 	// connectionsResource lists a plugin's connections, and scopeDuplicatesResource lists the data scopes that more
@@ -114,12 +115,12 @@ func connectionFilterFor(pluginName, method, resourcePath string) connectionFilt
 }
 
 // applyConnectionFilter is applyProjectFilter for a connectionFilter.
-func applyConnectionFilter(body interface{}, filter connectionFilter, allows func(uint64) bool) (interface{}, error) {
+func applyConnectionFilter(body interface{}, query url.Values, filter connectionFilter, allows func(uint64) bool) (interface{}, error) {
 	generic, err := toGenericJSON(body)
 	if err != nil {
 		return nil, err
 	}
-	return filter(generic, allows), nil
+	return filter(generic, query, allows), nil
 }
 
 // ownerProjectField is the field of a listed connection that names its owner project.
@@ -175,26 +176,35 @@ func addOwnerProjects(body interface{}, lookup ownerNames, scope shared.Connecti
 
 // keepOwnedConnections keeps the connections of a list whose "id" is allowed. A body that is not a list gives an empty
 // one.
-func keepOwnedConnections(body interface{}, allows func(uint64) bool) interface{} {
+func keepOwnedConnections(body interface{}, _ url.Values, allows func(uint64) bool) interface{} {
 	return allowedItems(body, "id", allows)
 }
 
-// keepOwnedDuplicates cuts each group of {"duplicates": [{"connections": [...]}]} to the allowed connections and
-// drops a group that has none left.
-func keepOwnedDuplicates(body interface{}, allows func(uint64) bool) interface{} {
+// keepOwnedDuplicates cuts each group of {"duplicates": [{"connections": [...]}]} to the allowed connections.
+// otherConnections counts the ones left out, so the caller still learns that the data scope is collected elsewhere. A group
+// with no allowed connection is kept only when the request asks about a connection, that is, before adding data scopes. It
+// then loses its name and URL, because the caller may have guessed the id of a repository they can't see.
+func keepOwnedDuplicates(body interface{}, query url.Values, allows func(uint64) bool) interface{} {
 	root, _ := body.(map[string]interface{})
 	groups, _ := root["duplicates"].([]interface{})
+	asksAboutOne := query.Get(connectionIDParam) != ""
 	kept := make([]interface{}, 0, len(groups))
 	for _, group := range groups {
 		item, ok := group.(map[string]interface{})
 		if !ok {
 			continue
 		}
+		all, _ := item["connections"].([]interface{})
 		connections := allowedItems(item["connections"], "connectionId", allows)
 		if len(connections) == 0 {
-			continue
+			if !asksAboutOne || len(all) == 0 {
+				continue
+			}
+			item["fullName"] = ""
+			item["htmlUrl"] = ""
 		}
 		item["connections"] = connections
+		item["otherConnections"] = len(all) - len(connections)
 		kept = append(kept, item)
 	}
 	return map[string]interface{}{"duplicates": kept}

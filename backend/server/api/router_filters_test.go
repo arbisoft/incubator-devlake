@@ -19,8 +19,11 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -295,6 +298,87 @@ func TestPluginEndpointNamesOwnerProjects(t *testing.T) {
 			}
 			if testCase.failing && strings.Contains(response.Body.String(), `"rateLimit"`) {
 				t.Errorf("a failed lookup sent the list: %s", response.Body.String())
+			}
+		})
+	}
+}
+
+func TestKeepOwnedDuplicates(t *testing.T) {
+	allows := func(id uint64) bool { return id == 1 }
+	testCases := []struct {
+		name        string
+		query       string
+		connections []int
+		dropped     bool
+		wantKept    []int
+		wantOthers  int
+		wantHidden  bool // the name and URL are removed
+	}{
+		{name: "an allowed connection", query: "connectionId=1", connections: []int{1}, wantKept: []int{1}},
+		{name: "allowed and hidden", query: "connectionId=1", connections: []int{1, 2, 3}, wantKept: []int{1}, wantOthers: 2},
+		{name: "only hidden ones, before adding", query: "connectionId=1", connections: []int{2, 3}, wantKept: []int{}, wantOthers: 2, wantHidden: true},
+		{name: "no connection asked", connections: []int{1, 2}, wantKept: []int{1}, wantOthers: 1},
+		{name: "only hidden ones, none asked", connections: []int{2, 3}, dropped: true},
+		{name: "no connection in the group", query: "connectionId=1", dropped: true},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			connections := []map[string]interface{}{}
+			for _, id := range testCase.connections {
+				connections = append(connections, map[string]interface{}{"connectionId": id, "connectionName": fmt.Sprintf("name-%d", id)})
+			}
+			query, err := url.ParseQuery(testCase.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := applyConnectionFilter(map[string]interface{}{"duplicates": []interface{}{map[string]interface{}{
+				"fullName": "o/r", "htmlUrl": "https://x/o/r", "githubId": 9, "connections": connections,
+			}}}, query, keepOwnedDuplicates, allows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := json.Marshal(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var answer struct {
+				Duplicates []struct {
+					FullName         string `json:"fullName"`
+					HTMLURL          string `json:"htmlUrl"`
+					OtherConnections int    `json:"otherConnections"`
+					Connections      []struct {
+						ConnectionID int `json:"connectionId"`
+					} `json:"connections"`
+				} `json:"duplicates"`
+			}
+			if err := json.Unmarshal(raw, &answer); err != nil {
+				t.Fatal(err)
+			}
+
+			if testCase.dropped {
+				if len(answer.Duplicates) != 0 {
+					t.Fatalf("got %s, want the group dropped", raw)
+				}
+				return
+			}
+			if len(answer.Duplicates) != 1 {
+				t.Fatalf("got %s, want one group", raw)
+			}
+			group := answer.Duplicates[0]
+			kept := []int{}
+			for _, connection := range group.Connections {
+				kept = append(kept, connection.ConnectionID)
+			}
+			if !reflect.DeepEqual(kept, testCase.wantKept) || group.OtherConnections != testCase.wantOthers {
+				t.Errorf("got %s, want connections %v and %d others", raw, testCase.wantKept, testCase.wantOthers)
+			}
+			if testCase.wantHidden {
+				if group.FullName != "" || group.HTMLURL != "" || strings.Contains(string(raw), "o/r") || strings.Contains(string(raw), "name-") {
+					t.Errorf("got %s, want no name, URL or connection name", raw)
+				}
+			} else if group.FullName != "o/r" || group.HTMLURL != "https://x/o/r" {
+				t.Errorf("got %s, want the name and URL", raw)
 			}
 		})
 	}

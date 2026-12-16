@@ -786,7 +786,7 @@ func TestPluginEndpointConnectionOwnership(t *testing.T) {
 		{name: "create for their project", role: access.RoleEditor, method: http.MethodPost, path: "connections", target: "/plugins/github/connections", body: `{"projectName":"Mine"}`, want: http.StatusOK},
 		{name: "a webhook by name is admin only", role: access.RoleEditor, plugin: "webhook", method: http.MethodGet, path: "connections/by-name/:connectionName", target: "/plugins/webhook/connections/by-name/ci", want: http.StatusForbidden},
 		{name: "a claude_otel connection is left alone", role: access.RoleViewer, plugin: "claude_otel", method: http.MethodGet, path: one, target: "/plugins/claude_otel/connections/2", want: http.StatusOK},
-		{name: "scope duplicates show owned connections", role: access.RoleEditor, method: http.MethodGet, path: "scope-duplicates", target: "/plugins/github/scope-duplicates", want: http.StatusOK, answer: `{"duplicates":[{"connections":[{"connectionId":1}]}]}`},
+		{name: "scope duplicates show owned connections", role: access.RoleEditor, method: http.MethodGet, path: "scope-duplicates", target: "/plugins/github/scope-duplicates", want: http.StatusOK, answer: `{"duplicates":[{"connections":[{"connectionId":1}],"otherConnections":1}]}`},
 		{name: "scope duplicates of another's", role: access.RoleEditor, method: http.MethodGet, path: "scope-duplicates", target: "/plugins/github/scope-duplicates?connectionId=2", want: http.StatusNotFound},
 	}
 	for _, testCase := range testCases {
