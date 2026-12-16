@@ -39,7 +39,7 @@ export type RadarOptionInput = {
   fontFamily: string;
 };
 
-type RadarClick = { componentType?: string; value?: number; data?: { axis?: Axis } };
+type RadarClick = { componentType?: string; value?: string | number; data?: { axis?: Axis } };
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -99,8 +99,10 @@ export const tooltipText = (axis: RadarAxis): string => {
 // A click on an axis label or on a point, resolved to the axis it names.
 export const axisFromClick = (params: unknown, axes: RadarAxis[]): Axis | undefined => {
   const click = params as RadarClick;
-  if (click.componentType === 'angleAxis' && typeof click.value === 'number') {
-    return axes[Math.round(click.value) % axes.length]?.key;
+  // ECharts reports an angle-axis label as its raw text, such as "2".
+  const tick = Number(click.value);
+  if (click.componentType === 'angleAxis' && click.value !== '' && Number.isFinite(tick)) {
+    return axes[Math.round(tick) % axes.length]?.key;
   }
   return click.data?.axis;
 };
