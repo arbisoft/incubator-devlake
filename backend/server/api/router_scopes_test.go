@@ -72,6 +72,47 @@ func TestScopeIDsFor(t *testing.T) {
 	}
 }
 
+// fakeSource is a data source whose scope is a fakeScope.
+type fakeSource struct{}
+
+func (fakeSource) Description() string          { return "" }
+func (fakeSource) RootPkgPath() string          { return "" }
+func (fakeSource) Name() string                 { return "fake_source" }
+func (fakeSource) Connection() dal.Tabler       { return nil }
+func (fakeSource) ScopeConfig() dal.Tabler      { return nil }
+func (fakeSource) Scope() plugin.ToolLayerScope { return newFakeScope() }
+
+// TestPluginEndpointRefusesScopesItCannotRead checks a PUT to a plugin that is not a data source: its scopes can't be
+// checked, so an Editor is refused and an admin is not.
+func TestPluginEndpointRefusesScopesItCannotRead(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for role, want := range map[string]int{access.RoleEditor: http.StatusBadRequest, access.RoleCustomerAdmin: http.StatusOK} {
+		t.Run(role, func(t *testing.T) {
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, "no_source", map[string]map[string]plugin.ApiResourceHandler{
+				"connections/:connectionId/scopes": {http.MethodPut: ok},
+			})
+
+			request := httptest.NewRequest(http.MethodPut, "/plugins/no_source/connections/1/scopes", strings.NewReader(`{"data":[{"key":"a"}]}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), want)
+			}
+		})
+	}
+}
+
 // fakeRemotePlugin is a data source whose scope is built at run time, as a python plugin's is.
 type fakeRemotePlugin struct{ scope models.DynamicTabler }
 

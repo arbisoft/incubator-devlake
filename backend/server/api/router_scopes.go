@@ -146,8 +146,8 @@ func scopeIDOf(body interface{}) (string, bool) {
 	return scope.ScopeId(), true
 }
 
-// scopesInBody finds the scopes in the data list of the body, with the scope type of the plugin. A plugin that is
-// not a data source has no scope type, so it names no scope.
+// scopesInBody finds the scopes in the data list of the body, with the scope type of the plugin. Without that type the
+// scopes can't be read, so the request is refused.
 func scopesInBody(pluginName string) projectguard.ScopeFinder {
 	return func(c *gin.Context) (uint64, []string, error) {
 		connectionID, err := connectionIDOf(c)
@@ -156,7 +156,7 @@ func scopesInBody(pluginName string) projectguard.ScopeFinder {
 		}
 		newScope := scopeMakerOf(pluginName)
 		if newScope == nil {
-			return connectionID, nil, nil
+			return 0, nil, fmt.Errorf("%s has no data scope type", pluginName)
 		}
 		var body struct {
 			Data []map[string]interface{} `json:"data"`

@@ -38,6 +38,7 @@ var _ plugin.PluginMeta = (*Circleci)(nil)
 var _ plugin.PluginInit = (*Circleci)(nil)
 var _ plugin.PluginTask = (*Circleci)(nil)
 var _ plugin.PluginApi = (*Circleci)(nil)
+var _ plugin.PluginSource = (*Circleci)(nil)
 var _ plugin.CloseablePluginTask = (*Circleci)(nil)
 
 type Circleci struct{}
@@ -54,6 +55,18 @@ func (p Circleci) Description() string {
 func (p Circleci) Init(br context.BasicRes) errors.Error {
 	api.Init(br, &p)
 	return nil
+}
+
+func (p Circleci) Connection() dal.Tabler {
+	return &models.CircleciConnection{}
+}
+
+func (p Circleci) Scope() plugin.ToolLayerScope {
+	return &models.CircleciProject{}
+}
+
+func (p Circleci) ScopeConfig() dal.Tabler {
+	return &models.CircleciScopeConfig{}
 }
 
 func (p Circleci) GetTablesInfo() []dal.Tabler {

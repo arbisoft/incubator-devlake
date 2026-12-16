@@ -52,6 +52,10 @@ import (
 // state. Doing it once, here, makes the ordering explicit instead of convention-dependent.
 func TestMain(m *testing.M) {
 	access.Init(contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil))
+	// a PUT of scopes needs the scope type of the plugin
+	if err := plugin.RegisterPlugin("github", fakeSource{}); err != nil {
+		panic(err)
+	}
 	os.Exit(m.Run())
 }
 
