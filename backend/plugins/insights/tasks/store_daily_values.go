@@ -20,7 +20,7 @@ package tasks
 import (
 	"context"
 	"fmt"
-	"time"
+	"strings"
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/log"
@@ -44,18 +44,32 @@ func StoreDailyValues(taskCtx plugin.SubTaskContext) errors.Error {
 	if !ok || data == nil {
 		return errors.Default.New("insights task data has the wrong type")
 	}
-	storeProjectValues(taskCtx.GetContext(), taskCtx.GetLogger(), data)
-	return nil
+	return storeProjectValues(taskCtx.GetContext(), taskCtx.GetLogger(), data)
 }
 
-func storeProjectValues(ctx context.Context, logger log.Logger, data *TaskData) {
+func storeProjectValues(ctx context.Context, logger log.Logger, data *TaskData) errors.Error {
 	project := data.Options.ProjectName
-	now := data.Now().UTC()
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	exists, err := data.Store.ProjectExists(project)
+	if err != nil {
+		return errors.Default.Wrap(err, fmt.Sprintf("check project %s", project))
+	}
+	if !exists {
+		logger.Warn(nil, fmt.Sprintf("project %s no longer exists; daily values not stored", project))
+		return nil
+	}
+	day := models.NewDay(data.Now())
+	var skipped, unstored []string
 	for _, metric := range data.Metrics {
+		if ctx.Err() != nil {
+			return errors.Default.Wrap(ctx.Err(), "daily values step cancelled")
+		}
 		row, err := data.Runner.Run(ctx, metric, project, day.AddDate(0, 0, 1))
 		if err != nil {
+			if ctx.Err() != nil {
+				return errors.Default.Wrap(ctx.Err(), "daily values step cancelled")
+			}
 			logger.Warn(err, fmt.Sprintf("metric %s for project %s skipped", metric.Key, project))
+			skipped = append(skipped, string(metric.Key))
 			continue
 		}
 		err = data.Store.Upsert(&models.DailyValue{
@@ -69,9 +83,28 @@ func storeProjectValues(ctx context.Context, logger log.Logger, data *TaskData) 
 		})
 		if err != nil {
 			logger.Warn(err, fmt.Sprintf("metric %s for project %s not stored", metric.Key, project))
+			unstored = append(unstored, string(metric.Key))
 		}
 	}
-	if err := data.Store.PruneBefore(project, day.AddDate(0, 0, -retentionDays)); err != nil {
-		logger.Warn(err, fmt.Sprintf("old daily values of project %s not pruned", project))
+	if ctx.Err() != nil {
+		return errors.Default.Wrap(ctx.Err(), "daily values step cancelled")
 	}
+	pruneErr := data.Store.PruneBefore(project, models.NewDay(day.AddDate(0, 0, -retentionDays)))
+	if pruneErr != nil {
+		logger.Warn(pruneErr, fmt.Sprintf("old daily values of project %s not pruned", project))
+	}
+	var problems []string
+	if len(unstored) > 0 {
+		problems = append(problems, "not stored: "+strings.Join(unstored, ", "))
+	}
+	if len(data.Metrics) > 0 && len(skipped) == len(data.Metrics) {
+		problems = append(problems, "every metric query failed")
+	}
+	if pruneErr != nil {
+		problems = append(problems, "old values not pruned")
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return errors.Default.New(fmt.Sprintf("daily values for project %s: ", project) + strings.Join(problems, "; "))
 }

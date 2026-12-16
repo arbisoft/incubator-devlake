@@ -34,10 +34,10 @@ type enableInsightsForProjects struct{}
 func (*enableInsightsForProjects) Up(basicRes context.BasicRes) errors.Error {
 	now := time.Now()
 	return basicRes.GetDal().Exec(`
-INSERT INTO project_metric_settings (project_name, plugin_name, enable, created_at, updated_at)
-SELECT p.name, ?, ?, ?, ? FROM projects p
+INSERT INTO project_metric_settings (project_name, plugin_name, plugin_option, enable, created_at, updated_at)
+SELECT p.name, ?, ?, ?, ?, ? FROM projects p
 WHERE NOT EXISTS (SELECT 1 FROM project_metric_settings s WHERE s.project_name = p.name AND s.plugin_name = ?)`,
-		insightsPluginName, true, now, now, insightsPluginName)
+		insightsPluginName, "{}", true, now, now, insightsPluginName)
 }
 
 func (*enableInsightsForProjects) Version() uint64 { return 20261209100001 }

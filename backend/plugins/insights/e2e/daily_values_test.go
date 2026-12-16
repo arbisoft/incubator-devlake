@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
+	coremodels "github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/codequality"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
@@ -39,6 +40,8 @@ func (w *world) importMetricFixtures() {
 	w.tester.ImportCsvIntoTabler("./snapshot_tables/refs.csv", &code.Ref{})
 	w.tester.ImportCsvIntoTabler("./snapshot_tables/commits.csv", &code.Commit{})
 	w.tester.FlushTabler(&models.DailyValue{})
+	w.tester.FlushTabler(&coremodels.Project{})
+	w.seedNamedProjects("alpha", "beta", "gamma")
 }
 
 func (w *world) taskData(project string, now time.Time) *tasks.TaskData {
@@ -106,7 +109,7 @@ func TestStoreDailyValues(t *testing.T) {
 	for key, wantRow := range want {
 		rows := alpha[string(key)]
 		require.Len(t, rows, 1, key)
-		require.True(t, day.Equal(rows[0].Day), key)
+		require.True(t, day.Equal(rows[0].Day.Time), key)
 		requireValue(t, wantRow, rows[0])
 	}
 
@@ -127,6 +130,9 @@ func TestStoreDailyValues(t *testing.T) {
 
 	w.tester.Subtask(tasks.StoreDailyValuesMeta, w.taskData("alpha", fixedNow.AddDate(0, 0, 1)))
 	require.EqualValues(t, 10, w.countDailyValues("alpha"))
+
+	w.tester.Subtask(tasks.StoreDailyValuesMeta, w.taskData("ghost", fixedNow))
+	require.EqualValues(t, 0, w.countDailyValues("ghost"))
 }
 
 func TestStoreDailyValuesPrunesOldRowsPerProject(t *testing.T) {
@@ -140,21 +146,21 @@ func TestStoreDailyValuesPrunesOldRowsPerProject(t *testing.T) {
 		require.NoError(t, w.tester.Dal.Create(&models.DailyValue{
 			ProjectName: seed.project,
 			MetricKey:   models.MetricDuplicationPct,
-			Day:         day.AddDate(0, 0, -seed.age),
+			Day:         models.NewDay(day.AddDate(0, 0, -seed.age)),
 		}))
 	}
 	w.tester.Subtask(tasks.StoreDailyValuesMeta, w.taskData("alpha", fixedNow))
 	rows := w.dailyValues("alpha")[string(models.MetricDuplicationPct)]
 	require.Len(t, rows, 2)
-	require.True(t, day.AddDate(0, 0, -399).Equal(rows[0].Day))
-	require.True(t, day.Equal(rows[1].Day))
+	require.True(t, day.AddDate(0, 0, -399).Equal(rows[0].Day.Time))
+	require.True(t, day.Equal(rows[1].Day.Time))
 	require.EqualValues(t, 1, w.countDailyValues("beta"))
 }
 
 func TestDailyValueHooks(t *testing.T) {
 	w := newWorld(t)
 	w.tester.FlushTabler(&models.DailyValue{})
-	day := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	day := models.NewDay(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
 	seed := func() {
 		w.tester.FlushTabler(&models.DailyValue{})
 		for _, project := range []string{"alpha", "beta"} {
@@ -165,6 +171,9 @@ func TestDailyValueHooks(t *testing.T) {
 	}
 
 	seed()
+	for _, key := range []models.MetricKey{models.MetricDuplicationPct, models.MetricTechDebtRatio} {
+		require.NoError(t, w.tester.Dal.Create(&models.DailyValue{ProjectName: "renamed", MetricKey: key, Day: day}))
+	}
 	tx := w.tester.Dal.Begin()
 	require.NoError(t, service.RenameDailyValuesInTransaction(tx, "alpha", "renamed"))
 	require.NoError(t, tx.Commit())

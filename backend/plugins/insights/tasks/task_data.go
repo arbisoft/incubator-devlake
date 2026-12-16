@@ -49,7 +49,8 @@ type MetricRunner interface {
 
 type ValueStore interface {
 	Upsert(value *models.DailyValue) errors.Error
-	PruneBefore(project string, cutoff time.Time) errors.Error
+	PruneBefore(project string, cutoff models.Day) errors.Error
+	ProjectExists(project string) (bool, errors.Error)
 }
 
 type TaskData struct {

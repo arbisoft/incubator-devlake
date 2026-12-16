@@ -67,7 +67,7 @@ func TestEnableInsightsForProjects(t *testing.T) {
 	}
 	added := byKey["fresh/insights"]
 	require.True(t, added.Enable)
-	require.Empty(t, added.PluginOption)
+	require.JSONEq(t, "{}", string(added.PluginOption))
 	for _, old := range before {
 		require.Equal(t, old, byKey[old.ProjectName+"/"+old.PluginName])
 	}

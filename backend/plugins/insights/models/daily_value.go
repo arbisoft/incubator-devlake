@@ -18,6 +18,8 @@ limitations under the License.
 package models
 
 import (
+	"database/sql/driver"
+	"fmt"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/models/common"
@@ -26,7 +28,7 @@ import (
 type DailyValue struct {
 	ProjectName string    `gorm:"primaryKey;type:varchar(255)"`
 	MetricKey   MetricKey `gorm:"primaryKey;type:varchar(64)"`
-	Day         time.Time `gorm:"primaryKey;type:date"`
+	Day         Day       `gorm:"primaryKey;type:date"`
 	Value       *float64
 	N           int64
 	Numerator   *float64
@@ -35,3 +37,42 @@ type DailyValue struct {
 }
 
 func (DailyValue) TableName() string { return "_tool_insights_daily_values" }
+
+// Day is a calendar date sent to the database as YYYY-MM-DD, whatever the connection's time zone.
+type Day struct{ time.Time }
+
+// NewDay returns the UTC calendar date of t.
+func NewDay(t time.Time) Day {
+	u := t.UTC()
+	return Day{time.Date(u.Year(), u.Month(), u.Day(), 0, 0, 0, 0, time.UTC)}
+}
+
+func (d Day) Value() (driver.Value, error) { return d.Time.Format("2006-01-02"), nil }
+
+func (d *Day) Scan(src interface{}) error {
+	switch v := src.(type) {
+	case time.Time:
+		*d = Day{time.Date(v.Year(), v.Month(), v.Day(), 0, 0, 0, 0, time.UTC)}
+	case []byte:
+		return d.parse(string(v))
+	case string:
+		return d.parse(v)
+	case nil:
+		*d = Day{}
+	default:
+		return fmt.Errorf("cannot scan %T into Day", src)
+	}
+	return nil
+}
+
+func (d *Day) parse(s string) error {
+	if len(s) > 10 {
+		s = s[:10]
+	}
+	t, err := time.ParseInLocation("2006-01-02", s, time.UTC)
+	if err != nil {
+		return err
+	}
+	*d = Day{t}
+	return nil
+}

@@ -26,22 +26,38 @@ import (
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/unithelper"
+	mocklog "github.com/apache/incubator-devlake/mocks/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
+// DummyLogger stubs Warn with two arguments; the generated mock records three
+func testLogger() *mocklog.Logger {
+	l := unithelper.DummyLogger()
+	l.On("Warn", mock.Anything, mock.Anything, mock.Anything).Maybe()
+	return l
+}
+
 type fakeRunner struct {
-	failKey models.MetricKey
-	rows    map[models.MetricKey]models.MetricRow
-	calls   []models.MetricKey
-	tos     []time.Time
+	failKey  models.MetricKey
+	failAll  bool
+	cancelAt models.MetricKey
+	cancel   context.CancelFunc
+	rows     map[models.MetricKey]models.MetricRow
+	calls    []models.MetricKey
+	tos      []time.Time
 }
 
 func (f *fakeRunner) Run(_ context.Context, metric service.Metric, _ string, to time.Time) (models.MetricRow, errors.Error) {
 	f.calls = append(f.calls, metric.Key)
 	f.tos = append(f.tos, to)
-	if metric.Key == f.failKey {
+	if metric.Key == f.cancelAt {
+		f.cancel()
+		return models.MetricRow{}, errors.Default.Wrap(context.Canceled, "query cancelled")
+	}
+	if f.failAll || metric.Key == f.failKey {
 		return models.MetricRow{}, errors.Default.New("boom")
 	}
 	return f.rows[metric.Key], nil
@@ -53,6 +69,7 @@ type fakeStore struct {
 	upserts   []models.DailyValue
 	pruned    []time.Time
 	prunedFor []string
+	missing   bool
 }
 
 func (f *fakeStore) Upsert(value *models.DailyValue) errors.Error {
@@ -63,8 +80,10 @@ func (f *fakeStore) Upsert(value *models.DailyValue) errors.Error {
 	return nil
 }
 
-func (f *fakeStore) PruneBefore(project string, cutoff time.Time) errors.Error {
-	f.pruned = append(f.pruned, cutoff)
+func (f *fakeStore) ProjectExists(string) (bool, errors.Error) { return !f.missing, nil }
+
+func (f *fakeStore) PruneBefore(project string, cutoff models.Day) errors.Error {
+	f.pruned = append(f.pruned, cutoff.Time)
 	f.prunedFor = append(f.prunedFor, project)
 	return f.pruneErr
 }
@@ -98,20 +117,22 @@ func storedKeys(store *fakeStore) []string {
 func TestStoreProjectValuesSkipsFailedMetric(t *testing.T) {
 	runner := &fakeRunner{failKey: "m3"}
 	store := &fakeStore{}
-	storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), runner, store))
+	require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), runner, store)))
 	require.Equal(t, []string{"m1", "m2", "m4", "m5"}, storedKeys(store))
 	require.Len(t, runner.calls, 5)
 }
 
 func TestStoreProjectValuesKeepsGoingAfterUpsertError(t *testing.T) {
 	store := &fakeStore{failKey: "m2"}
-	storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), &fakeRunner{}, store))
+	err := storeProjectValues(context.Background(), testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), &fakeRunner{}, store))
 	require.Equal(t, []string{"m1", "m3", "m4", "m5"}, storedKeys(store))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "not stored: m2")
 }
 
 func TestStoreProjectValuesStoresNoDataRow(t *testing.T) {
 	store := &fakeStore{}
-	storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), &fakeRunner{}, store))
+	require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), &fakeRunner{}, store)))
 	require.Len(t, store.upserts, 5)
 	for _, v := range store.upserts {
 		require.Nil(t, v.Value)
@@ -124,7 +145,7 @@ func TestStoreProjectValuesCopiesRow(t *testing.T) {
 	value, num, den := 12.5, 5.0, 40.0
 	runner := &fakeRunner{rows: map[models.MetricKey]models.MetricRow{"m1": {Value: &value, N: 3, Numerator: &num, Denominator: &den}}}
 	store := &fakeStore{}
-	storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), runner, store))
+	require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), runner, store)))
 	got := store.upserts[0]
 	require.Equal(t, models.MetricKey("m1"), got.MetricKey)
 	require.Equal(t, &value, got.Value)
@@ -146,10 +167,10 @@ func TestStoreProjectValuesDayIsUTC(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &fakeStore{}
-			storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(tc.now, &fakeRunner{}, store))
+			require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(tc.now, &fakeRunner{}, store)))
 			require.Len(t, store.upserts, 5)
 			for _, v := range store.upserts {
-				require.True(t, tc.want.Equal(v.Day), "%s != %s", tc.want, v.Day)
+				require.True(t, tc.want.Equal(v.Day.Time), "%s != %s", tc.want, v.Day.Time)
 			}
 		})
 	}
@@ -159,7 +180,7 @@ func TestStoreProjectValuesPassesEndOfStoredDay(t *testing.T) {
 	want := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	for _, now := range []time.Time{time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 9, 23, 0, 0, 0, time.UTC)} {
 		runner := &fakeRunner{}
-		storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(now, runner, &fakeStore{}))
+		require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(now, runner, &fakeStore{})))
 		require.Len(t, runner.tos, 5)
 		for _, to := range runner.tos {
 			require.True(t, want.Equal(to), "%s != %s", want, to)
@@ -171,18 +192,49 @@ func TestStoreProjectValuesPrunes(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	t.Run("once at the retention cutoff", func(t *testing.T) {
 		store := &fakeStore{}
-		storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(now, &fakeRunner{}, store))
+		require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(now, &fakeRunner{}, store)))
 		require.Len(t, store.pruned, 1)
 		require.Equal(t, []string{"alpha"}, store.prunedFor)
 		require.True(t, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -400).Equal(store.pruned[0]))
 	})
-	t.Run("error is swallowed", func(t *testing.T) {
+	t.Run("error is returned", func(t *testing.T) {
 		store := &fakeStore{pruneErr: errors.Default.New("prune failed")}
-		require.NotPanics(t, func() {
-			storeProjectValues(context.Background(), unithelper.DummyLogger(), newData(now, &fakeRunner{}, store))
-		})
+		err := storeProjectValues(context.Background(), testLogger(), newData(now, &fakeRunner{}, store))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "old values not pruned")
 		require.Len(t, store.upserts, 5)
 	})
+}
+
+func TestStoreProjectValuesFailsWhenEveryMetricFails(t *testing.T) {
+	store := &fakeStore{}
+	err := storeProjectValues(context.Background(), testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), &fakeRunner{failAll: true}, store))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "every metric query failed")
+	require.Empty(t, store.upserts)
+	require.Len(t, store.pruned, 1)
+}
+
+func TestStoreProjectValuesStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runner := &fakeRunner{cancelAt: "m3", cancel: cancel}
+	store := &fakeStore{}
+	err := storeProjectValues(ctx, testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), runner, store))
+	require.Error(t, err)
+	require.True(t, errors.Is(err, context.Canceled))
+	require.Equal(t, []string{"m1", "m2"}, storedKeys(store))
+	require.Equal(t, []models.MetricKey{"m1", "m2", "m3"}, runner.calls)
+	require.Empty(t, store.pruned)
+}
+
+func TestStoreProjectValuesSkipsMissingProject(t *testing.T) {
+	runner := &fakeRunner{}
+	store := &fakeStore{missing: true}
+	require.NoError(t, storeProjectValues(context.Background(), testLogger(), newData(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC), runner, store)))
+	require.Empty(t, runner.calls)
+	require.Empty(t, store.upserts)
+	require.Empty(t, store.pruned)
 }
 
 type wrongDataCtx struct{ plugin.SubTaskContext }

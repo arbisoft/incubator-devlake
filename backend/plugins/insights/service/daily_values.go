@@ -18,10 +18,9 @@ limitations under the License.
 package service
 
 import (
-	"time"
-
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	coremodels "github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 )
 
@@ -41,7 +40,15 @@ func (s *DailyValueStore) Upsert(value *models.DailyValue) errors.Error {
 	return nil
 }
 
-func (s *DailyValueStore) PruneBefore(project string, cutoff time.Time) errors.Error {
+func (s *DailyValueStore) ProjectExists(project string) (bool, errors.Error) {
+	n, err := s.db.Count(dal.From(&coremodels.Project{}), dal.Where("name = ?", project))
+	if err != nil {
+		return false, errors.Default.Wrap(err, "check project")
+	}
+	return n > 0, nil
+}
+
+func (s *DailyValueStore) PruneBefore(project string, cutoff models.Day) errors.Error {
 	err := s.db.Delete(&models.DailyValue{}, dal.Where("project_name = ? AND day < ?", project, cutoff))
 	if err != nil {
 		return errors.Default.Wrap(err, "prune daily values")
@@ -50,6 +57,10 @@ func (s *DailyValueStore) PruneBefore(project string, cutoff time.Time) errors.E
 }
 
 func RenameDailyValuesInTransaction(tx dal.Transaction, oldName, newName string) errors.Error {
+	// core refuses renames onto an existing project, so rows under newName are orphans
+	if err := tx.Delete(&models.DailyValue{}, dal.Where("project_name = ?", newName)); err != nil {
+		return errors.Default.Wrap(err, "clear orphan daily values")
+	}
 	err := tx.UpdateColumn(&models.DailyValue{}, "project_name", newName, dal.Where("project_name = ?", oldName))
 	if err != nil {
 		return errors.Default.Wrap(err, "rename daily values")
