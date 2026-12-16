@@ -199,8 +199,8 @@ describe('axisFromClick', () => {
   const axes = toRadarAxes(allReady());
   it.each([
     ['a point', { componentType: 'series', data: { axis: 'flow' } }, 'flow'],
-    ['an axis label', { componentType: 'angleAxis', value: 2 }, 'quality'],
-    ['the wrapped label', { componentType: 'angleAxis', value: 8 }, 'throughput'],
+    ['an axis label', { componentType: 'angleAxis', value: '2' }, 'quality'],
+    ['the wrapped label', { componentType: 'angleAxis', value: '8' }, 'throughput'],
     ['the loop point', { componentType: 'series', data: {} }, undefined],
   ])('resolves %s', (_name, params, expected) => {
     expect(axisFromClick(params, axes)).toBe(expected);
