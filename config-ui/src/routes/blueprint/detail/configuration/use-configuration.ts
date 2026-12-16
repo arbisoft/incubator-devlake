@@ -20,9 +20,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { createSearchParams, useNavigate } from 'react-router-dom';
 
 import API from '@/api';
-import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS } from '@/config/paths';
-import { OWNER_COPY, PROJECT_PARAM, selectAllConnections } from '@/features/connections';
+import { BLUEPRINT_ERROR_MAP, PROJECT_PARAM, selectAllConnections } from '@/features/connections';
 import { useAccessPermissions, useAppSelector } from '@/hooks';
 import type { IBlueprint } from '@/types';
 import { toUserMessage } from '@/ui/utils';
@@ -105,12 +104,7 @@ export const useBlueprintConfiguration = ({
     const [success] = await operator(() => API.blueprint.update(blueprint.id, { ...blueprint, ...payload }), {
       setOperating: setSaving,
       formatMessage: () => DETAIL_COPY.messages.updated,
-      formatReason: (error) =>
-        toUserMessage(
-          error,
-          { [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.notInProject },
-          DETAIL_COPY.errors.update,
-        ),
+      formatReason: (error) => toUserMessage(error, BLUEPRINT_ERROR_MAP, DETAIL_COPY.errors.update),
     });
     if (success) {
       onRefresh();

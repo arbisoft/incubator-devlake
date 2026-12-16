@@ -42,7 +42,9 @@ export const useHealthChecks = () => {
       // credentials. A Viewer's connections keep an unknown status instead.
       if (!canWrite) return;
       const healthNow = () => store.getState().connections.health;
-      for (const connection of findStaleConnections(connections, healthNow(), Date.now())) {
+      // only the owner project may test a connection, so a shared one keeps an unknown status
+      const testable = connections.filter(({ shared }) => !shared);
+      for (const connection of findStaleConnections(testable, healthNow(), Date.now())) {
         void enqueue(connection.unique, async () => {
           if (testing.has(connection.unique) || isHealthFresh(healthNow()[connection.unique], Date.now())) return;
           testing.add(connection.unique);

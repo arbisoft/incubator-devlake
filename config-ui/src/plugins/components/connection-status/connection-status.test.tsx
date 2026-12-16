@@ -130,6 +130,13 @@ describe('ConnectionStatus retest feedback', () => {
     expect(screen.queryByRole('button', { name: HEALTH_VIEW_COPY.retest })).toBeNull();
   });
 
+  it('names a shared connection and offers no retest', () => {
+    renderWithTheme(<ConnectionStatus connection={{ ...connection, shared: true }} />);
+
+    expect(screen.getByText(COPY.shared)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: HEALTH_VIEW_COPY.retest })).toBeNull();
+  });
+
   it('selects only this connection health entry', () => {
     renderWithTheme(<ConnectionStatus connection={connection} />);
     const entry = { status: IConnectionStatus.ONLINE, testedAt: Date.now() };

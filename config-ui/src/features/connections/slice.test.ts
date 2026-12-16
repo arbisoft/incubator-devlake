@@ -176,4 +176,16 @@ describe('connection owner project', () => {
 
     expect(ownerOf(store)).toBe('p1');
   });
+
+  it('keeps the shared mark when the connection is edited', async () => {
+    updateMock.mockResolvedValue({ ...saved, name: 'renamed' });
+    const store = configureStore({
+      reducer: connectionsSlice.reducer,
+      preloadedState: { ...initial(), connections: [{ ...connection, shared: true }] },
+    });
+
+    await store.dispatch(updateConnection(updatePayload));
+
+    expect(store.getState().connections[0]).toMatchObject({ shared: true, name: 'renamed' });
+  });
 });

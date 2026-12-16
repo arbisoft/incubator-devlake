@@ -60,7 +60,7 @@ export const getColumns = ({
           label={COPY.actions.view(webhook.name)}
           onClick={() => onOpen(WEBHOOK_DIALOG.VIEW, webhook)}
         />
-        {canEdit && (
+        {canEdit && !webhook.shared && (
           <IconButton
             icon={<FormOutlined />}
             label={COPY.actions.edit(webhook.name)}

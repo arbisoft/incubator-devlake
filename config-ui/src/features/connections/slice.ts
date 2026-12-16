@@ -207,8 +207,8 @@ export const connectionsSlice = createSlice({
       .addCase(updateConnection.fulfilled, (state, action) => {
         state.connections = state.connections.map((cs) => {
           if (cs.unique === action.payload.unique) {
-            // a save doesn't change the owner, and its response doesn't name it
-            return { ...action.payload, ownerProject: cs.ownerProject };
+            // a save doesn't change the owner, and its response doesn't name it or say that the connection is shared
+            return { ...action.payload, ownerProject: cs.ownerProject, shared: cs.shared };
           }
           return cs;
         });

@@ -16,6 +16,8 @@
  *
  */
 
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
+
 export const SCOPE_CONFIG_STEP = { DETAILS: 0, TRANSFORMATIONS: 1 } as const;
 
 export const NAME_MAX_LENGTH = 40;
@@ -47,6 +49,10 @@ export const COPY = {
   loadFailed: 'Could not load the scope config. Try again.',
   saveFailed: 'Could not save the scope config. Check the fields and try again.',
   duplicate: 'A scope config with this name already exists.',
+  otherProject: 'Another project also uses this scope config. Ask an administrator to change it.',
 };
 
-export const SAVE_ERROR_MAP: Record<string, string> = { '409': COPY.duplicate };
+export const SAVE_ERROR_MAP: Record<string, string> = {
+  '409': COPY.duplicate,
+  [ACCESS_ERROR_CODE.SCOPE_CONFIG_IN_OTHER_PROJECT]: COPY.otherProject,
+};

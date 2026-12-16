@@ -79,6 +79,17 @@ describe('useConnectionActions', () => {
     expect(messageMock.error).toHaveBeenCalledWith(OWNER_COPY.notInProject);
   });
 
+  it('explains a data scope that another project collects', async () => {
+    vi.mocked(API.blueprint.update).mockRejectedValue({
+      response: { status: 403, data: { code: ACCESS_ERROR_CODE.SCOPE_IN_OTHER_PROJECT } },
+    });
+    const { result } = setup();
+
+    await act(async () => result.current.changeScopes(['a', 'b']));
+
+    expect(messageMock.error).toHaveBeenCalledWith(OWNER_COPY.scopeTaken);
+  });
+
   it('asks for a reload when the connection is removed from an old copy of the blueprint', async () => {
     vi.mocked(API.blueprint.update).mockRejectedValue({
       response: { status: 403, data: { code: ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT } },

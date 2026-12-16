@@ -125,6 +125,20 @@ describe('useScopeConfigForm', () => {
     expect(messageMock.error).toHaveBeenCalledWith(SAVE_ERROR_MAP['409']);
   });
 
+  it('explains a config that another project uses', async () => {
+    scopeConfig.get.mockResolvedValue({ id: 5, name: 'existing', entities: ['CICD'] });
+    scopeConfig.update.mockRejectedValue({
+      response: { status: 403, data: { code: 'SCOPE_CONFIG_IN_OTHER_PROJECT' } },
+    });
+    const { result, onSubmit } = setup({ scopeConfigId: 5 });
+    await waitFor(() => expect(result.current.name).toBe('existing'));
+
+    await act(async () => result.current.submit());
+
+    expect(messageMock.error).toHaveBeenCalledWith(COPY.otherProject);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('falls back to the generic message for an unmapped failure', async () => {
     scopeConfig.create.mockRejectedValue(new Error('boom'));
     const { result } = setup();

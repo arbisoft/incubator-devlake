@@ -49,6 +49,7 @@ export const transformWebhook = (connection: IWebhookAPI): IWebhook => {
     id: connection.id,
     name: connection.name,
     ownerProject: connection.ownerProject,
+    shared: connection.shared,
     postIssuesEndpoint: connection.postIssuesEndpoint,
     closeIssuesEndpoint: connection.closeIssuesEndpoint,
     postPipelineDeployTaskEndpoint: connection.postPipelineDeployTaskEndpoint,

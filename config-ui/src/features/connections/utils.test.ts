@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { getErrorResponse, isPickableFor } from './utils';
+import { getErrorResponse, isPickableFor, transformWebhook } from './utils';
 
 describe('getErrorResponse', () => {
   it('reads the status and body of an axios-style error', () => {
@@ -50,5 +50,11 @@ describe('isPickableFor', () => {
 
   it('offers an editor nothing on a blueprint with no project', () => {
     expect(isPickableFor({ ownerProject: '' }, '', false)).toBe(false);
+  });
+});
+
+describe('transformWebhook', () => {
+  it('keeps the shared mark of a webhook', () => {
+    expect(transformWebhook({ id: 1, name: 'w', shared: true, apiKey: { id: 2 } } as never).shared).toBe(true);
   });
 });

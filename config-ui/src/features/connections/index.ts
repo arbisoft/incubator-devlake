@@ -18,6 +18,7 @@
 
 export * from './components';
 export {
+  BLUEPRINT_ERROR_MAP,
   COPY as CONNECTION_COPY,
   HTTP_STATUS as CONNECTION_HTTP_STATUS,
   HEALTH_FAILURE_REASON,

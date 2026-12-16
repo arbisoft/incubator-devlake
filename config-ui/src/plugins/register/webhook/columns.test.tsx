@@ -28,13 +28,13 @@ import { COPY } from './constants';
 
 const webhook = { id: 3, name: 'deploys' } as IWebhook;
 
-const table = (options: Partial<Parameters<typeof getColumns>[0]>) => (
+const table = (options: Partial<Parameters<typeof getColumns>[0]>, row = webhook) => (
   <DataTable<IWebhook>
     rowKey="id"
     ariaLabel={COPY.tableLabel}
     loading={false}
     columns={getColumns({ onOpen: vi.fn(), canEdit: false, canRemove: false, ...options })}
-    dataSource={[webhook]}
+    dataSource={[row]}
     pagination={false}
     empty={{ ...COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
   />
@@ -51,6 +51,19 @@ describe('getColumns', () => {
     rerender(table({ onDetach }));
     fireEvent.click(screen.getByRole('button', { name: detach }));
     expect(onDetach).toHaveBeenCalledWith(webhook);
+  });
+
+  it('offers no Edit for a shared webhook, but still Detach', () => {
+    renderWithTheme(table({ canEdit: true, onDetach: vi.fn() }, { ...webhook, shared: true }));
+
+    expect(screen.queryByRole('button', { name: COPY.actions.edit(webhook.name) })).toBeNull();
+    expect(screen.getByRole('button', { name: COPY.actions.detach(webhook.name) })).toBeTruthy();
+  });
+
+  it('offers Edit for a webhook that is not shared', () => {
+    renderWithTheme(table({ canEdit: true }));
+
+    expect(screen.getByRole('button', { name: COPY.actions.edit(webhook.name) })).toBeTruthy();
   });
 
   it('does not offer Delete next to Detach to someone who may not remove', () => {

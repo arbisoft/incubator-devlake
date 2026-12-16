@@ -24,7 +24,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
+import { ACCESS_ERROR_CODE } from '@/api/access';
 import { store } from '@/app/store';
+import { OWNER_COPY } from '@/features/connections';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { blueprint } from './__tests__/fixtures';
@@ -162,6 +164,21 @@ describe('useBlueprintConfiguration plan validation', () => {
       plan: [[{ plugin: 'github', options: { include: ['issues'] } }]],
     });
     expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT, OWNER_COPY.notInProject],
+    [ACCESS_ERROR_CODE.SCOPE_IN_OTHER_PROJECT, OWNER_COPY.scopeTaken],
+  ])('explains a refused save: %s', async (code, text) => {
+    vi.mocked(API.blueprint.update).mockRejectedValueOnce({ response: { status: 403, data: { code } } });
+    const { result } = setupHook();
+    await act(async () => result.current.setRawPlan('[[{"plugin":"github"}]]'));
+
+    await act(async () => {
+      await result.current.savePlan();
+    });
+
+    expect(message.error).toHaveBeenCalledWith(text);
   });
 
   it('retains a valid plan after a failed save and allows a successful retry', async () => {

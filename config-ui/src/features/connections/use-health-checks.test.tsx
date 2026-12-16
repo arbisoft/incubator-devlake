@@ -67,6 +67,14 @@ describe('useHealthChecks', () => {
     expect(testMock).toHaveBeenCalledWith('github', 1, undefined, HEALTH_PROBE_TIMEOUT_MS);
   });
 
+  it('does not test a shared connection', async () => {
+    const { store, check } = setup();
+    check([{ ...connection(1), shared: true }, connection(2)]);
+    await waitFor(() => expect(store.getState().connections.health['github-2']).toBeDefined());
+    expect(testMock).toHaveBeenCalledTimes(1);
+    expect(testMock).toHaveBeenCalledWith('github', 2, undefined, HEALTH_PROBE_TIMEOUT_MS);
+  });
+
   it('does not test anything for a viewer, who may not test connections', async () => {
     const store = configureStore({
       reducer: { connections: connectionsSlice.reducer },

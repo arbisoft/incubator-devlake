@@ -27,7 +27,7 @@ import {
 } from '@/features/connections';
 import { useAccessPermissions, useAppDispatch, useAppSelector } from '@/hooks';
 import { IConnectionStatus } from '@/types';
-import { ConnectionHealth } from '@/ui';
+import { ConnectionHealth, STATUS_BADGE_VARIANT, STATUS_TONE, StatusBadge } from '@/ui';
 import { operator } from '@/utils';
 
 import type { ConnectionStatusProps } from './types';
@@ -55,6 +55,11 @@ export const ConnectionStatus = ({ connection }: ConnectionStatusProps) => {
       },
       { formatReason: toConnectionActionErrorMessage },
     );
+
+  // only the owner project may test a connection, so there is no health to show
+  if (connection.shared) {
+    return <StatusBadge tone={STATUS_TONE.NEUTRAL} label={COPY.shared} variant={STATUS_BADGE_VARIANT.TEXT} />;
+  }
 
   return (
     <ConnectionHealth

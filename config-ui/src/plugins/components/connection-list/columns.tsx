@@ -68,7 +68,7 @@ export const getColumns = ({
           label={COPY.detailsFor(connection.name)}
           onClick={() => onDetails(connection)}
         />
-        {onEdit && (
+        {onEdit && !connection.shared && (
           <IconButton
             icon={<EditOutlined />}
             label={COPY.editFor(connection.name)}
