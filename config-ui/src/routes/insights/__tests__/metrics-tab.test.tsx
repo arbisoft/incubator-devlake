@@ -132,6 +132,7 @@ describe('MetricsTab', () => {
     const button = screen.getByRole('button', { name: COPY.drawer.metrics.expand('Change lead time (p50)') });
     fireEvent.click(button);
     expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('table').style.tableLayout).toBe('fixed');
     expect(
       screen.getByText(
         /Anchors \(elite \/ high \/ medium \/ low\): 24 \/ 168 \/ 720 \/ 4320 · lower is better · Window: 28d · Sample floor: 10/,
@@ -183,6 +184,7 @@ describe('FormulaTab', () => {
     expect(screen.getByText(m.source)).toBeTruthy();
     expect(screen.getByText(m.formula)).toBeTruthy();
     expect(screen.queryByText(m.key)).toBeNull();
+    expect(screen.getByRole('table').style.tableLayout).toBe('fixed');
   });
 });
 

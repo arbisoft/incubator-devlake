@@ -25,6 +25,7 @@ import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 import { COPY } from '../../constants';
 import { windowLabel } from '../../utils/metrics';
 import { Caption, Cell, Mono, Strong } from '../styled';
+import { FORMULA_COLUMN_WIDTH } from '../table-constants';
 
 const F = COPY.drawer.formula;
 
@@ -34,11 +35,13 @@ export const FormulaTab = ({ axis }: { axis: HealthAxis }) => {
       {
         title: F.columns.metric,
         key: 'metric',
+        width: FORMULA_COLUMN_WIDTH.metric,
         render: (_, metric) => <Strong>{metric.label}</Strong>,
       },
       {
         title: F.columns.window,
         key: 'window',
+        width: FORMULA_COLUMN_WIDTH.window,
         render: (_, metric) => (
           <Cell>
             <span>{windowLabel(metric)}</span>
@@ -62,6 +65,7 @@ export const FormulaTab = ({ axis }: { axis: HealthAxis }) => {
   return (
     <DataTable<HealthMetric>
       rowKey="key"
+      fitWidth
       ariaLabel={F.tableLabel(axis.label)}
       loading={false}
       columns={columns}
