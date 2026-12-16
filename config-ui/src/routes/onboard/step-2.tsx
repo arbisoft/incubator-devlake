@@ -16,7 +16,7 @@
  *
  */
 
-import { Button, ConfigProvider, Tooltip } from 'antd';
+import { Button, ConfigProvider, message, Tooltip } from 'antd';
 import { useState, useContext, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -115,9 +115,12 @@ export const Step2 = () => {
       },
     );
 
-    if (success) {
-      setStep(step + 1);
+    if (!success) {
+      message.error(COPY.connection.saveFailed);
+      return;
     }
+
+    setStep(step + 1);
   };
 
   if (!plugin) {

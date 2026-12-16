@@ -217,6 +217,7 @@ describe('Step2 connection tests', () => {
       throw new Error('Next button is unavailable.');
     }
     await waitFor(() => expect(nextButton.classList.contains(LOADING_CLASS)).toBe(false));
+    expect(message.error).toHaveBeenCalledWith(COPY.connection.saveFailed);
     expect(value.setStep).not.toHaveBeenCalled();
     expect(value.setRecords).not.toHaveBeenCalled();
 

@@ -96,6 +96,7 @@ export const COPY = {
     connect: 'Connect',
     connectSuccess: 'Connection success.',
     connectFailed: 'Connection failed. Please check your token or network.',
+    saveFailed: 'Could not save the connection. Try again.',
   },
   scope: {
     congratulations: 'Congratulations！You have successfully connected to your first repository!',
