@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -32,11 +33,12 @@ import (
 )
 
 const (
-	rowCacheTTL       = 5 * time.Minute
-	rowCacheMaxRows   = 50000
-	storedMaxAge      = 7 * 24 * time.Hour
-	noSlotMessage     = "no connection free before the request deadline"
-	settingsHashChars = 16
+	rowCacheTTL        = 5 * time.Minute
+	rowCacheMaxRows    = 50000
+	storedMaxAge       = 7 * 24 * time.Hour
+	noSlotMessage      = "no connection free before the request deadline"
+	metricPanicMessage = "the metric query failed unexpectedly"
+	settingsHashChars  = 16
 )
 
 // HealthGate caps how many health queries hold a database connection at once.
@@ -225,7 +227,7 @@ func (r *HealthRunner) Run(project, hash string, tasks []metricTask, opts runOpt
 		wg.Add(1)
 		go func(task metricTask) {
 			defer wg.Done()
-			result, queried := r.runTask(project, hash, task, opts)
+			result, queried := r.safeRunTask(project, hash, task, opts)
 			mu.Lock()
 			results[keyOf(task.Metric.ID(), task.End)] = result
 			ran = ran || queried
@@ -283,6 +285,17 @@ func (r *HealthRunner) withFacts(tasks []metricTask) []metricTask {
 		}
 	}
 	return dedupe(out)
+}
+
+// safeRunTask runs one task and turns a panic in it into a failed metric.
+func (r *HealthRunner) safeRunTask(project, hash string, task metricTask, opts runOptions) (result MetricResult, queried bool) {
+	defer func() {
+		if p := recover(); p != nil {
+			r.logger.Error(nil, "insights metric %s for project %s panicked: %v\n%s", task.Metric.ID(), project, p, debug.Stack())
+			result, queried = MetricResult{State: MetricStateError, Err: metricPanicMessage}, true
+		}
+	}()
+	return r.runTask(project, hash, task, opts)
 }
 
 func (r *HealthRunner) runTask(project, hash string, task metricTask, opts runOptions) (MetricResult, bool) {

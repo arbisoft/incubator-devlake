@@ -788,3 +788,35 @@ func TestHealthWhileRefreshingAProjectSettingsChangeIsNotServedFromTheHeldAxes(t
 	require.Greater(t, f.calls.total(), before)
 	require.False(t, full.Cached)
 }
+
+func TestHealthSurvivesAPanickingMetric(t *testing.T) {
+	f := newHealthFixture(t)
+	f.calls.panics = map[models.QueryID]bool{"metric.tp": true}
+	resp := f.health(t, "")
+
+	tp := respMetric(t, resp, models.AxisThroughput, "tp")
+	require.Equal(t, "error", tp.Current.State)
+	require.Equal(t, metricPanicMessage, tp.Current.Error)
+	require.Equal(t, "ok", respMetric(t, resp, models.AxisFlow, "flow").Current.State)
+	require.Len(t, f.logger.errored(), len(f.calls.callsOf("metric.tp")), "one line per panicked query: current and previous period")
+	for _, line := range f.logger.errored() {
+		require.Contains(t, line, "panicked")
+	}
+
+	before := len(f.calls.callsOf("metric.tp"))
+	f.health(t, "")
+	require.Greater(t, len(f.calls.callsOf("metric.tp")), before, "a panicked metric is not cached")
+}
+
+func TestHealthAndTrendReturnAPanicAsAnError(t *testing.T) {
+	f := newHealthFixture(t)
+	f.store.panics = true
+
+	_, err := f.svc.Health(context.Background(), Caller{Admin: true}, "alpha", "", "")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "panicked")
+
+	_, err = f.svc.Trend(context.Background(), Caller{Admin: true}, "alpha", "throughput", "")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "panicked")
+}

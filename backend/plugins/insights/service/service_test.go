@@ -46,6 +46,7 @@ type recordingLogger struct {
 	mu        sync.Mutex
 	lines     []string
 	warnLines []string
+	errLines  []string
 }
 
 func (r *recordingLogger) Info(format string, a ...interface{}) {
@@ -58,6 +59,18 @@ func (r *recordingLogger) Warn(_ error, format string, a ...interface{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.warnLines = append(r.warnLines, fmt.Sprintf(format, a...))
+}
+
+func (r *recordingLogger) Error(_ error, format string, a ...interface{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.errLines = append(r.errLines, fmt.Sprintf(format, a...))
+}
+
+func (r *recordingLogger) errored() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.errLines...)
 }
 
 func (r *recordingLogger) warned() []string {
@@ -133,9 +146,13 @@ type fakeHealthStore struct {
 	deleted    [][2]string
 	applyError errors.Error
 	listError  errors.Error
+	panics     bool
 }
 
 func (f *fakeHealthStore) List() ([]models.HealthSetting, errors.Error) {
+	if f.panics {
+		panic("settings exploded")
+	}
 	if f.listError != nil {
 		return nil, f.listError
 	}
