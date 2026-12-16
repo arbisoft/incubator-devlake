@@ -23,9 +23,10 @@ import { Provider } from 'react-redux';
 import { describe, expect, it } from 'vitest';
 
 import type { OtelConnectionResponse } from '@/api/otel';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { connectionsSlice, WEBHOOK_PLUGIN } from '@/features/connections';
 
-import { COPY, OTEL_INTEGRATION_KEY } from './constants';
+import { COPY } from './constants';
 import { useConnectionFilterOptions } from './use-connection-filter-options';
 
 const OTEL = [{ connection: { id: 7, name: 'Team A' }, projects: [] }] as unknown as OtelConnectionResponse[];

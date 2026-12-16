@@ -16,10 +16,10 @@
  *
  */
 
-const NAME_LABEL = 'Webhook Name';
-
 import { ACCESS_ERROR_CODE } from '@/api/access/constants';
-import { OWNER_COPY } from '@/features/connections/constants';
+import { OWNER_ERROR_MAP } from '@/features/connections/constants';
+
+const NAME_LABEL = 'Webhook Name';
 
 export const API_KEY_PLACEHOLDER = '{API_KEY}';
 
@@ -115,7 +115,7 @@ export const COPY = {
 };
 
 export const ERROR_MAP: Record<string, string> = {
-  [ACCESS_ERROR_CODE.CONNECTION_PROJECT_REQUIRED]: OWNER_COPY.required,
+  ...OWNER_ERROR_MAP,
   [ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED]: 'Names ending in _deployments are reserved. Choose another name.',
   '400': 'The webhook was rejected. Check its name and try again.',
   '409': 'A webhook with this name already exists.',

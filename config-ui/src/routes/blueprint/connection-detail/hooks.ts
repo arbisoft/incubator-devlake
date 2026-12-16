@@ -22,7 +22,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access';
-import { BLUEPRINT_ERROR_MAP, getErrorResponse } from '@/features/connections';
+import { OWNER_ERROR_MAP, getErrorResponse } from '@/features/connections';
 import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { getPluginConfig } from '@/plugins/utils';
 import { toScopeRows, type ScopeListItem } from '@/routes/connection/scope-table';
@@ -120,7 +120,7 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
     operator(() => API.blueprint.update(blueprint.id, { ...blueprint, connections }), {
       setOperating: setLoading,
       formatMessage: () => DETAIL_COPY.messages.updated,
-      formatReason: (error) => toUserMessage(error, BLUEPRINT_ERROR_MAP, COPY.errors.update),
+      formatReason: (error) => toUserMessage(error, OWNER_ERROR_MAP, COPY.errors.update),
     });
 
   const changeScopes = async (scopeIds: ID[]) => {

@@ -19,8 +19,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OtelConnectionResponse } from '@/api/otel';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { getConnectorVisual } from '@/plugins/utils';
-import { OTEL_INTEGRATION_KEY } from '@/routes/connection/constants';
 import { PIPELINE_STATUS_COPY } from '@/routes/pipeline/status-tone';
 import { IPipelineStatus, type IProject } from '@/types';
 

@@ -20,10 +20,11 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import API from '@/api';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { useRefreshVersion } from '@/ui';
 
-import { OTEL_PLUGIN, OWNER_COPY, OWNER_PROJECTS_LIMIT, PROJECT_PARAM } from './constants';
+import { OWNER_COPY, OWNER_PROJECTS_LIMIT, PROJECT_PARAM } from './constants';
 import { toPresetProject } from './utils';
 
 type ConnectionOwnerOptions = {
@@ -41,7 +42,8 @@ export const useConnectionOwner = ({ plugin, connectionId, enabled = true }: Con
   const { isAdmin } = useAccessPermissions();
   const [searchParams] = useSearchParams();
   const isNew = connectionId === undefined;
-  const isVisible = enabled && plugin !== OTEL_PLUGIN && (isAdmin || isNew);
+  // Claude Code OTel keeps its own list of projects per connection, so it has no owner project
+  const isVisible = enabled && plugin !== OTEL_INTEGRATION_KEY && (isAdmin || isNew);
   const { version, refresh } = useRefreshVersion();
 
   const projects = useRefreshData(

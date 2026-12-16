@@ -54,8 +54,6 @@ export const CATEGORY_ALL = 'all';
 
 export const CONNECTED_ONLY = { ON: 'on', OFF: 'off' } as const;
 
-export const OTEL_INTEGRATION_KEY = 'claude_otel';
-
 export const MANAGE_DIALOG_MODE = { LIST: 'list', FORM: 'form' } as const;
 
 export const DELETE_KIND = {

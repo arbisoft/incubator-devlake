@@ -18,13 +18,14 @@
 import { createElement } from 'react';
 
 import { OTEL_STATUS, type OtelConnectionResponse } from '@/api/otel';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { PATHS } from '@/config';
 import { countFailed, WEBHOOK_PLUGIN, type ConnectionHealthMap } from '@/features/connections';
 import { INTEGRATION_CATEGORY, PLUGIN_CATALOG, getCatalogEntry } from '@/plugins/catalog';
 import ClaudeCodeOtelIcon from '@/plugins/register/claude_otel/assets/icon.svg?react';
 import type { IConnection, IPluginConfig, IWebhook } from '@/types';
 
-import { COPY, OTEL_INTEGRATION_KEY } from './constants';
+import { COPY } from './constants';
 import type { IntegrationSummary, OtelCredentialSummary } from './types';
 
 const OTEL_WEIGHT_OFFSET = 1;

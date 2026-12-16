@@ -19,13 +19,13 @@
 import { createElement } from 'react';
 
 import type { OtelConnectionResponse } from '@/api/otel';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import type { ListParams } from '@/api/project';
 import { WEBHOOK_PLUGIN } from '@/features/connections';
 import { getPluginConfig } from '@/plugins';
 import { INTEGRATION_CATEGORY, getCatalogEntry } from '@/plugins/catalog';
 import ClaudeCodeOtelIcon from '@/plugins/register/claude_otel/assets/icon.svg?react';
 import { getConnectorVisual } from '@/plugins/utils';
-import { OTEL_INTEGRATION_KEY } from '@/routes/connection/constants';
 import type { IConnection, IProject, IWebhook } from '@/types';
 import type { ListQuery } from '@/ui';
 

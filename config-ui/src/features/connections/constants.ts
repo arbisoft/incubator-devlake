@@ -19,9 +19,6 @@ import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 
 export const WEBHOOK_PLUGIN = 'webhook';
 
-/** It has its own many-project model, so it has no owner project. */
-export const OTEL_PLUGIN = 'claude_otel';
-
 /** Query parameter that names the project a new connection is for. */
 export const PROJECT_PARAM = 'project';
 
@@ -31,16 +28,17 @@ export const OWNER_PROJECTS_LIMIT = 1000;
 export const OWNER_COPY = {
   label: { admin: 'Owner project', member: 'Project' },
   noOwner: 'No owner',
-  required: 'Choose the project this connection is for.',
+  required: 'Choose the project it belongs to.',
   noProject: "You aren't in any project yet. Ask an admin to add you to one.",
-  notInProject: 'You can add only connections that belong to this project. Reload the page and try again.',
+  notInProject: 'You can add only connections and webhooks that belong to this project. Reload the page and try again.',
   scopeTaken: 'Another project already collects one of these. Ask an administrator to add it.',
   updated: 'Owner project updated.',
   updateFailed: 'The connection was saved, but its owner project was not changed. Try saving again.',
 };
 
-/** Why a blueprint with another connection or data scope was refused, by error code. */
-export const BLUEPRINT_ERROR_MAP: Record<string, string> = {
+/** Why a connection, or a blueprint that uses it, was refused because of the project it belongs to, by error code. */
+export const OWNER_ERROR_MAP: Record<string, string> = {
+  [ACCESS_ERROR_CODE.CONNECTION_PROJECT_REQUIRED]: OWNER_COPY.required,
   [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.notInProject,
   [ACCESS_ERROR_CODE.SCOPE_IN_OTHER_PROJECT]: OWNER_COPY.scopeTaken,
 };

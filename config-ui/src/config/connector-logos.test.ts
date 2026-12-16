@@ -18,9 +18,9 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { pluginConfigs } from '@/plugins/register';
 import { getConnectorVisual, pluginAliasMap } from '@/plugins/utils';
-import { OTEL_INTEGRATION_KEY } from '@/routes/connection/constants';
 import { CONNECTOR_BRAND_COLORS } from '@/theme';
 import { CONNECTOR_LOGO_KIND } from '@/ui/plugin-icon';
 

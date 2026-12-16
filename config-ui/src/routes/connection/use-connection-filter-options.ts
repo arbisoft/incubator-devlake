@@ -19,12 +19,13 @@
 import { useMemo } from 'react';
 
 import type { OtelConnectionResponse } from '@/api/otel';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { selectAllConnections, selectWebhooks, WEBHOOK_PLUGIN } from '@/features/connections';
 import { useAppSelector } from '@/hooks';
 import { getPluginConfig } from '@/plugins';
 import type { ListFilterOption } from '@/ui';
 
-import { COPY, OTEL_INTEGRATION_KEY } from './constants';
+import { COPY } from './constants';
 
 const VALUE_SEPARATOR = ':';
 

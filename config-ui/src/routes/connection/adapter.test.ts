@@ -18,13 +18,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { OTEL_STATUS, type OtelConnectionResponse } from '@/api/otel';
+import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { PATHS } from '@/config';
 import type { ConnectionHealthMap } from '@/features/connections';
 import { INTEGRATION_CATEGORY, PLUGIN_CATALOG } from '@/plugins/catalog';
 import { IConnectionStatus, type IConnection, type IPluginConfig, type IWebhook } from '@/types';
 
 import { summarizeOtelCredentials, toIntegrationSummaries } from './adapter';
-import { COPY, OTEL_INTEGRATION_KEY } from './constants';
+import { COPY } from './constants';
 
 const NOW = 1_700_000_000_000;
 const DOC_LINK = 'https://example.com/docs';

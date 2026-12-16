@@ -16,6 +16,9 @@
  *
  */
 
+/** The plugin key of Claude Code OTel. */
+export const OTEL_INTEGRATION_KEY = 'claude_otel';
+
 export const OTEL_STATUS = {
   ACTIVE: 'active',
   RETIRING: 'retiring',
