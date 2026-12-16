@@ -65,6 +65,7 @@ func ExtractEpics(subtaskCtx plugin.SubTaskContext) errors.Error {
 				"typeMappings":    mappings,
 				"storyPointField": data.Options.ScopeConfig.StoryPointField,
 				"dueDateField":    data.Options.ScopeConfig.DueDateField,
+				"resolutionDate":  "statusCategoryChangeDateFallback",
 			},
 		},
 		BeforeExtract: func(apiIssue *apiv2models.Issue, stateManager *api.SubtaskStateManager) errors.Error {

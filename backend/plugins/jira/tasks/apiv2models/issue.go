@@ -203,12 +203,13 @@ type Issue struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"fixVersions"`
-		Aggregatetimespent interface{}         `json:"aggregatetimespent"`
-		Resolution         interface{}         `json:"resolution"`
-		Resolutiondate     *common.Iso8601Time `json:"resolutiondate"`
-		Workratio          int                 `json:"workratio"`
-		LastViewed         string              `json:"lastViewed"`
-		Watches            struct {
+		Aggregatetimespent       interface{}         `json:"aggregatetimespent"`
+		Resolution               interface{}         `json:"resolution"`
+		Resolutiondate           *common.Iso8601Time `json:"resolutiondate"`
+		Statuscategorychangedate *common.Iso8601Time `json:"statuscategorychangedate"`
+		Workratio                int                 `json:"workratio"`
+		LastViewed               string              `json:"lastViewed"`
+		Watches                  struct {
 			Self       string `json:"self"`
 			WatchCount int    `json:"watchCount"`
 			IsWatching bool   `json:"isWatching"`
