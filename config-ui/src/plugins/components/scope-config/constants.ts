@@ -50,6 +50,7 @@ export const COPY = {
         ? "The change will apply to 1 project you can't see."
         : `The change will apply to ${count} projects you can't see.`,
     noProject: 'Blueprint with no project',
+    alsoWithoutProject: 'A blueprint with no project also uses this config.',
     cancel: 'Cancel',
     continue: 'Continue',
     duplicate: (scopeName: string) => `Duplicate a scope config for ${scopeName}`,

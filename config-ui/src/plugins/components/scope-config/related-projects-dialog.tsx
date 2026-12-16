@@ -33,6 +33,7 @@ export const RelatedProjectsDialog = ({
   scopeName,
   projects,
   otherProjects,
+  withoutProject,
   onCancel,
   onContinue,
   onDuplicate,
@@ -40,7 +41,10 @@ export const RelatedProjectsDialog = ({
   <ConnectionModal open={open} plugin={plugin} title={title} onCancel={onCancel}>
     <Body>
       {projects.length === 0 ? (
-        <Message content={COPY.related.onlyOthers(otherProjects)} />
+        <>
+          {otherProjects > 0 && <Message content={COPY.related.onlyOthers(otherProjects)} />}
+          {withoutProject && <Message content={COPY.related.alsoWithoutProject} />}
+        </>
       ) : (
         <>
           <Message content={COPY.related.notice} />
@@ -51,6 +55,7 @@ export const RelatedProjectsDialog = ({
               </ProjectItem>
             ))}
             {otherProjects > 0 && <ProjectItem>{COPY.related.others(otherProjects)}</ProjectItem>}
+            {withoutProject && <ProjectItem>{COPY.related.alsoWithoutProject}</ProjectItem>}
           </ProjectList>
         </>
       )}

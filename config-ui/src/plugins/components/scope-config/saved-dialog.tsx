@@ -40,9 +40,9 @@ export const SavedDialog = ({ plugin, projects, operating, onRun, onClose }: Sav
         ) : (
           <ProjectList>
             {projects.map((project) => (
-              <ProjectItem key={project.name}>
+              <ProjectItem key={project.blueprintId}>
                 <ProjectRow>
-                  <span>{project.name}</span>
+                  <span>{project.name || COPY.related.noProject}</span>
                   <Button size="small" type="link" loading={operating} onClick={() => onRun(project)}>
                     {COPY.saved.multipleAction}
                   </Button>

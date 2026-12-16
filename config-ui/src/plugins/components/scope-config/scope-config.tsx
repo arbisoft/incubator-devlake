@@ -132,6 +132,7 @@ export const ScopeConfig = ({
         scopeName={scopeName}
         projects={flow.relatedProjects}
         otherProjects={flow.otherProjects}
+        withoutProject={flow.withoutProject}
         onCancel={flow.closeDialog}
         onContinue={flow.continueUpdate}
         onDuplicate={flow.openDuplicate}

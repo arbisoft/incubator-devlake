@@ -95,8 +95,11 @@ describe('useScopeConfigFlow', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
-  it('edits straight away when one project uses the config', async () => {
-    checkConfig.mockResolvedValue({ count: 1, projects: [{ name: 'p1', blueprintId: 3 }] });
+  it.each([
+    ['one visible user', { withoutProject: false }],
+    ['one project, from an older server', {}],
+  ])('edits straight away when the config has %s', async (_, extra) => {
+    checkConfig.mockResolvedValue({ count: 1, projects: [{ name: 'p1', blueprintId: 3 }], ...extra });
     const { result } = setup(5);
     await act(async () => result.current.openUpdate());
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.UPDATE);
@@ -136,6 +139,27 @@ describe('useScopeConfigFlow', () => {
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
     expect(result.current.relatedProjects).toEqual([]);
     expect(result.current.otherProjects).toBe(1);
+  });
+
+  it.each([
+    ['only a blueprint with no project uses', []],
+    ['a blueprint with no project shares', [{ name: 'p1', blueprintId: 3 }]],
+  ])('asks first when %s the config', async (_, projects) => {
+    checkConfig.mockResolvedValue({ count: 0, otherProjects: 0, withoutProject: true, projects });
+    const { result } = setup(5);
+    await act(async () => result.current.openUpdate());
+    expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
+    expect(result.current.withoutProject).toBe(true);
+  });
+
+  it('re-transforms a blueprint with no project without opening a page', async () => {
+    trigger.mockResolvedValue({});
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { result } = setup();
+    await act(async () => result.current.retransform({ name: '', blueprintId: 4 }));
+    expect(trigger).toHaveBeenCalledWith(4, { skipCollectors: true });
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
   });
 
   it('does nothing when there is no config to edit', async () => {

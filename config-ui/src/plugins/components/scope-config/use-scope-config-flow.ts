@@ -37,6 +37,7 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
   const [dialog, setDialog] = useState<ScopeConfigDialog>();
   const [relatedProjects, setRelatedProjects] = useState<RelatedProject[]>([]);
   const [otherProjects, setOtherProjects] = useState(0);
+  const [withoutProject, setWithoutProject] = useState(false);
   const [savedProjects, setSavedProjects] = useState<ProjectRef[]>();
   const [operating, setOperating] = useState(false);
 
@@ -67,10 +68,12 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
 
     const projects = toRelatedProjects(res.projects);
     const others = res.otherProjects ?? 0;
-    // one hidden project is enough: the change reaches someone else, even when none of the caller's projects is listed
-    if (others > 0 || projects.length > 1) {
+    const usedWithoutProject = res.withoutProject ?? false;
+    // one hidden user is enough: the change reaches someone else, even when none of the caller's projects is listed
+    if (others > 0 || usedWithoutProject || projects.length > 1) {
       setRelatedProjects(projects);
       setOtherProjects(others);
+      setWithoutProject(usedWithoutProject);
       setDialog(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
     } else {
       setDialog(SCOPE_CONFIG_DIALOG.UPDATE);
@@ -83,7 +86,7 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
       formatReason: (error) => toUserMessage(error, {}, COPY.retransformFailed),
     });
 
-    if (success) {
+    if (success && name) {
       window.open(PATHS.PROJECT(name));
     }
   };
@@ -123,6 +126,7 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
     dialog,
     relatedProjects,
     otherProjects,
+    withoutProject,
     savedProjects,
     operating,
     scopeName,

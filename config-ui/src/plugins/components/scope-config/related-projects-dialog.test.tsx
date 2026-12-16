@@ -30,7 +30,7 @@ vi.mock('../connection-modal', () => ({
 
 const MINE = [{ name: 'mine', scopes: [{ scopeName: 'repo' }] }];
 
-const renderDialog = (otherProjects: number, projects = MINE) =>
+const renderDialog = (otherProjects: number, projects = MINE, withoutProject = false) =>
   renderWithTheme(
     <RelatedProjectsDialog
       open
@@ -39,6 +39,7 @@ const renderDialog = (otherProjects: number, projects = MINE) =>
       scopeName="repo"
       projects={projects}
       otherProjects={otherProjects}
+      withoutProject={withoutProject}
       onCancel={vi.fn()}
       onContinue={vi.fn()}
       onDuplicate={vi.fn()}
@@ -70,6 +71,20 @@ describe('RelatedProjectsDialog', () => {
     expect(screen.getByText(text)).toBeTruthy();
     expect(screen.queryByText(COPY.related.notice)).toBeNull();
     expect(screen.queryByText(COPY.related.others(count))).toBeNull();
+  });
+
+  const { alsoWithoutProject, notice, onlyOthers, others } = COPY.related;
+
+  it.each([
+    ['it alone', 0, [], true, [alsoWithoutProject], [onlyOthers(0), notice]],
+    ['it and hidden projects', 2, [], true, [onlyOthers(2), alsoWithoutProject], [notice]],
+    ['it and a visible project', 0, MINE, true, [notice, 'mine: repo', alsoWithoutProject], [others(0)]],
+    ['a visible project only', 0, MINE, false, [notice], [alsoWithoutProject]],
+  ])('says who uses the config, with %s', (_, otherProjects, projects, withoutProject, shown, hidden) => {
+    renderDialog(otherProjects, projects, withoutProject);
+
+    shown.forEach((text) => expect(screen.getByText(text)).toBeTruthy());
+    hidden.forEach((text) => expect(screen.queryByText(text)).toBeNull());
   });
 
   it('gives a blueprint with no project a name', () => {

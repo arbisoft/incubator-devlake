@@ -20,6 +20,8 @@ export type ICheck = {
   count: number;
   /** Projects that use the config but that the caller can't see. Only set for a caller who can't see every project. */
   otherProjects?: number;
+  /** Whether a blueprint with no project uses the config. Only set for a caller who can't see every project. */
+  withoutProject?: boolean;
   projects: Array<{
     name: string;
     blueprintId: ID;
