@@ -46,7 +46,7 @@ describe('summarizeSuppressed', () => {
         : ready(axisKey, { metrics: [metric({ key: `${axisKey}_ok` })] }),
     );
     const { rows, total, waiting } = summarizeSuppressed(states);
-    expect(rows.map(({ metricKey, state }) => [metricKey, state])).toEqual([
+    expect(rows.map(({ label, state }) => [label, state])).toEqual([
       ['slow_metric', 'timed_out'],
       ['broken_metric', 'error'],
       ['thin_metric', 'insufficient'],

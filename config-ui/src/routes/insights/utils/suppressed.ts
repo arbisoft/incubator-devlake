@@ -33,7 +33,6 @@ export type SuppressedState = typeof METRIC_STATE.TIMED_OUT | typeof METRIC_STAT
 export type SuppressedRow = {
   key: string;
   label: string;
-  metricKey: string;
   axisKey: string;
   axisLabel: string;
   state: SuppressedState;
@@ -87,7 +86,6 @@ export const summarizeSuppressed = (states: AxisStates): SuppressedSummary => {
       rows.push({
         key: `${key}:${metric.key}`,
         label: metric.label,
-        metricKey: metric.key,
         axisKey: key,
         axisLabel: state.axis.label,
         state: suppressed,
