@@ -35,6 +35,7 @@ import (
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
 	"github.com/apache/incubator-devlake/impls/logruslog"
 	"github.com/apache/incubator-devlake/server/api/access"
+	"github.com/apache/incubator-devlake/server/api/connectionowner"
 	"github.com/apache/incubator-devlake/server/api/projectguard"
 	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/gin-gonic/gin"
@@ -884,6 +885,61 @@ func TestPluginEndpointWebhookRenameByName(t *testing.T) {
 			_ = json.Unmarshal(response.Body.Bytes(), &body)
 			if response.Code != testCase.want || (testCase.wantCode != "" && body.Code != testCase.wantCode) {
 				t.Fatalf("status = %d body=%s, want %d %s", response.Code, response.Body.String(), testCase.want, testCase.wantCode)
+			}
+		})
+	}
+}
+
+type ownerStore struct{}
+
+func (ownerStore) GetConnectionOwner(string, uint64) (string, errors.Error) { return "Mine", nil }
+func (ownerStore) SetConnectionOwner(string, uint64, string) errors.Error   { return nil }
+
+func TestConnectionOwnerRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	testCases := []struct {
+		name      string
+		role      string
+		viaAPIKey bool
+		method    string
+		want      int
+	}{
+		{name: "admin GET", role: access.RoleCustomerAdmin, method: http.MethodGet, want: http.StatusOK},
+		{name: "api key GET", viaAPIKey: true, method: http.MethodGet, want: http.StatusOK},
+		{name: "editor GET", role: access.RoleEditor, method: http.MethodGet, want: http.StatusForbidden},
+		{name: "admin PUT", role: access.RoleCustomerAdmin, method: http.MethodPut, want: http.StatusOK},
+		{name: "api key PUT", viaAPIKey: true, method: http.MethodPut, want: http.StatusForbidden},
+		{name: "editor PUT", role: access.RoleEditor, method: http.MethodPut, want: http.StatusForbidden},
+		{name: "viewer PUT", role: access.RoleViewer, method: http.MethodPut, want: http.StatusForbidden},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			handlers, err := connectionowner.NewHandlers(ownerStore{}, func(string, uint64) (bool, errors.Error) { return true, nil })
+			if err != nil {
+				t.Fatalf("NewHandlers() error = %v", err)
+			}
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				if testCase.viaAPIKey {
+					c.Request = shared.SetRestAuthUser(c.Request, &common.User{Name: "key"})
+				} else {
+					access.SetPrincipal(c, &access.Principal{UserID: 3, Role: testCase.role, Email: "person@example.com"})
+				}
+				c.Next()
+			})
+			registerConnectionOwnerRoutes(router, testRoles(t), handlers)
+
+			var body io.Reader
+			if testCase.method == http.MethodPut {
+				body = strings.NewReader(`{"projectName":"Mine"}`)
+			}
+			request := httptest.NewRequest(testCase.method, "/connection-owners/github/1", body)
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
 			}
 		})
 	}

@@ -103,11 +103,11 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 	}
 }
 
-// registerConnectionOwnerRoutes registers the admin routes that read and set the owner project of a connection.
+// registerConnectionOwnerRoutes registers the admin routes that read and set the owner project of a connection. An API
+// key can read the owner but not change it: the owner decides who controls the connection's token.
 func registerConnectionOwnerRoutes(r gin.IRoutes, guard *projectguard.Guard, handlers *connectionowner.Handlers) {
-	adminOrKey := guard.Admins()
-	r.GET("/connection-owners/:plugin/:connectionId", adminOrKey, handlers.Get)
-	r.PUT("/connection-owners/:plugin/:connectionId", adminOrKey, handlers.Put)
+	r.GET("/connection-owners/:plugin/:connectionId", guard.Admins(), handlers.Get)
+	r.PUT("/connection-owners/:plugin/:connectionId", adminonly.Require(), handlers.Put)
 }
 
 // connectionExists reports whether a plugin has a connection, through the plugin's own GET route for it.

@@ -102,7 +102,7 @@ func (h *Handlers) Get(c *gin.Context) {
 
 // Put sets or clears the owner project of a connection.
 // @Summary Set the owner project of a connection
-// @Description An empty projectName removes the owner. Admins and API keys only.
+// @Description An empty projectName removes the owner. Signed-in admins only: an API key gets 403.
 // @Tags framework/connection-owners
 // @Accept json
 // @Produce json
