@@ -140,6 +140,7 @@ export const COPY = {
     addUser: 'Add user',
     addLocalUser: 'Add local user',
     pendingFirstLogin: 'Pending first login',
+    noEmail: 'No email: reaches no project',
     columns: {
       user: 'User',
       role: 'Role',

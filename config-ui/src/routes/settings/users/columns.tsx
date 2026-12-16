@@ -18,8 +18,8 @@
 
 import { Button, Space, type TableColumnsType } from 'antd';
 
-import { ACCESS_STATUS, type AccessDomain, type AccessUser } from '@/api/access';
-import { COMMON_COPY, IdentityCell } from '@/ui';
+import { ACCESS_ROLE, ACCESS_STATUS, type AccessDomain, type AccessUser } from '@/api/access';
+import { COMMON_COPY, IdentityCell, STATUS_BADGE_VARIANT, STATUS_TONE, StatusBadge } from '@/ui';
 
 import { buildActionsColumn, buildRoleColumn, buildStatusColumn } from '../columns';
 import { COPY, DOMAIN_COLUMN, USER_COLUMN } from '../constants';
@@ -65,7 +65,19 @@ export const getUserColumns = (actions: UserColumnActions): TableColumnsType<Acc
     title: COPY.users.columns.user,
     render: (_, user) => {
       const { primary, secondary } = getUserIdentity(user);
-      return <IdentityCell primary={primary || COPY.users.pendingFirstLogin} secondary={secondary} />;
+      // projects are matched by email, and an administrator reaches all of them without one
+      const reachesNothing = !user.email?.trim() && user.role !== ACCESS_ROLE.CUSTOMER_ADMIN;
+      return (
+        <IdentityCell
+          primary={primary || COPY.users.pendingFirstLogin}
+          secondary={secondary}
+          adornment={
+            reachesNothing && (
+              <StatusBadge tone={STATUS_TONE.WARNING} label={COPY.users.noEmail} variant={STATUS_BADGE_VARIANT.TEXT} />
+            )
+          }
+        />
+      );
     },
   },
   buildRoleColumn<AccessUser>({

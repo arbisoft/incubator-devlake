@@ -79,6 +79,23 @@ describe('DevLake user columns', () => {
   });
 });
 
+describe('the mark for a user without an email', () => {
+  it.each([
+    ['an Editor with a blank one', ACCESS_ROLE.EDITOR, '', true],
+    ['a Viewer with a blank one', ACCESS_ROLE.VIEWER, '', true],
+    ['a Viewer with none', ACCESS_ROLE.VIEWER, undefined, true],
+    ['an Administrator with a blank one', ACCESS_ROLE.CUSTOMER_ADMIN, '', false],
+    ['an Editor with one', ACCESS_ROLE.EDITOR, ADA_EMAIL, false],
+  ])('answers for %s', (_, role, email, shown) => {
+    const user = { ...ADA, role, email } as AccessUser;
+    renderWithTheme(
+      <Table rowKey="id" pagination={false} columns={getUserColumns(userActions())} dataSource={[user]} />,
+    );
+
+    expect(screen.queryByText(COPY.users.noEmail) !== null).toBe(shown);
+  });
+});
+
 describe('DevLake domain columns', () => {
   it('disables the default role select of the pending domain only', () => {
     const actions: DomainColumnActions = {
