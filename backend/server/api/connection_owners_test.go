@@ -59,6 +59,56 @@ func newTestOwners(t *testing.T, store connectionOwnerStore) *connectionOwners {
 	return owners
 }
 
+// nameOf reads an owner that before returned, where nil and "" both save none for a new connection.
+func nameOf(owner *string) string {
+	if owner == nil {
+		return ""
+	}
+	return *owner
+}
+
+func TestConnectionOwnersBeforeAChange(t *testing.T) {
+	mine, none := "Mine", ""
+	cases := []struct {
+		name       string
+		notAdmin   bool
+		plugin     string
+		body       map[string]interface{}
+		want       *string
+		wantStatus int
+		left       int
+	}{
+		{name: "another project", plugin: "github", body: map[string]interface{}{"name": "x", "projectName": "mine"}, want: &mine, left: 1},
+		{name: "no project", plugin: "github", body: map[string]interface{}{"projectName": ""}, want: &none},
+		{name: "a null project", plugin: "github", body: map[string]interface{}{"projectName": nil}, want: &none},
+		{name: "a body that does not name one", plugin: "github", body: map[string]interface{}{"name": "x"}, left: 1},
+		{name: "an unknown project", plugin: "github", body: map[string]interface{}{"projectName": "nope"}, wantStatus: http.StatusBadRequest},
+		{name: "someone who is no admin", notAdmin: true, plugin: "github", body: map[string]interface{}{"ProjectName": "mine"}, wantStatus: http.StatusForbidden},
+		{name: "someone who is no admin, without a project", notAdmin: true, plugin: "github", body: map[string]interface{}{"name": "x"}, left: 1},
+		{name: "claude_otel keeps its body", notAdmin: true, plugin: "claude_otel", body: map[string]interface{}{"projectName": "nope"}, left: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			owners := newTestOwners(t, &fakeOwnerStore{})
+
+			got, err := owners.before(tc.plugin, connectionResource, http.MethodPatch, &plugin.ApiResourceInput{Body: tc.body, IsCustomerAdmin: !tc.notAdmin})
+
+			if tc.wantStatus != 0 {
+				if err == nil || err.GetType().GetHttpCode() != tc.wantStatus {
+					t.Fatalf("before() error = %v, want status %d", err, tc.wantStatus)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("before() = %v, %v, want %v", got, err, tc.want)
+			}
+			if len(tc.body) != tc.left {
+				t.Errorf("body = %v, want %d fields", tc.body, tc.left)
+			}
+		})
+	}
+}
+
 func TestConnectionOwnersBefore(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -82,8 +132,8 @@ func TestConnectionOwnersBefore(t *testing.T) {
 
 			got, err := owners.before(tc.plugin, connectionsResource, http.MethodPost, &plugin.ApiResourceInput{Body: tc.body})
 
-			if (err != nil) != tc.wantErr || got != tc.want {
-				t.Fatalf("before() = %q, %v, want %q (error %v)", got, err, tc.want, tc.wantErr)
+			if (err != nil) != tc.wantErr || nameOf(got) != tc.want {
+				t.Fatalf("before() = %q, %v, want %q (error %v)", nameOf(got), err, tc.want, tc.wantErr)
 			}
 			if err != nil && err.GetType().GetHttpCode() != http.StatusBadRequest {
 				t.Errorf("status = %d, want 400", err.GetType().GetHttpCode())
@@ -106,6 +156,7 @@ func TestConnectionOwnersAfter(t *testing.T) {
 		storeErr errors.Error
 		want     []savedOwner
 		wantErr  bool
+		noOwner  bool // the body named no project
 		// removeErr is what removing the connection answers, and wantRemoved tells that it is removed
 		removeErr   errors.Error
 		wantRemoved bool
@@ -118,7 +169,11 @@ func TestConnectionOwnersAfter(t *testing.T) {
 		{name: "a delete", plugin: "github", method: http.MethodDelete, resource: connectionResource, want: []savedOwner{{"github", 3, ""}}},
 		{name: "a delete whose cleanup fails", plugin: "github", method: http.MethodDelete, resource: connectionResource, storeErr: errors.Default.New("db"), want: []savedOwner{{"github", 3, ""}}},
 		{name: "claude_otel", plugin: "claude_otel", method: http.MethodPost, resource: connectionsResource, output: created},
-		{name: "another route", plugin: "github", method: http.MethodPatch, resource: connectionResource, output: created},
+		{name: "another route", plugin: "github", method: http.MethodPatch, resource: connectionsResource, output: created},
+		{name: "a change", plugin: "github", method: http.MethodPatch, resource: connectionResource, want: []savedOwner{{"github", 3, "Mine"}}},
+		{name: "a change whose owner can't be saved", plugin: "github", method: http.MethodPatch, resource: connectionResource, storeErr: errors.Default.New("db"), want: []savedOwner{{"github", 3, "Mine"}}, wantErr: true},
+		{name: "a change that names no owner", plugin: "github", method: http.MethodPatch, resource: connectionResource, noOwner: true},
+		{name: "a new connection that names no owner", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, noOwner: true, want: []savedOwner{{"github", 7, ""}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,7 +189,12 @@ func TestConnectionOwnersAfter(t *testing.T) {
 				t.Fatalf("newConnectionOwners() error = %v", newErr)
 			}
 
-			err := owners.after(tc.plugin, tc.resource, tc.method, "Mine", input, tc.output)
+			mine := "Mine"
+			owner := &mine
+			if tc.noOwner {
+				owner = nil
+			}
+			err := owners.after(tc.plugin, tc.resource, tc.method, owner, input, tc.output)
 
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("after() error = %v, want error %v", err, tc.wantErr)
