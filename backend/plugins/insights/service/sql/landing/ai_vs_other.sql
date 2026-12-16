@@ -85,41 +85,8 @@ rework_commits AS (
   WHERE COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
     AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
 ),
-revert_prs AS (
-  SELECT p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
-  FROM pull_requests p
-  JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
-  WHERE pm.project_name IN (@projects)
-    AND p.merged_date >= @from
-    AND p.merged_date < @to
-    AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
-),
-fd_events AS (
-  SELECT deployment_commit_id, finished, failure_counted, counted, 0 AS is_revert
-  FROM prod_deployments
-  WHERE counted = 1 OR failure_counted = 1
-  UNION ALL
-  SELECT NULL, merged_date, 0, 0, 1
-  FROM revert_prs
-),
-fd_groups AS (
-  SELECT
-    e.*,
-    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
-    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
-  FROM fd_events e
-),
-fd_next AS (
-  SELECT g.*, MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
-  FROM fd_groups g
-),
-failed_deployments AS (
-  SELECT deployment_commit_id
-  FROM fd_next
-  WHERE is_revert = 0
-    AND (failure_counted = 1
-      OR (counted = 1 AND next_revert_at <= finished + INTERVAL 7 DAY))
-),
+-- include: failed_deployments
+,
 reverted AS (
   SELECT m.id
   FROM merged_prs m

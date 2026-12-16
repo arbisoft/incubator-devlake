@@ -5,6 +5,11 @@ WITH
 ,
 -- include: ai_prs
 ,
+native AS (
+  SELECT COUNT(*) AS c
+  FROM project_incident_deployment_relationships
+  WHERE project_name IN (@projects)
+),
 revert_prs AS (
   SELECT p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
   FROM pull_requests p
@@ -47,7 +52,8 @@ pr_deploy AS (
     m.id,
     cdc.result,
     LOWER(COALESCE(cdc.original_result, '')) IN ('cancelled', 'canceled', 'aborted', 'stopped') AS cancelled,
-    cdc.finished_date
+    cdc.finished_date,
+    cdc.cicd_deployment_id AS deployment_id
   FROM merged_prs m
   JOIN project_pr_metrics pmx ON pmx.id = m.id AND pmx.project_name IN (@projects)
   JOIN cicd_deployment_commits cdc ON cdc.id = pmx.deployment_commit_id
@@ -56,8 +62,10 @@ pr_deploy AS (
 deploy_reverted AS (
   SELECT DISTINCT d.id
   FROM pr_deploy d
+  CROSS JOIN native nt
   JOIN revert_prs x ON x.merged_date >= d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
-  WHERE d.result = 'SUCCESS'
+  WHERE nt.c = 0
+    AND d.result = 'SUCCESS'
 ),
 pr_models AS (
   SELECT
@@ -92,7 +100,12 @@ SELECT
   END AS lead_time_h,
   CASE
     WHEN rd.id IS NOT NULL THEN 'failed_deployment'
-    WHEN pd.result = 'FAILURE' AND pd.cancelled = 0 THEN 'failed_deployment'
+    WHEN nt.c = 0 AND pd.result = 'FAILURE' AND pd.cancelled = 0 THEN 'failed_deployment'
+    -- linked incidents replace the CI rule, as in change_failure_rate
+    WHEN nt.c > 0 AND pd.result = 'SUCCESS' AND EXISTS (
+      SELECT 1 FROM project_incident_deployment_relationships r
+      WHERE r.project_name IN (@projects) AND r.deployment_id = pd.deployment_id
+    ) THEN 'failed_deployment'
     WHEN dr.id IS NOT NULL THEN 'failed_deployment'
     WHEN rw.id IS NOT NULL THEN 'reworked'
     WHEN pd.id IS NULL OR pd.result <> 'SUCCESS' THEN 'not_deployed'
@@ -100,6 +113,7 @@ SELECT
   END AS outcome,
   CAST(COUNT(*) OVER () AS SIGNED) AS total
 FROM merged_prs m
+CROSS JOIN native nt
 JOIN pull_requests p ON p.id = m.id
 LEFT JOIN repos r ON r.id = p.base_repo_id
 LEFT JOIN ai_prs a ON a.id = m.id

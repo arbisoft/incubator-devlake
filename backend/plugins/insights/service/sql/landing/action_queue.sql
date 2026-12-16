@@ -9,11 +9,6 @@ WITH
 ,
 -- include: ai_prs
 ,
-native AS (
-  SELECT COUNT(*) AS c
-  FROM project_incident_deployment_relationships
-  WHERE project_name IN (@projects)
-),
 incident_deploys AS (
   SELECT id, title, url, created_date, resolution_date, scope_id, env
   FROM (
@@ -28,54 +23,8 @@ incident_deploys AS (
   ) x
   WHERE rn = 1
 ),
-revert_prs AS (
-  SELECT p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
-  FROM pull_requests p
-  JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
-  WHERE pm.project_name IN (@projects)
-    AND p.merged_date >= @from
-    AND p.merged_date < @to
-    AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
-),
-fd_events AS (
-  SELECT deployment_commit_id, finished, failure_counted, counted, 0 AS is_revert
-  FROM prod_deployments
-  WHERE counted = 1 OR failure_counted = 1
-  UNION ALL
-  SELECT NULL, merged_date, 0, 0, 1
-  FROM revert_prs
-),
-fd_groups AS (
-  SELECT
-    e.*,
-    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
-    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
-  FROM fd_events e
-),
-fd_next AS (
-  SELECT g.*, MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
-  FROM fd_groups g
-),
-failed_deployments AS (
-  SELECT f.deployment_commit_id
-  FROM fd_next f
-  CROSS JOIN native nt
-  WHERE nt.c = 0
-    AND f.is_revert = 0
-    AND (f.failure_counted = 1
-      OR (f.counted = 1 AND f.next_revert_at <= f.finished + INTERVAL 7 DAY))
-  UNION ALL
-  -- linked incidents replace the CI rule, as in change_failure_rate
-  SELECT d.deployment_commit_id
-  FROM prod_deployments d
-  CROSS JOIN native nt
-  WHERE nt.c > 0
-    AND d.counted = 1
-    AND EXISTS (
-      SELECT 1 FROM project_incident_deployment_relationships r
-      WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
-    )
-),
+-- include: failed_deployments
+,
 open_prs AS (
   SELECT
     p.id, p.title, p.url, p.author_name, p.author_id, p.created_date,
