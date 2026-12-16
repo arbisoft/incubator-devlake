@@ -116,7 +116,7 @@ describe('useScopeConfigFlow', () => {
     const { result } = setup(5);
     await act(async () => result.current.openUpdate());
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
-    expect(result.current.relatedProjects).toHaveLength(2);
+    expect(result.current.usage.projects).toHaveLength(2);
 
     act(() => result.current.openDuplicate());
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.DUPLICATE);
@@ -129,7 +129,7 @@ describe('useScopeConfigFlow', () => {
     const { result } = setup(5);
     await act(async () => result.current.openUpdate());
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
-    expect(result.current.otherProjects).toBe(2);
+    expect(result.current.usage.otherProjects).toBe(2);
   });
 
   it('asks first when only a project the caller cannot see uses the config', async () => {
@@ -137,8 +137,8 @@ describe('useScopeConfigFlow', () => {
     const { result } = setup(5);
     await act(async () => result.current.openUpdate());
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
-    expect(result.current.relatedProjects).toEqual([]);
-    expect(result.current.otherProjects).toBe(1);
+    expect(result.current.usage.projects).toEqual([]);
+    expect(result.current.usage.otherProjects).toBe(1);
   });
 
   it.each([
@@ -149,7 +149,7 @@ describe('useScopeConfigFlow', () => {
     const { result } = setup(5);
     await act(async () => result.current.openUpdate());
     expect(result.current.dialog).toBe(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
-    expect(result.current.withoutProject).toBe(true);
+    expect(result.current.usage.hasProjectlessBlueprint).toBe(true);
   });
 
   it('re-transforms a blueprint with no project without opening a page', async () => {

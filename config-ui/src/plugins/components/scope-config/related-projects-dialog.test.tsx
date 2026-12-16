@@ -30,16 +30,14 @@ vi.mock('../connection-modal', () => ({
 
 const MINE = [{ name: 'mine', scopes: [{ scopeName: 'repo' }] }];
 
-const renderDialog = (otherProjects: number, projects = MINE, withoutProject = false) =>
+const renderDialog = (otherProjects: number, projects = MINE, hasProjectlessBlueprint = false) =>
   renderWithTheme(
     <RelatedProjectsDialog
       open
       plugin="github"
       title="Edit"
       scopeName="repo"
-      projects={projects}
-      otherProjects={otherProjects}
-      withoutProject={withoutProject}
+      usage={{ projects, otherProjects, hasProjectlessBlueprint }}
       onCancel={vi.fn()}
       onContinue={vi.fn()}
       onDuplicate={vi.fn()}
@@ -80,8 +78,8 @@ describe('RelatedProjectsDialog', () => {
     ['it and hidden projects', 2, [], true, [onlyOthers(2), alsoWithoutProject], [notice]],
     ['it and a visible project', 0, MINE, true, [notice, 'mine: repo', alsoWithoutProject], [others(0)]],
     ['a visible project only', 0, MINE, false, [notice], [alsoWithoutProject]],
-  ])('says who uses the config, with %s', (_, otherProjects, projects, withoutProject, shown, hidden) => {
-    renderDialog(otherProjects, projects, withoutProject);
+  ])('says who uses the config, with %s', (_, otherProjects, projects, hasProjectlessBlueprint, shown, hidden) => {
+    renderDialog(otherProjects, projects, hasProjectlessBlueprint);
 
     shown.forEach((text) => expect(screen.getByText(text)).toBeTruthy());
     hidden.forEach((text) => expect(screen.queryByText(text)).toBeNull());

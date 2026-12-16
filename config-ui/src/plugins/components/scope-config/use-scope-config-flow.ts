@@ -25,7 +25,7 @@ import { toUserMessage } from '@/ui/utils';
 import { operator } from '@/utils';
 
 import { COPY, NO_SCOPE_CONFIG_ID, SCOPE_CONFIG_DIALOG } from './constants';
-import type { ProjectRef, RelatedProject, ScopeConfigDialog, ScopeConfigProps } from './types';
+import type { ProjectRef, ScopeConfigDialog, ScopeConfigProps, ScopeConfigUsage } from './types';
 import { toCheckedProjectRefs, toProjectRefs, toRelatedProjects } from './utils';
 
 type Options = Pick<
@@ -33,11 +33,11 @@ type Options = Pick<
   'plugin' | 'connectionId' | 'scopeId' | 'scopeName' | 'scopeConfigId' | 'onSuccess'
 >;
 
+const noUsage: ScopeConfigUsage = { projects: [], otherProjects: 0, hasProjectlessBlueprint: false };
+
 export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, scopeConfigId, onSuccess }: Options) => {
   const [dialog, setDialog] = useState<ScopeConfigDialog>();
-  const [relatedProjects, setRelatedProjects] = useState<RelatedProject[]>([]);
-  const [otherProjects, setOtherProjects] = useState(0);
-  const [withoutProject, setWithoutProject] = useState(false);
+  const [usage, setUsage] = useState(noUsage);
   const [savedProjects, setSavedProjects] = useState<ProjectRef[]>();
   const [operating, setOperating] = useState(false);
 
@@ -66,14 +66,11 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
       return;
     }
 
-    const projects = toRelatedProjects(res.projects);
-    const others = res.otherProjects ?? 0;
-    const usedWithoutProject = res.withoutProject ?? false;
+    const { projects: checkedProjects, otherProjects = 0, withoutProject: hasProjectlessBlueprint = false } = res;
+    const projects = toRelatedProjects(checkedProjects);
     // one hidden user is enough: the change reaches someone else, even when none of the caller's projects is listed
-    if (others > 0 || usedWithoutProject || projects.length > 1) {
-      setRelatedProjects(projects);
-      setOtherProjects(others);
-      setWithoutProject(usedWithoutProject);
+    if (otherProjects > 0 || hasProjectlessBlueprint || projects.length > 1) {
+      setUsage({ projects, otherProjects, hasProjectlessBlueprint });
       setDialog(SCOPE_CONFIG_DIALOG.RELATED_PROJECTS);
     } else {
       setDialog(SCOPE_CONFIG_DIALOG.UPDATE);
@@ -124,9 +121,7 @@ export const useScopeConfigFlow = ({ plugin, connectionId, scopeId, scopeName, s
 
   return {
     dialog,
-    relatedProjects,
-    otherProjects,
-    withoutProject,
+    usage,
     savedProjects,
     operating,
     scopeName,

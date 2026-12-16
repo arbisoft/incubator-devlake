@@ -26,9 +26,7 @@ import { ScopeConfig } from './scope-config';
 
 const mocks = vi.hoisted(() => ({
   dialog: undefined as string | undefined,
-  relatedProjects: [] as Array<{ name: string; scopes: Array<{ scopeName: string }> }>,
-  otherProjects: 0,
-  withoutProject: false,
+  usage: { projects: [], otherProjects: 0, hasProjectlessBlueprint: false },
   savedProjects: undefined as Array<{ name: string; blueprintId: ID }> | undefined,
   operating: false,
   openAssociate: vi.fn(),

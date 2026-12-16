@@ -31,9 +31,7 @@ export const RelatedProjectsDialog = ({
   plugin,
   title,
   scopeName,
-  projects,
-  otherProjects,
-  withoutProject,
+  usage: { projects, otherProjects, hasProjectlessBlueprint },
   onCancel,
   onContinue,
   onDuplicate,
@@ -43,7 +41,7 @@ export const RelatedProjectsDialog = ({
       {projects.length === 0 ? (
         <>
           {otherProjects > 0 && <Message content={COPY.related.onlyOthers(otherProjects)} />}
-          {withoutProject && <Message content={COPY.related.alsoWithoutProject} />}
+          {hasProjectlessBlueprint && <Message content={COPY.related.alsoWithoutProject} />}
         </>
       ) : (
         <>
@@ -55,7 +53,7 @@ export const RelatedProjectsDialog = ({
               </ProjectItem>
             ))}
             {otherProjects > 0 && <ProjectItem>{COPY.related.others(otherProjects)}</ProjectItem>}
-            {withoutProject && <ProjectItem>{COPY.related.alsoWithoutProject}</ProjectItem>}
+            {hasProjectlessBlueprint && <ProjectItem>{COPY.related.alsoWithoutProject}</ProjectItem>}
           </ProjectList>
         </>
       )}

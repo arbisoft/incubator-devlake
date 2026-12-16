@@ -24,6 +24,15 @@ export type ProjectRef = { name: string; blueprintId: ID };
 
 export type RelatedProject = { name: string; scopes: Array<{ scopeName: string }> };
 
+/** Who uses a scope config, as far as the caller may know. */
+export type ScopeConfigUsage = {
+  /** The projects the caller can see. */
+  projects: RelatedProject[];
+  /** How many more projects use it that the caller can't see. */
+  otherProjects: number;
+  hasProjectlessBlueprint: boolean;
+};
+
 export type ScopeConfigProps = {
   plugin: string;
   connectionId: ID;
@@ -47,9 +56,7 @@ export type RelatedProjectsDialogProps = {
   plugin: string;
   title: string;
   scopeName: string;
-  projects: RelatedProject[];
-  otherProjects: number;
-  withoutProject: boolean;
+  usage: ScopeConfigUsage;
   onCancel: () => void;
   onContinue: () => void;
   onDuplicate: () => void;
