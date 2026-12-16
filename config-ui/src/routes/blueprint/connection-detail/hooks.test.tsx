@@ -20,15 +20,18 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import API from '@/api';
-import { ACCESS_ERROR_CODE } from '@/api/access';
+import { ACCESS_ERROR_CODE, ACCESS_ROLE } from '@/api/access/constants';
 import { store } from '@/app/store';
-import { OWNER_COPY } from '@/features/connections';
-import type { IBlueprint } from '@/types';
+import { addConnection, OWNER_COPY, removeConnection } from '@/features/connections';
+import { getAccessPermissions } from '@/hooks/access-permissions';
+import { AccessPermissionsContext } from '@/hooks/access-permissions-context';
+import type { IBlueprint, IConnection } from '@/types';
 import { messageMock } from '@/ui/__tests__/mock-message';
 
+import { COPY } from './constants';
 import { useConnectionActions } from './hooks';
 
 vi.mock('@/api', () => ({ default: { blueprint: { update: vi.fn() } } }));
@@ -39,12 +42,15 @@ vi.mock('antd', async (importOriginal) =>
 const blueprint = {
   id: 5,
   name: 'p1-blueprint',
+  projectName: 'p1',
   connections: [{ pluginName: 'github', connectionId: 12, scopes: [{ scopeId: 'a' }] }],
 } as unknown as IBlueprint;
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <Provider store={store}>
-    <MemoryRouter>{children}</MemoryRouter>
+    <AccessPermissionsContext.Provider value={getAccessPermissions({ role: ACCESS_ROLE.EDITOR })}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </AccessPermissionsContext.Provider>
   </Provider>
 );
 
@@ -65,6 +71,10 @@ const setup = () =>
 describe('useConnectionActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    store.dispatch(removeConnection.fulfilled('github-12', 'request', { plugin: 'github', connectionId: 12 }));
   });
 
   it.each([
@@ -93,8 +103,22 @@ describe('useConnectionActions', () => {
     const { result } = setup();
 
     act(() => result.current.requestRemove());
-    await act(async () => result.current.removeProps.onConfirm());
+    await act(async () => result.current.followUpProps.removeProps.onConfirm());
 
     expect(messageMock.error).toHaveBeenCalledWith(OWNER_COPY.blueprintChanged);
+  });
+
+  it.each([
+    ['another project owns', 'p2', true],
+    ['the project owns', 'p1', false],
+  ])('warns before an editor removes a connection that %s: %s', (_, ownerProject, isWarned) => {
+    const connection = { unique: 'github-12', plugin: 'github', id: 12, ownerProject } as IConnection;
+    store.dispatch(addConnection.fulfilled(connection, 'request', { plugin: 'github' }));
+    const { result } = setup();
+
+    act(() => result.current.requestRemove());
+
+    const { description } = result.current.followUpProps.removeProps;
+    expect(String(description).includes(COPY.remove.adminOnlyReturn)).toBe(isWarned);
   });
 });

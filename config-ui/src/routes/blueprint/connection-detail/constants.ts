@@ -40,7 +40,10 @@ export const COPY = {
     advanced: (name: string) => `blueprint ${name}`,
   },
   manage: { action: 'Manage data scope', title: 'Manage Data Scope' },
-  managed: { description: 'Managed by an admin. You can remove it from this project.' },
+  missing: {
+    description: 'This connection could not be found. It may have been deleted.',
+    removable: 'This connection could not be found. It may have been deleted. You can remove it here.',
+  },
   scopes: {
     empty: {
       title: 'No data scopes',
@@ -52,6 +55,7 @@ export const COPY = {
     title: (connection: string) => `Remove ${connection}?`,
     description: (connection: string, target: string) =>
       `This removes ${connection} and its data scopes from ${target}. Historical data is kept.`,
+    adminOnlyReturn: 'This project does not own the connection, so only an administrator can add it back.',
     confirm: 'Remove connection',
   },
   followUp: {

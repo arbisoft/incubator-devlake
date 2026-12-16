@@ -21,8 +21,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import API from '@/api';
-import { BLUEPRINT_ERROR_MAP, getErrorResponse } from '@/features/connections';
-import { useAccessPermissions, useRefreshData } from '@/hooks';
+import { BLUEPRINT_ERROR_MAP, getErrorResponse, isPickableFor, selectConnection } from '@/features/connections';
+import { useAccessPermissions, useAppSelector, useRefreshData } from '@/hooks';
 import { getPluginConfig } from '@/plugins/utils';
 import { toScopeRows, type ScopeListItem } from '@/routes/connection/scope-table';
 import type { IBlueprint } from '@/types';
@@ -32,12 +32,27 @@ import { toUserMessage } from '@/ui/utils';
 import { operator } from '@/utils';
 
 import { COPY as CONFIGURATION_COPY } from '../detail/configuration/constants';
+import { toConnectionKey } from '../detail/configuration/utils';
 import { COPY as DETAIL_COPY } from '../detail/constants';
 import { useBlueprintActions } from '../detail/hooks';
 
 import { COPY, FOLLOW_UP, REMOVE_ERROR_MAP } from './constants';
-import type { ConnectionDetailData, ConnectionRef, DetailRoutes, FollowUpKind } from './types';
-import { getTargetLabel, parseUnique, replaceScopes, sliceRows, withoutConnection } from './utils';
+import type {
+  ConnectionDetailData,
+  ConnectionDetailViewProps,
+  ConnectionRef,
+  DetailRoutes,
+  FollowUpKind,
+} from './types';
+import {
+  getBreadcrumbs,
+  getDetailRoutes,
+  getTargetLabel,
+  parseUnique,
+  replaceScopes,
+  sliceRows,
+  withoutConnection,
+} from './utils';
 
 const loadBlueprint = async (pname: string | undefined, bid: string | undefined, signal: AbortSignal) => {
   if (pname) return (await API.project.get(pname, signal)).blueprint as IBlueprint | undefined;
@@ -48,29 +63,30 @@ export const useConnectionDetail = () => {
   const { pname, bid, unique = '' } = useParams();
   const { version, refresh } = useRefreshVersion();
   const ref = useMemo(() => parseUnique(unique), [unique]);
-  const { isAdmin } = useAccessPermissions();
 
-  const blueprint = useRefreshData((signal) => loadBlueprint(pname, bid, signal), [version, pname, bid]);
-  const connection = useRefreshData(
-    (signal) => API.connection.get(ref.plugin, ref.connectionId, signal),
-    [version, ref],
-  );
-  // an administrator's connection on the project's blueprint answers an Editor or a Viewer with "not found"
-  const isManaged = !isAdmin && getErrorResponse(connection.error)?.status === HttpStatusCode.NotFound;
-  const connectionName = isManaged
-    ? CONFIGURATION_COPY.connections.managedName(getPluginConfig(ref.plugin).name)
-    : connection.data?.name;
+  const {
+    data: blueprint,
+    pending: isLoadingBlueprint,
+    error: blueprintError,
+  } = useRefreshData((signal) => loadBlueprint(pname, bid, signal), [version, pname, bid]);
+  const {
+    data: connection,
+    pending: isLoadingConnection,
+    error: connectionError,
+  } = useRefreshData((signal) => API.connection.get(ref.plugin, ref.connectionId, signal), [version, ref]);
+  // everyone in the project may read the connections that its blueprint uses, so "not found" means that it is gone
+  const isMissing = getErrorResponse(connectionError)?.status === HttpStatusCode.NotFound;
+  const connectionName = isMissing
+    ? CONFIGURATION_COPY.connections.unknownName(getPluginConfig(ref.plugin).name, ref.connectionId)
+    : connection?.name;
 
   const data = useMemo<ConnectionDetailData | undefined>(
-    () =>
-      blueprint.data && connectionName !== undefined
-        ? { blueprint: blueprint.data, connectionName, isManaged }
-        : undefined,
-    [blueprint.data, connectionName, isManaged],
+    () => (blueprint && connectionName !== undefined ? { blueprint, connectionName, isMissing } : undefined),
+    [blueprint, connectionName, isMissing],
   );
   const loaded = useLastLoaded(data, `${pname}/${bid}/${unique}`);
-  const failed = blueprint.error !== undefined || (connection.error !== undefined && !isManaged);
-  const ready = !blueprint.pending && !connection.pending;
+  const failed = blueprintError !== undefined || (connectionError !== undefined && !isMissing);
+  const ready = !isLoadingBlueprint && !isLoadingConnection;
 
   return { pname, ref, data: loaded, failed, ready, refresh };
 };
@@ -113,6 +129,9 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
   const [followUp, setFollowUp] = useState<FollowUpState>({ open: false, kind: FOLLOW_UP.SCOPES });
   const [running, setRunning] = useState(false);
   const { trigger } = useBlueprintActions({ blueprint, onRefresh: onChanged });
+  const { isAdmin } = useAccessPermissions();
+  const listed = useAppSelector((state) => selectConnection(state, toConnectionKey(ref.plugin, ref.connectionId)));
+  const isReturnBarred = listed !== undefined && !isPickableFor(listed, blueprint.projectName, isAdmin);
   const target = getTargetLabel(pname, blueprint.name);
 
   const saveConnections = (connections: IBlueprint['connections'], setLoading?: (loading: boolean) => void) =>
@@ -135,11 +154,12 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
       config: {
         tone: CONFIRM_TONE.DANGER,
         title: COPY.remove.title,
-        description: (name: string) => COPY.remove.description(name, target),
+        description: (name: string) =>
+          [COPY.remove.description(name, target), ...(isReturnBarred ? [COPY.remove.adminOnlyReturn] : [])].join(' '),
         confirm: COPY.remove.confirm,
       },
     }),
-    [connectionName, target],
+    [connectionName, target, isReturnBarred],
   );
   const removeConnection = useCallback(
     async (_: null, setLoading: (loading: boolean) => void) => {
@@ -160,7 +180,7 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
     },
     [blueprint, ref],
   );
-  const remove = useConfirmFlow<null>({ resolve: resolveRemove, run: removeConnection });
+  const { request, confirmProps } = useConfirmFlow<null>({ resolve: resolveRemove, run: removeConnection });
 
   const recollect = async () => {
     if (await trigger(undefined, setRunning)) {
@@ -180,11 +200,31 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
     openManage: () => setManageOpen(true),
     closeManage: () => setManageOpen(false),
     changeScopes,
-    requestRemove: () => remove.request(null),
-    removeProps: remove.confirmProps,
-    followUp,
-    running,
-    recollect,
-    postpone,
+    requestRemove: () => request(null),
+    followUpProps: {
+      removeProps: confirmProps,
+      isOpen: followUp.open,
+      isRunning: running,
+      onRecollect: recollect,
+      onPostpone: postpone,
+    },
   };
+};
+
+/** What the page of a connection needs whether the connection can be read or not. */
+export const useConnectionPage = ({
+  blueprint,
+  connectionName,
+  plugin,
+  connectionId,
+  pname,
+  onChanged,
+}: ConnectionDetailViewProps) => {
+  const { canWrite } = useAccessPermissions();
+  const ref = useMemo(() => ({ plugin, connectionId }), [plugin, connectionId]);
+  const scope = { pname, blueprintId: blueprint.id };
+  const routes = getDetailRoutes(scope, ref);
+  const actions = useConnectionActions({ blueprint, pname, ref, connectionName, routes, onChanged });
+
+  return { canWrite, ref, routes, breadcrumbs: getBreadcrumbs(scope, routes), ...actions };
 };

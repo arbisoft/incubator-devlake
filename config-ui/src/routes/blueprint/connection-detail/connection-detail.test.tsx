@@ -46,7 +46,7 @@ vi.mock('@/hooks', async (importOriginal) => ({
   useAccessPermissions: () => ({ isAdmin: mocks.isAdmin, canWrite: true, canDelete: mocks.isAdmin }),
 }));
 
-const name = CONFIGURATION_COPY.connections.managedName('GitHub');
+const name = CONFIGURATION_COPY.connections.unknownName('GitHub', 12);
 const scopes = [{ scopeId: 'a' }];
 const other = { pluginName: 'jira', connectionId: 2, scopes: [] };
 const blueprint = {
@@ -81,11 +81,15 @@ describe('BlueprintConnectionDetailPage', () => {
     vi.mocked(API.blueprint.update).mockResolvedValue(blueprint as never);
   });
 
-  it('lets an editor remove a connection they cannot read, without asking for its scopes', async () => {
+  it.each([
+    ['an editor', false],
+    ['an administrator', true],
+  ])('lets %s remove a connection that is gone, without asking for its scopes', async (_, isAdmin) => {
+    mocks.isAdmin = isAdmin;
     failWith(404);
     renderPage();
 
-    expect(await screen.findByText(COPY.managed.description)).toBeTruthy();
+    expect(await screen.findByText(COPY.missing.removable)).toBeTruthy();
     expect(screen.getByRole('heading', { name })).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('button', { name: new RegExp(COPY.manage.action) })).toBeNull();
@@ -107,15 +111,7 @@ describe('BlueprintConnectionDetailPage', () => {
     renderPage();
 
     expect(await screen.findByText(COPY.errors.load)).toBeTruthy();
-    expect(screen.queryByText(COPY.managed.description)).toBeNull();
-  });
-
-  it('keeps the load error for an administrator', async () => {
-    mocks.isAdmin = true;
-    failWith(404);
-    renderPage();
-
-    expect(await screen.findByText(COPY.errors.load)).toBeTruthy();
+    expect(screen.queryByText(COPY.missing.removable)).toBeNull();
   });
 
   it('shows the usual page for a connection that can be read', async () => {

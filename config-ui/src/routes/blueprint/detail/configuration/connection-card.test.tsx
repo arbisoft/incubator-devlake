@@ -18,76 +18,36 @@
 
 import { screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { ConnectionCard } from './connection-card';
 import { COPY } from './constants';
 
-const mocks = vi.hoisted(() => ({
-  isAdmin: false,
-  canWrite: true,
-  status: 'success',
-  connections: [] as { unique: string; name: string }[],
-}));
+const mocks = vi.hoisted(() => ({ connections: [] as { unique: string; name: string }[] }));
 
 vi.mock('@/hooks', () => ({
-  useAccessPermissions: () => ({ isAdmin: mocks.isAdmin, canWrite: mocks.canWrite }),
   useAppSelector: (selector: (state: unknown) => unknown) =>
-    selector({ connections: { status: mocks.status, connections: mocks.connections } }),
+    selector({ connections: { connections: mocks.connections } }),
 }));
 
-const { managed, managedName, remove, editScope, unknownName } = COPY.connections;
-
-const renderCard = () =>
-  renderWithTheme(
-    <MemoryRouter>
-      <ConnectionCard key="github-12" plugin="github" connectionId={12} scopeCount={2} href="/detail" />
-    </MemoryRouter>,
-  );
+const { editScope, scopeCount, unknownName } = COPY.connections;
 
 describe('ConnectionCard', () => {
-  beforeEach(() => {
-    Object.assign(mocks, { isAdmin: false, canWrite: true, status: 'success', connections: [] });
-  });
-
-  it('offers an editor only removal of a connection they cannot read', () => {
-    renderCard();
-
-    expect(screen.getByText(managedName('GitHub'))).toBeTruthy();
-    expect(screen.getByText(managed)).toBeTruthy();
-    expect(screen.getByText(COPY.connections.scopeCount(2))).toBeTruthy();
-    expect(screen.getByRole('link', { name: remove }).getAttribute('href')).toBe('/detail');
-    expect(screen.queryByRole('link', { name: editScope })).toBeNull();
-  });
-
-  it('offers a viewer no removal', () => {
-    mocks.canWrite = false;
-    renderCard();
-
-    expect(screen.getByText(managed)).toBeTruthy();
-    expect(screen.queryByRole('link')).toBeNull();
-  });
-
   it.each([
-    ['an administrator', { isAdmin: true }],
-    ['anyone while the connections load', { status: 'loading' }],
-  ])('keeps the usual card for %s', (_, state) => {
-    Object.assign(mocks, state);
-    renderCard();
+    ['its name', [{ unique: 'github-12', name: 'Team GitHub' }], 'Team GitHub'],
+    ['its plugin and id when the list does not have it', [], unknownName('GitHub', 12)],
+  ])('names a connection by %s and links to its page', (_, connections, name) => {
+    mocks.connections = connections;
+    renderWithTheme(
+      <MemoryRouter>
+        <ConnectionCard key="github-12" plugin="github" connectionId={12} scopeCount={2} href="/detail" />
+      </MemoryRouter>,
+    );
 
-    expect(screen.getByText(unknownName('github', 12))).toBeTruthy();
-    expect(screen.getByRole('link', { name: editScope })).toBeTruthy();
-    expect(screen.queryByText(managed)).toBeNull();
-  });
-
-  it('keeps the usual card for a connection the editor can read', () => {
-    mocks.connections = [{ unique: 'github-12', name: 'Team GitHub' }];
-    renderCard();
-
-    expect(screen.getByText('Team GitHub')).toBeTruthy();
-    expect(screen.getByRole('link', { name: editScope })).toBeTruthy();
-    expect(screen.queryByText(managed)).toBeNull();
+    expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByText(scopeCount(2))).toBeTruthy();
+    expect(screen.getByRole('link', { name: editScope }).getAttribute('href')).toBe('/detail');
   });
 });

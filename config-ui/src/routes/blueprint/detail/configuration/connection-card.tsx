@@ -18,8 +18,8 @@
 
 import { useId } from 'react';
 
-import { selectConnection, selectIsLoaded } from '@/features/connections';
-import { useAccessPermissions, useAppSelector } from '@/hooks';
+import { selectConnection } from '@/features/connections';
+import { useAppSelector } from '@/hooks';
 import { getConnectorVisual, getPluginConfig } from '@/plugins/utils';
 import { PluginIcon } from '@/ui/plugin-icon';
 import { ROW_LINK_VARIANT, RowLink } from '@/ui/row-link';
@@ -32,28 +32,18 @@ import { toConnectionKey } from './utils';
 export const ConnectionCard = ({ plugin, connectionId, scopeCount, href }: ConnectionCardProps) => {
   const nameId = useId();
   const connection = useAppSelector((state) => selectConnection(state, toConnectionKey(plugin, connectionId)));
-  const isLoaded = useAppSelector(selectIsLoaded);
-  const { isAdmin, canWrite } = useAccessPermissions();
-  // the list holds every connection the person can read, so one that is missing is an administrator's
-  const isManaged = !isAdmin && isLoaded && connection === undefined;
-  const name = isManaged
-    ? COPY.connections.managedName(getPluginConfig(plugin).name)
-    : (connection?.name ?? COPY.connections.unknownName(plugin, connectionId));
-  const action = isManaged ? COPY.connections.remove : COPY.connections.editScope;
+  const name = connection?.name ?? COPY.connections.unknownName(getPluginConfig(plugin).name, connectionId);
 
   return (
     <Card aria-labelledby={nameId}>
       <PluginIcon {...getConnectorVisual(plugin)} size="lg" />
       <div>
         <CardName id={nameId}>{name}</CardName>
-        {isManaged && <CardCount>{COPY.connections.managed}</CardCount>}
         <CardCount>{COPY.connections.scopeCount(scopeCount)}</CardCount>
       </div>
-      {(!isManaged || canWrite) && (
-        <RowLink to={href} variant={ROW_LINK_VARIANT.LINK} aria-describedby={nameId}>
-          {action}
-        </RowLink>
-      )}
+      <RowLink to={href} variant={ROW_LINK_VARIANT.LINK} aria-describedby={nameId}>
+        {COPY.connections.editScope}
+      </RowLink>
     </Card>
   );
 };

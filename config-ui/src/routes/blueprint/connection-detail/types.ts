@@ -17,9 +17,9 @@
  */
 
 import type { IBlueprint } from '@/types';
+import type { ConfirmModalProps } from '@/ui/confirm-modal/types';
 
 import type { FOLLOW_UP } from './constants';
-import type { useConnectionActions } from './hooks';
 
 export type FollowUpKind = (typeof FOLLOW_UP)[keyof typeof FOLLOW_UP];
 
@@ -32,17 +32,21 @@ export type DetailRoutes = { status: string; configuration: string; connection: 
 export type ConnectionDetailData = {
   blueprint: IBlueprint;
   connectionName: string;
-  /** True when the person can't read the connection, because an administrator manages it. */
-  isManaged: boolean;
+  /** True when the server has no such connection, or none that the person may read. */
+  isMissing: boolean;
 };
 
-export type ConnectionDetailViewProps = Omit<ConnectionDetailData, 'isManaged'> &
+export type ConnectionDetailViewProps = Omit<ConnectionDetailData, 'isMissing'> &
   ConnectionRef & {
     pname?: string;
     onChanged: () => void;
   };
 
 export type FollowUpModalsProps = {
-  actions: ReturnType<typeof useConnectionActions>;
+  removeProps: ConfirmModalProps;
+  isOpen: boolean;
+  isRunning: boolean;
+  onRecollect: () => void;
+  onPostpone: () => void;
   afterClose?: () => void;
 };

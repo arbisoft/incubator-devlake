@@ -19,48 +19,34 @@
 import { DeleteOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 
-import { useAccessPermissions } from '@/hooks';
 import { ListPage, PageHeader } from '@/ui';
 
-import { COPY as CONFIGURATION_COPY } from '../../detail/configuration/constants';
 import { COPY } from '../constants';
 import { FollowUpModals } from '../follow-up-modals';
-import { useConnectionActions } from '../hooks';
+import { useConnectionPage } from '../hooks';
 import type { ConnectionDetailViewProps } from '../types';
-import { getBreadcrumbs, getDetailRoutes } from '../utils';
 
-/** A connection the person can't read: nothing about it is requested, and they can only detach it. */
-export const ManagedConnectionView = ({
-  blueprint,
-  connectionName,
-  plugin,
-  connectionId,
-  pname,
-  onChanged,
-}: ConnectionDetailViewProps) => {
-  const { canWrite } = useAccessPermissions();
-  const ref = { plugin, connectionId };
-  const scope = { pname, blueprintId: blueprint.id };
-  const routes = getDetailRoutes(scope, ref);
-  const actions = useConnectionActions({ blueprint, pname, ref, connectionName, routes, onChanged });
-  // the last crumb names the connection, since there is no data scope to edit here
-  const breadcrumbs = [...getBreadcrumbs(scope, routes).slice(0, -1), { label: connectionName }];
+/** A connection that the server doesn't find: nothing about it is requested, and it can only be removed. */
+export const MissingConnectionView = (props: ConnectionDetailViewProps) => {
+  const { connectionName } = props;
+  const { canWrite, breadcrumbs, requestRemove, followUpProps } = useConnectionPage(props);
 
   return (
     <ListPage>
       <PageHeader
         title={connectionName}
-        breadcrumbs={breadcrumbs}
-        description={canWrite ? COPY.managed.description : CONFIGURATION_COPY.connections.managed}
+        // the last crumb names the connection, since there is no data scope to edit here
+        breadcrumbs={[...breadcrumbs.slice(0, -1), { label: connectionName }]}
+        description={canWrite ? COPY.missing.removable : COPY.missing.description}
         actions={
           canWrite && (
-            <Button danger icon={<DeleteOutlined />} onClick={actions.requestRemove}>
+            <Button danger icon={<DeleteOutlined />} onClick={requestRemove}>
               {COPY.remove.action}
             </Button>
           )
         }
       />
-      <FollowUpModals actions={actions} />
+      <FollowUpModals {...followUpProps} />
     </ListPage>
   );
 };

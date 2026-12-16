@@ -21,7 +21,6 @@ import { Button } from 'antd';
 import { useMemo, useRef } from 'react';
 
 import { PageLoading } from '@/components';
-import { useAccessPermissions } from '@/hooks';
 import { ConnectionModal, DataScopeSelect } from '@/plugins';
 import { ScopeTable } from '@/routes/connection/scope-table';
 import {
@@ -38,27 +37,28 @@ import {
 
 import { COPY } from './constants';
 import { FollowUpModals } from './follow-up-modals';
-import { useConnectionActions, useConnectionDetail, useScopeRows } from './hooks';
-import { ManagedConnectionView } from './managed-view';
+import { useConnectionDetail, useConnectionPage, useScopeRows } from './hooks';
+import { MissingConnectionView } from './missing-view';
 import type { ConnectionDetailViewProps } from './types';
-import { getBreadcrumbs, getDetailRoutes, getScopeIds } from './utils';
+import { getScopeIds } from './utils';
 
-const ConnectionDetailView = ({
-  blueprint,
-  connectionName,
-  plugin,
-  connectionId,
-  pname,
-  onChanged,
-}: ConnectionDetailViewProps) => {
-  const { canWrite } = useAccessPermissions();
+const ConnectionDetailView = (props: ConnectionDetailViewProps) => {
+  const { blueprint, connectionName, plugin, connectionId } = props;
+  const {
+    canWrite,
+    ref,
+    routes,
+    breadcrumbs,
+    manageOpen,
+    openManage,
+    closeManage,
+    changeScopes,
+    requestRemove,
+    followUpProps,
+  } = useConnectionPage(props);
   const manageButton = useRef<HTMLButtonElement>(null);
-  const ref = useMemo(() => ({ plugin, connectionId }), [plugin, connectionId]);
-  const scope = { pname, blueprintId: blueprint.id };
-  const routes = getDetailRoutes(scope, ref);
   const scopeIds = useMemo(() => getScopeIds(blueprint.connections, ref), [blueprint.connections, ref]);
   const scopes = useScopeRows(ref, scopeIds);
-  const actions = useConnectionActions({ blueprint, pname, ref, connectionName, routes, onChanged });
   const empty = buildListEmpty({
     failed: scopes.failed,
     onRetry: scopes.refresh,
@@ -71,7 +71,7 @@ const ConnectionDetailView = ({
     <ListPage>
       <PageHeader
         title={COPY.title(connectionName)}
-        breadcrumbs={getBreadcrumbs(scope, routes)}
+        breadcrumbs={breadcrumbs}
         description={
           <>
             {COPY.description.prefix} <ExternalLink href={routes.connection}>{COPY.description.link}</ExternalLink>.
@@ -80,10 +80,10 @@ const ConnectionDetailView = ({
         actions={
           canWrite && (
             <>
-              <Button ref={manageButton} type="primary" icon={<EditOutlined />} onClick={actions.openManage}>
+              <Button ref={manageButton} type="primary" icon={<EditOutlined />} onClick={openManage}>
                 {COPY.manage.action}
               </Button>
-              <Button danger icon={<DeleteOutlined />} onClick={actions.requestRemove}>
+              <Button danger icon={<DeleteOutlined />} onClick={requestRemove}>
                 {COPY.remove.action}
               </Button>
             </>
@@ -102,22 +102,22 @@ const ConnectionDetailView = ({
         onScopeConfigChange={scopes.refresh}
       />
       <ConnectionModal
-        open={actions.manageOpen}
+        open={manageOpen}
         plugin={plugin}
         title={COPY.manage.title}
         width={MODAL_WIDTH.LG}
-        onCancel={actions.closeManage}
+        onCancel={closeManage}
       >
         <DataScopeSelect
           plugin={plugin}
           connectionId={connectionId}
           showWarning
           initialScope={scopeIds.map((id) => ({ id }))}
-          onCancel={actions.closeManage}
-          onSubmit={actions.changeScopes}
+          onCancel={closeManage}
+          onSubmit={changeScopes}
         />
       </ConnectionModal>
-      <FollowUpModals actions={actions} afterClose={() => manageButton.current?.focus()} />
+      <FollowUpModals {...followUpProps} afterClose={() => manageButton.current?.focus()} />
     </ListPage>
   );
 };
@@ -147,6 +147,6 @@ export const BlueprintConnectionDetailPage = () => {
     );
   }
 
-  const View = data.isManaged ? ManagedConnectionView : ConnectionDetailView;
+  const View = data.isMissing ? MissingConnectionView : ConnectionDetailView;
   return <View {...data} {...ref} pname={pname} onChanged={refresh} />;
 };

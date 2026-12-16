@@ -22,19 +22,26 @@ import { COPY } from '../constants';
 import type { FollowUpModalsProps } from '../types';
 
 /** Confirms a removal, then offers to collect the data again. */
-export const FollowUpModals = ({ actions, afterClose }: FollowUpModalsProps) => (
+export const FollowUpModals = ({
+  removeProps,
+  isOpen,
+  isRunning,
+  onRecollect,
+  onPostpone,
+  afterClose,
+}: FollowUpModalsProps) => (
   <>
-    <ConfirmModal {...actions.removeProps} />
+    <ConfirmModal {...removeProps} />
     <ConfirmModal
-      open={actions.followUp.open}
+      open={isOpen}
       tone={CONFIRM_TONE.DEFAULT}
       title={COPY.followUp.title}
       description={COPY.followUp.description}
       confirmLabel={COPY.followUp.confirm}
       cancelLabel={COPY.followUp.cancel}
-      loading={actions.running}
-      onConfirm={actions.recollect}
-      onCancel={actions.postpone}
+      loading={isRunning}
+      onConfirm={onRecollect}
+      onCancel={onPostpone}
       afterClose={afterClose}
     />
   </>

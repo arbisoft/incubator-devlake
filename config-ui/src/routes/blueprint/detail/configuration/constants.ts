@@ -41,11 +41,8 @@ export const COPY = {
     collect: 'Collect data',
     scopeCount: (count: number) => `${count} data scope`,
     editScope: 'Edit data scope and scope config',
-    unknownName: (plugin: string, connectionId: string | number) => `${plugin}/connection/${connectionId}`,
-    /** For a connection the person can't read, which only an administrator manages. */
-    managedName: (pluginName: string) => `${pluginName} connection`,
-    managed: 'Managed by an admin.',
-    remove: 'Remove from project',
+    /** For a connection whose name isn't known: it was made after the list was loaded, or it was deleted. */
+    unknownName: (pluginName: string, connectionId: ID) => `${pluginName} connection #${connectionId}`,
     empty: {
       title: 'No data connection',
       description:
