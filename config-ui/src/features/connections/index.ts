@@ -18,11 +18,11 @@
 
 export * from './components';
 export {
+  BLUEPRINT_ERROR_MAP,
   COPY as CONNECTION_COPY,
   HTTP_STATUS as CONNECTION_HTTP_STATUS,
   HEALTH_FAILURE_REASON,
   OWNER_COPY,
-  OWNER_ERROR_MAP,
   PROJECT_PARAM,
   WEBHOOK_PLUGIN,
 } from './constants';

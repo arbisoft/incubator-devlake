@@ -167,10 +167,11 @@ describe('useBlueprintConfiguration plan validation', () => {
   });
 
   it.each([
-    [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT, OWNER_COPY.notInProject],
-    [ACCESS_ERROR_CODE.SCOPE_IN_OTHER_PROJECT, OWNER_COPY.scopeTaken],
-  ])('explains a refused save: %s', async (code, text) => {
-    vi.mocked(API.blueprint.update).mockRejectedValueOnce({ response: { status: 403, data: { code } } });
+    [403, ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT, OWNER_COPY.notInProject],
+    [403, ACCESS_ERROR_CODE.SCOPE_IN_OTHER_PROJECT, OWNER_COPY.scopeTaken],
+    [409, undefined, OWNER_COPY.blueprintChanged],
+  ])('explains a refused save: %s %s', async (status, code, text) => {
+    vi.mocked(API.blueprint.update).mockRejectedValueOnce({ response: { status, data: { code } } });
     const { result } = setupHook();
     await act(async () => result.current.setRawPlan('[[{"plugin":"github"}]]'));
 

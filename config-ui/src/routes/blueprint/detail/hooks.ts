@@ -23,6 +23,7 @@ import { useNavigate } from 'react-router-dom';
 
 import API from '@/api';
 import { PATHS } from '@/config';
+import { BLUEPRINT_ERROR_MAP } from '@/features/connections/constants';
 import { useRefreshData } from '@/hooks';
 import type { IBlueprint, IPipeline } from '@/types';
 import { useConfirmFlow, useLastLoaded, useRefreshVersion, useRouteTab } from '@/ui/hooks';
@@ -115,7 +116,7 @@ export const useBlueprintActions = ({ blueprint, onRefresh }: ActionsOptions) =>
       const [success] = await operator(() => API.blueprint.update(id, { ...blueprint, enable }), {
         setOperating,
         formatMessage: () => COPY.messages.updated,
-        formatReason: (error) => toUserMessage(error, {}, COPY.errors.update),
+        formatReason: (error) => toUserMessage(error, BLUEPRINT_ERROR_MAP, COPY.errors.update),
       });
       if (success) onRefresh();
     } finally {

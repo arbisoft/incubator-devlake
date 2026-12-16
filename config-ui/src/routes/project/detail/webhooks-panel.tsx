@@ -23,7 +23,7 @@ import { Link } from 'react-router-dom';
 import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access';
 import { PATHS, PROJECT_TAB } from '@/config';
-import { OWNER_ERROR_MAP } from '@/features/connections';
+import { BLUEPRINT_ERROR_MAP } from '@/features/connections';
 import { useAccessPermissions } from '@/hooks';
 import { WebhookSelectorDialog, WebHookConnection, type WebhookItemType } from '@/plugins/register/webhook';
 import type { IBlueprint } from '@/types';
@@ -52,7 +52,7 @@ export const WebhooksPanel = ({ project, onRefresh }: ProjectPanelProps) => {
         toUserMessage(
           error,
           {
-            ...OWNER_ERROR_MAP,
+            ...BLUEPRINT_ERROR_MAP,
             [ACCESS_ERROR_CODE.WEBHOOK_LIMIT]: COPY.webhooks.limitReached,
           },
           COPY.webhooks.updateFailed,

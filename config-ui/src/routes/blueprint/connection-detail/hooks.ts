@@ -21,8 +21,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import API from '@/api';
-import { ACCESS_ERROR_CODE } from '@/api/access';
-import { OWNER_ERROR_MAP, getErrorResponse } from '@/features/connections';
+import { BLUEPRINT_ERROR_MAP, getErrorResponse } from '@/features/connections';
 import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { getPluginConfig } from '@/plugins/utils';
 import { toScopeRows, type ScopeListItem } from '@/routes/connection/scope-table';
@@ -36,7 +35,7 @@ import { COPY as CONFIGURATION_COPY } from '../detail/configuration/constants';
 import { COPY as DETAIL_COPY } from '../detail/constants';
 import { useBlueprintActions } from '../detail/hooks';
 
-import { COPY, FOLLOW_UP } from './constants';
+import { COPY, FOLLOW_UP, REMOVE_ERROR_MAP } from './constants';
 import type { ConnectionDetailData, ConnectionRef, DetailRoutes, FollowUpKind } from './types';
 import { getTargetLabel, parseUnique, replaceScopes, sliceRows, withoutConnection } from './utils';
 
@@ -120,7 +119,7 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
     operator(() => API.blueprint.update(blueprint.id, { ...blueprint, connections }), {
       setOperating: setLoading,
       formatMessage: () => DETAIL_COPY.messages.updated,
-      formatReason: (error) => toUserMessage(error, OWNER_ERROR_MAP, COPY.errors.update),
+      formatReason: (error) => toUserMessage(error, BLUEPRINT_ERROR_MAP, COPY.errors.update),
     });
 
   const changeScopes = async (scopeIds: ID[]) => {
@@ -153,13 +152,7 @@ export const useConnectionActions = ({ blueprint, pname, ref, connectionName, ro
         {
           setOperating: setLoading,
           formatMessage: () => COPY.messages.removed,
-          // removing adds nothing, so this code means that the page holds an old copy of the blueprint
-          formatReason: (error) =>
-            toUserMessage(
-              error,
-              { [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: COPY.errors.stale },
-              COPY.errors.remove,
-            ),
+          formatReason: (error) => toUserMessage(error, REMOVE_ERROR_MAP, COPY.errors.remove),
         },
       );
       if (success) setFollowUp({ open: true, kind: FOLLOW_UP.REMOVAL });

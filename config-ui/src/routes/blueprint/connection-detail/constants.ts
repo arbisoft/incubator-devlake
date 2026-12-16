@@ -16,6 +16,9 @@
  *
  */
 
+import { ACCESS_ERROR_CODE } from '@/api/access/constants';
+import { BLUEPRINT_ERROR_MAP, OWNER_COPY } from '@/features/connections/constants';
+
 export const FOLLOW_UP = { SCOPES: 'scopes', REMOVAL: 'removal' } as const;
 
 export const COPY = {
@@ -62,10 +65,15 @@ export const COPY = {
     load: 'The connection could not be loaded.',
     update: 'The data scope could not be saved. Try again in a moment.',
     remove: 'The connection could not be removed. Try again in a moment.',
-    stale: 'This blueprint has changed since you opened the page. Reload the page and try again.',
   },
   noBlueprint: {
     title: 'No blueprint',
     description: 'This project has no blueprint, so there is no connection to edit.',
   },
+};
+
+/** Removing adds nothing, so a connection that is refused also means that the page holds an old copy of the blueprint. */
+export const REMOVE_ERROR_MAP: Record<string, string> = {
+  ...BLUEPRINT_ERROR_MAP,
+  [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.blueprintChanged,
 };

@@ -15,6 +15,8 @@
  * limitations under the License.
  *
  */
+import { HttpStatusCode } from 'axios';
+
 import { ACCESS_ERROR_CODE } from '@/api/access/constants';
 
 export const WEBHOOK_PLUGIN = 'webhook';
@@ -27,6 +29,7 @@ export const OWNER_COPY = {
   noOwner: 'No owner',
   noOwnerHint: 'Without an owner, only administrators can edit it or add it to a project.',
   required: 'Choose the project it belongs to.',
+  blueprintChanged: 'This blueprint has changed since you opened the page. Reload the page and try again.',
   noProject: "You aren't in any project yet. Ask an admin to add you to one.",
   notInProject: 'You can add only connections and webhooks that belong to this project. Reload the page and try again.',
   scopeTaken: 'Another project already collects one of these. Ask an administrator to add it.',
@@ -37,6 +40,12 @@ export const OWNER_ERROR_MAP: Record<string, string> = {
   [ACCESS_ERROR_CODE.CONNECTION_PROJECT_REQUIRED]: OWNER_COPY.required,
   [ACCESS_ERROR_CODE.CONNECTION_NOT_IN_PROJECT]: OWNER_COPY.notInProject,
   [ACCESS_ERROR_CODE.SCOPE_IN_OTHER_PROJECT]: OWNER_COPY.scopeTaken,
+};
+
+/** Why a blueprint was not saved. The server answers 409 when the page holds an older copy than the one it stores. */
+export const BLUEPRINT_ERROR_MAP: Record<string, string> = {
+  ...OWNER_ERROR_MAP,
+  [HttpStatusCode.Conflict]: OWNER_COPY.blueprintChanged,
 };
 
 export const HEALTH_TTL_MS = 30 * 60 * 1000;
