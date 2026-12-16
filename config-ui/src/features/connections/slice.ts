@@ -69,10 +69,16 @@ export const init = createAsyncThunk('connections/init', async (plugins: string[
   };
 });
 
-const toSaveRejection = (err: unknown) => {
-  const response = getErrorResponse(err);
-  if (!response) throw err;
-  return { response };
+// An error that a thunk throws loses its response, so the server's answer is passed on as the rejection value. An error
+// without an answer is thrown as it is.
+const saveOrReject = async <T, R>(save: () => Promise<T>, rejectWithValue: (value: unknown) => R): Promise<T | R> => {
+  try {
+    return await save();
+  } catch (err: unknown) {
+    const response = getErrorResponse(err);
+    if (!response) throw err;
+    return rejectWithValue({ response });
+  }
 };
 
 type ConnectionPayload = Omit<IConnectionAPI, 'id'> & {
@@ -82,29 +88,23 @@ type ConnectionPayload = Omit<IConnectionAPI, 'id'> & {
 
 export const addConnection = createAsyncThunk(
   'connections/addConnection',
-  async ({ plugin, ...payload }: ConnectionPayload & { plugin: string }, { rejectWithValue }) => {
-    try {
+  ({ plugin, ...payload }: ConnectionPayload & { plugin: string }, { rejectWithValue }) =>
+    saveOrReject(async () => {
       const connection = await API.connection.create(plugin, payload);
       return transformConnection(plugin, { ...connection, ownerProject: payload.projectName ?? '' });
-    } catch (err: unknown) {
-      return rejectWithValue(toSaveRejection(err));
-    }
-  },
+    }, rejectWithValue),
 );
 
 export const updateConnection = createAsyncThunk(
   'connections/updateConnection',
-  async (
+  (
     { plugin, connectionId, ...payload }: ConnectionPayload & { plugin: string; connectionId: ID },
     { rejectWithValue },
-  ) => {
-    try {
+  ) =>
+    saveOrReject(async () => {
       const connection = await API.connection.update(plugin, connectionId, payload);
       return transformConnection(plugin, connection);
-    } catch (err: unknown) {
-      return rejectWithValue(toSaveRejection(err));
-    }
-  },
+    }, rejectWithValue),
 );
 
 export const removeConnection = createAsyncThunk(
@@ -152,19 +152,14 @@ export const checkConnectionHealth = createAsyncThunk(
   },
 );
 
-export const addWebhook = createAsyncThunk(
-  'connections/addWebhook',
-  async (payload: WebhookPayload, { rejectWithValue }) => {
-    try {
-      const webhook = await API.plugin.webhook.create(payload);
-      return {
-        webhook: transformWebhook({ ...webhook, ownerProject: payload.projectName ?? '' }),
-        apiKey: webhook.apiKey.apiKey,
-      };
-    } catch (err: unknown) {
-      return rejectWithValue(toSaveRejection(err));
-    }
-  },
+export const addWebhook = createAsyncThunk('connections/addWebhook', (payload: WebhookPayload, { rejectWithValue }) =>
+  saveOrReject(async () => {
+    const webhook = await API.plugin.webhook.create(payload);
+    return {
+      webhook: transformWebhook({ ...webhook, ownerProject: payload.projectName ?? '' }),
+      apiKey: webhook.apiKey.apiKey,
+    };
+  }, rejectWithValue),
 );
 
 export const removeWebhook = createAsyncThunk('connections/removeWebhook', async (id: ID) => {
@@ -174,13 +169,8 @@ export const removeWebhook = createAsyncThunk('connections/removeWebhook', async
 
 export const updateWebhook = createAsyncThunk(
   'connections/updateWebhook',
-  async ({ id, ...payload }: { id: ID; name: string }, { rejectWithValue }) => {
-    try {
-      return await API.plugin.webhook.update(id, payload);
-    } catch (err: unknown) {
-      return rejectWithValue(toSaveRejection(err));
-    }
-  },
+  ({ id, ...payload }: { id: ID; name: string }, { rejectWithValue }) =>
+    saveOrReject(() => API.plugin.webhook.update(id, payload), rejectWithValue),
 );
 
 export const renewWebhookApiKey = createAsyncThunk('connections/renewWebhookApiKey', async (id: ID, { getState }) => {
