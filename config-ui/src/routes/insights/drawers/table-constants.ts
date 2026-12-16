@@ -28,6 +28,10 @@ export const QUEUE_COLUMN_WIDTH = {
   owner: 128,
 } as const;
 
+export const METRIC_COLUMN_WIDTH = { value: 112, n: 96, score: 96, delta: 112 } as const;
+
+export const FORMULA_COLUMN_WIDTH = { metric: 200, window: 96 } as const;
+
 export const PERIOD_PR_COLUMN_WIDTH = {
   pr: 100,
   leadTime: 112,

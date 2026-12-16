@@ -36,6 +36,7 @@ import { formatDaysTitle, formatFixed, formatScore, formatSigned, formatValue } 
 import { isDescriptive, metricDelta, windowLabel } from '../../utils/metrics';
 import { bandTone } from '../../utils/tones';
 import { Caption, Cell, ChevronButton, Delta, Strong } from '../styled';
+import { METRIC_COLUMN_WIDTH } from '../table-constants';
 
 export type MetricRow = { id: string; kind: 'metric' | 'detail'; metric: HealthMetric };
 
@@ -135,6 +136,7 @@ export const buildMetricColumns = ({
     {
       title: M.columns.value,
       key: 'value',
+      width: METRIC_COLUMN_WIDTH.value,
       align: 'right',
       onCell: onCell(1),
       render: plain(1, (m) => <ValueCell metric={m} />),
@@ -142,6 +144,7 @@ export const buildMetricColumns = ({
     {
       title: M.columns.n,
       key: 'n',
+      width: METRIC_COLUMN_WIDTH.n,
       align: 'right',
       onCell: onCell(2),
       render: plain(2, (metric) => (
@@ -158,6 +161,7 @@ export const buildMetricColumns = ({
     {
       title: M.columns.score,
       key: 'score',
+      width: METRIC_COLUMN_WIDTH.score,
       align: 'right',
       onCell: onCell(3),
       render: plain(3, (m) => <ScoreCell metric={m} />),
@@ -165,6 +169,7 @@ export const buildMetricColumns = ({
     {
       title: M.columns.delta,
       key: 'delta',
+      width: METRIC_COLUMN_WIDTH.delta,
       align: 'right',
       onCell: onCell(4),
       render: plain(4, (metric) => {

@@ -67,6 +67,7 @@ export const MetricsTab = ({ axis, settings, ai }: MetricsTabProps) => {
       {axis.key === AXIS.AI_LEVERAGE && ai && <AiVsOther axis={axis} {...ai} />}
       <DataTable<MetricRow>
         rowKey="id"
+        fitWidth
         ariaLabel={M.tableLabel(axis.label)}
         loading={false}
         columns={columns}
