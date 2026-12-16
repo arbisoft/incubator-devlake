@@ -473,6 +473,87 @@ func TestActionQueueDeployments(t *testing.T) {
 	requireFloatPtr(t, ptr(24), row.Hours, "hours to recover")
 }
 
+func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
+	w := newWorld(t)
+	svc := w.actionProject("Act")
+	require.NoError(t, w.settingsStore().Put("Act", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"prod-a", "prod-b", "prod-g", "prod-h", "prod-i", "prod-j", "prod-r", "prod-o"}}, "test"))
+	day := minutesPerDay
+	dep := func(key, env, result string, finishedAgo int) *devops.CicdDeploymentCommit {
+		return landingDeployment("jenkins:Deploy:10:"+key, "dsha-"+key, env, result, ago(finishedAgo))
+	}
+	// the CI rule would report these, linked incidents switch it off
+	w.create(
+		dep("ci1", "prod-a", "FAILURE", 60),
+		dep("ci2", "prod-b", "FAILURE", 300), dep("ci3", "prod-b", "SUCCESS", 60),
+	)
+	incidents := []struct {
+		key, env                       string
+		created, resolved, deployedAgo int
+	}{
+		{"open-old", "prod-i", 120, 0, 3 * day},
+		{"open-new", "prod-j", 30, 0, 3 * day},
+		{"rec-1", "prod-r", 3 * day, 3*day - 600, 4 * day},
+		{"rec-2", "prod-r", 2 * day, 2*day - 240, 4 * day},
+		{"old", "prod-o", 8*day + 120, 8 * day, 9 * day},
+	}
+	for _, in := range incidents {
+		inc := &ticket.Incident{
+			DomainEntity: domainlayer.DomainEntity{Id: "inc-" + in.key}, Title: "title " + in.key, Url: "https://example.test/" + in.key,
+			CreatedDate: ptrTime(ago(in.created)),
+		}
+		if in.resolved > 0 {
+			inc.ResolutionDate = ptrTime(ago(in.resolved))
+		}
+		w.create(
+			dep(in.key, in.env, "SUCCESS", in.deployedAgo), inc,
+			&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: inc.Id}, ProjectName: "Act", DeploymentId: "dep-jenkins:Deploy:10:" + in.key},
+		)
+	}
+	deployed := func(key string, isAi bool, deployment *devops.CicdDeploymentCommit) {
+		w.create(actionPR(key, ago(5*day), nil), deployment,
+			prMetric(prID(key), "Act", func(x *crossdomain.ProjectPrMetric) { x.DeploymentCommitId = deployment.Id }))
+		if isAi {
+			w.create(prCommit(prID(key), "sha-"+key+"-1", "dev@example.test", ago(5*day+60))...)
+			w.create(&ai.AiCommit{DomainEntity: domainlayer.DomainEntity{Id: "ac-" + key}, CommitSha: "sha-" + key + "-1", FirstSeenAt: at("2026-11-01 00:00")})
+		}
+	}
+	// an AI PR deployed by a deployment with a linked incident, and one deployed by a CI failure without one
+	deployed("g1", true, dep("g1", "prod-g", "SUCCESS", 5*day-60))
+	w.create(
+		&ticket.Incident{DomainEntity: domainlayer.DomainEntity{Id: "inc-g1"}, CreatedDate: ptrTime(ago(5*day - 120)), ResolutionDate: ptrTime(ago(5*day - 300))},
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-g1"}, ProjectName: "Act", DeploymentId: "dep-jenkins:Deploy:10:g1"},
+	)
+	deployed("g2", true, dep("g2", "prod-h", "FAILURE", 5*day-60))
+
+	rows := actionRows(t, svc, "Act", "all", 100, 0)
+	open := map[string]int64{}
+	for key, row := range itemsOf(rows, models.ActionTypeOpenFailedDeployment) {
+		open[key] = row.Severity
+	}
+	require.Equal(t, map[string]int64{"inc-open-old": 1, "inc-open-new": 2}, open)
+	row := itemsOf(rows, models.ActionTypeOpenFailedDeployment)["inc-open-old"]
+	require.Equal(t, models.AxisStability, row.Axis)
+	require.Equal(t, "title open-old · prod-i", row.Title)
+	require.Equal(t, "https://example.test/open-old", row.Url)
+	requireFloatPtr(t, ptr(2), row.Hours, "hours")
+
+	recovered := map[string]int64{}
+	for key, item := range itemsOf(rows, models.ActionTypeRecoveredFailedDeployment) {
+		recovered[key] = item.Severity
+	}
+	require.Equal(t, map[string]int64{landingScope + "/prod-r": 3, landingScope + "/prod-g": 3}, recovered)
+	row = itemsOf(rows, models.ActionTypeRecoveredFailedDeployment)[landingScope+"/prod-r"]
+	require.Equal(t, int64(2), *row.Failed)
+	requireFloatPtr(t, ptr(10), row.Hours, "worst hours to recover")
+	requireFloatPtr(t, ptr(2), row.AgeDays, "age")
+
+	got := map[string]int64{}
+	for id, item := range itemsOf(rows, models.ActionTypeAiPrFailedDeployment) {
+		got[id[len(prID("")):]] = item.Severity
+	}
+	require.Equal(t, map[string]int64{"g1": 2}, got)
+}
+
 func TestActionQueueAiPrFailedDeployment(t *testing.T) {
 	w := newWorld(t)
 	svc := w.actionProject("Act")

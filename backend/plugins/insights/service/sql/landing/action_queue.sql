@@ -9,6 +9,25 @@ WITH
 ,
 -- include: ai_prs
 ,
+native AS (
+  SELECT COUNT(*) AS c
+  FROM project_incident_deployment_relationships
+  WHERE project_name IN (@projects)
+),
+incident_deploys AS (
+  SELECT id, title, url, created_date, resolution_date, scope_id, env
+  FROM (
+    SELECT
+      i.id, i.title, i.url, i.created_date, i.resolution_date, d.scope_id, d.env,
+      ROW_NUMBER() OVER (PARTITION BY i.id ORDER BY d.finished DESC, d.deployment_commit_id DESC) AS rn
+    FROM incidents i
+    JOIN project_incident_deployment_relationships rel ON rel.id = i.id AND rel.project_name IN (@projects)
+    JOIN prod_deployments d ON d.deployment_id = rel.deployment_id
+    WHERE i.created_date IS NOT NULL
+      AND i.created_date <= @now
+  ) x
+  WHERE rn = 1
+),
 revert_prs AS (
   SELECT p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
   FROM pull_requests p
@@ -38,11 +57,24 @@ fd_next AS (
   FROM fd_groups g
 ),
 failed_deployments AS (
-  SELECT deployment_commit_id
-  FROM fd_next
-  WHERE is_revert = 0
-    AND (failure_counted = 1
-      OR (counted = 1 AND next_revert_at <= finished + INTERVAL 7 DAY))
+  SELECT f.deployment_commit_id
+  FROM fd_next f
+  CROSS JOIN native nt
+  WHERE nt.c = 0
+    AND f.is_revert = 0
+    AND (f.failure_counted = 1
+      OR (f.counted = 1 AND f.next_revert_at <= f.finished + INTERVAL 7 DAY))
+  UNION ALL
+  -- linked incidents replace the CI rule, as in change_failure_rate
+  SELECT d.deployment_commit_id
+  FROM prod_deployments d
+  CROSS JOIN native nt
+  WHERE nt.c > 0
+    AND d.counted = 1
+    AND EXISTS (
+      SELECT 1 FROM project_incident_deployment_relationships r
+      WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
+    )
 ),
 open_prs AS (
   SELECT
@@ -311,8 +343,19 @@ items AS (
     CAST(TIMESTAMPDIFF(MINUTE, l.finished, @now) AS DOUBLE) / 1440, '', CAST(TIMESTAMPDIFF(MINUTE, l.finished, @now) AS DOUBLE) / 60,
     NULL, NULL, NULL, NULL
   FROM latest_deploy l
+  CROSS JOIN native nt
   LEFT JOIN cicd_scopes s ON s.id = l.scope_id
-  WHERE l.rn = 1 AND l.failure_counted = 1
+  WHERE nt.c = 0 AND l.rn = 1 AND l.failure_counted = 1
+  UNION ALL
+  SELECT
+    'open_failed_deployment', 'stability',
+    CASE WHEN TIMESTAMPDIFF(MINUTE, n.created_date, @now) >= 60 THEN 1 ELSE 2 END,
+    n.id, CONCAT(COALESCE(NULLIF(n.title, ''), n.id), ' · ', n.env), COALESCE(n.url, ''),
+    CAST(TIMESTAMPDIFF(MINUTE, n.created_date, @now) AS DOUBLE) / 1440, '', CAST(TIMESTAMPDIFF(MINUTE, n.created_date, @now) AS DOUBLE) / 60,
+    NULL, NULL, NULL, NULL
+  FROM incident_deploys n
+  CROSS JOIN native nt
+  WHERE nt.c > 0 AND (n.resolution_date IS NULL OR n.resolution_date > @now)
   UNION ALL
   SELECT
     'recovered_failed_deployment', 'stability', 3,
@@ -321,8 +364,24 @@ items AS (
     CAST(MAX(TIMESTAMPDIFF(MINUTE, r.finished, r.next_success)) AS DOUBLE) / 60,
     NULL, CAST(COUNT(*) AS SIGNED), NULL, NULL
   FROM recovered r
+  CROSS JOIN native nt
   LEFT JOIN cicd_scopes s ON s.id = r.scope_id
+  WHERE nt.c = 0
   GROUP BY r.scope_id, r.env, s.name
+  UNION ALL
+  SELECT
+    'recovered_failed_deployment', 'stability', 3,
+    CONCAT(n.scope_id, '/', n.env), CONCAT(n.env, ' · ', COALESCE(s.name, n.scope_id)), '',
+    CAST(TIMESTAMPDIFF(MINUTE, MAX(n.created_date), @now) AS DOUBLE) / 1440, '',
+    CAST(MAX(TIMESTAMPDIFF(MINUTE, n.created_date, n.resolution_date)) AS DOUBLE) / 60,
+    NULL, CAST(COUNT(*) AS SIGNED), NULL, NULL
+  FROM incident_deploys n
+  CROSS JOIN native nt
+  LEFT JOIN cicd_scopes s ON s.id = n.scope_id
+  WHERE nt.c > 0
+    AND n.resolution_date >= @now - INTERVAL 7 DAY
+    AND n.resolution_date <= @now
+  GROUP BY n.scope_id, n.env, s.name
   UNION ALL
   SELECT
     'ai_pr_failed_deployment', 'ai_leverage', 2,
