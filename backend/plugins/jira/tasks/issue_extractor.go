@@ -25,6 +25,7 @@ import (
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
 	"github.com/apache/incubator-devlake/helpers/utils"
@@ -86,6 +87,7 @@ func ExtractIssues(subtaskCtx plugin.SubTaskContext) errors.Error {
 				"dueDateField":    data.Options.ScopeConfig.DueDateField,
 				"epicKeyField":    data.Options.ScopeConfig.EpicKeyField,
 				"sprintFields":    sprintFieldIds,
+				"resolutionDate":  "statusCategoryChangeDateFallback",
 			},
 		},
 		BeforeExtract: func(apiIssue *apiv2models.Issue, stateManager *api.SubtaskStateManager) errors.Error {
@@ -129,20 +131,6 @@ func extractIssues(data *JiraTaskData, mappings *typeMappings, apiIssue *apiv2mo
 	}
 	sprints, issue, comments, worklogs, changelogs, changelogItems, users := apiIssue.ExtractEntities(data.Options.ConnectionId, userFieldMaps)
 	sprints = applySprintFields(issue, sprints, apiIssue, sprintFieldIds)
-	for _, sprintId := range sprints {
-		sprintIssue := &models.JiraSprintIssue{
-			ConnectionId:     data.Options.ConnectionId,
-			SprintId:         sprintId,
-			IssueId:          issue.IssueId,
-			IssueCreatedDate: &issue.Created,
-			ResolutionDate:   issue.ResolutionDate,
-		}
-		results = append(results, sprintIssue)
-	}
-	if issue.ResolutionDate != nil {
-		temp := uint(issue.ResolutionDate.Unix()-issue.Created.Unix()) / 60
-		issue.LeadTimeMinutes = &temp
-	}
 	if data.Options.ScopeConfig != nil && data.Options.ScopeConfig.StoryPointField != "" {
 		unknownStoryPoint := apiIssue.Fields.AllFields[data.Options.ScopeConfig.StoryPointField]
 		switch sp := unknownStoryPoint.(type) {
@@ -197,6 +185,28 @@ func extractIssues(data *JiraTaskData, mappings *typeMappings, apiIssue *apiv2mo
 	issue.StdStatus = getStdStatus(issue.StatusKey)
 	if value, ok := mappings.StandardStatusMappings[issue.Type][issue.StatusKey]; ok {
 		issue.StdStatus = value.StandardStatus
+	}
+	// Done-category statuses whose workflow never sets Resolution still get the date they entered Done
+	if issue.ResolutionDate == nil && issue.StatusKey == "done" && issue.StdStatus == ticket.DONE {
+		issue.ResolutionDate = apiIssue.Fields.Statuscategorychangedate.ToNullableTime()
+		// workflow migrations restamp the category without updating the issue
+		if issue.ResolutionDate != nil && issue.ResolutionDate.After(issue.Updated) {
+			issue.ResolutionDate = &issue.Updated
+		}
+	}
+	for _, sprintId := range sprints {
+		sprintIssue := &models.JiraSprintIssue{
+			ConnectionId:     data.Options.ConnectionId,
+			SprintId:         sprintId,
+			IssueId:          issue.IssueId,
+			IssueCreatedDate: &issue.Created,
+			ResolutionDate:   issue.ResolutionDate,
+		}
+		results = append(results, sprintIssue)
+	}
+	if issue.ResolutionDate != nil {
+		temp := uint(issue.ResolutionDate.Unix()-issue.Created.Unix()) / 60
+		issue.LeadTimeMinutes = &temp
 	}
 	// issue comments
 	results = append(results, issue)

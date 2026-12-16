@@ -313,3 +313,53 @@ func TestGetSprintFieldIds(t *testing.T) {
 		t.Errorf("ids = %v, want %v", got, want)
 	}
 }
+
+func TestExtractIssuesResolutionDateFallback(t *testing.T) {
+	status := func(category string) string {
+		return `"status":{"name":"Ready for release","statusCategory":{"key":"` + category + `"}}`
+	}
+	const changed = `"updated":"2024-01-10T00:00:00.000+0000","statuscategorychangedate":"2024-01-03T10:00:00.000+0500"`
+	tests := []struct {
+		name       string
+		fieldsJSON string
+		stdStatus  map[string]models.StatusMappings
+		want       string
+	}{
+		{name: "done without resolution", fieldsJSON: status("done") + "," + changed, want: "2024-01-03T05:00:00Z"},
+		{name: "resolution kept", fieldsJSON: status("done") + "," + changed + `,"resolutiondate":"2024-01-02T00:00:00.000+0000"`, want: "2024-01-02T00:00:00Z"},
+		{name: "category change after last update", fieldsJSON: status("done") + `,"statuscategorychangedate":"2024-02-01T00:00:00.000+0000"`, want: "2024-01-01T00:00:00Z"},
+		{name: "not done", fieldsJSON: status("indeterminate") + "," + changed, want: ""},
+		{name: "done mapped to in progress", fieldsJSON: status("done") + "," + changed, stdStatus: map[string]models.StatusMappings{"": {"done": {StandardStatus: "IN_PROGRESS"}}}, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mappings := emptyMappings()
+			if tt.stdStatus != nil {
+				mappings.StandardStatusMappings = tt.stdStatus
+			}
+			results, issue := extractTestIssue(t, tt.fieldsJSON+`,"sprint":{"id":7,"name":"S7","state":"closed"}`, nil, mappings, nil)
+			got := ""
+			if issue.ResolutionDate != nil {
+				got = issue.ResolutionDate.UTC().Format("2006-01-02T15:04:05Z")
+			}
+			if got != tt.want {
+				t.Fatalf("ResolutionDate = %q, want %q", got, tt.want)
+			}
+			if (issue.LeadTimeMinutes != nil) != (tt.want != "") {
+				t.Errorf("LeadTimeMinutes set = %v, want %v", issue.LeadTimeMinutes != nil, tt.want != "")
+			}
+			sprintRows := 0
+			for _, r := range results {
+				if si, ok := r.(*models.JiraSprintIssue); ok {
+					sprintRows++
+					if (si.ResolutionDate != nil) != (tt.want != "") {
+						t.Errorf("sprint issue ResolutionDate set = %v, want %v", si.ResolutionDate != nil, tt.want != "")
+					}
+				}
+			}
+			if sprintRows == 0 {
+				t.Error("no sprint issue row extracted")
+			}
+		})
+	}
+}
