@@ -18,6 +18,7 @@ limitations under the License.
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -54,6 +55,9 @@ const otelConnectionProjectTable = "_tool_claude_code_otel_connection_projects"
 
 // otelPluginName is the claude_otel plugin name used in connection filters
 const otelPluginName = "claude_otel"
+
+// insightsPluginName must match the insights plugin; it is always on for every project.
+const insightsPluginName = "insights"
 
 // projectBlueprintID is the blueprint makeProjectOutput shows, the lowest id of the project
 const projectBlueprintID = "(SELECT MIN(pb.id) FROM _devlake_blueprints pb WHERE pb.project_name = projects.name)"
@@ -239,6 +243,7 @@ func CreateProject(projectInput *models.ApiInputProject) (*models.ApiOutputProje
 		return nil, errors.Default.Wrap(err, "error creating DB project")
 	}
 
+	projectInput.Metrics = withInsightsMetric(projectInput.Metrics, insightsLoaded())
 	// check if we need flush the Metrics
 	if len(projectInput.Metrics) > 0 {
 		err = refreshProjectMetrics(tx, projectInput)
@@ -428,6 +433,7 @@ func PatchProject(name string, body map[string]interface{}) (*models.ApiOutputPr
 
 	// refresh project metrics if needed
 	if len(projectInput.Metrics) > 0 {
+		projectInput.Metrics = withInsightsMetric(projectInput.Metrics, insightsLoaded())
 		err = refreshProjectMetrics(tx, projectInput)
 		if err != nil {
 			return nil, err
@@ -673,4 +679,24 @@ func makeProjectOutput(project *models.Project, withLastPipeline bool) (*models.
 		}
 	}
 	return projectOutput, err
+}
+
+// withInsightsMetric adds the always-on insights metric when the plugin is loaded and the payload leaves it out.
+func withInsightsMetric(metrics []*models.BaseMetric, insightsLoaded bool) []*models.BaseMetric {
+	if !insightsLoaded {
+		return metrics
+	}
+	for _, metric := range metrics {
+		if metric.PluginName == insightsPluginName {
+			return metrics
+		}
+	}
+	withInsights := make([]*models.BaseMetric, 0, len(metrics)+1)
+	withInsights = append(withInsights, metrics...)
+	return append(withInsights, &models.BaseMetric{PluginName: insightsPluginName, PluginOption: json.RawMessage("{}"), Enable: true})
+}
+
+func insightsLoaded() bool {
+	_, err := plugin.GetPlugin(insightsPluginName)
+	return err == nil
 }

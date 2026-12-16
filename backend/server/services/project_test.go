@@ -485,3 +485,36 @@ func TestCreateProjectDuplicateNameIsConflict(t *testing.T) {
 		assert.Equal(t, `A project named "dup" already exists. (409)`, err.Messages().Get())
 	}
 }
+
+func TestWithInsightsMetric(t *testing.T) {
+	dora := &models.BaseMetric{PluginName: "dora", Enable: true}
+	trace := &models.BaseMetric{PluginName: "issue_trace", Enable: true}
+	disabled := &models.BaseMetric{PluginName: insightsPluginName, Enable: false}
+
+	t.Run("not loaded", func(t *testing.T) {
+		in := []*models.BaseMetric{dora}
+		got := withInsightsMetric(in, false)
+		assert.Len(t, got, 1)
+		assert.Equal(t, "dora", got[0].PluginName)
+	})
+	t.Run("loaded, empty", func(t *testing.T) {
+		got := withInsightsMetric(nil, true)
+		assert.Len(t, got, 1)
+		assert.Equal(t, insightsPluginName, got[0].PluginName)
+		assert.True(t, got[0].Enable)
+		assert.JSONEq(t, "{}", string(got[0].PluginOption))
+	})
+	t.Run("loaded, missing", func(t *testing.T) {
+		in := []*models.BaseMetric{dora, trace}
+		got := withInsightsMetric(in, true)
+		assert.Len(t, got, 3)
+		assert.Equal(t, insightsPluginName, got[2].PluginName)
+		assert.Len(t, in, 2)
+	})
+	t.Run("loaded, present and disabled", func(t *testing.T) {
+		got := withInsightsMetric([]*models.BaseMetric{dora, disabled}, true)
+		assert.Len(t, got, 2)
+		assert.Equal(t, insightsPluginName, got[1].PluginName)
+		assert.False(t, got[1].Enable)
+	})
+}
