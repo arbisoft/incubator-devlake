@@ -291,8 +291,9 @@ type pluginGate interface {
 	ReachedConnectionScope(pluginName string) gin.HandlerFunc
 	// WebhookName refuses a non-admin giving a webhook a name that a push by project name looks for.
 	WebhookName(param string, stored projectguard.StoredName) gin.HandlerFunc
-	// CreateConnection admits a new connection only for a project the caller reaches.
-	CreateConnection() gin.HandlerFunc
+	// CreateConnection admits a new connection only for a project the caller reaches, and a new webhook only for one
+	// that owns none.
+	CreateConnection(pluginName string) gin.HandlerFunc
 	// ConnectionOwners returns the owner project of every owned connection of the plugin, for the connection list.
 	ConnectionOwners(pluginName string) (map[uint64]string, errors.Error)
 }
@@ -524,7 +525,7 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 		checks = append(checks, gate.ReachedConnectionScope(pluginName))
 	}
 	if owned && method == http.MethodPost && resourcePath == connectionsResource {
-		checks = append(checks, gate.CreateConnection())
+		checks = append(checks, gate.CreateConnection(pluginName))
 	}
 	if pluginName == webhookPlugin && ((method == http.MethodPost && resourcePath == connectionsResource) ||
 		(method == http.MethodPatch && resourcePath == connectionResource)) {

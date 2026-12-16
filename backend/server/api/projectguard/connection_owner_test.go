@@ -94,7 +94,41 @@ func TestCreateConnection(t *testing.T) {
 				contentType = "application/json"
 			}
 
-			got := serveAs(t, contentType, http.MethodPost, "/c", "/c", tc.body, tc.apiKey, g.CreateConnection())
+			got := serveAs(t, contentType, http.MethodPost, "/c", "/c", tc.body, tc.apiKey, g.CreateConnection("github"))
+
+			code, _ := got.Body["code"].(string)
+			if got.Code != tc.want || code != tc.wantCode || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Errorf("got %d code=%q reached=%v, want %d code=%q", got.Code, code, got.Reached, tc.want, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestCreateConnectionLimitsWebhooks(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		plugin    string
+		project   string
+		owned     map[string][]uint64
+		want      int
+		wantCode  string
+	}{
+		{name: "the first webhook of the project", principal: editor, plugin: "webhook", project: "Mine", owned: map[string][]uint64{"Theirs": {4}}, want: http.StatusNoContent},
+		{name: "a second webhook", principal: editor, plugin: "webhook", project: "Mine", owned: map[string][]uint64{"Mine": {4}}, want: http.StatusForbidden, wantCode: CodeWebhookLimit},
+		{name: "a second webhook, with the project spelled otherwise", principal: editor, plugin: "webhook", project: "mine", owned: map[string][]uint64{"Mine": {4}}, want: http.StatusForbidden, wantCode: CodeWebhookLimit},
+		{name: "a second connection of another plugin", principal: editor, plugin: "github", project: "Mine", owned: map[string][]uint64{"Mine": {4}}, want: http.StatusNoContent},
+		{name: "a project they do not reach", principal: editor, plugin: "webhook", project: "Theirs", want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "an admin", principal: admin, plugin: "webhook", project: "Mine", owned: map[string][]uint64{"Mine": {4}}, want: http.StatusNoContent},
+		{name: "an API key", apiKey: true, plugin: "webhook", project: "Mine", owned: map[string][]uint64{"Mine": {4}}, want: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true, "mine": true}},
+				fakeOwners{storedNames: map[string]string{"mine": "Mine"}, owned: tc.owned})
+
+			got := serve(t, http.MethodPost, "/c", "/c", `{"projectName":"`+tc.project+`"}`, tc.apiKey, g.CreateConnection(tc.plugin))
 
 			code, _ := got.Body["code"].(string)
 			if got.Code != tc.want || code != tc.wantCode || got.Reached != (tc.want == http.StatusNoContent) {

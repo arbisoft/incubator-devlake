@@ -159,9 +159,10 @@ func (g *Guard) ReachedConnectionScope(pluginName string) gin.HandlerFunc {
 
 // CreateConnection admits a non-admin creating a connection only for a project they reach, named by the projectName
 // field of the JSON body. A missing or empty name gets 400 CONNECTION_PROJECT_REQUIRED, and a project the caller
-// cannot reach 403 PROJECT_FORBIDDEN. Admins and API keys are not checked: they may create a connection that no
-// project owns.
-func (g *Guard) CreateConnection() gin.HandlerFunc {
+// cannot reach 403 PROJECT_FORBIDDEN. A webhook comes with an API key that never expires, so a project that owns a
+// webhook already gets 403 WEBHOOK_LIMIT for another. Admins and API keys are not checked: they may create a connection
+// that no project owns, and any number of webhooks.
+func (g *Guard) CreateConnection(pluginName string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
 			c.Next()
@@ -205,8 +206,31 @@ func (g *Guard) CreateConnection() gin.HandlerFunc {
 			forbidProject(c)
 			return
 		}
+		if pluginName == webhookPlugin && !g.mayOwnNewWebhook(c, body.ProjectName) {
+			return
+		}
 		c.Next()
 	}
+}
+
+// mayOwnNewWebhook reports whether the project owns no webhook yet. It ends the request when it does, or when that
+// can't be looked up. Owners are stored under the project's stored name, so that name is looked up.
+func (g *Guard) mayOwnNewWebhook(c *gin.Context, project string) bool {
+	stored, err := g.owners.StoredProjectName(project)
+	if err != nil {
+		unavailable(c, err)
+		return false
+	}
+	owned, err := g.owners.OwnedConnections(webhookPlugin, []string{stored})
+	if err != nil {
+		unavailable(c, err)
+		return false
+	}
+	if len(owned) > 0 {
+		abort(c, http.StatusForbidden, webhookLimitMessage, CodeWebhookLimit)
+		return false
+	}
+	return true
 }
 
 // reachesOwner reports whether the connection has an owner project and the principal reaches it.

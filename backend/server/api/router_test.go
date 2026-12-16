@@ -1130,27 +1130,49 @@ func TestPluginEndpointSharedConnection(t *testing.T) {
 	}
 }
 
-func TestPluginEndpointWebhookName(t *testing.T) {
+// ownsNothing is a project that owns no connection yet.
+type ownsNothing struct{ noOwners }
+
+func (ownsNothing) OwnedConnections(string, []string) ([]uint64, errors.Error) { return nil, nil }
+
+func TestPluginEndpointCreateConnection(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	for pluginName, want := range map[string]int{"webhook": http.StatusBadRequest, "github": http.StatusOK} {
-		t.Run(pluginName, func(t *testing.T) {
+	firstOne, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, ownsNothing{})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	testCases := []struct {
+		name   string
+		plugin string
+		gate   pluginGate
+		body   string
+		want   int
+	}{
+		{name: "a reserved webhook name", plugin: "webhook", gate: firstOne, body: `{"name":"x_deployments","projectName":"Mine"}`, want: http.StatusBadRequest},
+		{name: "that name in another plugin", plugin: "github", gate: firstOne, body: `{"name":"x_deployments","projectName":"Mine"}`, want: http.StatusOK},
+		{name: "the first webhook of a project", plugin: "webhook", gate: firstOne, body: `{"name":"x","projectName":"Mine"}`, want: http.StatusOK},
+		{name: "a second webhook", plugin: "webhook", gate: testRoles(t), body: `{"name":"x","projectName":"Mine"}`, want: http.StatusForbidden},
+		{name: "a second connection of another plugin", plugin: "github", gate: testRoles(t), body: `{"name":"x","projectName":"Mine"}`, want: http.StatusOK},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
 			router := gin.New()
 			router.Use(asEditor())
 			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
 			}
 			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
-			registerPluginEndpoints(router, basicRes, testRoles(t), nil, nil, pluginName, map[string]map[string]plugin.ApiResourceHandler{
+			registerPluginEndpoints(router, basicRes, testCase.gate, nil, nil, testCase.plugin, map[string]map[string]plugin.ApiResourceHandler{
 				"connections": {http.MethodPost: ok},
 			})
 
-			request := httptest.NewRequest(http.MethodPost, "/plugins/"+pluginName+"/connections", strings.NewReader(`{"name":"x_deployments","projectName":"Mine"}`))
+			request := httptest.NewRequest(http.MethodPost, "/plugins/"+testCase.plugin+"/connections", strings.NewReader(testCase.body))
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
 
-			if response.Code != want {
-				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), want)
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
 			}
 		})
 	}

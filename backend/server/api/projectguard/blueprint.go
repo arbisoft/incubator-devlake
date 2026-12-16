@@ -44,7 +44,8 @@ const (
 	// CodeScopeInOtherProject is the error code of an Editor adding a data scope that another project collects.
 	CodeScopeInOtherProject    = "SCOPE_IN_OTHER_PROJECT"
 	scopeInOtherProjectMessage = "Another project already collects one of these data scopes. Ask an administrator to add it."
-	// CodeWebhookLimit is the error code of an Editor adding a webhook to a project that has one.
+	// CodeWebhookLimit is the error code of an Editor adding a webhook to a project that has one, or creating a second
+	// one for a project.
 	CodeWebhookLimit      = "WEBHOOK_LIMIT"
 	webhookLimitMessage   = "A project can take a new webhook only while it has none."
 	projectMovedForbidden = "You cannot move a blueprint to a project you do not have access to."
