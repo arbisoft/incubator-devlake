@@ -110,19 +110,21 @@ func TestKeepScopeConfigProjects(t *testing.T) {
 		{
 			name:     "keeps the reached projects and recounts",
 			document: `{"projects":[{"name":"Theirs","blueprintId":1},{"name":"Mine","blueprintId":2}],"count":2}`,
-			want:     `{"count":1,"otherProjects":1,"projects":[{"blueprintId":2,"name":"Mine"}]}`,
+			want:     `{"count":1,"otherProjects":1,"projects":[{"blueprintId":2,"name":"Mine"}],"withoutProject":false}`,
 		},
 		{
 			name:     "no reached project leaves an empty list",
 			document: `{"projects":[{"name":"Theirs"}],"count":1}`,
-			want:     `{"count":0,"otherProjects":1,"projects":[]}`,
+			want:     `{"count":0,"otherProjects":1,"projects":[],"withoutProject":false}`,
 		},
 		{
 			name:     "a blueprint with no project is not another project",
 			document: `{"projects":[{"name":""},{"name":"Theirs"},{"name":"Mine"}],"count":3}`,
-			want:     `{"count":1,"otherProjects":1,"projects":[{"name":"Mine"}]}`,
+			want:     `{"count":1,"otherProjects":1,"projects":[{"name":"Mine"}],"withoutProject":true}`,
 		},
-		{name: "a missing list is an empty list", document: `{"count":3}`, want: `{"count":0,"otherProjects":0,"projects":[]}`},
+		{name: "only a blueprint with no project", document: `{"projects":[{"name":""}],"count":1}`, want: `{"count":0,"otherProjects":0,"projects":[],"withoutProject":true}`},
+		{name: "a blueprint with no project and a hidden project", document: `{"projects":[{"name":""},{"name":"Theirs"}],"count":2}`, want: `{"count":0,"otherProjects":1,"projects":[],"withoutProject":true}`},
+		{name: "a missing list is an empty list", document: `{"count":3}`, want: `{"count":0,"otherProjects":0,"projects":[],"withoutProject":false}`},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {

@@ -289,17 +289,37 @@ func keepBlueprints(holder map[string]interface{}, allows func(string) bool) {
 
 // keepScopeConfigProjects keeps the projects of a scope config that the caller reaches and sets count to match.
 // otherProjects counts the ones left out, so the caller still learns that a change of the config reaches them.
+// withoutProject tells that a blueprint with no project uses the config. It is a yes or no because the plugins join all
+// such blueprints in one entry.
 func keepScopeConfigProjects(body interface{}, allows func(string) bool) interface{} {
 	root, ok := body.(map[string]interface{})
 	if !ok {
 		return nil
 	}
 	hidden := hiddenProjects(root["projects"], allows)
+	usedWithoutProject := hasNamelessItem(root["projects"])
 	kept := reachedProjects(root["projects"], allows)
 	root["projects"] = kept
 	root["count"] = len(kept)
 	root["otherProjects"] = hidden
+	root["withoutProject"] = usedWithoutProject
 	return root
+}
+
+// hasNamelessItem reports whether a JSON list of {"name": ...} objects has one with an empty name, which stands for the
+// blueprints that have no project.
+func hasNamelessItem(list interface{}) bool {
+	items, _ := list.([]interface{})
+	for _, item := range items {
+		object, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if name, ok := object["name"].(string); ok && name == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // keepOtelConnectionProjects cuts each Claude OTel connection's projects to the ones the caller reaches, and leaves out
