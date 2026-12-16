@@ -105,10 +105,12 @@ func TestExistingConnection(input *plugin.ApiResourceInput) (*plugin.ApiResource
 
 // @Summary create slack connection
 // @Description Create slack connection
+// @Description projectName is the project that owns the connection. Only admins and API keys may leave it out.
 // @Tags plugins/slack
-// @Param body body models.SlackConnection true "json body"
+// @Param body body models.SlackConnection{projectName=string} true "json body"
 // @Success 200  {object} models.SlackConnection
-// @Failure 400  {string} errcode.Error "Bad Request"
+// @Failure 400  {string} errcode.Error "Bad Request, an unknown projectName, or none from someone who must name one (code CONNECTION_PROJECT_REQUIRED)"
+// @Failure 403  {string} errcode.Error "No access to the project (code PROJECT_FORBIDDEN), or a Viewer (code ROLE_FORBIDDEN)"
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /plugins/slack/connections [POST]
 func PostConnections(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
@@ -122,10 +124,13 @@ func PostConnections(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput,
 
 // @Summary patch slack connection
 // @Description Patch slack connection
+// @Description projectName changes the project that owns the connection, "" removes it. Signed-in admins only.
 // @Tags plugins/slack
-// @Param body body models.SlackConnection true "json body"
+// @Param body body models.SlackConnection{projectName=string} true "json body"
 // @Success 200  {object} models.SlackConnection
-// @Failure 400  {string} errcode.Error "Bad Request"
+// @Failure 400  {string} errcode.Error "Bad Request, or an unknown projectName"
+// @Failure 403  {string} errcode.Error "A Viewer (code ROLE_FORBIDDEN), or someone other than a signed-in admin sent projectName"
+// @Failure 404  {string} errcode.Error "No such connection, or one of a project the caller does not reach"
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /plugins/slack/connections/{connectionId} [PATCH]
 func PatchConnection(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
@@ -188,6 +193,7 @@ func ListConnections(_ *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, err
 // @Tags plugins/slack
 // @Success 200  {object} models.SlackConnection
 // @Failure 400  {string} errcode.Error "Bad Request"
+// @Failure 404  {string} errcode.Error "No such connection, or one of a project the caller does not reach"
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /plugins/slack/connections/{connectionId} [GET]
 func GetConnection(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {

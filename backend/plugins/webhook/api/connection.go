@@ -33,10 +33,12 @@ import (
 // PostConnections
 // @Summary create webhook connection
 // @Description Create webhook connection, example: {"name":"Webhook data connection name"}
+// @Description projectName is the project that owns the connection. Only admins and API keys may leave it out.
 // @Tags plugins/webhook
-// @Param body body WebhookConnectionResponse true "json body"
+// @Param body body WebhookConnectionResponse{projectName=string} true "json body"
 // @Success 200  {object} WebhookConnectionResponse
-// @Failure 400  {string} errcode.Error "Bad Request"
+// @Failure 400  {string} errcode.Error "Bad Request, an unknown projectName, none from someone who must name one (code CONNECTION_PROJECT_REQUIRED), or a reserved name (code WEBHOOK_NAME_RESERVED)"
+// @Failure 403  {string} errcode.Error "No access to the project (code PROJECT_FORBIDDEN), a project that owns a webhook already (code WEBHOOK_LIMIT), or a Viewer (code ROLE_FORBIDDEN)"
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /plugins/webhook/connections [POST]
 func PostConnections(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
@@ -82,10 +84,13 @@ func PostConnections(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput,
 // PatchConnection
 // @Summary patch webhook connection
 // @Description Patch webhook connection
+// @Description projectName changes the project that owns the connection, "" removes it. Signed-in admins only.
 // @Tags plugins/webhook
-// @Param body body models.WebhookConnection true "json body"
+// @Param body body models.WebhookConnection{projectName=string} true "json body"
 // @Success 200  {object} models.WebhookConnection
-// @Failure 400  {string} errcode.Error "Bad Request"
+// @Failure 400  {string} errcode.Error "Bad Request, an unknown projectName, or a reserved name (code WEBHOOK_NAME_RESERVED)"
+// @Failure 403  {string} errcode.Error "A Viewer (code ROLE_FORBIDDEN), or someone other than a signed-in admin sent projectName"
+// @Failure 404  {string} errcode.Error "No such connection, or one of a project the caller does not reach"
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /plugins/webhook/connections/{connectionId} [PATCH]
 func PatchConnection(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
@@ -230,6 +235,7 @@ func ListConnections(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput,
 // @Tags plugins/webhook
 // @Success 200  {object} WebhookConnectionResponse
 // @Failure 400  {string} errcode.Error "Bad Request"
+// @Failure 404  {string} errcode.Error "No such connection, or one of a project the caller does not reach"
 // @Failure 500  {string} errcode.Error "Internal Error"
 // @Router /plugins/webhook/connections/{connectionId} [GET]
 func GetConnection(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
