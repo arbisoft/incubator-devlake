@@ -152,13 +152,20 @@ export const checkConnectionHealth = createAsyncThunk(
   },
 );
 
-export const addWebhook = createAsyncThunk('connections/addWebhook', async (payload: WebhookPayload) => {
-  const webhook = await API.plugin.webhook.create(payload);
-  return {
-    webhook: transformWebhook({ ...webhook, ownerProject: payload.projectName ?? '' }),
-    apiKey: webhook.apiKey.apiKey,
-  };
-});
+export const addWebhook = createAsyncThunk(
+  'connections/addWebhook',
+  async (payload: WebhookPayload, { rejectWithValue }) => {
+    try {
+      const webhook = await API.plugin.webhook.create(payload);
+      return {
+        webhook: transformWebhook({ ...webhook, ownerProject: payload.projectName ?? '' }),
+        apiKey: webhook.apiKey.apiKey,
+      };
+    } catch (err: unknown) {
+      return rejectWithValue(toSaveRejection(err));
+    }
+  },
+);
 
 export const removeWebhook = createAsyncThunk('connections/removeWebhook', async (id: ID) => {
   await API.plugin.webhook.remove(id);
@@ -167,9 +174,12 @@ export const removeWebhook = createAsyncThunk('connections/removeWebhook', async
 
 export const updateWebhook = createAsyncThunk(
   'connections/updateWebhook',
-  async ({ id, ...payload }: { id: ID; name: string }) => {
-    const webhook = await API.plugin.webhook.update(id, payload);
-    return webhook;
+  async ({ id, ...payload }: { id: ID; name: string }, { rejectWithValue }) => {
+    try {
+      return await API.plugin.webhook.update(id, payload);
+    } catch (err: unknown) {
+      return rejectWithValue(toSaveRejection(err));
+    }
   },
 );
 

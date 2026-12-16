@@ -24,16 +24,23 @@ import { IConnectionStatus, type IConnection } from '@/types';
 import { HEALTH_FAILURE_REASON } from './constants';
 import {
   addConnection,
+  addWebhook,
   checkConnectionHealth,
   connectionsSlice,
   removeConnection,
   testConnection,
   updateConnection,
+  updateWebhook,
 } from './slice';
 import type { ConnectionHealthEntry } from './types';
 import { getErrorResponse } from './utils';
 
-vi.mock('@/api', () => ({ default: { connection: { create: vi.fn(), update: vi.fn() } } }));
+vi.mock('@/api', () => ({
+  default: {
+    connection: { create: vi.fn(), update: vi.fn() },
+    plugin: { webhook: { create: vi.fn(), update: vi.fn() } },
+  },
+}));
 
 const createMock = vi.mocked(API.connection.create);
 const updateMock = vi.mocked(API.connection.update);
@@ -141,6 +148,29 @@ describe('connection save failures', () => {
     const caught = await caughtFrom(() => makeStore().dispatch(updateConnection(updatePayload)).unwrap());
     expect(getErrorResponse(caught)?.status).toBe(CONFLICT);
     expect(getErrorResponse(caught)?.data.message).toBe(SERVER_MESSAGE);
+  });
+
+  it.each([
+    [
+      'added',
+      API.plugin.webhook.create,
+      () =>
+        makeStore()
+          .dispatch(addWebhook({ name: 'w' }))
+          .unwrap(),
+    ],
+    [
+      'renamed',
+      API.plugin.webhook.update,
+      () =>
+        makeStore()
+          .dispatch(updateWebhook({ id: 1, name: 'w' }))
+          .unwrap(),
+    ],
+  ])("keeps the server's answer when a webhook can't be %s", async (_, request, save) => {
+    vi.mocked(request).mockRejectedValue({ response: { status: 400, data: { code: 'WEBHOOK_NAME_RESERVED' } } });
+    const caught = await caughtFrom(save);
+    expect(getErrorResponse(caught)?.data.code).toBe('WEBHOOK_NAME_RESERVED');
   });
 
   it('still rejects without a response when the failure has none', async () => {

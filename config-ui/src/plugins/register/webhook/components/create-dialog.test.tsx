@@ -22,22 +22,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import API from '@/api';
 import { COPY as PROJECT_FIELD_COPY } from '@/components/project-field/constants';
 import { OWNER_COPY } from '@/features/connections/constants';
+import { messageMock } from '@/ui/__tests__/mock-message';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
-import { COPY } from '../constants';
+import { COPY, ERROR_MAP } from '../constants';
 
 import { CreateDialog } from './create-dialog';
 
 const mocks = vi.hoisted(() => ({
   addWebhook: vi.fn((payload: { name: string; projectName?: string }) => payload),
   isAdmin: false,
+  rejection: new Error('stop after the request') as unknown,
 }));
 
 vi.mock('@/api', () => ({ default: { project: { list: vi.fn() }, connectionOwner: {} } }));
 vi.mock('@/features', () => ({ addWebhook: mocks.addWebhook }));
 vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
-  useAppDispatch: () => () => ({ unwrap: () => Promise.reject(new Error('stop after the request')) }),
+  useAppDispatch: () => () => ({ unwrap: () => Promise.reject(mocks.rejection) }),
   useAccessPermissions: () => ({ isAdmin: mocks.isAdmin, canWrite: true, canDelete: false }),
 }));
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -61,7 +63,19 @@ const submit = async () => {
 describe('CreateDialog owner project', () => {
   beforeEach(() => {
     mocks.addWebhook.mockClear();
+    mocks.rejection = new Error('stop after the request');
     listProjects.mockReset().mockResolvedValue({ count: 1, projects: [{ name: 'alpha' } as never] });
+  });
+
+  it('says that the name is reserved and stays open', async () => {
+    mocks.rejection = { response: { status: 400, data: { code: 'WEBHOOK_NAME_RESERVED' } } };
+    const onCancel = vi.fn();
+    renderWithTheme(<CreateDialog open projectName="beta" onCancel={onCancel} />);
+
+    await submit();
+
+    await waitFor(() => expect(messageMock.error).toHaveBeenCalledWith(ERROR_MAP.WEBHOOK_NAME_RESERVED));
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
   it('creates the webhook for the project it was opened from', async () => {
