@@ -34,7 +34,8 @@ func TestUpdateUserNeedsAnEmailForProjects(t *testing.T) {
 	}{
 		{name: "an admin without an email becomes an editor", stored: AccessUser{Role: RoleCustomerAdmin}, role: RoleEditor, status: StatusActive, refused: true},
 		{name: "an admin with a blank email becomes a viewer", stored: AccessUser{Role: RoleCustomerAdmin, Email: " "}, role: RoleViewer, status: StatusActive, refused: true},
-		{name: "an editor without an email becomes a viewer", stored: AccessUser{Role: RoleEditor}, role: RoleViewer, status: StatusActive, refused: true},
+		{name: "an editor without an email becomes a viewer", stored: AccessUser{Role: RoleEditor}, role: RoleViewer, status: StatusActive},
+		{name: "a viewer without an email becomes an editor", stored: AccessUser{Role: RoleViewer}, role: RoleEditor, status: StatusActive, refused: true},
 		{name: "an admin with an email becomes an editor", stored: AccessUser{Role: RoleCustomerAdmin, Email: "ann@example.com"}, role: RoleEditor, status: StatusActive},
 		{name: "an admin without an email is disabled", stored: AccessUser{Role: RoleCustomerAdmin}, role: RoleCustomerAdmin, status: StatusDisabled},
 		{name: "a migrated editor is disabled", stored: AccessUser{Role: RoleEditor}, role: RoleEditor, status: StatusDisabled},

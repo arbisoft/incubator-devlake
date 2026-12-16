@@ -231,8 +231,10 @@ func (s *Service) updateUser(actor string, id uint64, role, status string, hide 
 			}
 		}
 		// Projects are matched by email, so without one an editor or a viewer reaches nothing. Only a change of role is
-		// refused: a user who already is one can still be disabled and enabled.
-		if !hide && role != user.Role && role != RoleCustomerAdmin && normalizeEmail(user.Email) == "" {
+		// refused: a user who already is one can still be disabled and enabled. An editor may still become a viewer,
+		// which only takes rights away.
+		takesRights := user.Role == RoleEditor && role == RoleViewer
+		if !hide && role != user.Role && role != RoleCustomerAdmin && !takesRights && normalizeEmail(user.Email) == "" {
 			return errors.BadInput.New("This user has no email. Editors and viewers need one, which gives them their projects.", errors.WithData(ErrCodeEmailRequired))
 		}
 		user.Role = role
