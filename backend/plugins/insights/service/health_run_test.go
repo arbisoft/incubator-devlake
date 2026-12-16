@@ -44,6 +44,8 @@ type fakeMetricRunner struct {
 	errs  map[models.QueryID]errors.Error
 	hold  map[models.QueryID]chan struct{}
 	ctxs  []context.Context
+
+	panics map[models.QueryID]bool
 }
 
 func (f *fakeMetricRunner) Run(ctx context.Context, metric Metric, _ string, window MetricWindow) (models.MetricRow, errors.Error) {
@@ -53,9 +55,13 @@ func (f *fakeMetricRunner) Run(ctx context.Context, metric Metric, _ string, win
 	hold := f.hold[metric.ID()]
 	row, hasRow := f.rows[metric.ID()]
 	err := f.errs[metric.ID()]
+	panics := f.panics[metric.ID()]
 	f.mu.Unlock()
 	if hold != nil {
 		<-hold
+	}
+	if panics {
+		panic("metric exploded")
 	}
 	if err != nil {
 		return models.MetricRow{}, err

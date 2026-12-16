@@ -119,16 +119,6 @@ func settingsFingerprint(scoring ScoringSettings, project ProjectSettings) strin
 	return shortHash(string(raw), settingsHash(project))
 }
 
-type healthFlight struct {
-	resp models.HealthResponse
-	err  errors.Error
-}
-
-type trendFlight struct {
-	resp models.TrendResponse
-	err  errors.Error
-}
-
 // resolveEnd gives the window end and whether stored metrics compute live at it.
 func (s *Insights) resolveEnd(project, asOf string) (time.Time, bool, errors.Error) {
 	now := s.now().UTC().Truncate(endGranularity)
@@ -213,21 +203,14 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 		}
 	}
 	key := fmt.Sprintf("health|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
-	ch := s.flights.DoChan(key, func() (interface{}, error) {
+	resp, err := sharedRun(ctx, &s.flights, key, "health scorecard", func() (models.HealthResponse, errors.Error) {
 		// detached: one caller leaving must not cancel the run the others wait on
-		resp, err := s.computeHealth(project, asOf, models.Axis(axis), end, live, state, stateRead)
-		return healthFlight{resp: resp, err: err}, nil
+		return s.computeHealth(project, asOf, models.Axis(axis), end, live, state, stateRead)
 	})
-	select {
-	case <-ctx.Done():
-		return models.HealthResponse{}, errors.Default.Wrap(ctx.Err(), "wait for the health scorecard")
-	case res := <-ch:
-		out := res.Val.(healthFlight)
-		if out.err != nil {
-			return models.HealthResponse{}, out.err
-		}
-		return redactHealth(out.resp, caller), nil
+	if err != nil {
+		return models.HealthResponse{}, err
 	}
+	return redactHealth(resp, caller), nil
 }
 
 func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
@@ -495,21 +478,14 @@ func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, 
 	}
 	state, stateRead := s.readPipelineState(ctx, project)
 	key := fmt.Sprintf("trend|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
-	ch := s.flights.DoChan(key, func() (interface{}, error) {
+	resp, err := sharedRun(ctx, &s.flights, key, "health trend", func() (models.TrendResponse, errors.Error) {
 		// detached: one caller leaving must not cancel the run the others wait on
-		resp, err := s.computeTrend(project, axis, end, live, state, stateRead)
-		return trendFlight{resp: resp, err: err}, nil
+		return s.computeTrend(project, axis, end, live, state, stateRead)
 	})
-	select {
-	case <-ctx.Done():
-		return models.TrendResponse{}, errors.Default.Wrap(ctx.Err(), "wait for the health trend")
-	case res := <-ch:
-		out := res.Val.(trendFlight)
-		if out.err != nil {
-			return models.TrendResponse{}, out.err
-		}
-		return redactTrend(out.resp, caller), nil
+	if err != nil {
+		return models.TrendResponse{}, err
 	}
+	return redactTrend(resp, caller), nil
 }
 
 func (s *Insights) computeTrend(project string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.TrendResponse, errors.Error) {
