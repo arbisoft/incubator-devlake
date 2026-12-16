@@ -34,12 +34,7 @@ export const FormulaTab = ({ axis }: { axis: HealthAxis }) => {
       {
         title: F.columns.metric,
         key: 'metric',
-        render: (_, metric) => (
-          <Cell>
-            <Strong>{metric.label}</Strong>
-            <Mono>{metric.key}</Mono>
-          </Cell>
-        ),
+        render: (_, metric) => <Strong>{metric.label}</Strong>,
       },
       {
         title: F.columns.window,

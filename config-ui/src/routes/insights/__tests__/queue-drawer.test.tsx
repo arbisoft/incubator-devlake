@@ -24,6 +24,7 @@ import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { COPY, QUEUE_PAGE_SIZE } from '../constants';
 import { QueueDrawer } from '../drawers/queue/queue-drawer';
+import { queueFrame } from '../drawers/queue/queue-frame';
 import type { ActionSummary } from '../hooks/use-action-summary';
 import { queueTitle } from '../utils/queue';
 
@@ -38,7 +39,12 @@ const SUMMARY: ActionSummary = { rows: [actionRow(COUNTS)], failed: false, pendi
 const Q = COPY.drawer.queue;
 
 const open = (summary = SUMMARY, initialAxis?: 'flow') =>
-  renderWithTheme(<QueueDrawer project="Demo" initialAxis={initialAxis} summary={summary} />);
+  renderWithTheme(
+    <>
+      <QueueDrawer project="Demo" initialAxis={initialAxis} summary={summary} />
+      {queueFrame({ project: 'Demo', summary }).footer}
+    </>,
+  );
 
 const lastParams = () => insights.runQuery.mock.calls.at(-1)?.[2];
 
@@ -56,6 +62,8 @@ describe('QueueDrawer', () => {
     expect(queueTitle(SUMMARY.rows)).toBe('45 open items (3 urgent)');
     expect(screen.getByRole('table', { name: Q.tableLabel })).toBeTruthy();
     expect(screen.getByText(COPY.drawer.queueDrawer.note)).toBeTruthy();
+    expect(screen.getByText(COPY.drawer.queueDrawer.footer)).toBeTruthy();
+    expect(screen.queryByText(/landing\./)).toBeNull();
   });
 
   it('opens on the axis the caller passes', async () => {

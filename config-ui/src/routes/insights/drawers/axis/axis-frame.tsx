@@ -23,7 +23,7 @@ import type { Axis, HealthMetricSetting } from '@/api/insights';
 import { COPY } from '../../constants';
 import type { AxisStates, AxisTab, DrawerFrame } from '../../types';
 import { AXIS_ORDER, axisLabel } from '../../utils/axes';
-import { Caption, FooterBar } from '../styled';
+import { FooterBar } from '../styled';
 
 import { AxisDrawer } from './axis-drawer';
 
@@ -62,12 +62,11 @@ export const axisFrame = ({
       onChange={(next: Axis) => onOpenAxis(next)}
     />
   ),
-  footer: (
+  footer: onOpenQueue ? (
     <FooterBar>
-      <Caption>{COPY.drawer.footer.source(axis)}</Caption>
-      {onOpenQueue && <Button onClick={onOpenQueue}>{COPY.drawer.footer.openQueue}</Button>}
+      <Button onClick={onOpenQueue}>{COPY.drawer.footer.openQueue}</Button>
     </FooterBar>
-  ),
+  ) : null,
   body: (
     <AxisDrawer
       key={axis}

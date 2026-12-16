@@ -22,7 +22,7 @@ import { COPY } from '../../constants';
 import type { DrawerFrame } from '../../types';
 import type { PeriodPoint } from '../../utils/dora-series';
 import { periodTitle } from '../../utils/period-labels';
-import { Caption, FooterBar, Stack } from '../styled';
+import { FooterBar, Stack } from '../styled';
 
 import { PeriodMix } from './period-mix';
 import { PeriodPrs } from './period-prs';
@@ -57,7 +57,6 @@ export const periodFrame = ({ project, points, period, onOpenPeriod, onOpenDora 
     ),
     footer: (
       <FooterBar>
-        <Caption>{P.source}</Caption>
         <Button onClick={onOpenDora}>{P.inspect}</Button>
       </FooterBar>
     ),

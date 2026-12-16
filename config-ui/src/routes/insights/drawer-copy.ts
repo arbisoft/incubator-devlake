@@ -35,7 +35,6 @@ export const DRAWER_COPY = {
   retryAxis: 'Retry axis',
   axisFailed: { title: "Couldn't load this axis", retry: 'Retry' },
   footer: {
-    source: (axis: string) => `Source: GET /plugins/insights/health/projects/:project?axis=${axis}`,
     openQueue: 'Open full action queue →',
   },
   windowStored: 'daily snapshot',
@@ -53,7 +52,6 @@ export const DRAWER_COPY = {
     expand: (label: string) => `Show details for ${label}`,
     empty: 'No metrics on this axis',
     detail: {
-      source: (key: string, source: string) => `${key} · ${source}`,
       formula: (formula: string) => `Formula: ${formula}`,
       anchors: (anchors: string, direction: string, window: string, floor: number) =>
         `Anchors (elite / high / medium / low): ${anchors} · ${direction} · Window: ${window} · Sample floor: ${floor}`,
@@ -115,7 +113,7 @@ export const DRAWER_COPY = {
     filterLabel: 'Filter by axis',
     all: 'All',
     note: 'Per-developer AI usage rankings and individual after-hours commit lists are left out on purpose, so this stays a delivery tool and not individual surveillance.',
-    footer: 'Source: landing.action_queue · always the last 90 days, whatever the end date',
+    footer: TRUST_COPY.footer,
   },
   trust: TRUST_COPY,
   formula: {

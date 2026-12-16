@@ -52,7 +52,7 @@ export const TRUST_COPY = {
     pr_deployment_link: 'PR to deployment link',
     claude_identity_join: 'Claude Code identity join',
     ci_queue_time: 'CI queue time populated',
-    otel_repo_attribution: 'OTel repo attribution',
+    otel_repo_attribution: 'AI prompts linked to a repo',
     claude_events_landed: 'Claude Code events landed',
     repo_scope_coverage: 'Repo scope coverage',
     sonar_freshness: 'Sonar analysis freshness',
