@@ -116,6 +116,8 @@ export const COPY = {
 
 export const ERROR_MAP: Record<string, string> = {
   ...OWNER_ERROR_MAP,
+  [ACCESS_ERROR_CODE.WEBHOOK_LIMIT]:
+    'This project already has a webhook. Use that one, or ask an administrator to add another.',
   [ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED]: 'Names ending in _deployments are reserved. Choose another name.',
   '400': 'The webhook was rejected. Check its name and try again.',
   '409': 'A webhook with this name already exists.',

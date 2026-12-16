@@ -68,14 +68,17 @@ describe('CreateDialog owner project', () => {
     listProjects.mockReset().mockResolvedValue(['alpha']);
   });
 
-  it('says that the name is reserved and stays open', async () => {
-    mocks.rejection = { response: { status: 400, data: { code: ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED } } };
+  it.each([
+    ['the name is reserved', 400, ACCESS_ERROR_CODE.WEBHOOK_NAME_RESERVED],
+    ['the project has a webhook already', 403, ACCESS_ERROR_CODE.WEBHOOK_LIMIT],
+  ])('says that %s and stays open', async (_, status, code) => {
+    mocks.rejection = { response: { status, data: { code } } };
     const onCancel = vi.fn();
     renderWithTheme(<CreateDialog open projectName="beta" onCancel={onCancel} />);
 
     await submit();
 
-    await waitFor(() => expect(messageMock.error).toHaveBeenCalledWith(ERROR_MAP.WEBHOOK_NAME_RESERVED));
+    await waitFor(() => expect(messageMock.error).toHaveBeenCalledWith(ERROR_MAP[code]));
     expect(onCancel).not.toHaveBeenCalled();
   });
 
