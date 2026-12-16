@@ -84,6 +84,7 @@ export const COPY = {
     copyKey: 'Copy API key',
     keyDescription:
       'If you have forgotten your API key, you can revoke the previous key and generate a new one as a replacement.',
+    askAdmin: 'If you have forgotten your API key, ask an administrator to generate a new one.',
     renew: 'Revoke and generate a new key',
     noExpiration: 'No Expiration',
     keyNotice: 'Please copy your key now. You will not be able to see it again.',

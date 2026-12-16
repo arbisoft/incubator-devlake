@@ -19,8 +19,17 @@
 import { useMemo, useState } from 'react';
 
 import { renewWebhookApiKey } from '@/features';
-import { useAppDispatch } from '@/hooks';
-import { CODE_LANGUAGE, CodeBlock, CONFIRM_TONE, ConfirmModal, FormModal, MODAL_WIDTH, toUserMessage } from '@/ui';
+import { useAccessPermissions, useAppDispatch } from '@/hooks';
+import {
+  CODE_LANGUAGE,
+  CodeBlock,
+  COMMON_COPY,
+  CONFIRM_TONE,
+  ConfirmModal,
+  FormModal,
+  MODAL_WIDTH,
+  toUserMessage,
+} from '@/ui';
 import { operator } from '@/utils';
 
 import { COPY, ERROR_MAP, FALLBACK_ERROR } from '../constants';
@@ -36,6 +45,8 @@ export const ViewDialog = ({ open, webhook, onCancel, afterClose }: WebhookDialo
   const [operating, setOperating] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const dispatch = useAppDispatch();
+  // the server lets only administrators change API keys
+  const { isAdmin: canRenew } = useAccessPermissions();
   const commands = useMemo(
     () => buildCommands(getApiPrefix(window.location.origin), webhook, apiKey),
     [webhook, apiKey],
@@ -60,11 +71,11 @@ export const ViewDialog = ({ open, webhook, onCancel, afterClose }: WebhookDialo
         open={open}
         icon={<WebhookIcon />}
         title={COPY.view.title}
-        submitLabel={COPY.view.renew}
+        submitLabel={canRenew ? COPY.view.renew : COMMON_COPY.close}
         showCancel={false}
         width={MODAL_WIDTH.LG}
         afterClose={afterClose}
-        onSubmit={() => setConfirming(true)}
+        onSubmit={canRenew ? () => setConfirming(true) : onCancel}
         onCancel={onCancel}
       >
         <Stack>
@@ -72,7 +83,7 @@ export const ViewDialog = ({ open, webhook, onCancel, afterClose }: WebhookDialo
           <WebhookCommands commands={commands} />
           <Group>
             <GroupTitle>{COPY.view.keyTitle}</GroupTitle>
-            <Hint>{COPY.view.keyDescription}</Hint>
+            <Hint>{canRenew ? COPY.view.keyDescription : COPY.view.askAdmin}</Hint>
             {apiKey && (
               <>
                 <KeyRow>
