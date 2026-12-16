@@ -28,16 +28,18 @@ import (
 var _ plugin.MigrationScript = (*addConnectionOwners)(nil)
 
 // fillConnectionOwners gives a connection to the one project whose blueprints use it. The HAVING clause leaves out a
-// connection used by two or more projects, where a blueprint with no project counts as one, and one used only by
-// blueprints with no project. claude_otel has its own list of projects per connection.
+// connection used by two or more projects and one used only by blueprints with no project. A blueprint with no project,
+// or with one that no longer exists, counts as a project of its own, so it blocks the owner too. claude_otel has its own
+// list of projects per connection.
 const fillConnectionOwners = `
 INSERT INTO _devlake_connection_owners (plugin_name, connection_id, project_name, created_at, updated_at)
-SELECT bc.plugin_name, bc.connection_id, MIN(b.project_name), NOW(), NOW()
+SELECT bc.plugin_name, bc.connection_id, MIN(p.name), NOW(), NOW()
 FROM _devlake_blueprint_connections bc
 JOIN _devlake_blueprints b ON b.id = bc.blueprint_id
+LEFT JOIN projects p ON p.name = b.project_name
 WHERE bc.plugin_name <> 'claude_otel'
 GROUP BY bc.plugin_name, bc.connection_id
-HAVING COUNT(DISTINCT b.project_name) = 1 AND MIN(b.project_name) <> ''
+HAVING COUNT(DISTINCT COALESCE(p.name, '')) = 1 AND MIN(COALESCE(p.name, '')) <> ''
 `
 
 // addConnectionOwners creates the table of connection owners and fills it from the blueprints. It fills only an empty
