@@ -20,6 +20,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -45,9 +46,30 @@ type Insights struct {
 	flights  singleflight.Group
 }
 
-type flightResult struct {
-	resp Response
-	err  errors.Error
+type flight[T any] struct {
+	val T
+	err errors.Error
+}
+
+// sharedRun runs fn once for concurrent callers with the same key and returns a panic in fn as an error.
+func sharedRun[T any](ctx context.Context, g *singleflight.Group, key, what string, fn func() (T, errors.Error)) (T, errors.Error) {
+	ch := g.DoChan(key, func() (v interface{}, _ error) {
+		defer func() {
+			if r := recover(); r != nil {
+				v = flight[T]{err: errors.Default.New(fmt.Sprintf("%s panicked: %v\n%s", what, r, debug.Stack()))}
+			}
+		}()
+		val, err := fn()
+		return flight[T]{val: val, err: err}, nil
+	})
+	select {
+	case <-ctx.Done():
+		var zero T
+		return zero, errors.Default.Wrap(ctx.Err(), "wait for the "+what)
+	case res := <-ch:
+		out := res.Val.(flight[T])
+		return out.val, out.err
+	}
 }
 
 func NewInsights(deps Deps) (*Insights, errors.Error) {
@@ -111,18 +133,10 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 		meta.TookMs = 0
 		return cached.WithMeta(meta), nil
 	}
-	ch := s.flights.DoChan(args.Key(), func() (interface{}, error) {
+	return sharedRun(ctx, &s.flights, args.Key(), "insights query", func() (Response, errors.Error) {
 		// detached: one caller leaving must not cancel the run the others wait on
-		resp, err := s.runAndCache(context.Background(), runner, spec, args)
-		return flightResult{resp: resp, err: err}, nil
+		return s.runAndCache(context.Background(), runner, spec, args)
 	})
-	select {
-	case <-ctx.Done():
-		return nil, errors.Default.Wrap(ctx.Err(), "wait for the insights query")
-	case res := <-ch:
-		out := res.Val.(flightResult)
-		return out.resp, out.err
-	}
 }
 
 func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs) (Response, errors.Error) {

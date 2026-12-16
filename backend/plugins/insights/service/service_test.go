@@ -44,6 +44,7 @@ type fakeRunner struct {
 
 	release chan struct{} // when set, Run blocks until it is closed
 	started atomic.Int32
+	panics  bool
 }
 
 func (f *fakeRunner) Spec() Spec        { return f.spec }
@@ -53,6 +54,9 @@ func (f *fakeRunner) Run(_ context.Context, _ *gorm.DB, _ string, _ int, args Bo
 	f.started.Add(1)
 	if f.release != nil {
 		<-f.release
+	}
+	if f.panics {
+		panic("runner exploded")
 	}
 	f.calls++
 	for _, raw := range args.Named() {
@@ -175,6 +179,37 @@ func TestNewInsightsRequiresDeps(t *testing.T) {
 }
 
 func TestRunQuerySharesInFlightRuns(t *testing.T) {
+	t.Run("a panic comes back as an error to every waiting caller", func(t *testing.T) {
+		svc, runner := newService(t, []string{"Alpha"})
+		runner.panics = true
+		runner.release = make(chan struct{})
+		errs := make([]errors.Error, 2)
+		var wg sync.WaitGroup
+		call := func(i int) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, errs[i] = svc.RunQuery(context.Background(), Caller{}, request())
+			}()
+		}
+		call(0)
+		require.Eventually(t, func() bool { return runner.started.Load() == 1 }, 5*time.Second, time.Millisecond)
+		call(1)
+		close(runner.release)
+		wg.Wait()
+		for _, err := range errs {
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "panicked")
+		}
+		first := runner.started.Load()
+		require.Contains(t, []int32{1, 2}, first)
+
+		_, err := svc.RunQuery(context.Background(), Caller{}, request())
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "panicked")
+		require.EqualValues(t, first+1, runner.started.Load())
+	})
+
 	t.Run("identical concurrent requests run once", func(t *testing.T) {
 		svc, runner := newService(t, []string{"Alpha"})
 		runner.release = make(chan struct{})
