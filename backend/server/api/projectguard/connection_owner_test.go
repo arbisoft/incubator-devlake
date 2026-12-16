@@ -34,6 +34,7 @@ func TestConnectionOwner(t *testing.T) {
 		principal *access.Principal
 		apiKey    bool
 		owner     string
+		users     []string
 		id        string
 		err       errors.Error
 		want      int
@@ -42,6 +43,7 @@ func TestConnectionOwner(t *testing.T) {
 		{name: "a viewer of the owner", principal: viewer, owner: "Mine", id: "5", want: http.StatusNoContent},
 		{name: "an owner they do not reach", principal: editor, owner: "Theirs", id: "5", want: http.StatusNotFound},
 		{name: "no owner", principal: editor, id: "5", want: http.StatusNotFound},
+		{name: "a project that only uses it", principal: editor, owner: "Theirs", users: []string{"Mine"}, id: "5", want: http.StatusNotFound},
 		{name: "an id that is not a number", principal: editor, owner: "Mine", id: "5abc", want: http.StatusNotFound},
 		{name: "a failed lookup", principal: editor, id: "5", err: errors.Default.New("db"), want: http.StatusInternalServerError},
 		{name: "an admin", principal: admin, id: "5", want: http.StatusNoContent},
@@ -49,7 +51,7 @@ func TestConnectionOwner(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{owner: tc.owner, err: tc.err})
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}}, fakeOwners{owner: tc.owner, connectionProjects: tc.users, err: tc.err})
 
 			got := serve(t, http.MethodGet, "/c/:connectionId", "/c/"+tc.id, "", tc.apiKey, g.ConnectionOwner("github", "connectionId"))
 
@@ -102,7 +104,43 @@ func TestCreateConnection(t *testing.T) {
 	}
 }
 
-func TestOwnedConnectionScope(t *testing.T) {
+func TestConnectionUser(t *testing.T) {
+	cases := []struct {
+		name      string
+		principal *access.Principal
+		apiKey    bool
+		owner     string
+		users     []string
+		id        string
+		err       errors.Error
+		want      int
+	}{
+		{name: "an Editor of the owner", principal: editor, owner: "Mine", id: "5", want: http.StatusNoContent},
+		{name: "an Editor of a project that uses it", principal: editor, owner: "Theirs", users: []string{"Theirs", "Mine"}, id: "5", want: http.StatusNoContent},
+		{name: "a Viewer of a project that uses it", principal: viewer, owner: "Theirs", users: []string{"Mine"}, id: "5", want: http.StatusNoContent},
+		{name: "unowned, used by their project", principal: editor, users: []string{"Mine"}, id: "5", want: http.StatusNoContent},
+		{name: "used only by another project", principal: editor, owner: "Theirs", users: []string{"Theirs"}, id: "5", want: http.StatusNotFound},
+		{name: "used by a blueprint with no project", principal: editor, owner: "Theirs", users: []string{""}, id: "5", want: http.StatusNotFound},
+		{name: "an id that is not a number", principal: editor, owner: "Mine", id: "5abc", want: http.StatusNotFound},
+		{name: "a failed lookup", principal: editor, id: "5", err: errors.Default.New("db"), want: http.StatusInternalServerError},
+		{name: "an admin", principal: admin, owner: "Theirs", id: "5", want: http.StatusNoContent},
+		{name: "an API key", apiKey: true, owner: "Theirs", id: "5", want: http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}},
+				fakeOwners{owner: tc.owner, connectionProjects: tc.users, err: tc.err})
+
+			got := serve(t, http.MethodGet, "/c/:connectionId", "/c/"+tc.id, "", tc.apiKey, g.ConnectionUser("github", "connectionId"))
+
+			if got.Code != tc.want || got.Reached != (tc.want == http.StatusNoContent) {
+				t.Fatalf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.want)
+			}
+		})
+	}
+}
+
+func TestReachedConnectionScope(t *testing.T) {
 	cases := []struct {
 		name      string
 		principal *access.Principal
@@ -111,21 +149,24 @@ func TestOwnedConnectionScope(t *testing.T) {
 		wantAll   bool
 		wantIDs   int
 	}{
-		{name: "an editor", principal: editor, wantIDs: 2},
+		{name: "an editor", principal: editor, wantIDs: 3},
 		{name: "an admin", principal: admin, all: true, wantAll: true},
 		{name: "an API key", apiKey: true, wantAll: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true}, all: tc.all},
-				fakeOwners{owned: map[string][]uint64{"Mine": {1, 2}, "Theirs": {3}}})
+				fakeOwners{owned: map[string][]uint64{"Mine": {1, 2}, "Theirs": {3}}, used: map[string][]uint64{"Mine": {2, 4}}})
 			var scope shared.ConnectionScope
 			read := func(c *gin.Context) { scope = shared.GetConnectionScope(c); c.Next() }
 
-			got := serve(t, http.MethodGet, "/c", "/c", "", tc.apiKey, g.OwnedConnectionScope("github"), read)
+			got := serve(t, http.MethodGet, "/c", "/c", "", tc.apiKey, g.ReachedConnectionScope("github"), read)
 
 			if got.Code != http.StatusNoContent || scope.All != tc.wantAll || len(scope.IDs) != tc.wantIDs || scope.Allows(3) != tc.wantAll {
 				t.Errorf("got %d scope=%+v, want all=%v and %d ids", got.Code, scope, tc.wantAll, tc.wantIDs)
+			}
+			if !scope.Owns(1) || !scope.Owns(2) || scope.Owns(4) != tc.wantAll {
+				t.Errorf("owned = %+v, want 1 and 2 only unless all", scope)
 			}
 		})
 	}
@@ -143,10 +184,13 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 		existing []Connection
 		body     string
 		want     int
+		wantCode string // CodeConnectionNotInProject when a 403 names none
 	}{
 		{name: "create with the project's own", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
 		{name: "create with the project's own, name in another case", method: create, body: `{"projectName":"mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
 		{name: "an empty project owns nothing", method: create, body: `{"projectName":"","connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
+		{name: "create with a scope another project collects", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "create with a new scope", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "create with another project's", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":2}]}`, want: http.StatusForbidden},
 		{name: "create with an unowned one", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
 		{name: "create with claude_otel", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"claude_otel","connectionId":9}]}`, want: http.StatusNoContent},
@@ -161,7 +205,8 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true, "mine": true, "Mine2": true}},
-				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing, ownerOf: owners})
+				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing, ownerOf: owners,
+					scopeProjects: map[string][]string{"taken": {"Theirs"}}})
 			check, route, target := g.BlueprintCreate(), "/b", "/b"
 			if tc.method == patch {
 				check, route, target = g.BlueprintPatch("id"), "/b/:id", "/b/7"
@@ -172,14 +217,20 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 			if got.Code != tc.want || got.Reached != (tc.want == http.StatusNoContent) {
 				t.Fatalf("got %d %v, want %d", got.Code, got.Body, tc.want)
 			}
-			if tc.want == http.StatusForbidden && got.Body["code"] != CodeConnectionNotInProject {
-				t.Errorf("code = %v, want %s", got.Body["code"], CodeConnectionNotInProject)
+			if tc.want == http.StatusForbidden {
+				wantCode := tc.wantCode
+				if wantCode == "" {
+					wantCode = CodeConnectionNotInProject
+				}
+				if got.Body["code"] != wantCode {
+					t.Errorf("code = %v, want %s", got.Body["code"], wantCode)
+				}
 			}
 		})
 	}
 }
 
-func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
+func TestBlueprintPatchKeepsScopesToOneProject(t *testing.T) {
 	mine := Connection{PluginName: "github", ConnectionId: 1}
 	theirs := Connection{PluginName: "github", ConnectionId: 2}
 	unowned := Connection{PluginName: "github", ConnectionId: 3}
@@ -193,27 +244,34 @@ func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
 		apiKey    bool
 		body      string
 		want      int
+		wantCode  string
 	}{
 		{name: "send every scope back", principal: editor, body: `{"name":"x","connections":[` + keepTheirs + `]}`, want: http.StatusNoContent},
 		{name: "drop one scope", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"s"}]}]}`, want: http.StatusNoContent},
 		{name: "scopes null", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":null}]}`, want: http.StatusNoContent},
 		{name: "detach it", principal: editor, body: `{"connections":[]}`, want: http.StatusNoContent},
-		{name: "a new scope of another project's", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"s"},{"scopeId":"new"}]}]}`, want: http.StatusForbidden},
-		{name: "a new scope of an unowned one", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":3,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusForbidden},
-		{name: "a scope stored under another connection", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":3,"scopes":[{"scopeId":"s"}]}]}`, want: http.StatusForbidden},
-		{name: "a new scope in a second entry", principal: editor, body: `{"connections":[` + keepTheirs + `,{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusForbidden},
-		{name: "a scope id in another case", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"S"}]}]}`, want: http.StatusForbidden},
-		{name: "keys in another case", principal: editor, body: `{"Connections":[{"PluginName":"github","ConnectionId":2,"Scopes":[{"ScopeID":"new"}]}]}`, want: http.StatusForbidden},
+		{name: "a new scope of another project's", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"s"},{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
+		{name: "a new scope of an unowned one", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":3,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
+		{name: "a scope stored under another connection", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":3,"scopes":[{"scopeId":"s"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "a new scope in a second entry", principal: editor, body: `{"connections":[` + keepTheirs + `,{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
+		{name: "a scope id in another case", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"S"}]}]}`, want: http.StatusNoContent},
+		{name: "keys in another case", principal: editor, body: `{"Connections":[{"PluginName":"github","ConnectionId":2,"Scopes":[{"ScopeID":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "a new scope of the project's own", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "claude_otel", principal: editor, body: `{"connections":[{"pluginName":"claude_otel","connectionId":9,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "move and keep scopes", principal: editor, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"m"}]}]}`, want: http.StatusNoContent},
-		{name: "move and grow the old project's", principal: editor, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusForbidden},
-		{name: "a scope id that is a number", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":7}]}]}`, want: http.StatusForbidden},
+		{name: "move and grow the old project's", principal: editor, body: `{"projectName":"Mine2","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
+		{name: "a scope id that is a number", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":7}]}]}`, want: http.StatusNoContent},
 		{name: "a number equal to a stored scope", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":42}]}]}`, want: http.StatusNoContent},
 		{name: "a large number equal to a stored scope", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":1234567890123}]}]}`, want: http.StatusNoContent},
 		{name: "a null scope id on the project's own", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":null}]}]}`, want: http.StatusNoContent},
 		{name: "a scope id that is an object", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":{}}]}]}`, want: http.StatusBadRequest},
 		{name: "a scope id that is a boolean", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":true}]}]}`, want: http.StatusBadRequest},
+		{name: "another project's scope on connection 1", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "another project's scope on connection 2", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "another project's scope on connection 3", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":3,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "a scope their project collects, name in another case", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"own"}]}]}`, want: http.StatusNoContent},
+		{name: "an admin adds another project's scope", principal: admin, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusNoContent},
+		{name: "an API key adds another project's scope", principal: editor, apiKey: true, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusNoContent},
 		{name: "an admin", principal: admin, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 		{name: "an API key", principal: editor, apiKey: true, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
 	}
@@ -221,7 +279,8 @@ func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true, "Mine2": true}}, fakeOwners{
 				projects: map[uint64]string{7: "Mine"}, connections: existing, scopes: stored,
-				ownerOf: map[Connection]string{mine: "Mine", theirs: "Theirs", unowned: ""},
+				ownerOf:       map[Connection]string{mine: "Mine", theirs: "Theirs", unowned: ""},
+				scopeProjects: map[string][]string{"taken": {"Theirs"}, "own": {"mine"}, "s": {"Mine", "Theirs"}},
 			})
 
 			got := serve(t, http.MethodPatch, "/b/:id", "/b/7", tc.body, tc.apiKey, g.BlueprintPatch("id"))
@@ -229,8 +288,8 @@ func TestBlueprintPatchKeepsScopesToOwnedConnections(t *testing.T) {
 			if got.Code != tc.want || got.Reached != (tc.want == http.StatusNoContent) {
 				t.Fatalf("got %d %v reached=%v, want %d", got.Code, got.Body, got.Reached, tc.want)
 			}
-			if tc.want == http.StatusForbidden && got.Body["code"] != CodeConnectionNotInProject {
-				t.Errorf("code = %v, want %s", got.Body["code"], CodeConnectionNotInProject)
+			if code, _ := got.Body["code"].(string); code != tc.wantCode {
+				t.Errorf("code = %q, want %q", code, tc.wantCode)
 			}
 		})
 	}

@@ -157,6 +157,23 @@ func (o *DBOwners) OwnedConnections(pluginName string, projects []string) ([]uin
 	return ids, nil
 }
 
+// UsedConnections returns the ids of the plugin's connections that blueprints of any of projects use.
+func (o *DBOwners) UsedConnections(pluginName string, projects []string) ([]uint64, errors.Error) {
+	if len(projects) == 0 {
+		return nil, nil
+	}
+	var ids []uint64
+	err := o.db.Pluck("DISTINCT bc.connection_id", &ids,
+		dal.From("_devlake_blueprint_connections bc"),
+		dal.Join("JOIN _devlake_blueprints b ON b.id = bc.blueprint_id"),
+		dal.Where("bc.plugin_name = ? AND b.project_name IN ?", pluginName, projects),
+	)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "look up the connections the projects use")
+	}
+	return ids, nil
+}
+
 // ConnectionOwners returns the owner project of every owned connection of the plugin, by connection id.
 func (o *DBOwners) ConnectionOwners(pluginName string) (map[uint64]string, errors.Error) {
 	var rows []models.ConnectionOwner

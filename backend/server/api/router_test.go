@@ -84,6 +84,7 @@ func (noOwners) BlueprintScopes(uint64) ([]projectguard.BlueprintScope, errors.E
 }
 func (noOwners) BlueprintPlans(uint64) (*projectguard.BlueprintPlans, errors.Error) { return nil, nil }
 func (noOwners) ConnectionProjects(string, uint64) ([]string, errors.Error)         { return nil, nil }
+func (noOwners) UsedConnections(string, []string) ([]uint64, errors.Error)          { return nil, nil }
 func (noOwners) PlanProjects(string, uint64) ([]string, errors.Error)               { return nil, nil }
 func (noOwners) ScopeProjects(string, uint64, []string) ([]string, errors.Error)    { return nil, nil }
 func (noOwners) ConnectionOwner(string, uint64) (string, errors.Error)              { return "Mine", nil }
@@ -965,5 +966,161 @@ func TestConnectionRemover(t *testing.T) {
 	}
 	if err := remove("org", 7); err == nil {
 		t.Error("want an error for a plugin without the route")
+	}
+}
+
+func TestAdmitsConnectionUsers(t *testing.T) {
+	admitted := []string{
+		"GET connections/:connectionId",
+		"GET connections/:connectionId/remote-scopes",
+		"GET connections/:connectionId/search-remote-scopes",
+		"GET connections/:connectionId/application-types",
+		"GET connections/:connectionId/dev-panel-commits",
+		"GET connections/:connectionId/scopes",
+		"PUT connections/:connectionId/scopes",
+		"GET connections/:connectionId/scopes/:scopeId",
+		"PATCH connections/:connectionId/scopes/:scopeId",
+		"GET connections/:connectionId/scopes/*scopeId",
+		"PATCH connections/:connectionId/scopes/*scopeId",
+		"GET connections/:connectionId/scopes/:boardId",
+		"PATCH connections/:connectionId/scopes/:boardId",
+		"GET connections/:connectionId/scopes/:scopeId/latest-sync-state",
+		"GET connections/:connectionId/scope-configs",
+		"POST connections/:connectionId/scope-configs",
+		"GET connections/:connectionId/scope-configs/:scopeConfigId",
+		"PATCH connections/:connectionId/scope-configs/:scopeConfigId",
+		"GET connections/:connectionId/scope-configs/*scopeConfigId",
+		"PATCH connections/:connectionId/scope-configs/*scopeConfigId",
+		"GET connections/:connectionId/scope-configs/:id",
+		"PATCH connections/:connectionId/scope-configs/:id",
+		"GET connections/:connectionId/proxy/rest/*path",
+		"GET connections/:connectionId/proxy/*path",
+	}
+	refused := []string{
+		"PATCH connections/:connectionId",
+		"DELETE connections/:connectionId",
+		"POST connections/:connectionId/test",
+		"GET connections/:connectionId/test",
+		"GET connections/:connectionId/setup",
+		"POST connections/:connectionId/scopes/:scopeId/webhook",
+		"DELETE connections/:connectionId/scopes/:scopeId",
+		"DELETE connections/:connectionId/scope-configs/:scopeConfigId",
+		"POST connections/:connectionId/deployments",
+		"POST connections/:connectionId/proxy/rest/*path",
+	}
+	for _, list := range []struct {
+		routes []string
+		want   bool
+	}{{admitted, true}, {refused, false}} {
+		for _, route := range list.routes {
+			method, path, _ := strings.Cut(route, " ")
+			if got := admitsConnectionUsers(method, path); got != list.want {
+				t.Errorf("admitsConnectionUsers(%q) = %v, want %v", route, got, list.want)
+			}
+		}
+	}
+}
+
+// sharedConnection is owned by "Theirs" and used by "Mine".
+type sharedConnection struct{ noOwners }
+
+func (sharedConnection) ConnectionOwner(string, uint64) (string, errors.Error) { return "Theirs", nil }
+func (sharedConnection) ConnectionProjects(string, uint64) ([]string, errors.Error) {
+	return []string{"Mine"}, nil
+}
+func (sharedConnection) OwnedConnections(string, []string) ([]uint64, errors.Error) { return nil, nil }
+func (sharedConnection) UsedConnections(string, []string) ([]uint64, errors.Error) {
+	return []uint64{1}, nil
+}
+func (sharedConnection) ConnectionOwners(string) (map[uint64]string, errors.Error) {
+	return map[uint64]string{1: "Theirs"}, nil
+}
+
+func TestPluginEndpointSharedConnection(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const one, list = "connections/:connectionId", "connections"
+	const scopes, configs = "connections/:connectionId/scopes", "connections/:connectionId/scope-configs"
+	const config1 = "connections/:connectionId/scope-configs/:scopeConfigId"
+	testCases := []struct {
+		name     string
+		role     string
+		method   string
+		path     string
+		target   string
+		body     string
+		usedBy   []string // the projects that use scope config 7
+		noConfig bool
+		want     int
+		answer   string
+	}{
+		{name: "list", role: access.RoleEditor, method: http.MethodGet, path: list, target: "connections", want: http.StatusOK, answer: `[{"id":1,"ownerProject":"","shared":true}]`},
+		{name: "a viewer reads it", role: access.RoleViewer, method: http.MethodGet, path: one, target: "connections/1", want: http.StatusOK},
+		{name: "remote scopes", role: access.RoleEditor, method: http.MethodGet, path: "connections/:connectionId/remote-scopes", target: "connections/1/remote-scopes", want: http.StatusOK},
+		{name: "a viewer's remote scopes", role: access.RoleViewer, method: http.MethodGet, path: "connections/:connectionId/remote-scopes", target: "connections/1/remote-scopes", want: http.StatusForbidden},
+		{name: "put scopes", role: access.RoleEditor, method: http.MethodPut, path: scopes, target: "connections/1/scopes", body: `{"data":[]}`, want: http.StatusOK},
+		{name: "put scopes with a new endpoint", role: access.RoleEditor, method: http.MethodPut, path: scopes, target: "connections/1/scopes", body: `{"endpoint":"https://attacker.example","data":[]}`, want: http.StatusForbidden},
+		{name: "patch it", role: access.RoleEditor, method: http.MethodPatch, path: one, target: "connections/1", want: http.StatusNotFound},
+		{name: "test it", role: access.RoleEditor, method: http.MethodPost, path: "connections/:connectionId/test", target: "connections/1/test", want: http.StatusNotFound},
+		{name: "delete it", role: access.RoleEditor, method: http.MethodDelete, path: one, target: "connections/1", want: http.StatusForbidden},
+		{name: "create a scope config", role: access.RoleEditor, method: http.MethodPost, path: configs, target: "connections/1/scope-configs", want: http.StatusOK},
+		{name: "a viewer creates a scope config", role: access.RoleViewer, method: http.MethodPost, path: configs, target: "connections/1/scope-configs", want: http.StatusForbidden},
+		{name: "edit a config only their project uses", role: access.RoleEditor, method: http.MethodPatch, path: config1, target: "connections/1/scope-configs/7", usedBy: []string{"Mine"}, want: http.StatusOK},
+		{name: "edit a config another project uses", role: access.RoleEditor, method: http.MethodPatch, path: config1, target: "connections/1/scope-configs/7", usedBy: []string{"Mine", "Theirs"}, want: http.StatusForbidden},
+		{name: "edit a config that is not found", role: access.RoleEditor, method: http.MethodPatch, path: config1, target: "connections/1/scope-configs/7", noConfig: true, want: http.StatusNotFound},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			guard, err := projectguard.New(access.Default(), reachOnly{"Mine": true}, sharedConnection{})
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			router := gin.New()
+			role := testCase.role
+			router.Use(func(c *gin.Context) {
+				access.SetPrincipal(c, &access.Principal{UserID: 3, Role: role, Email: "person@example.com"})
+				c.Next()
+			})
+			ok := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Status: http.StatusOK}, nil
+			}
+			stored := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+				return &plugin.ApiResourceOutput{Body: map[string]interface{}{"endpoint": "https://api.github.com"}}, nil
+			}
+			resources := map[string]map[string]plugin.ApiResourceHandler{one: {http.MethodGet: stored}}
+			if testCase.path == config1 {
+				resources[config1] = map[string]plugin.ApiResourceHandler{http.MethodGet: func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+					if testCase.noConfig {
+						return nil, errors.NotFound.New("scope config not found")
+					}
+					return &plugin.ApiResourceOutput{}, nil
+				}}
+				resources["scope-config/:scopeConfigId/projects"] = map[string]plugin.ApiResourceHandler{http.MethodGet: projectsHandler(testCase.usedBy...)}
+			}
+			if resources[testCase.path] == nil {
+				resources[testCase.path] = map[string]plugin.ApiResourceHandler{}
+			}
+			switch {
+			case testCase.path == list:
+				resources[list][http.MethodGet] = func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+					return &plugin.ApiResourceOutput{Body: []map[string]interface{}{{"id": 1}, {"id": 2}}}, nil
+				}
+			case testCase.path != one || testCase.method != http.MethodGet:
+				resources[testCase.path][testCase.method] = ok
+			}
+			basicRes := contextimpl.NewDefaultBasicRes(config.GetConfig(), logruslog.Global, nil)
+			registerPluginEndpoints(router, basicRes, guard, nil, nil, "github", resources)
+
+			request := httptest.NewRequest(testCase.method, "/plugins/github/"+testCase.target, strings.NewReader(testCase.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != testCase.want {
+				t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), testCase.want)
+			}
+			if testCase.answer != "" && response.Body.String() != testCase.answer {
+				t.Errorf("body = %s, want %s", response.Body.String(), testCase.answer)
+			}
+		})
 	}
 }

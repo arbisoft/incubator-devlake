@@ -81,7 +81,9 @@ type fakeOwners struct {
 	ownerOf map[Connection]string
 	// owned are the connections of each project.
 	owned map[string][]uint64
-	err   errors.Error
+	// used are the connections the blueprints of each project use.
+	used map[string][]uint64
+	err  errors.Error
 }
 
 func (f fakeOwners) BlueprintProject(id uint64) (string, errors.Error) { return f.projects[id], f.err }
@@ -108,6 +110,13 @@ func (f fakeOwners) OwnedConnections(_ string, projects []string) ([]uint64, err
 	var ids []uint64
 	for _, project := range projects {
 		ids = append(ids, f.owned[project]...)
+	}
+	return ids, f.err
+}
+func (f fakeOwners) UsedConnections(_ string, projects []string) ([]uint64, errors.Error) {
+	var ids []uint64
+	for _, project := range projects {
+		ids = append(ids, f.used[project]...)
 	}
 	return ids, f.err
 }
@@ -711,21 +720,23 @@ func TestConnectionHost(t *testing.T) {
 		{name: "a new endpoint on an unused connection another project owns", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Theirs", body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "an editor sends the stored host", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusNoContent},
 		{name: "a trailing slash and spaces are not a change", principal: editor, stored: storedAt("https://api.example.com/", ""), users: []string{"Theirs"}, body: `{"endpoint":" https://api.example.com "}`, want: http.StatusNoContent},
-		{name: "a new endpoint on a connection only their project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
+		{name: "a new endpoint on a connection only their project uses", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", users: []string{"Mine"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
 		{name: "a new endpoint on a connection no project uses", principal: editor, stored: storedAt("https://api.example.com", ""), body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "the stored endpoint on a connection no project uses", principal: editor, stored: storedAt("https://api.example.com", ""), body: `{"endpoint":"https://api.example.com"}`, want: http.StatusNoContent},
 		{name: "an admin changes the host of a connection no project uses", principal: admin, stored: storedAt("https://api.example.com", ""), body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
-		{name: "a new endpoint on a connection only a blueprint with no project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{""}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
-		{name: "a new endpoint on a connection their project and a blueprint with no project use", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine", ""}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
-		{name: "a new endpoint on a connection another project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine", "Theirs"}, body: `{"endpoint":"https://attacker.example"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
-		{name: "a new proxy on a connection another project uses", principal: editor, stored: storedAt("", ""), users: []string{"Theirs"}, body: `{"proxy":"http://attacker.example:3128"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a new endpoint on a connection only a blueprint with no project uses", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", users: []string{""}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a new endpoint on a connection their project and a blueprint with no project use", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", users: []string{"Mine", ""}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "an Editor of both projects with no owner", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "an Editor of a project that only uses it", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Theirs", users: []string{"Mine"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a new endpoint on a connection another project uses", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", users: []string{"Mine", "Theirs"}, body: `{"endpoint":"https://attacker.example"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a new proxy on a connection another project uses", principal: editor, stored: storedAt("", ""), owner: "Mine", users: []string{"Theirs"}, body: `{"proxy":"http://attacker.example:3128"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "a new endpoint on a connection that only another project's plan uses", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", planUsers: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "a body with neither field", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"name":"renamed","token":"new"}`, want: http.StatusNoContent},
 		{name: "an empty body", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: ``, want: http.StatusNoContent},
 		{name: "an admin changes the host", principal: admin, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
 		{name: "an API key changes the host", apiKey: true, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
-		{name: "the stored host can't be read", principal: editor, stored: func(uint64) (Host, bool, errors.Error) { return Host{}, false, errors.Default.New("db") }, users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
-		{name: "the connection is not found", principal: editor, stored: func(uint64) (Host, bool, errors.Error) { return Host{}, false, nil }, users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "the stored host can't be read", principal: editor, stored: func(uint64) (Host, bool, errors.Error) { return Host{}, false, errors.Default.New("db") }, owner: "Mine", users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "the connection is not found", principal: editor, stored: func(uint64) (Host, bool, errors.Error) { return Host{}, false, nil }, owner: "Mine", users: []string{"Theirs"}, body: `{"endpoint":"https://api.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "a body that is not JSON", principal: editor, stored: storedAt("", ""), body: `{`, want: http.StatusBadRequest},
 		{name: "keys that differ only in case", principal: editor, stored: storedAt("https://api.example.com", ""), body: `{"endpoint":"https://api.example.com","Endpoint":"https://attacker.example"}`, want: http.StatusBadRequest},
 	}

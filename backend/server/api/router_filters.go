@@ -27,6 +27,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/server/api/shared"
 )
 
 // projectFilter removes from a plugin's JSON answer every project the caller does not reach. body is the answer
@@ -124,6 +125,9 @@ func applyConnectionFilter(body interface{}, filter connectionFilter, allows fun
 // ownerProjectField is the field of a listed connection that names its owner project.
 const ownerProjectField = "ownerProject"
 
+// sharedField marks a listed connection that the caller's projects use but do not own.
+const sharedField = "shared"
+
 // ownerNames returns the owner project of every owned connection of one plugin, by connection id.
 type ownerNames func() (map[uint64]string, errors.Error)
 
@@ -135,7 +139,7 @@ func listsOwners(pluginName, method, resourcePath string) bool {
 
 // addOwnerProjects gives each connection of a list the name of its owner project, "" when it has none. A body that is
 // not a list is returned as it is, without a lookup.
-func addOwnerProjects(body interface{}, lookup ownerNames) (interface{}, errors.Error) {
+func addOwnerProjects(body interface{}, lookup ownerNames, scope shared.ConnectionScope) (interface{}, errors.Error) {
 	generic, err := toGenericJSON(body)
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "read the connection list")
@@ -149,13 +153,22 @@ func addOwnerProjects(body interface{}, lookup ownerNames) (interface{}, errors.
 		return nil, lookupErr
 	}
 	for _, item := range items {
-		if object, ok := item.(map[string]interface{}); ok {
-			var name string
-			if id, ok := idOf(object, "id"); ok {
-				name = names[id]
-			}
-			object[ownerProjectField] = name
+		object, ok := item.(map[string]interface{})
+		if !ok {
+			continue
 		}
+		id, known := idOf(object, "id")
+		if known && !scope.Owns(id) {
+			// the caller learns that the connection is another project's, but not which
+			object[ownerProjectField] = ""
+			object[sharedField] = true
+			continue
+		}
+		var name string
+		if known {
+			name = names[id]
+		}
+		object[ownerProjectField] = name
 	}
 	return items, nil
 }

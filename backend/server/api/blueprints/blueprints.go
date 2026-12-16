@@ -55,7 +55,7 @@ func bindNewBlueprint(c *gin.Context) (*models.Blueprint, error) {
 // @Failure 400  {object} shared.ApiBody "Bad Request"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
 // @Failure 401  {object} shared.ApiBody "Not signed in"
-// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor sending an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or a plan (code PLAN_ADMIN_ONLY)"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), an Editor sending an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or a plan (code PLAN_ADMIN_ONLY), a connection the project does not own (code CONNECTION_NOT_IN_PROJECT), or a data scope another project collects (code SCOPE_IN_OTHER_PROJECT)"
 // @Router /blueprints [post]
 func Post(c *gin.Context) {
 	blueprint, err := bindNewBlueprint(c)
@@ -171,7 +171,7 @@ func Get(c *gin.Context) {
 // @Failure 400  {object} shared.ApiBody "Bad Request, or an Editor sent a body that is not JSON, or JSON with keys that differ only in case"
 // @Failure 500  {object} shared.ApiBody "Internal Error"
 // @Failure 401  {object} shared.ApiBody "Not signed in"
-// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor changing an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or its plans (code PLAN_ADMIN_ONLY), or adding a connection the project does not own or a data scope of one (code CONNECTION_NOT_IN_PROJECT)"
+// @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor changing an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or its plans (code PLAN_ADMIN_ONLY), adding a connection the project does not own (code CONNECTION_NOT_IN_PROJECT), or adding a data scope another project collects (code SCOPE_IN_OTHER_PROJECT)"
 // @Router /blueprints/{blueprintId} [Patch]
 func Patch(c *gin.Context) {
 	blueprintId := c.Param("blueprintId")

@@ -191,6 +191,16 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		}
 	})
 
+	t.Run("connections that projects use", func(t *testing.T) {
+		got, err := owners.UsedConnections("github", []string{"Guard Test A", "Guard Test B"})
+		if err != nil || !reflect.DeepEqual(got, []uint64{2}) {
+			t.Errorf("UsedConnections(github) = %v, %v, want [2]", got, err)
+		}
+		if got, err := owners.UsedConnections("webhook", []string{"Guard Test B"}); err != nil || len(got) != 0 {
+			t.Errorf("UsedConnections(webhook) = %v, %v, want none", got, err)
+		}
+	})
+
 	t.Run("plans that use a connection, of blueprints with no plans", func(t *testing.T) {
 		if got, err := owners.PlanProjects("github", 2); err != nil || len(got) != 0 {
 			t.Errorf("PlanProjects(github, 2) = %q, %v, want none", got, err)

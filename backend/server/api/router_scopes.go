@@ -52,6 +52,27 @@ func scopeFinderFor(pluginName, method, resourcePath string, apiResources map[st
 	return nil
 }
 
+// scopeConfigUsers finds the projects that use the scope config in the URL parameter param. It first reads the config
+// through the plugin's own GET route, so that a config of another connection is not found. A plugin without that route,
+// or without the one that lists the projects of a config, can't tell.
+func scopeConfigUsers(pluginName, param, resourcePath string, apiResources map[string]map[string]plugin.ApiResourceHandler) projectguard.ScopeConfigUsers {
+	return func(c *gin.Context) ([]string, bool, errors.Error) {
+		get := apiResources[resourcePath][http.MethodGet]
+		id, parseErr := strconv.ParseUint(strings.TrimLeft(c.Param(param), "/"), 10, 64)
+		if get == nil || parseErr != nil {
+			return nil, false, nil
+		}
+		input := &plugin.ApiResourceInput{Params: map[string]string{"plugin": pluginName}, Query: url.Values{}}
+		for _, p := range c.Params {
+			input.Params[p.Key] = p.Value
+		}
+		if _, err := get(input); err != nil {
+			return nil, false, err
+		}
+		return projectsOfScopeConfig(apiResources, pluginName, strconv.FormatUint(id, 10))
+	}
+}
+
 // scopeParamOf returns the name of the URL parameter that holds the scope id in a resource path such as
 // connections/:connectionId/scopes/:scopeId. A wildcard parameter (*scopeId) counts too.
 func scopeParamOf(resourcePath string) (string, bool) {

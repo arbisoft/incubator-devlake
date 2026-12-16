@@ -47,6 +47,41 @@ func ConnectionNotFound(c *gin.Context) {
 // connection with no owner, one owned by a project the caller cannot reach and an id that is not a number all get
 // 404. Admins and API keys are not checked. param is the URL parameter that holds the connection id.
 func (g *Guard) ConnectionOwner(pluginName, param string) gin.HandlerFunc {
+	return g.connectionCheck(pluginName, param, g.reachesOwner)
+}
+
+// ConnectionUser admits a request on a pluginName connection when the caller reaches the project that owns it or a
+// project whose blueprint uses it. Everyone else gets 404, as from ConnectionOwner. Put it only on routes that a project
+// sharing the connection may call: reading it, browsing its source, and its data scopes and scope configs.
+func (g *Guard) ConnectionUser(pluginName, param string) gin.HandlerFunc {
+	return g.connectionCheck(pluginName, param, g.reachesConnection)
+}
+
+// reachesConnection reports whether the principal reaches the owner project of the connection or a project that uses it.
+func (g *Guard) reachesConnection(principal *access.Principal, pluginName string, connectionID uint64) (bool, errors.Error) {
+	reached, err := g.reachesOwner(principal, pluginName, connectionID)
+	if err != nil || reached {
+		return reached, err
+	}
+	users, err := g.owners.ConnectionProjects(pluginName, connectionID)
+	if err != nil {
+		return false, err
+	}
+	for _, name := range users {
+		if name == "" {
+			// a blueprint with no project gives nobody access
+			continue
+		}
+		allowed, err := g.projects.CanAccessProject(principal, name)
+		if err != nil || allowed {
+			return allowed, err
+		}
+	}
+	return false, nil
+}
+
+// connectionCheck admits a request on a pluginName connection for which reaches is true, and answers 404 otherwise.
+func (g *Guard) connectionCheck(pluginName, param string, reaches func(*access.Principal, string, uint64) (bool, errors.Error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
 			c.Next()
@@ -65,7 +100,7 @@ func (g *Guard) ConnectionOwner(pluginName, param string) gin.HandlerFunc {
 			ConnectionNotFound(c)
 			return
 		}
-		reached, err := g.reachesOwner(principal, pluginName, id)
+		reached, err := reaches(principal, pluginName, id)
 		if err != nil {
 			unavailable(c, err)
 			return
@@ -78,9 +113,9 @@ func (g *Guard) ConnectionOwner(pluginName, param string) gin.HandlerFunc {
 	}
 }
 
-// OwnedConnectionScope stores the pluginName connections a route may show: every one for admins and API keys, and
-// otherwise those owned by the caller's projects. See shared.GetConnectionScope.
-func (g *Guard) OwnedConnectionScope(pluginName string) gin.HandlerFunc {
+// ReachedConnectionScope stores the pluginName connections a route may show: every one for admins and API keys, and
+// otherwise those the caller's projects own or use. See shared.GetConnectionScope.
+func (g *Guard) ReachedConnectionScope(pluginName string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
 			shared.SetConnectionScope(c, shared.ConnectionScope{All: true})
@@ -98,13 +133,22 @@ func (g *Guard) OwnedConnectionScope(pluginName string) gin.HandlerFunc {
 		}
 		scope := shared.ConnectionScope{All: all}
 		if !all {
-			ids, err := g.owners.OwnedConnections(pluginName, names)
+			owned, err := g.owners.OwnedConnections(pluginName, names)
 			if err != nil {
 				unavailable(c, err)
 				return
 			}
-			scope.IDs = make(map[uint64]bool, len(ids))
-			for _, id := range ids {
+			used, err := g.owners.UsedConnections(pluginName, names)
+			if err != nil {
+				unavailable(c, err)
+				return
+			}
+			scope.IDs = make(map[uint64]bool, len(owned)+len(used))
+			scope.Owned = make(map[uint64]bool, len(owned))
+			for _, id := range owned {
+				scope.IDs[id], scope.Owned[id] = true, true
+			}
+			for _, id := range used {
 				scope.IDs[id] = true
 			}
 		}

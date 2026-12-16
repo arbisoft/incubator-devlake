@@ -27,12 +27,12 @@ import (
 )
 
 const (
-	// CodeConnectionHostForbidden is the error code of a non-admin changing the address of a connection that another
-	// project, a blueprint with no project, or no project at all uses.
-	CodeConnectionHostForbidden = "CONNECTION_HOST_FORBIDDEN"
-	connectionHostMessage       = "Only an administrator can change the address of a connection that another project uses."
-	unusedConnectionHostMessage = "Only an administrator can change the address of a connection that your project does not own and no project uses."
-	badConnectionIDMessage      = "The connection id must be a number."
+	// CodeConnectionHostForbidden is the error code of a non-admin changing the address of a connection that their
+	// project does not own, or that another project or a blueprint with no project uses.
+	CodeConnectionHostForbidden   = "CONNECTION_HOST_FORBIDDEN"
+	connectionHostMessage         = "Only an administrator can change the address of a connection that another project uses."
+	notOwnedConnectionHostMessage = "Only an administrator can change the address of a connection that your project does not own."
+	badConnectionIDMessage        = "The connection id must be a number."
 )
 
 // Host is where a connection sends its requests, together with its stored credential.
@@ -49,10 +49,10 @@ type StoredHost func(connectionID uint64) (host Host, found bool, err errors.Err
 // keeps the stored token, so a new endpoint or proxy would send that token to the new host.
 //
 // The check applies only when the body sets an endpoint or proxy that differs from the stored one, ignoring spaces and
-// trailing slashes. A host that can't be read counts as a change. The caller must then reach every project that uses
-// the connection. A connection that no blueprint uses passes when the caller reaches the project that owns it. One
-// with no owner, and one that a blueprint with no project uses, belongs to the admins, so its host is theirs to
-// change. A body that is not JSON gets 400, and so does a new address for a connection id that is not a
+// trailing slashes. A host that can't be read counts as a change. The caller must then reach the project that owns the
+// connection and every project that uses it, through its connections or a hand-written plan. One with no owner, and one
+// that a blueprint with no project uses, belongs to the admins, so its host is theirs to change. A body that is not JSON
+// gets 400, and so does a new address for a connection id that is not a
 // number: the database would still match "5abc" to connection 5. Admins and API keys are not checked. param is the
 // URL parameter that holds the connection id.
 func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.HandlerFunc {
@@ -99,21 +99,19 @@ func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.
 			c.Next()
 			return
 		}
-		users, err := g.hostUsers(pluginName, id)
+		reached, err := g.reachesOwner(principal, pluginName, id)
 		if err != nil {
 			unavailable(c, err)
 			return
 		}
-		if len(users) == 0 {
-			reached, err := g.reachesOwner(principal, pluginName, id)
-			if err != nil {
-				unavailable(c, err)
-				return
-			}
-			if !reached {
-				abort(c, http.StatusForbidden, unusedConnectionHostMessage, CodeConnectionHostForbidden)
-				return
-			}
+		if !reached {
+			abort(c, http.StatusForbidden, notOwnedConnectionHostMessage, CodeConnectionHostForbidden)
+			return
+		}
+		users, err := g.hostUsers(pluginName, id)
+		if err != nil {
+			unavailable(c, err)
+			return
 		}
 		for _, name := range users {
 			if name == "" {

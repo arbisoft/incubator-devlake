@@ -282,8 +282,13 @@ type pluginGate interface {
 	Scopes(pluginName string, find projectguard.ScopeFinder) gin.HandlerFunc
 	// ConnectionOwner admits callers who reach the project that owns the connection named by the URL parameter param.
 	ConnectionOwner(pluginName, param string) gin.HandlerFunc
-	// OwnedConnectionScope stores the connections the caller's projects own, for routes whose answer lists them.
-	OwnedConnectionScope(pluginName string) gin.HandlerFunc
+	// ConnectionUser admits callers who reach the project that owns the connection or one whose blueprint uses it.
+	ConnectionUser(pluginName, param string) gin.HandlerFunc
+	// ScopeConfig admits a change of a scope config to the connection's owner project, and to callers who reach every
+	// project that uses the config.
+	ScopeConfig(pluginName, param string, users projectguard.ScopeConfigUsers) gin.HandlerFunc
+	// ReachedConnectionScope stores the connections the caller's projects own or use, for routes whose answer lists them.
+	ReachedConnectionScope(pluginName string) gin.HandlerFunc
 	// CreateConnection admits a new connection only for a project the caller reaches.
 	CreateConnection() gin.HandlerFunc
 	// ConnectionOwners returns the owner project of every owned connection of the plugin, for the connection list.
@@ -378,6 +383,40 @@ func usesStoredCredential(resourcePath string) bool {
 	return credentialReadPluginResources[resourcePath] || strings.HasPrefix(resourcePath, credentialProxyPrefix)
 }
 
+// connectionUserPluginResources are the plugin resources, as "METHOD resource path", that a project may call on a
+// connection it uses but does not own. Every other route with a connection id is for the owner project, so a route added
+// later is closed to the others until it is listed here.
+var connectionUserPluginResources = map[string]bool{
+	"GET connections/:connectionId":                                   true,
+	"GET connections/:connectionId/remote-scopes":                     true,
+	"GET connections/:connectionId/search-remote-scopes":              true,
+	"GET connections/:connectionId/application-types":                 true,
+	"GET connections/:connectionId/dev-panel-commits":                 true,
+	"GET connections/:connectionId/scopes":                            true,
+	"PUT connections/:connectionId/scopes":                            true,
+	"GET connections/:connectionId/scopes/:scopeId":                   true,
+	"PATCH connections/:connectionId/scopes/:scopeId":                 true,
+	"GET connections/:connectionId/scopes/*scopeId":                   true,
+	"PATCH connections/:connectionId/scopes/*scopeId":                 true,
+	"GET connections/:connectionId/scopes/:boardId":                   true,
+	"PATCH connections/:connectionId/scopes/:boardId":                 true,
+	"GET connections/:connectionId/scopes/:scopeId/latest-sync-state": true,
+	"GET connections/:connectionId/scope-configs":                     true,
+	"POST connections/:connectionId/scope-configs":                    true,
+	"GET connections/:connectionId/scope-configs/:scopeConfigId":      true,
+	"PATCH connections/:connectionId/scope-configs/:scopeConfigId":    true,
+	"GET connections/:connectionId/scope-configs/*scopeConfigId":      true,
+	"PATCH connections/:connectionId/scope-configs/*scopeConfigId":    true,
+	"GET connections/:connectionId/scope-configs/:id":                 true,
+	"PATCH connections/:connectionId/scope-configs/:id":               true,
+}
+
+// admitsConnectionUsers reports whether a project that uses a connection without owning it may call a plugin resource.
+func admitsConnectionUsers(method, resourcePath string) bool {
+	return connectionUserPluginResources[method+" "+resourcePath] ||
+		(method == http.MethodGet && strings.HasPrefix(resourcePath, credentialProxyPrefix))
+}
+
 // projectListBodyPluginRoutes are plugin routes, as "METHOD path", whose JSON body names projects in a list field.
 var projectListBodyPluginRoutes = map[string]string{
 	"POST /plugins/claude_otel/connections": "projectNames",
@@ -465,14 +504,21 @@ func pluginChecks(gate pluginGate, pluginName string, apiResources map[string]ma
 	owned := pluginName != claudeOtelPlugin
 	// first after the role check, so a connection of another project is not found whatever else the request says
 	if owned && strings.Contains(resourcePath, ":"+connectionIDParam) {
-		checks = append(checks, gate.ConnectionOwner(pluginName, connectionIDParam))
+		if admitsConnectionUsers(method, resourcePath) {
+			checks = append(checks, gate.ConnectionUser(pluginName, connectionIDParam))
+		} else {
+			checks = append(checks, gate.ConnectionOwner(pluginName, connectionIDParam))
+		}
 	}
 	// after the owner check, which answers a non-admin's bad connection id with 404
 	if check := numericIDs(resourcePath); check != nil {
 		checks = append(checks, check)
 	}
+	if param, ok := scopeConfigParamOf(resourcePath); ok && owned && method == http.MethodPatch {
+		checks = append(checks, gate.ScopeConfig(pluginName, connectionIDParam, scopeConfigUsers(pluginName, param, resourcePath, apiResources)))
+	}
 	if connectionFilterFor(pluginName, method, resourcePath) != nil {
-		checks = append(checks, gate.OwnedConnectionScope(pluginName))
+		checks = append(checks, gate.ReachedConnectionScope(pluginName))
 	}
 	if owned && method == http.MethodPost && resourcePath == connectionsResource {
 		checks = append(checks, gate.CreateConnection())
@@ -623,7 +669,7 @@ func handlePluginCall(basicRes context.BasicRes, notices *changeNotices, owners 
 		}
 		// after the filter above, so a name is given only for a connection the caller sees
 		if names != nil && err == nil && output != nil {
-			named, namesErr := addOwnerProjects(output.Body, names)
+			named, namesErr := addOwnerProjects(output.Body, names, shared.GetConnectionScope(c))
 			if namesErr != nil {
 				shared.ApiOutputError(c, errors.Default.Wrap(namesErr, "error naming the owner projects of the connections"))
 				return

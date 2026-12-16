@@ -39,9 +39,12 @@ const (
 	// claudeOtelPlugin places each connection in many projects itself, so its connections have no owner project.
 	claudeOtelPlugin = "claude_otel"
 	// CodeConnectionNotInProject is the error code of an Editor adding a connection that the blueprint's project does
-	// not own, or a data scope of one.
+	// not own.
 	CodeConnectionNotInProject    = "CONNECTION_NOT_IN_PROJECT"
-	connectionNotInProjectMessage = "You can add only connections that belong to this project, and only data scopes of those connections."
+	connectionNotInProjectMessage = "You can add only connections that belong to this project."
+	// CodeScopeInOtherProject is the error code of an Editor adding a data scope that another project collects.
+	CodeScopeInOtherProject    = "SCOPE_IN_OTHER_PROJECT"
+	scopeInOtherProjectMessage = "Another project already collects one of these data scopes. Ask an administrator to add it."
 	// CodeWebhookLimit is the error code of an Editor adding a webhook to a project that has one.
 	CodeWebhookLimit      = "WEBHOOK_LIMIT"
 	webhookLimitMessage   = "A project can take a new webhook only while it has none."
@@ -118,33 +121,49 @@ func (r requestedConnection) connection() Connection {
 	return Connection{PluginName: r.PluginName, ConnectionId: r.ConnectionId}
 }
 
-// withNewScopes returns the connections in requested that the blueprint already has, as listed in existing, and that
-// name a data scope it does not have yet, as listed in stored. A connection listed twice is returned once.
-func withNewScopes(requested []requestedConnection, existing []Connection, stored []BlueprintScope) []Connection {
-	attached := make(map[Connection]bool, len(existing))
-	for _, connection := range existing {
-		attached[connection] = true
-	}
+// newScopes returns the data scopes in requested that are not in stored, each once. claude_otel has no data scopes.
+func newScopes(requested []requestedConnection, stored []BlueprintScope) []BlueprintScope {
 	has := make(map[BlueprintScope]bool, len(stored))
 	for _, scope := range stored {
 		has[scope] = true
 	}
-	var grown []Connection
+	var added []BlueprintScope
 	for _, item := range requested {
-		connection := item.connection()
-		if !attached[connection] {
+		if item.PluginName == claudeOtelPlugin {
 			continue
 		}
-		for _, scope := range item.Scopes {
-			if !has[BlueprintScope{Connection: connection, ScopeId: string(scope.ScopeId)}] {
-				grown = append(grown, connection)
-				// one new scope is enough to check the owner, and only once
-				attached[connection] = false
-				break
+		for _, requestedScope := range item.Scopes {
+			scope := BlueprintScope{Connection: item.connection(), ScopeId: string(requestedScope.ScopeId)}
+			if !has[scope] {
+				has[scope] = true
+				added = append(added, scope)
 			}
 		}
 	}
-	return grown
+	return added
+}
+
+// scopesAreFree reports whether no project but this one collects any of the data scopes in added. It ends the request
+// when another one does, or when the projects can't be looked up.
+func (g *Guard) scopesAreFree(c *gin.Context, project string, added []BlueprintScope) bool {
+	ids := make(map[Connection][]string)
+	for _, scope := range added {
+		ids[scope.Connection] = append(ids[scope.Connection], scope.ScopeId)
+	}
+	for connection, scopeIDs := range ids {
+		names, err := g.owners.ScopeProjects(connection.PluginName, connection.ConnectionId, scopeIDs)
+		if err != nil {
+			unavailable(c, err)
+			return false
+		}
+		for _, name := range names {
+			if !strings.EqualFold(name, project) {
+				abort(c, http.StatusForbidden, scopeInOtherProjectMessage, CodeScopeInOtherProject)
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // distinctWebhooks counts the different webhook connections in a list of connections.
@@ -159,8 +178,8 @@ func distinctWebhooks(connections []requestedConnection) int {
 }
 
 // BlueprintCreate keeps Editors to NORMAL blueprints, whose plan is made from the project's own connections: no
-// ADVANCED mode, no beforePlan or afterPlan, at most one webhook, and only connections that the blueprint's project
-// owns. Admins and API keys are not limited. Put it after the project check.
+// ADVANCED mode, no beforePlan or afterPlan, at most one webhook, only connections that the blueprint's project
+// owns, and no data scope that another project collects. Admins and API keys are not limited. Put it after the project check.
 func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if viaAPIKey(c) {
@@ -204,7 +223,7 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 		for _, requested := range body.Connections {
 			added = append(added, requested.connection())
 		}
-		if !g.ownsAll(c, body.ProjectName, added) {
+		if !g.ownsAll(c, body.ProjectName, added) || !g.scopesAreFree(c, body.ProjectName, newScopes(body.Connections, nil)) {
 			return
 		}
 		c.Next()
@@ -280,9 +299,8 @@ func planIsEmpty(plan interface{}) bool {
 // BlueprintPatch limits what an Editor may change when it patches the blueprint whose id is in the URL parameter
 // param. The blueprint can't be moved to a project the Editor can't reach, or out of its project with a null name,
 // a webhook can be added only while the blueprint has none, and an added connection must be owned by the project the
-// blueprint is in after the patch. Connections and data scopes it already has stay, but a connection the project does
-// not own, which an admin attached, gets no new data scope: that would lock the owner's Editors out of the scope (see
-// Scopes). An ADVANCED blueprint can't be changed at all, and the
+// blueprint is in after the patch. Connections and data scopes it already has stay. A data scope can be added to any
+// connection of the blueprint unless another project collects it. An ADVANCED blueprint can't be changed at all, and the
 // beforePlan and afterPlan of any blueprint stay as they are, because those plans can run any task on any connection.
 // Admins and API keys are not limited.
 func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
@@ -396,9 +414,8 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 				unavailable(c, err)
 				return
 			}
-			// a new data scope of a connection the project does not own is refused like the connection itself
-			added = append(added, withNewScopes(*body.Connections, existing, stored)...)
-			if len(added) > 0 {
+			scopes := newScopes(*body.Connections, stored)
+			if len(added) > 0 || len(scopes) > 0 {
 				var project string
 				if movedTo != nil {
 					project = *movedTo
@@ -406,7 +423,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 					unavailable(c, err)
 					return
 				}
-				if !g.ownsAll(c, project, added) {
+				if !g.ownsAll(c, project, added) || !g.scopesAreFree(c, project, scopes) {
 					return
 				}
 			}

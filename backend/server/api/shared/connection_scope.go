@@ -26,12 +26,17 @@ const connectionScopeKey = "devlake_connection_scope"
 type ConnectionScope struct {
 	// All is true when the caller may see every connection.
 	All bool
-	// IDs are the connections the caller may see when All is false. It may be empty.
+	// IDs are the connections the caller's projects own or use, when All is false. It may be empty.
 	IDs map[uint64]bool
+	// Owned are the connections among IDs that the caller's projects own.
+	Owned map[uint64]bool
 }
 
 // Allows reports whether the scope holds the connection.
 func (s ConnectionScope) Allows(id uint64) bool { return s.All || s.IDs[id] }
+
+// Owns reports whether the caller may manage the connection, and not only use it.
+func (s ConnectionScope) Owns(id uint64) bool { return s.All || s.Owned[id] }
 
 // SetConnectionScope records the connection scope of this request.
 func SetConnectionScope(c *gin.Context, scope ConnectionScope) { c.Set(connectionScopeKey, scope) }
