@@ -28,7 +28,7 @@ vi.mock('../connection-modal', () => ({
   ConnectionModal: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-const PROJECTS = [
+const projects = [
   { name: 'p1', blueprintId: 3 },
   { name: '', blueprintId: 4 },
 ];
@@ -37,12 +37,12 @@ describe('SavedDialog', () => {
   it('names a blueprint with no project and runs it', () => {
     const onRun = vi.fn();
     renderWithTheme(
-      <SavedDialog plugin="github" projects={PROJECTS} operating={false} onRun={onRun} onClose={vi.fn()} />,
+      <SavedDialog plugin="github" projects={projects} operating={false} onRun={onRun} onClose={vi.fn()} />,
     );
 
     expect(screen.getByText(COPY.related.noProject)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: COPY.saved.multipleAction })[1]);
 
-    expect(onRun).toHaveBeenCalledWith(PROJECTS[1]);
+    expect(onRun).toHaveBeenCalledWith(projects[1]);
   });
 });

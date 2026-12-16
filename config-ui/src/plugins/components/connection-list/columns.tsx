@@ -61,21 +61,16 @@ export const getColumns = ({
     key: COLUMN_KEY.ACTIONS,
     title: COPY.columns.actions,
     align: 'right',
-    render: (_, connection) => (
-      <>
-        <IconButton
-          icon={<EyeOutlined />}
-          label={COPY.detailsFor(connection.name)}
-          onClick={() => onDetails(connection)}
-        />
-        {onEdit && !connection.shared && (
-          <IconButton
-            icon={<EditOutlined />}
-            label={COPY.editFor(connection.name)}
-            onClick={() => onEdit(connection)}
-          />
-        )}
-      </>
-    ),
+    render: (_, connection) => {
+      const { name, shared } = connection;
+      return (
+        <>
+          <IconButton icon={<EyeOutlined />} label={COPY.detailsFor(name)} onClick={() => onDetails(connection)} />
+          {onEdit && !shared && (
+            <IconButton icon={<EditOutlined />} label={COPY.editFor(name)} onClick={() => onEdit(connection)} />
+          )}
+        </>
+      );
+    },
   },
 ];

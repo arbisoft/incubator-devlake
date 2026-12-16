@@ -53,37 +53,40 @@ export const getColumns = ({
   {
     key: COLUMN_KEY.ACTIONS,
     align: 'right',
-    render: (_, webhook) => (
-      <>
-        <IconButton
-          icon={<EyeOutlined />}
-          label={COPY.actions.view(webhook.name)}
-          onClick={() => onOpen(WEBHOOK_DIALOG.VIEW, webhook)}
-        />
-        {canEdit && !webhook.shared && (
+    render: (_, webhook) => {
+      const { name, shared } = webhook;
+      return (
+        <>
           <IconButton
-            icon={<FormOutlined />}
-            label={COPY.actions.edit(webhook.name)}
-            onClick={() => onOpen(WEBHOOK_DIALOG.EDIT, webhook)}
+            icon={<EyeOutlined />}
+            label={COPY.actions.view(name)}
+            onClick={() => onOpen(WEBHOOK_DIALOG.VIEW, webhook)}
           />
-        )}
-        {onDetach && (
-          <IconButton
-            icon={<DisconnectOutlined />}
-            label={COPY.actions.detach(webhook.name)}
-            disabled={detachDisabled}
-            onClick={() => onDetach(webhook)}
-          />
-        )}
-        {canRemove && (
-          <IconButton
-            icon={<DeleteOutlined />}
-            label={COPY.actions.remove(webhook.name)}
-            tone={ICON_BUTTON_TONE.DANGER}
-            onClick={() => onOpen(WEBHOOK_DIALOG.DELETE, webhook)}
-          />
-        )}
-      </>
-    ),
+          {canEdit && !shared && (
+            <IconButton
+              icon={<FormOutlined />}
+              label={COPY.actions.edit(name)}
+              onClick={() => onOpen(WEBHOOK_DIALOG.EDIT, webhook)}
+            />
+          )}
+          {onDetach && (
+            <IconButton
+              icon={<DisconnectOutlined />}
+              label={COPY.actions.detach(name)}
+              disabled={detachDisabled}
+              onClick={() => onDetach(webhook)}
+            />
+          )}
+          {canRemove && (
+            <IconButton
+              icon={<DeleteOutlined />}
+              label={COPY.actions.remove(name)}
+              tone={ICON_BUTTON_TONE.DANGER}
+              onClick={() => onOpen(WEBHOOK_DIALOG.DELETE, webhook)}
+            />
+          )}
+        </>
+      );
+    },
   },
 ];

@@ -64,15 +64,16 @@ export const getUserColumns = (actions: UserColumnActions): TableColumnsType<Acc
     key: USER_COLUMN.USER,
     title: COPY.users.columns.user,
     render: (_, user) => {
+      const { email, role } = user;
       const { primary, secondary } = getUserIdentity(user);
       // projects are matched by email, and an administrator reaches all of them without one
-      const reachesNothing = !user.email?.trim() && user.role !== ACCESS_ROLE.CUSTOMER_ADMIN;
+      const hasNoProjectAccess = !email?.trim() && role !== ACCESS_ROLE.CUSTOMER_ADMIN;
       return (
         <IdentityCell
           primary={primary || COPY.users.pendingFirstLogin}
           secondary={secondary}
           adornment={
-            reachesNothing && (
+            hasNoProjectAccess && (
               <StatusBadge tone={STATUS_TONE.WARNING} label={COPY.users.noEmail} variant={STATUS_BADGE_VARIANT.TEXT} />
             )
           }
