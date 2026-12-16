@@ -63,7 +63,10 @@ func (pa *pluginAPI) PatchScopeConfig(input *plugin.ApiResourceInput) (*plugin.A
 
 	input.Body[`connectionId`] = connectionId
 	input.Body[`id`] = trId
-	err = api.DecodeMapStruct(input.Body, scopeConfig, false)
+	// the config is saved by its primary key, so the body must not move the write to another config
+	err = api.KeepPrimaryKey(scopeConfig, func() errors.Error {
+		return api.DecodeMapStruct(input.Body, scopeConfig, false)
+	})
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "decoding error")
 	}
@@ -161,6 +164,10 @@ func (pa *pluginAPI) GetProjectsByScopeConfig(input *plugin.ApiResourceInput) (*
 }
 
 func (pa *pluginAPI) ListScopeConfigs(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	connectionId, _ := strconv.ParseUint(input.Params["connectionId"], 10, 64)
+	if connectionId == 0 {
+		return nil, errors.BadInput.New("invalid connectionId")
+	}
 	scopeConfigs := pa.scopeConfigType.NewSlice()
 	limit, offset := api.GetLimitOffset(input.Query, "pageSize", "page")
 	if limit > 100 {
@@ -168,7 +175,7 @@ func (pa *pluginAPI) ListScopeConfigs(input *plugin.ApiResourceInput) (*plugin.A
 	}
 
 	db := basicRes.GetDal()
-	err := api.CallDB(db.All, scopeConfigs, dal.Limit(limit), dal.Offset(offset))
+	err := api.CallDB(db.All, scopeConfigs, dal.Where("connection_id = ?", connectionId), dal.Limit(limit), dal.Offset(offset))
 	if err != nil {
 		return nil, err
 	}

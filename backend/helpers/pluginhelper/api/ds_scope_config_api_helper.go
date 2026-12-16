@@ -57,6 +57,32 @@ func (connApi *DsScopeConfigApiHelper[C, S, SC]) GetAll(input *plugin.ApiResourc
 	}, nil
 }
 
+// findOnConnection returns the scope config named in the URL and the connection named there. A config of another
+// connection is answered as not found, so ids can't be probed.
+func (connApi *DsScopeConfigApiHelper[C, S, SC]) findOnConnection(input *plugin.ApiResourceInput) (*SC, uint64, errors.Error) {
+	connectionId, err := extractConnectionId(input)
+	if err != nil {
+		return nil, 0, err
+	}
+	scopeConfig, err := connApi.FindByPk(input)
+	if err != nil {
+		return nil, 0, err
+	}
+	if (*scopeConfig).ScopeConfigConnectionId() != connectionId {
+		return nil, 0, errors.NotFound.New("scope config not found")
+	}
+	return scopeConfig, connectionId, nil
+}
+
+// GetDetail returns a scope config of the connection in the URL.
+func (connApi *DsScopeConfigApiHelper[C, S, SC]) GetDetail(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	scopeConfig, _, err := connApi.findOnConnection(input)
+	if err != nil {
+		return nil, err
+	}
+	return &plugin.ApiResourceOutput{Body: connApi.Sanitize(scopeConfig)}, nil
+}
+
 func (connApi *DsScopeConfigApiHelper[C, S, SC]) GetProjectsByScopeConfig(input *plugin.ApiResourceInput) (out *plugin.ApiResourceOutput, err errors.Error) {
 	var scopeConfig *SC
 	scopeConfig, err = connApi.FindByPk(input)
@@ -84,24 +110,16 @@ func (connApi *DsScopeConfigApiHelper[C, S, SC]) Post(input *plugin.ApiResourceI
 // and move it to their own. A config of another connection is answered as not found, so ids can't be probed.
 func (connApi *DsScopeConfigApiHelper[C, S, SC]) Patch(input *plugin.ApiResourceInput) (out *plugin.ApiResourceOutput, err errors.Error) {
 	// fix connectionId
-	connectionId, err := extractConnectionId(input)
+	_, connectionId, err := connApi.findOnConnection(input)
 	if err != nil {
 		return nil, err
-	}
-	scopeConfig, err := connApi.FindByPk(input)
-	if err != nil {
-		return nil, err
-	}
-	if (*scopeConfig).ScopeConfigConnectionId() != connectionId {
-		return nil, errors.NotFound.New("scope config not found")
 	}
 	input.Body["connectionId"] = connectionId
 	return connApi.ModelApiHelper.Patch(input)
 }
 
 func (connApi *DsScopeConfigApiHelper[C, S, SC]) Delete(input *plugin.ApiResourceInput) (out *plugin.ApiResourceOutput, err errors.Error) {
-	var scopeConfig *SC
-	scopeConfig, err = connApi.FindByPk(input)
+	scopeConfig, _, err := connApi.findOnConnection(input)
 	if err != nil {
 		return nil, err
 	}
