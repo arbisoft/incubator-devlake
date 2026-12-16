@@ -390,6 +390,9 @@ func registerPluginEndpoints(r *gin.Engine, basicRes context.BasicRes, gate plug
 // numericIDParams are the URL parameters of plugin routes that hold a numeric database id.
 var numericIDParams = map[string]bool{connectionIDParam: true, "scopeConfigId": true}
 
+// scopeConfigSegments are the path segments after which python plugins put a scope config id in a parameter named id.
+var scopeConfigSegments = map[string]bool{"scope-configs": true, "scope-config": true}
+
 // numericIDs refuses a request whose connection or scope config id is not a number with 400, or returns nil when the
 // route has no such id. MySQL reads "5abc" as 5, so a handler would change row 5, while the code around it, which parses
 // the id, would skip the change notice and the owner cleanup. A wildcard parameter keeps its leading slashes, which the
@@ -397,11 +400,17 @@ var numericIDParams = map[string]bool{connectionIDParam: true, "scopeConfigId": 
 func numericIDs(resourcePath string) gin.HandlerFunc {
 	wildcard := map[string]bool{}
 	var params []string
-	for _, segment := range strings.Split(resourcePath, "/") {
-		if len(segment) > 1 && (segment[0] == ':' || segment[0] == '*') && numericIDParams[segment[1:]] {
-			params = append(params, segment[1:])
-			wildcard[segment[1:]] = segment[0] == '*'
+	segments := strings.Split(resourcePath, "/")
+	for i, segment := range segments {
+		if len(segment) < 2 || (segment[0] != ':' && segment[0] != '*') {
+			continue
 		}
+		name := segment[1:]
+		if !numericIDParams[name] && !(name == "id" && i > 0 && scopeConfigSegments[segments[i-1]]) {
+			continue
+		}
+		params = append(params, name)
+		wildcard[name] = segment[0] == '*'
 	}
 	if len(params) == 0 {
 		return nil

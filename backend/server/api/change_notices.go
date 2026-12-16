@@ -21,8 +21,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/apache/incubator-devlake/core/context"
+	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/models"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/server/api/access"
@@ -31,11 +33,13 @@ import (
 )
 
 const (
-	// connectionResource and scopeConfigResource are the plugin resource paths whose edit tells other projects.
-	connectionResource  = "connections/:connectionId"
-	scopeConfigResource = "connections/:connectionId/scope-configs/:scopeConfigId"
+	// connectionResource and the resources under scopeConfigResourcePrefix are the ones whose edit tells other projects.
+	connectionResource        = "connections/:connectionId"
+	scopeConfigResourcePrefix = "connections/:connectionId/scope-configs/"
 	// scopeConfigProjectsResource is the plugin resource that lists the projects using a scope config.
 	scopeConfigProjectsResource = "scope-config/:scopeConfigId/projects"
+	// pythonScopeConfigProjectsResource is the same resource in python plugins.
+	pythonScopeConfigProjectsResource = "scope-config/:id/projects"
 )
 
 // changeNotifier sends the notices. changenotify.Notifier satisfies it.
@@ -75,8 +79,7 @@ func (n *changeNotices) after(principal *access.Principal, pluginName, resourceP
 		return
 	}
 	change := changenotify.Change{Actor: principal, ChangedBy: principal.Email, Plugin: pluginName, Name: displayName(output)}
-	switch resourcePath {
-	case connectionResource:
+	if resourcePath == connectionResource {
 		id, err := strconv.ParseUint(input.Params["connectionId"], 10, 64)
 		if err != nil {
 			return
@@ -85,37 +88,72 @@ func (n *changeNotices) after(principal *access.Principal, pluginName, resourceP
 			change.Name = "#" + input.Params["connectionId"]
 		}
 		n.notifier.ConnectionChanged(change, id)
-	case scopeConfigResource:
-		id, err := strconv.ParseUint(input.Params["scopeConfigId"], 10, 64)
-		if err != nil {
-			return
-		}
-		if change.Name == "" {
-			change.Name = "#" + input.Params["scopeConfigId"]
-		}
-		n.notifier.ScopeConfigChanged(change, id, n.scopeConfigProjects(pluginName, input.Params["scopeConfigId"]))
+		return
 	}
+	param, ok := scopeConfigParamOf(resourcePath)
+	if !ok {
+		return
+	}
+	// a wildcard parameter keeps its leading slash
+	rawID := strings.TrimLeft(input.Params[param], "/")
+	id, err := strconv.ParseUint(rawID, 10, 64)
+	if err != nil {
+		return
+	}
+	if change.Name == "" {
+		change.Name = "#" + rawID
+	}
+	n.notifier.ScopeConfigChanged(change, id, n.scopeConfigProjects(pluginName, rawID))
+}
+
+// scopeConfigParamOf returns the name of the URL parameter that holds the scope config id in a resource path such as
+// connections/:connectionId/scope-configs/:scopeConfigId. Python plugins name it id, and a wildcard counts too.
+func scopeConfigParamOf(resourcePath string) (string, bool) {
+	rest, ok := strings.CutPrefix(resourcePath, scopeConfigResourcePrefix)
+	if !ok || len(rest) < 2 || strings.Contains(rest, "/") || (rest[0] != ':' && rest[0] != '*') {
+		return "", false
+	}
+	return rest[1:], true
+}
+
+// projectsOfScopeConfig asks a plugin which projects use a scope config, through the plugin's own route. A blueprint with
+// no project gives an empty name. known is false when the plugin has no such route or its answer can't be read.
+func projectsOfScopeConfig(apiResources map[string]map[string]plugin.ApiResourceHandler, pluginName, scopeConfigID string) (names []string, known bool, err errors.Error) {
+	for resource, param := range map[string]string{scopeConfigProjectsResource: "scopeConfigId", pythonScopeConfigProjectsResource: "id"} {
+		handler := apiResources[resource][http.MethodGet]
+		if handler == nil {
+			continue
+		}
+		output, err := handler(&plugin.ApiResourceInput{Params: map[string]string{"plugin": pluginName, param: scopeConfigID}})
+		if err != nil {
+			return nil, false, err
+		}
+		if output == nil {
+			return nil, false, nil
+		}
+		scope, ok := output.Body.(*models.ProjectScopeOutput)
+		if !ok || scope == nil {
+			return nil, false, nil
+		}
+		for _, project := range scope.Projects {
+			names = append(names, project.Name)
+		}
+		return names, true, nil
+	}
+	return nil, false, nil
 }
 
 // scopeConfigProjects asks the plugin which projects use the scope config, through the plugin's own route. A plugin
 // without that route, or a failed call, gives no projects, and so no notice.
 func (n *changeNotices) scopeConfigProjects(pluginName, scopeConfigID string) []string {
-	handler := n.resources[pluginName][scopeConfigProjectsResource][http.MethodGet]
-	if handler == nil {
+	all, known, err := projectsOfScopeConfig(n.resources[pluginName], pluginName, scopeConfigID)
+	if err != nil || !known {
 		return nil
 	}
-	output, err := handler(&plugin.ApiResourceInput{Params: map[string]string{"plugin": pluginName, "scopeConfigId": scopeConfigID}})
-	if err != nil || output == nil {
-		return nil
-	}
-	scope, ok := output.Body.(*models.ProjectScopeOutput)
-	if !ok || scope == nil {
-		return nil
-	}
-	names := make([]string, 0, len(scope.Projects))
-	for _, project := range scope.Projects {
-		if project.Name != "" {
-			names = append(names, project.Name)
+	names := make([]string, 0, len(all))
+	for _, name := range all {
+		if name != "" {
+			names = append(names, name)
 		}
 	}
 	return names

@@ -57,6 +57,9 @@ func TestPluginEndpointRefusesAnIDThatIsNotANumber(t *testing.T) {
 		{name: "a scope config", role: access.RoleEditor, method: http.MethodPatch, path: config1, target: "connections/1/scope-configs/7", want: http.StatusOK},
 		{name: "a wildcard scope config", role: access.RoleEditor, method: http.MethodPatch, path: wild, target: "connections/1/scope-configs/7", want: http.StatusOK},
 		{name: "a bad wildcard scope config", role: access.RoleEditor, method: http.MethodPatch, path: wild, target: "connections/1/scope-configs/7abc", want: http.StatusBadRequest},
+		{name: "a bad python scope config id in the projects route", role: access.RoleCustomerAdmin, method: http.MethodGet, path: "scope-config/:id/projects", target: "scope-config/7abc/projects", want: http.StatusBadRequest},
+		{name: "a bad python scope config id", role: access.RoleEditor, method: http.MethodPatch, path: "connections/:connectionId/scope-configs/:id", target: "connections/1/scope-configs/7abc", want: http.StatusBadRequest},
+		{name: "a python scope config", role: access.RoleEditor, method: http.MethodPatch, path: "connections/:connectionId/scope-configs/:id", target: "connections/1/scope-configs/7", want: http.StatusOK},
 		{name: "a scope id is free text", role: access.RoleEditor, method: http.MethodGet, path: "connections/:connectionId/scopes/:scopeId", target: "connections/1/scopes/org", want: http.StatusOK},
 		{name: "a webhook by name", role: access.RoleCustomerAdmin, method: http.MethodPatch, path: "connections/by-name/:connectionName", target: "connections/by-name/ci", want: http.StatusOK},
 	}

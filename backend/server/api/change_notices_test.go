@@ -46,6 +46,8 @@ func (r *recordingNotifier) ScopeConfigChanged(change changenotify.Change, id ui
 	r.got = append(r.got, notice{kind: "scope-config", change: change, id: id, using: using})
 }
 
+const scopeConfigResource = "connections/:connectionId/scope-configs/:scopeConfigId"
+
 var noticeActor = &access.Principal{Role: access.RoleEditor, Email: "e@example.com"}
 
 func projectsHandler(names ...string) plugin.ApiResourceHandler {
@@ -60,7 +62,8 @@ func projectsHandler(names ...string) plugin.ApiResourceHandler {
 
 func TestChangeNoticesAfter(t *testing.T) {
 	resources := map[string]map[string]map[string]plugin.ApiResourceHandler{
-		"github": {scopeConfigProjectsResource: {http.MethodGet: projectsHandler("A", "", "B")}},
+		"github":      {scopeConfigProjectsResource: {http.MethodGet: projectsHandler("A", "", "B")}},
+		"azuredevops": {pythonScopeConfigProjectsResource: {http.MethodGet: projectsHandler("C")}},
 	}
 	cases := []struct {
 		name     string
@@ -84,6 +87,11 @@ func TestChangeNoticesAfter(t *testing.T) {
 		{name: "a scope config of a plugin without the projects route", resource: scopeConfigResource, method: http.MethodPatch, params: map[string]string{"scopeConfigId": "9"}, plugin: "jira",
 			want: []notice{{kind: "scope-config", id: 9, change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "jira", Name: "#9"}}}},
 		{name: "a scope config id that is not a number sends nothing", resource: scopeConfigResource, method: http.MethodPatch, params: map[string]string{"scopeConfigId": "x"}, plugin: "github"},
+		{name: "a python scope config edit", resource: "connections/:connectionId/scope-configs/:id", method: http.MethodPatch, params: map[string]string{"id": "9"}, plugin: "azuredevops",
+			want: []notice{{kind: "scope-config", id: 9, using: []string{"C"}, change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "azuredevops", Name: "#9"}}}},
+		{name: "a wildcard scope config edit", resource: "connections/:connectionId/scope-configs/*scopeConfigId", method: http.MethodPatch, params: map[string]string{"scopeConfigId": "/9"}, plugin: "github",
+			want: []notice{{kind: "scope-config", id: 9, using: []string{"A", "B"}, change: changenotify.Change{Actor: noticeActor, ChangedBy: "e@example.com", Plugin: "github", Name: "#9"}}}},
+		{name: "the scope config list sends nothing", resource: "connections/:connectionId/scope-configs", method: http.MethodPatch, params: map[string]string{"connectionId": "4"}, plugin: "github"},
 		{name: "a create sends nothing", resource: connectionResource, method: http.MethodPost, params: map[string]string{"connectionId": "4"}, plugin: "github"},
 		{name: "a delete sends nothing", resource: connectionResource, method: http.MethodDelete, params: map[string]string{"connectionId": "4"}, plugin: "github"},
 		{name: "another resource sends nothing", resource: "connections/:connectionId/test", method: http.MethodPatch, params: map[string]string{"connectionId": "4"}, plugin: "github"},
@@ -127,6 +135,48 @@ func TestScopeConfigProjectsGivesNoneWhenThePluginCallFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProjectsOfScopeConfig(t *testing.T) {
+	resources := func(handler plugin.ApiResourceHandler) map[string]map[string]plugin.ApiResourceHandler {
+		return map[string]map[string]plugin.ApiResourceHandler{scopeConfigProjectsResource: {http.MethodGet: handler}}
+	}
+	t.Run("a blueprint with no project is an empty name", func(t *testing.T) {
+		names, known, err := projectsOfScopeConfig(resources(projectsHandler("A", "")), "github", "1")
+
+		if err != nil || !known || !reflect.DeepEqual(names, []string{"A", ""}) {
+			t.Fatalf("got %q known=%v err=%v", names, known, err)
+		}
+	})
+	t.Run("no route", func(t *testing.T) {
+		_, known, err := projectsOfScopeConfig(nil, "plane", "1")
+
+		if err != nil || known {
+			t.Fatalf("got known=%v err=%v", known, err)
+		}
+	})
+	t.Run("a wrong body", func(t *testing.T) {
+		wrongBody := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+			return &plugin.ApiResourceOutput{Body: "not a scope list"}, nil
+		}
+
+		_, known, err := projectsOfScopeConfig(resources(wrongBody), "github", "1")
+
+		if err != nil || known {
+			t.Fatalf("got known=%v err=%v", known, err)
+		}
+	})
+	t.Run("a failing handler", func(t *testing.T) {
+		failing := func(*plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+			return nil, errors.Default.New("boom")
+		}
+
+		_, _, err := projectsOfScopeConfig(resources(failing), "github", "1")
+
+		if err == nil {
+			t.Fatal("want the handler's error")
+		}
+	})
 }
 
 func TestDisplayNameReadsOnlyTheName(t *testing.T) {
