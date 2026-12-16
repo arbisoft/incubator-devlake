@@ -36,6 +36,7 @@ import {
   useRefreshVersion,
 } from '@/ui';
 import { EMPTY_ILLUSTRATION } from '@/ui/empty-state';
+import { forRole } from '@/utils/role-copy';
 
 import { getConnectionColumns } from './columns';
 import { CreateModal, ProjectsModal, RebindModal, SnippetModal } from './components';
@@ -48,12 +49,10 @@ import type { LifecycleAction, OtelModal, PendingCredentialFocus } from './types
 import { useClientPagination } from './use-client-pagination';
 import { useOtelAction } from './use-otel-action';
 import {
-  forRole,
   getCreateIntent,
   hasRecoveryRequired,
   hasStorageNeedsApplying,
   isRotation,
-  listOwnProjects,
   notifyOtelAttentionChanged,
 } from './utils';
 
@@ -78,7 +77,8 @@ export const Otel = () => {
   const { isAdmin, canWrite } = useAccessPermissions();
   // Every project is listed for admins only. Editors pick from their own projects, which /projects already limits.
   const projectOptionsQuery = useRefreshData(
-    (signal) => (isAdmin ? API.otel.listProjects(signal) : listOwnProjects(signal)),
+    async (signal) =>
+      isAdmin ? API.otel.listProjects(signal) : (await API.project.listNames(signal)).map((name) => ({ name })),
     [version, isAdmin],
   );
   const projectOptions = projectOptionsQuery.data;

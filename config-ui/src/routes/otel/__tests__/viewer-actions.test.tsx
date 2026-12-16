@@ -46,7 +46,7 @@ vi.mock('@/api', () => {
         listSourcePreferences: pending,
         listProjects: pending,
       },
-      project: { list: pending },
+      project: { listNames: pending },
     },
   };
 });

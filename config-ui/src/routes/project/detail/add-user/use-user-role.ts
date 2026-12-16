@@ -20,7 +20,7 @@ import { useEffect, useState } from 'react';
 
 import API from '@/api';
 import type { ProjectUserRole } from '@/api/project';
-import { normalizeEmail } from '@/routes/settings/utils';
+import { normalizeEmail } from '@/utils/email';
 
 import { ADD_USER_LOOKUP_DELAY_MS } from '../constants';
 

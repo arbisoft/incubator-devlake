@@ -26,8 +26,6 @@ import { HEALTH_COPY } from './health-copy';
 
 export const OTEL_ATTENTION_CHANGED_EVENT = 'devlake:otel-attention-changed';
 export const OTEL_REFRESH_INTERVAL_MS = 30_000;
-/** The most projects an Editor's project picker lists: an Editor is mapped to a handful of projects. */
-export const OWN_PROJECTS_LIMIT = 100;
 
 export const OTEL_POLL = { interval: OTEL_REFRESH_INTERVAL_MS } as const;
 export const OTEL_VISIBILITY_THROTTLE_MS = 10_000;
@@ -74,7 +72,7 @@ export const OTEL_MODAL = { CREATE: 'create', PROJECTS: 'projects', REBIND: 'reb
 
 /*
  * Only an administrator may apply, revoke or rebind a connection, so copy that names one of those actions comes in
- * two versions. Pick one with forRole.
+ * two versions. Pick one with forRole from @/utils/role-copy.
  */
 export const COPY = {
   title: 'Claude Code OTel',

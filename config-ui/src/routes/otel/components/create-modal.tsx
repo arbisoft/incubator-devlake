@@ -24,11 +24,12 @@ import API from '@/api';
 import { useAccessPermissions } from '@/hooks';
 import { FormField, FormModal, MODAL_WIDTH, useModalForm } from '@/ui';
 import { operator } from '@/utils';
+import { forRole } from '@/utils/role-copy';
 
 import { COPY as OTEL_COPY } from '../constants';
 import { Fields, Hint, Notes } from '../styled';
 import type { CreateModalProps } from '../types';
-import { forRole, getOtelCreateError } from '../utils';
+import { getOtelCreateError } from '../utils';
 
 import { COPY, TEAM_NAME_MAX_LENGTH } from './constants';
 import { ProjectSelectField } from './project-select';

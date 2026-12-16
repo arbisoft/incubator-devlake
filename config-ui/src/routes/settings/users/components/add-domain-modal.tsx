@@ -21,10 +21,11 @@ import { MailOutlined } from '@ant-design/icons';
 import API from '@/api';
 import { ACCESS_ROLE, type AccessRole } from '@/api/access';
 import { operator } from '@/utils';
+import { isValidDomain, normalizeDomain } from '@/utils/email';
 
 import { AccessFormModal, TextField } from '../../components';
 import { COPY } from '../../constants';
-import { getCreateDomainError, isValidDomain, normalizeDomain } from '../../utils';
+import { getCreateDomainError } from '../../utils';
 
 import type { AddDomainModalProps } from './types';
 

@@ -23,8 +23,9 @@ import API from '@/api';
 import { OTEL_INTEGRATION_KEY } from '@/api/otel/constants';
 import { useAccessPermissions, useRefreshData } from '@/hooks';
 import { useRefreshVersion } from '@/ui';
+import { forRole } from '@/utils/role-copy';
 
-import { OWNER_COPY, OWNER_PROJECTS_LIMIT, PROJECT_PARAM } from './constants';
+import { OWNER_COPY, PROJECT_PARAM } from './constants';
 import { toPresetProject } from './utils';
 
 type ConnectionOwnerOptions = {
@@ -47,12 +48,7 @@ export const useConnectionOwner = ({ plugin, connectionId, enabled = true }: Con
   const { version, refresh } = useRefreshVersion();
 
   const projects = useRefreshData(
-    async (signal) => {
-      if (!isVisible) return [];
-      const query = { page: 1, pageSize: OWNER_PROJECTS_LIMIT, namesOnly: true };
-      const response = await API.project.list(query, signal);
-      return response.projects.map(({ name }) => name);
-    },
+    async (signal) => (isVisible ? API.project.listNames(signal) : []),
     [isVisible, version],
   );
   const saved = useRefreshData(
@@ -90,7 +86,7 @@ export const useConnectionOwner = ({ plugin, connectionId, enabled = true }: Con
     },
     reset: () => setChoice(undefined),
     field: {
-      label: isAdmin ? OWNER_COPY.label.admin : OWNER_COPY.label.member,
+      label: forRole(OWNER_COPY.label, isAdmin),
       required: !isAdmin,
       value,
       options: isAdmin ? [{ value: '', label: OWNER_COPY.noOwner }, ...options] : options,

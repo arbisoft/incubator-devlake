@@ -45,16 +45,12 @@ import {
   getOIDCProviderError,
   getOIDCProviderStatus,
   getUpdateAccessError,
-  hasInvalidEmail,
   isAcceptableEmail,
   isEmailRequired,
-  isValidDomain,
-  isValidEmail,
   isValidLocalLoginName,
   isValidOIDCProviderInput,
   normalizeOIDCProviderInput,
   canSelectGenericOIDCProvider,
-  normalizeDomain,
   toCreateLocalUserRequest,
   toStatusFilter,
 } from './utils';
@@ -89,30 +85,6 @@ const createAxiosError = (status: number, data: unknown) =>
   });
 
 describe('routes/settings/utils', () => {
-  it('normalizes allowed-domain input before it is submitted', () => {
-    expect(normalizeDomain(' Example.COM ')).toBe('example.com');
-  });
-
-  it('rejects invalid allowed-domain input locally', () => {
-    expect(isValidDomain('example.com')).toBe(true);
-    expect(isValidDomain('example')).toBe(true);
-    expect(isValidDomain('')).toBe(false);
-    expect(isValidDomain('example..com')).toBe(false);
-    expect(isValidDomain('person@example.com')).toBe(false);
-    expect(isValidDomain('@example.com')).toBe(false);
-    expect(isValidDomain('[192.168.1.1]')).toBe(false);
-    expect(isValidDomain('example.com.')).toBe(false);
-  });
-
-  it('rejects invalid email input locally', () => {
-    expect(isValidEmail('person@example.com')).toBe(true);
-    expect(isValidEmail('person@example')).toBe(true);
-    expect(isValidEmail('@example.com')).toBe(false);
-    expect(isValidEmail('person@example.com ')).toBe(true);
-    expect(isValidEmail('person @example.com')).toBe(false);
-    expect(isValidEmail('person@example..com')).toBe(false);
-  });
-
   it.each([
     [ACCESS_ROLE.CUSTOMER_ADMIN, false],
     [ACCESS_ROLE.EDITOR, true],
@@ -122,16 +94,15 @@ describe('routes/settings/utils', () => {
   });
 
   it.each([
-    { name: 'empty', email: '', admin: true, member: false, invalid: false },
-    { name: 'only spaces', email: '   ', admin: true, member: false, invalid: false },
-    { name: 'invalid', email: 'not-an-email', admin: false, member: false, invalid: true },
-    { name: 'valid', email: 'alice@example.com', admin: true, member: true, invalid: false },
-    { name: 'padded valid', email: ' alice@example.com ', admin: true, member: true, invalid: false },
-  ])('checks an email that is $name', ({ email, admin, member, invalid }) => {
+    { name: 'empty', email: '', admin: true, member: false },
+    { name: 'only spaces', email: '   ', admin: true, member: false },
+    { name: 'invalid', email: 'not-an-email', admin: false, member: false },
+    { name: 'valid', email: 'alice@example.com', admin: true, member: true },
+    { name: 'padded valid', email: ' alice@example.com ', admin: true, member: true },
+  ])('checks an email that is $name', ({ email, admin, member }) => {
     expect(isAcceptableEmail(email, ACCESS_ROLE.CUSTOMER_ADMIN)).toBe(admin);
     expect(isAcceptableEmail(email, ACCESS_ROLE.EDITOR)).toBe(member);
     expect(isAcceptableEmail(email, ACCESS_ROLE.VIEWER)).toBe(member);
-    expect(hasInvalidEmail(email)).toBe(invalid);
   });
 
   it.each([

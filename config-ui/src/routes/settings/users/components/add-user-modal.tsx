@@ -21,10 +21,11 @@ import { UserOutlined } from '@ant-design/icons';
 import API from '@/api';
 import { ACCESS_ROLE, type AccessRole } from '@/api/access';
 import { operator } from '@/utils';
+import { hasInvalidEmail, isValidEmail, normalizeEmail } from '@/utils/email';
 
 import { AccessFormModal, TextField } from '../../components';
 import { COPY } from '../../constants';
-import { getCreateUserError, hasInvalidEmail, isValidEmail, normalizeEmail } from '../../utils';
+import { getCreateUserError } from '../../utils';
 
 import type { AddUserModalProps } from './types';
 

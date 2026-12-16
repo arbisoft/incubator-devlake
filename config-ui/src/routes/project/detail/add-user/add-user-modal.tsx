@@ -20,8 +20,8 @@ import { Alert, Input, message } from 'antd';
 
 import API from '@/api';
 import { ACCESS_ERROR_CODE } from '@/api/access/constants';
-import { hasInvalidEmail, isValidEmail } from '@/routes/settings/utils';
 import { FormField, FormModal, toUserMessage, useModalForm } from '@/ui';
+import { hasInvalidEmail, isValidEmail } from '@/utils/email';
 
 import { COPY } from '../constants';
 
@@ -40,14 +40,15 @@ export const AddUserModal = ({ open, projectName, onClose, onAdded }: AddUserMod
     { email: '', name: '' },
     { onClose, required: ['email'], disabledReason: COPY.addUser.disabledReason },
   );
-  const validEmail = isValidEmail(values.email);
-  const invalidEmail = hasInvalidEmail(values.email);
-  const { role, failed, pending } = useUserRole(projectName, values.email, open && validEmail);
+  const { email, name } = values;
+  const isEmailValid = isValidEmail(email);
+  const isEmailInvalid = hasInvalidEmail(email);
+  const { role, failed, pending } = useUserRole(projectName, email, open && isEmailValid);
   const notice = getRoleNotice(role);
   const blocked = role?.blocked === true;
 
   const handleSubmit = () =>
-    submit(() => API.project.addUser(projectName, { email: values.email.trim(), name: values.name.trim() }), {
+    submit(() => API.project.addUser(projectName, { email: email.trim(), name: name.trim() }), {
       formatMessage: () => COPY.addUser.added,
       formatReason: (error) =>
         toUserMessage(error, { [ACCESS_ERROR_CODE.USER_BLOCKED]: COPY.addUser.blocked }, COPY.addUser.failed),
@@ -64,22 +65,22 @@ export const AddUserModal = ({ open, projectName, onClose, onAdded }: AddUserMod
       submitLabel={COPY.addUser.submit}
       onSubmit={handleSubmit}
       {...modalProps}
-      submitDisabled={modalProps.submitDisabled || !validEmail || blocked || pending}
+      submitDisabled={modalProps.submitDisabled || !isEmailValid || blocked || pending}
       disabledReason={blocked ? COPY.addUser.blocked : modalProps.disabledReason}
     >
       <FormField
         label={COPY.addUser.email.label}
         required
-        description={invalidEmail ? COPY.addUser.email.invalid : undefined}
+        description={isEmailInvalid ? COPY.addUser.email.invalid : undefined}
       >
         {(control) => (
           <Input
             {...control}
             size="large"
-            status={invalidEmail ? 'error' : undefined}
+            status={isEmailInvalid ? 'error' : undefined}
             type="email"
             placeholder={COPY.addUser.email.placeholder}
-            value={values.email}
+            value={email}
             onChange={(event) => setField('email', event.target.value)}
           />
         )}
@@ -90,7 +91,7 @@ export const AddUserModal = ({ open, projectName, onClose, onAdded }: AddUserMod
             {...control}
             size="large"
             placeholder={COPY.addUser.name.placeholder}
-            value={values.name}
+            value={name}
             onChange={(event) => setField('name', event.target.value)}
           />
         )}

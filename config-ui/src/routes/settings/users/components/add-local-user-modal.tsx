@@ -21,12 +21,12 @@ import { UserAddOutlined } from '@ant-design/icons';
 import API from '@/api';
 import { ACCESS_ROLE, type CreateLocalUserRequest } from '@/api/access';
 import { operator } from '@/utils';
+import { hasInvalidEmail } from '@/utils/email';
 
 import { AccessFormModal, LoginNameField, TextField } from '../../components';
 import { COPY } from '../../constants';
 import {
   getCreateLocalUserError,
-  hasInvalidEmail,
   isAcceptableEmail,
   isEmailRequired,
   isValidLocalLoginName,

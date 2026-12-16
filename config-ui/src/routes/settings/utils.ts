@@ -33,6 +33,7 @@ import {
   type OIDCProviderInput,
 } from '@/api/access';
 import { toUserMessage } from '@/ui/utils';
+import { isValidEmail, normalizeEmail } from '@/utils/email';
 
 import { AUTHENTICATION_STATE, OIDC_PROVIDER_ERROR_MAP, OIDC_PROVIDER_STATUS } from './authentication/constants';
 import {
@@ -49,26 +50,6 @@ import {
 
 export { ACCESS_ERROR };
 
-export const normalizeDomain = (value: string) => value.trim().toLowerCase();
-
-export const isValidDomain = (value: string) => {
-  const domain = normalizeDomain(value);
-  return (
-    domain.length > 0 &&
-    !/[\s@]/.test(domain) &&
-    !domain.startsWith('.') &&
-    !domain.endsWith('.') &&
-    !domain.includes('..') &&
-    !(domain.startsWith('[') && domain.endsWith(']'))
-  );
-};
-
-export const isValidEmail = (value: string) => {
-  const email = value.trim();
-  const at = email.indexOf('@');
-  return at > 0 && at === email.lastIndexOf('@') && isValidDomain(email.slice(at + 1)) && !/\s/.test(email);
-};
-
 // An editor or a viewer gets their projects through their email, so it is required for them. An administrator may
 // leave it out, but an email they give must be valid.
 export const isEmailRequired = (role: AccessRole) => role !== ACCESS_ROLE.CUSTOMER_ADMIN;
@@ -76,11 +57,7 @@ export const isEmailRequired = (role: AccessRole) => role !== ACCESS_ROLE.CUSTOM
 export const isAcceptableEmail = (email: string, role: AccessRole) =>
   email.trim() === '' ? !isEmailRequired(role) : isValidEmail(email);
 
-export const hasInvalidEmail = (email: string) => email.trim() !== '' && !isValidEmail(email);
-
 export const isValidLocalLoginName = (value: string) => /^[a-z0-9][a-z0-9._-]{2,63}$/i.test(value.trim());
-
-export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 export const toCreateLocalUserRequest = ({
   loginName,

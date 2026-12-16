@@ -21,9 +21,9 @@ import { useState } from 'react';
 
 import API from '@/api';
 import { ConfirmModal, FormModal, useModalForm } from '@/ui';
+import { hasInvalidEmail, isValidEmail, normalizeEmail } from '@/utils/email';
 
 import { Fields, FormNote, TextField } from '../../components';
-import { hasInvalidEmail, isValidEmail, normalizeEmail } from '../../utils';
 import { COPY, GRAFANA_FLOW_ERRORS } from '../constants';
 import { buildDetailsPatch, getFlowError, getUserDisplayName, hasPatchChanges } from '../utils';
 

@@ -35,6 +35,15 @@ export type ListParams = Pagination &
 export const list = (data: ListParams, signal?: AbortSignal): Promise<{ count: number; projects: IProject[] }> =>
   request('/projects', { data: toSearchParams(data), signal });
 
+/** The most projects a picker lists. */
+const NAMES_LIMIT = 1000;
+
+/** The names of the projects that the person may pick: every project for an administrator, else their own. */
+export const listNames = async (signal?: AbortSignal): Promise<string[]> => {
+  const { projects } = await list({ page: 1, pageSize: NAMES_LIMIT, namesOnly: true }, signal);
+  return projects.map(({ name }) => name);
+};
+
 export const get = (name: string, signal?: AbortSignal): Promise<IProject> =>
   request(`/projects/${encodeName(name)}`, { signal });
 

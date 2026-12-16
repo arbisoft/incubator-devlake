@@ -19,25 +19,23 @@
 import { HttpStatusCode } from 'axios';
 import dayjs from 'dayjs';
 
-import API from '@/api';
 import {
   OTEL_REPLAY_STATE,
   OTEL_STATUS,
   type OtelConnection,
   type OtelConnectionResponse,
   type OtelIngestionStatus,
-  type OtelProject,
   type OtelReplay,
   type OtelReplayQueue,
   type OtelReplayRange,
 } from '@/api/otel';
 import { METRIC_TILE_TONE, type MetricTileTone } from '@/ui/metric-tile';
 import { toUserMessage } from '@/ui/utils';
+import { forRole } from '@/utils/role-copy';
 import { formatPlural } from '@/utils/text';
 
 import {
   CONNECTION_STATE,
-  OWN_PROJECTS_LIMIT,
   COPY,
   CREATE_ERROR_MAP,
   CREATE_INTENT_PARAM,
@@ -57,10 +55,7 @@ import {
   REPLAY_ERROR_MAP,
   REPLAY_MAX_LOOKBACK_DAYS,
 } from './replay-constants';
-import type { ConnectionState, LifecycleAction, OtelAttentionState, ReplayDateLimits, RoleCopy } from './types';
-
-/** Picks the version of a text that names only actions the reader may take. */
-export const forRole = ({ admin, member }: RoleCopy, isAdmin: boolean) => (isAdmin ? admin : member);
+import type { ConnectionState, LifecycleAction, OtelAttentionState, ReplayDateLimits } from './types';
 
 /** Counts every project of a connection, with the ones the caller can't see. */
 export const countOtelProjects = ({
@@ -269,9 +264,3 @@ export const formatReplayName = ({
   rangeEnd,
 }: Pick<OtelReplay, 'kind' | 'rangeStart' | 'rangeEnd'>) =>
   REPLAY_COPY.replayName(kind, formatReplayDays(rangeStart, rangeEnd));
-
-/** Lists the caller's own projects as picker options. /projects returns only the projects mapped to an Editor. */
-export const listOwnProjects = async (signal?: AbortSignal): Promise<OtelProject[]> => {
-  const { projects } = await API.project.list({ page: 1, pageSize: OWN_PROJECTS_LIMIT, namesOnly: true }, signal);
-  return projects.map(({ name }) => ({ name }));
-};

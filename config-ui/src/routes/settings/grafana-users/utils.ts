@@ -28,9 +28,10 @@ import type {
   GrafanaUserListParams,
 } from '@/api/grafana-users/types';
 import { toUserMessage } from '@/ui/utils';
+import { isValidEmail, normalizeEmail } from '@/utils/email';
 
 import type { RowIconAction } from '../columns.types';
-import { isValidEmail, normalizeEmail, toAccessPagination } from '../utils';
+import { toAccessPagination } from '../utils';
 
 import {
   COPY,

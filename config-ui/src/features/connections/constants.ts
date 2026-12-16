@@ -22,9 +22,6 @@ export const WEBHOOK_PLUGIN = 'webhook';
 /** Query parameter that names the project a new connection is for. */
 export const PROJECT_PARAM = 'project';
 
-/** The most projects the owner picker lists. */
-export const OWNER_PROJECTS_LIMIT = 1000;
-
 export const OWNER_COPY = {
   label: { admin: 'Owner project', member: 'Project' },
   noOwner: 'No owner',

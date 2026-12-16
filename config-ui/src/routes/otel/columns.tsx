@@ -39,13 +39,14 @@ import {
   formatDateTime,
 } from '@/ui';
 import { STATUS_TONE } from '@/ui/constants';
+import { forRole } from '@/utils/role-copy';
 
 import { CONNECTION_COLUMN, COPY, LIFECYCLE_ACTION, PROJECT_CHIP_LIMIT } from './constants';
 import { REPLAY_COPY } from './replay-constants';
 import { ActionRow, TagRow } from './styled';
 import { CONNECTION_STATE_TONE, CREDENTIAL_TONE } from './tones';
 import type { ConnectionColumnActions } from './types';
-import { countOtelProjects, forRole, getOtelConnectionStatus, isActionAllowed } from './utils';
+import { countOtelProjects, getOtelConnectionStatus, isActionAllowed } from './utils';
 
 const ACTION_BUTTONS = [
   { action: LIFECYCLE_ACTION.ROTATE, icon: <ReloadOutlined aria-hidden />, tone: ICON_BUTTON_TONE.DEFAULT },

@@ -16,6 +16,8 @@
  *
  */
 
+import { formatPlural } from '@/utils/text';
+
 export const SCOPE_CONFIG_DIALOG = {
   ASSOCIATE: 'associate',
   UPDATE: 'update',
@@ -44,11 +46,8 @@ export const COPY = {
   related: {
     title: (scopeConfigName: string | undefined, scopeName: string) => `Edit '${scopeConfigName}' for '${scopeName}'`,
     notice: 'The change will apply to all following projects:',
-    others: (count: number) => `and ${count} other ${count === 1 ? 'project' : 'projects'} you can't see`,
-    onlyOthers: (count: number) =>
-      count === 1
-        ? "The change will apply to 1 project you can't see."
-        : `The change will apply to ${count} projects you can't see.`,
+    others: (count: number) => `and ${formatPlural(count, 'other project')} you can't see`,
+    onlyOthers: (count: number) => `The change will apply to ${formatPlural(count, 'project')} you can't see.`,
     noProject: 'Blueprint with no project',
     alsoWithoutProject: 'A blueprint with no project also uses this config.',
     cancel: 'Cancel',

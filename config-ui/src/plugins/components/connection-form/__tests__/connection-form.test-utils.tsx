@@ -20,7 +20,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { vi } from 'vitest';
 
 import API from '@/api';
-import type { IConnectionTestResult, IProject } from '@/types';
+import type { IConnectionTestResult } from '@/types';
 import { withMockedMessage } from '@/ui/__tests__/mock-message';
 
 import type { ConnectionFormType, ConnectionFormValues } from '../types';
@@ -60,7 +60,7 @@ vi.mock('@/api', () => ({
   default: {
     connection: { get: vi.fn(), test: vi.fn(), testOld: vi.fn() },
     connectionOwner: { get: vi.fn(), update: vi.fn() },
-    project: { list: vi.fn() },
+    project: { listNames: vi.fn() },
   },
 }));
 
@@ -126,13 +126,12 @@ vi.mock('antd', async (importOriginal) => withMockedMessage(await importOriginal
 export const testOld = vi.mocked(API.connection.testOld);
 export const test = vi.mocked(API.connection.test);
 export const get = vi.mocked(API.connection.get);
-export const listProjects = vi.mocked(API.project.list);
+export const listProjects = vi.mocked(API.project.listNames);
 export const getOwner = vi.mocked(API.connectionOwner.get);
 export const updateOwner = vi.mocked(API.connectionOwner.update);
 export { mocks };
 
-export const setProjects = (...names: string[]) =>
-  listProjects.mockResolvedValue({ count: names.length, projects: names.map((name) => ({ name }) as IProject) });
+export const setProjects = (...names: string[]) => listProjects.mockResolvedValue(names);
 
 export const setPluginConfig = (
   showTestResultMessage = false,

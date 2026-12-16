@@ -36,7 +36,7 @@ const mocks = vi.hoisted(() => ({
   rejection: new Error('stop after the request') as unknown,
 }));
 
-vi.mock('@/api', () => ({ default: { project: { list: vi.fn() }, connectionOwner: {} } }));
+vi.mock('@/api', () => ({ default: { project: { listNames: vi.fn() }, connectionOwner: {} } }));
 vi.mock('@/features', () => ({ addWebhook: mocks.addWebhook }));
 vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
@@ -51,7 +51,7 @@ vi.mock('antd', async (importOriginal) =>
   (await import('@/ui/__tests__/mock-message')).withMockedMessage(await importOriginal<typeof import('antd')>()),
 );
 
-const listProjects = vi.mocked(API.project.list);
+const listProjects = vi.mocked(API.project.listNames);
 
 const submit = async () => {
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'deploys' } });
@@ -65,7 +65,7 @@ describe('CreateDialog owner project', () => {
   beforeEach(() => {
     mocks.addWebhook.mockClear();
     mocks.rejection = new Error('stop after the request');
-    listProjects.mockReset().mockResolvedValue({ count: 1, projects: [{ name: 'alpha' } as never] });
+    listProjects.mockReset().mockResolvedValue(['alpha']);
   });
 
   it('says that the name is reserved and stays open', async () => {
@@ -102,7 +102,7 @@ describe('CreateDialog for someone in no project', () => {
   beforeEach(() => {
     mocks.addWebhook.mockClear();
     mocks.isAdmin = false;
-    listProjects.mockReset().mockResolvedValue({ count: 0, projects: [] });
+    listProjects.mockReset().mockResolvedValue([]);
   });
 
   const note = () => screen.queryByText(OWNER_COPY.noProject);
@@ -126,7 +126,7 @@ describe('CreateDialog for someone in no project', () => {
   });
 
   it('shows the select to a non-admin who is in a project', async () => {
-    listProjects.mockResolvedValue({ count: 1, projects: [{ name: 'alpha' } as never] });
+    listProjects.mockResolvedValue(['alpha']);
     open();
     typeName();
 
