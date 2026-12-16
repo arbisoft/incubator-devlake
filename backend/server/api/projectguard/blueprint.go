@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -143,8 +142,20 @@ func newScopes(requested []requestedConnection, stored []BlueprintScope) []Bluep
 	return added
 }
 
-// scopesAreFree reports whether no project but this one collects any of the data scopes in added. It ends the request
-// when another one does, or when the projects can't be looked up.
+// mayAdd reports whether the blueprint's project may take the added connections and data scopes. It ends the request
+// when it may not. project is written as the request or the blueprint has it. Owners are stored under the project's
+// stored name, so that name is compared, and exactly: in a database that tells case apart "Mine" and "mine" are two projects.
+func (g *Guard) mayAdd(c *gin.Context, project string, connections []Connection, scopes []BlueprintScope) bool {
+	stored, err := g.owners.StoredProjectName(project)
+	if err != nil {
+		unavailable(c, err)
+		return false
+	}
+	return g.ownsAll(c, stored, connections) && g.scopesAreFree(c, stored, scopes)
+}
+
+// scopesAreFree reports whether no blueprint outside this project collects any of the data scopes in added, a blueprint
+// with no project included. It ends the request when one does, or when the projects can't be looked up.
 func (g *Guard) scopesAreFree(c *gin.Context, project string, added []BlueprintScope) bool {
 	ids := make(map[Connection][]string)
 	for _, scope := range added {
@@ -157,7 +168,8 @@ func (g *Guard) scopesAreFree(c *gin.Context, project string, added []BlueprintS
 			return false
 		}
 		for _, name := range names {
-			if !strings.EqualFold(name, project) {
+			// a blueprint with no project is an admin's
+			if name == "" || name != project {
 				abort(c, http.StatusForbidden, scopeInOtherProjectMessage, CodeScopeInOtherProject)
 				return false
 			}
@@ -223,7 +235,7 @@ func (g *Guard) BlueprintCreate() gin.HandlerFunc {
 		for _, requested := range body.Connections {
 			added = append(added, requested.connection())
 		}
-		if !g.ownsAll(c, body.ProjectName, added) || !g.scopesAreFree(c, body.ProjectName, newScopes(body.Connections, nil)) {
+		if !g.mayAdd(c, body.ProjectName, added, newScopes(body.Connections, nil)) {
 			return
 		}
 		c.Next()
@@ -242,8 +254,7 @@ func (g *Guard) ownsAll(c *gin.Context, project string, added []Connection) bool
 			unavailable(c, err)
 			return false
 		}
-		// names are compared as the database compares them, ignoring case
-		if owner == "" || !strings.EqualFold(owner, project) {
+		if owner == "" || owner != project {
 			abort(c, http.StatusForbidden, connectionNotInProjectMessage, CodeConnectionNotInProject)
 			return false
 		}
@@ -423,7 +434,7 @@ func (g *Guard) BlueprintPatch(param string) gin.HandlerFunc {
 					unavailable(c, err)
 					return
 				}
-				if !g.ownsAll(c, project, added) || !g.scopesAreFree(c, project, scopes) {
+				if !g.mayAdd(c, project, added, scopes) {
 					return
 				}
 			}

@@ -53,6 +53,8 @@ type projectAccess interface {
 // owners finds the project a blueprint, pipeline or task belongs to. It returns an empty name when the object does
 // not exist or belongs to no project, which only admins may reach.
 type owners interface {
+	// StoredProjectName returns the name of a project as it is stored, or "" when there is no such project.
+	StoredProjectName(name string) (string, errors.Error)
 	BlueprintProject(id uint64) (string, errors.Error)
 	PipelineProject(id uint64) (string, errors.Error)
 	TaskProject(id uint64) (string, errors.Error)
@@ -67,7 +69,8 @@ type owners interface {
 	// PlanProjects returns the names of the projects whose hand-written plans run a task on the connection, with an
 	// empty name for a blueprint that has no project.
 	PlanProjects(pluginName string, connectionID uint64) ([]string, errors.Error)
-	// ScopeProjects returns the names of the projects whose blueprints use any of the connection's data scopes.
+	// ScopeProjects returns the names of the projects whose blueprints use any of the connection's data scopes, as the
+	// projects are stored, with an empty name for a blueprint that has no project.
 	ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error)
 	// ConnectionOwner returns the owner project of a connection, or "" when it has none.
 	ConnectionOwner(pluginName string, connectionID uint64) (string, errors.Error)

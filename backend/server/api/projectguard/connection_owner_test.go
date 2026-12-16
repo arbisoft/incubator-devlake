@@ -185,9 +185,13 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 		body     string
 		want     int
 		wantCode string // CodeConnectionNotInProject when a 403 names none
+		stored   map[string]string
 	}{
 		{name: "create with the project's own", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
-		{name: "create with the project's own, name in another case", method: create, body: `{"projectName":"mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
+		{name: "create with the project's own, where the database ignores case", method: create, body: `{"projectName":"mine","connections":[{"pluginName":"github","connectionId":1}]}`, stored: map[string]string{"mine": "Mine"}, want: http.StatusNoContent},
+		{name: "create with the connection of a project whose name differs in case", method: create, body: `{"projectName":"mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusForbidden},
+		{name: "move and add, where the database ignores case", method: patch, body: `{"projectName":"mine2","connections":[{"pluginName":"github","connectionId":2}]}`, stored: map[string]string{"mine2": "Mine2"}, want: http.StatusNoContent},
+		{name: "create with a scope of a blueprint with no project", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"admins"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
 		{name: "an empty project owns nothing", method: create, body: `{"projectName":"","connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
 		{name: "create with a scope another project collects", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
 		{name: "create with a new scope", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
@@ -204,9 +208,9 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true, "mine": true, "Mine2": true}},
+			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true, "mine": true, "Mine2": true, "mine2": true}},
 				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing, ownerOf: owners,
-					scopeProjects: map[string][]string{"taken": {"Theirs"}}})
+					storedNames: tc.stored, scopeProjects: map[string][]string{"taken": {"Theirs"}, "admins": {""}}})
 			check, route, target := g.BlueprintCreate(), "/b", "/b"
 			if tc.method == patch {
 				check, route, target = g.BlueprintPatch("id"), "/b/:id", "/b/7"
@@ -269,7 +273,9 @@ func TestBlueprintPatchKeepsScopesToOneProject(t *testing.T) {
 		{name: "another project's scope on connection 1", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":1,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
 		{name: "another project's scope on connection 2", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
 		{name: "another project's scope on connection 3", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":3,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
-		{name: "a scope their project collects, name in another case", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"own"}]}]}`, want: http.StatusNoContent},
+		{name: "a scope of a blueprint with no project", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"admins"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "a scope of a project whose name differs in case", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"twin"}]}]}`, want: http.StatusForbidden, wantCode: CodeScopeInOtherProject},
+		{name: "a scope their project collects", principal: editor, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"own"}]}]}`, want: http.StatusNoContent},
 		{name: "an admin adds another project's scope", principal: admin, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusNoContent},
 		{name: "an API key adds another project's scope", principal: editor, apiKey: true, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"taken"}]}]}`, want: http.StatusNoContent},
 		{name: "an admin", principal: admin, body: `{"connections":[{"pluginName":"github","connectionId":2,"scopes":[{"scopeId":"new"}]}]}`, want: http.StatusNoContent},
@@ -280,7 +286,7 @@ func TestBlueprintPatchKeepsScopesToOneProject(t *testing.T) {
 			g := newGuard(t, tc.principal, &fakeProjects{reach: map[string]bool{"Mine": true, "Mine2": true}}, fakeOwners{
 				projects: map[uint64]string{7: "Mine"}, connections: existing, scopes: stored,
 				ownerOf:       map[Connection]string{mine: "Mine", theirs: "Theirs", unowned: ""},
-				scopeProjects: map[string][]string{"taken": {"Theirs"}, "own": {"mine"}, "s": {"Mine", "Theirs"}},
+				scopeProjects: map[string][]string{"taken": {"Theirs"}, "own": {"Mine"}, "twin": {"mine"}, "admins": {""}, "s": {"Mine", "Theirs"}},
 			})
 
 			got := serve(t, http.MethodPatch, "/b/:id", "/b/7", tc.body, tc.apiKey, g.BlueprintPatch("id"))

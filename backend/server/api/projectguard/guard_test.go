@@ -66,6 +66,9 @@ func (f *fakeProjects) AllowedProjects(*access.Principal) ([]string, bool, error
 
 // fakeOwners maps ids to project names; the same maps serve blueprints, pipelines and tasks.
 type fakeOwners struct {
+	// storedNames are the stored names of projects that the database also finds by another spelling. Any other name is
+	// stored as it is asked for.
+	storedNames map[string]string
 	projects    map[uint64]string
 	connections []Connection
 	scopes      []BlueprintScope
@@ -86,6 +89,12 @@ type fakeOwners struct {
 	err  errors.Error
 }
 
+func (f fakeOwners) StoredProjectName(name string) (string, errors.Error) {
+	if stored, ok := f.storedNames[name]; ok {
+		return stored, f.err
+	}
+	return name, f.err
+}
 func (f fakeOwners) BlueprintProject(id uint64) (string, errors.Error) { return f.projects[id], f.err }
 func (f fakeOwners) PipelineProject(id uint64) (string, errors.Error)  { return f.projects[id], f.err }
 func (f fakeOwners) TaskProject(id uint64) (string, errors.Error)      { return f.projects[id], f.err }
@@ -767,7 +776,7 @@ func TestConnectionHostStopsOnAProjectLookupFailure(t *testing.T) {
 
 func TestScopes(t *testing.T) {
 	mine := &fakeProjects{reach: map[string]bool{"Mine": true}}
-	owners := fakeOwners{scopeProjects: map[string][]string{"own": {"Mine"}, "shared": {"Mine", "Theirs"}, "theirs": {"Theirs"}}}
+	owners := fakeOwners{scopeProjects: map[string][]string{"own": {"Mine"}, "shared": {"Mine", "Theirs"}, "theirs": {"Theirs"}, "admins": {""}, "mixed": {"Mine", ""}}}
 	find := func(ids ...string) ScopeFinder {
 		return func(*gin.Context) (uint64, []string, error) { return 5, ids, nil }
 	}
@@ -784,6 +793,9 @@ func TestScopes(t *testing.T) {
 		{name: "a scope another project uses too", principal: editor, find: find("shared"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
 		{name: "one shared scope among new ones", principal: editor, find: find("new", "own", "shared"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
 		{name: "a scope of another project", principal: editor, find: find("theirs"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "a scope of a blueprint with no project", principal: editor, find: find("admins"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "a scope of their project and of a blueprint with none", principal: editor, find: find("mixed"), want: http.StatusForbidden, wantCode: access.ErrCodeProjectForbidden},
+		{name: "an admin changes a scope of a blueprint with no project", principal: admin, find: find("admins"), want: http.StatusNoContent},
 		{name: "an admin changes a shared scope", principal: admin, find: find("shared"), want: http.StatusNoContent},
 		{name: "an API key changes a shared scope", apiKey: true, find: find("shared"), want: http.StatusNoContent},
 		{name: "the finder fails", principal: editor, find: func(*gin.Context) (uint64, []string, error) { return 0, nil, io.EOF }, want: http.StatusBadRequest},

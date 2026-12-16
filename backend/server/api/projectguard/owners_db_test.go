@@ -40,6 +40,7 @@ var ownerDDL = []string{
 	`CREATE TABLE IF NOT EXISTS _devlake_blueprints (
 		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, project_name VARCHAR(255),
 		mode VARCHAR(20), plan LONGTEXT, before_plan LONGTEXT, after_plan LONGTEXT)`,
+	`CREATE TABLE IF NOT EXISTS projects (name VARCHAR(255) NOT NULL PRIMARY KEY)`,
 	`CREATE TABLE IF NOT EXISTS _devlake_pipelines (
 		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, blueprint_id BIGINT UNSIGNED)`,
 	`CREATE TABLE IF NOT EXISTS _devlake_tasks (
@@ -81,7 +82,8 @@ func ownersTx(t *testing.T) dal.Transaction {
 func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 	tx := ownersTx(t)
 	for _, row := range []string{
-		"INSERT INTO _devlake_blueprints (id, project_name) VALUES (910001, 'Guard Test A'), (910002, 'Guard Test B'), (910003, '')",
+		"INSERT INTO _devlake_blueprints (id, project_name) VALUES (910001, 'Guard Test A'), (910002, 'Guard Test B'), (910003, ''), (910004, NULL)",
+		"INSERT INTO projects (name) VALUES ('Guard Test A'), ('Guard Test B')",
 		"INSERT INTO _devlake_pipelines (id, blueprint_id) VALUES (920001, 910001), (920002, 910002), (920003, 999999)",
 		"INSERT INTO _devlake_tasks (id, pipeline_id) VALUES (930001, 920001), (930002, 920003)",
 	} {
@@ -98,6 +100,7 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		&models.BlueprintScope{BlueprintId: 910002, PluginName: "github", ConnectionId: 2, ScopeId: "s1"},
 		&models.BlueprintScope{BlueprintId: 910003, PluginName: "github", ConnectionId: 2, ScopeId: "s1"},
 		&models.BlueprintScope{BlueprintId: 910001, PluginName: "github", ConnectionId: 2, ScopeId: "s2"},
+		&models.BlueprintScope{BlueprintId: 910004, PluginName: "github", ConnectionId: 2, ScopeId: "s3"},
 		&models.UserProjectMapping{UserLogin: "Guard.Editor@Example.invalid", ProjectName: "Guard Test A"},
 		&models.UserProjectMapping{UserLogin: "guard.editor@example.invalid", ProjectName: "Guard Test C"},
 	} {
@@ -215,9 +218,10 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 			scopeIDs []string
 			want     []string
 		}{
-			{"a shared scope, without the blueprint that has no project", "github", 2, []string{"s1"}, []string{"Guard Test A", "Guard Test B"}},
+			{"a shared scope, with an empty name for the blueprint that has no project", "github", 2, []string{"s1"}, []string{"", "Guard Test A", "Guard Test B"}},
 			{"a scope of one project", "github", 2, []string{"s2"}, []string{"Guard Test A"}},
-			{"several scopes", "github", 2, []string{"s1", "s2", "missing"}, []string{"Guard Test A", "Guard Test B"}},
+			{"several scopes", "github", 2, []string{"s1", "s2", "missing"}, []string{"", "Guard Test A", "Guard Test B"}},
+			{"a scope of a blueprint whose project is NULL", "github", 2, []string{"s3"}, []string{""}},
 			{"a new scope", "github", 2, []string{"missing"}, nil},
 			{"another connection", "github", 3, []string{"s1"}, nil},
 			{"another plugin", "gitlab", 2, []string{"s1"}, nil},
@@ -228,6 +232,14 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 			sort.Strings(got)
 			if err != nil || len(got) != len(tc.want) || (len(got) > 0 && !reflect.DeepEqual(got, tc.want)) {
 				t.Errorf("%s: ScopeProjects() = %q, %v, want %q", tc.name, got, err, tc.want)
+			}
+		}
+	})
+
+	t.Run("the stored name of a project", func(t *testing.T) {
+		for name, want := range map[string]string{"Guard Test A": "Guard Test A", "No Such": "", "": ""} {
+			if got, err := owners.StoredProjectName(name); err != nil || got != want {
+				t.Errorf("StoredProjectName(%q) = %q, %v, want %q", name, got, err, want)
 			}
 		}
 	})

@@ -77,9 +77,10 @@ func (r reachOnly) AllowedProjects(*access.Principal) ([]string, bool, errors.Er
 // noOwners finds no project for any blueprint, pipeline or task. Every connection is owned by "Mine".
 type noOwners struct{}
 
-func (noOwners) BlueprintProject(uint64) (string, errors.Error) { return "", nil }
-func (noOwners) PipelineProject(uint64) (string, errors.Error)  { return "", nil }
-func (noOwners) TaskProject(uint64) (string, errors.Error)      { return "", nil }
+func (noOwners) StoredProjectName(name string) (string, errors.Error) { return name, nil }
+func (noOwners) BlueprintProject(uint64) (string, errors.Error)       { return "", nil }
+func (noOwners) PipelineProject(uint64) (string, errors.Error)        { return "", nil }
+func (noOwners) TaskProject(uint64) (string, errors.Error)            { return "", nil }
 func (noOwners) BlueprintConnections(uint64) ([]projectguard.Connection, errors.Error) {
 	return nil, nil
 }

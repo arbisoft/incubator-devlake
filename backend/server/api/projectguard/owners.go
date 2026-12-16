@@ -48,6 +48,12 @@ func NewDBOwners(db ownerDB) (*DBOwners, errors.Error) {
 	return &DBOwners{db: db}, nil
 }
 
+// StoredProjectName returns the name of a project as it is stored, or "" when there is no such project. The database
+// decides whether case matters: with a collation that ignores it, "mine" finds the project "Mine".
+func (o *DBOwners) StoredProjectName(name string) (string, errors.Error) {
+	return o.firstName("name", dal.From("projects"), dal.Where("name = ?", name))
+}
+
 // BlueprintProject returns the project of blueprint id, or an empty name when there is none.
 func (o *DBOwners) BlueprintProject(id uint64) (string, errors.Error) {
 	return o.firstName("project_name", dal.From("_devlake_blueprints"), dal.Where("id = ?", id))
@@ -116,16 +122,18 @@ func (o *DBOwners) ConnectionProjects(pluginName string, connectionID uint64) ([
 	return names, nil
 }
 
-// ScopeProjects returns the names of the projects whose blueprints use any of the data scopes of the connection.
+// ScopeProjects returns the names of the projects whose blueprints use any of the data scopes of the connection, spelled
+// as the projects are stored. A blueprint with no project gives an empty name.
 func (o *DBOwners) ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error) {
 	if len(scopeIDs) == 0 {
 		return nil, nil
 	}
 	var names []string
-	err := o.db.Pluck("DISTINCT b.project_name", &names,
+	err := o.db.Pluck("DISTINCT COALESCE(p.name, b.project_name, '')", &names,
 		dal.From("_devlake_blueprint_scopes bs"),
 		dal.Join("JOIN _devlake_blueprints b ON b.id = bs.blueprint_id"),
-		dal.Where("bs.plugin_name = ? AND bs.connection_id = ? AND bs.scope_id IN ? AND b.project_name <> ''", pluginName, connectionID, scopeIDs),
+		dal.Join("LEFT JOIN projects p ON p.name = b.project_name"),
+		dal.Where("bs.plugin_name = ? AND bs.connection_id = ? AND bs.scope_id IN ?", pluginName, connectionID, scopeIDs),
 	)
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "look up the projects that use a data scope")
