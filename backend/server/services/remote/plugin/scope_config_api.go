@@ -20,6 +20,7 @@ package plugin
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
@@ -29,13 +30,24 @@ import (
 	"github.com/apache/incubator-devlake/server/services/remote/models"
 )
 
+// setConnectionID makes connectionID the only connection a scope config body names. The decoder matches names ignoring
+// case, and the model has two fields for the connection, so a "ConnectionId" beside "connectionId" would fill one of them.
+func setConnectionID(body map[string]interface{}, connectionID uint64) {
+	for key := range body {
+		if strings.EqualFold(key, "connectionId") {
+			delete(body, key)
+		}
+	}
+	body["connectionId"] = connectionID
+}
+
 func (pa *pluginAPI) PostScopeConfigs(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 	connectionId, _ := strconv.ParseUint(input.Params["connectionId"], 10, 64)
 	if connectionId == 0 {
 		return nil, errors.BadInput.New("invalid connectionId")
 	}
 	scopeConfig := pa.scopeConfigType.New()
-	input.Body[`connectionId`] = connectionId
+	setConnectionID(input.Body, connectionId)
 	err := api.DecodeMapStruct(input.Body, scopeConfig, false)
 	if err != nil {
 		return nil, errors.BadInput.Wrap(err, "error in decoding scope config")
@@ -61,7 +73,7 @@ func (pa *pluginAPI) PatchScopeConfig(input *plugin.ApiResourceInput) (*plugin.A
 		return nil, errors.Default.Wrap(err, "no scope config with given id")
 	}
 
-	input.Body[`connectionId`] = connectionId
+	setConnectionID(input.Body, connectionId)
 	input.Body[`id`] = trId
 	// the config is saved by its primary key, so the body must not move the write to another config
 	err = api.KeepPrimaryKey(scopeConfig, func() errors.Error {

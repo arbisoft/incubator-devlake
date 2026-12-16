@@ -86,10 +86,42 @@ func TestPatchScopeConfigKeepsItsID(t *testing.T) {
 
 	_, err := pa.PatchScopeConfig(&plugin.ApiResourceInput{
 		Params: map[string]string{"connectionId": "1", "id": "7"},
-		Body:   map[string]interface{}{"name": "changed", "ID": 9},
+		Body:   map[string]interface{}{"name": "changed", "Model": map[string]interface{}{"id": 9}},
 	})
 
 	require.Nil(t, err)
 	require.NotNil(t, saved)
 	assert.Equal(t, uint64(7), reflect.ValueOf(saved).Elem().FieldByName("ID").Uint())
+}
+
+func TestScopeConfigStaysOnTheConnectionInTheURL(t *testing.T) {
+	for _, key := range []string{"connectionId", "ConnectionId", "CONNECTIONID"} {
+		for _, method := range []string{http.MethodPost, http.MethodPatch} {
+			t.Run(method+" "+key, func(t *testing.T) {
+				db := new(mockdal.Dal)
+				var saved any
+				save := func(args mock.Arguments) { saved = args.Get(0) }
+				db.On("First", mock.Anything, mock.Anything).Return(nil)
+				db.On("Create", mock.Anything, mock.Anything).Run(save).Return(nil)
+				db.On("Update", mock.Anything, mock.Anything).Run(save).Return(nil)
+				pa := scopeConfigAPI(t, db)
+				handler := pa.PostScopeConfigs
+				if method == http.MethodPatch {
+					handler = pa.PatchScopeConfig
+				}
+
+				_, err := handler(&plugin.ApiResourceInput{
+					Params: map[string]string{"connectionId": "1", "id": "7"},
+					Body:   map[string]interface{}{"name": "n", key: 5},
+				})
+
+				require.Nil(t, err)
+				require.NotNil(t, saved)
+				// the model has the connection twice: its own field and that of the embedded common.ScopeConfig
+				model := reflect.ValueOf(saved).Elem()
+				assert.Equal(t, uint64(1), model.FieldByName("ConnectionId").Uint())
+				assert.Equal(t, uint64(1), model.FieldByName("ScopeConfig").FieldByName("ConnectionId").Uint())
+			})
+		}
+	}
 }
