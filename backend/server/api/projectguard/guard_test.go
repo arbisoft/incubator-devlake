@@ -72,6 +72,8 @@ type fakeOwners struct {
 	plans       *BlueprintPlans
 	// connectionProjects are the projects that use every connection.
 	connectionProjects []string
+	// planProjects are the projects whose hand-written plans use every connection.
+	planProjects []string
 	// scopeProjects are the projects that use each data scope, by scope id.
 	scopeProjects map[string][]string
 	// owner owns every connection that ownerOf does not list.
@@ -92,6 +94,9 @@ func (f fakeOwners) BlueprintScopes(uint64) ([]BlueprintScope, errors.Error) { r
 func (f fakeOwners) BlueprintPlans(uint64) (*BlueprintPlans, errors.Error)   { return f.plans, f.err }
 func (f fakeOwners) ConnectionProjects(string, uint64) ([]string, errors.Error) {
 	return f.connectionProjects, f.err
+}
+func (f fakeOwners) PlanProjects(string, uint64) ([]string, errors.Error) {
+	return f.planProjects, f.err
 }
 func (f fakeOwners) ConnectionOwner(pluginName string, id uint64) (string, errors.Error) {
 	if owner, ok := f.ownerOf[Connection{PluginName: pluginName, ConnectionId: id}]; ok {
@@ -696,6 +701,7 @@ func TestConnectionHost(t *testing.T) {
 		apiKey    bool
 		stored    StoredHost
 		users     []string
+		planUsers []string
 		owner     string
 		body      string
 		want      int
@@ -713,6 +719,7 @@ func TestConnectionHost(t *testing.T) {
 		{name: "a new endpoint on a connection their project and a blueprint with no project use", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine", ""}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "a new endpoint on a connection another project uses", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Mine", "Theirs"}, body: `{"endpoint":"https://attacker.example"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "a new proxy on a connection another project uses", principal: editor, stored: storedAt("", ""), users: []string{"Theirs"}, body: `{"proxy":"http://attacker.example:3128"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
+		{name: "a new endpoint on a connection that only another project's plan uses", principal: editor, stored: storedAt("https://api.example.com", ""), owner: "Mine", planUsers: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusForbidden, wantCode: CodeConnectionHostForbidden},
 		{name: "a body with neither field", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"name":"renamed","token":"new"}`, want: http.StatusNoContent},
 		{name: "an empty body", principal: editor, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: ``, want: http.StatusNoContent},
 		{name: "an admin changes the host", principal: admin, stored: storedAt("https://api.example.com", ""), users: []string{"Theirs"}, body: `{"endpoint":"https://other.example.com"}`, want: http.StatusNoContent},
@@ -724,7 +731,7 @@ func TestConnectionHost(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := newGuard(t, tc.principal, mine, fakeOwners{connectionProjects: tc.users, owner: tc.owner})
+			g := newGuard(t, tc.principal, mine, fakeOwners{connectionProjects: tc.users, planProjects: tc.planUsers, owner: tc.owner})
 
 			got := serve(t, http.MethodPatch, "/c/:connectionId", "/c/5", tc.body, tc.apiKey, g.ConnectionHost("github", "connectionId", tc.stored))
 

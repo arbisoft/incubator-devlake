@@ -99,7 +99,7 @@ func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.
 			c.Next()
 			return
 		}
-		users, err := g.owners.ConnectionProjects(pluginName, id)
+		users, err := g.hostUsers(pluginName, id)
 		if err != nil {
 			unavailable(c, err)
 			return
@@ -133,6 +133,19 @@ func (g *Guard) ConnectionHost(pluginName, param string, stored StoredHost) gin.
 		}
 		c.Next()
 	}
+}
+
+// hostUsers returns the projects whose blueprints use the connection, through their connections or a hand-written plan.
+func (g *Guard) hostUsers(pluginName string, connectionID uint64) ([]string, errors.Error) {
+	users, err := g.owners.ConnectionProjects(pluginName, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	planned, err := g.owners.PlanProjects(pluginName, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	return append(users, planned...), nil
 }
 
 // hostChanged reports whether the endpoint or proxy sent differs from the stored host. A connection whose host can't

@@ -64,6 +64,9 @@ type owners interface {
 	// ConnectionProjects returns the names of the projects whose blueprints use the connection, with an empty name for
 	// a blueprint that has no project.
 	ConnectionProjects(pluginName string, connectionID uint64) ([]string, errors.Error)
+	// PlanProjects returns the names of the projects whose hand-written plans run a task on the connection, with an
+	// empty name for a blueprint that has no project.
+	PlanProjects(pluginName string, connectionID uint64) ([]string, errors.Error)
 	// ScopeProjects returns the names of the projects whose blueprints use any of the connection's data scopes.
 	ScopeProjects(pluginName string, connectionID uint64, scopeIDs []string) ([]string, errors.Error)
 	// ConnectionOwner returns the owner project of a connection, or "" when it has none.

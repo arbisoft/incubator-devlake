@@ -38,7 +38,8 @@ import (
 
 var ownerDDL = []string{
 	`CREATE TABLE IF NOT EXISTS _devlake_blueprints (
-		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, project_name VARCHAR(255))`,
+		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, project_name VARCHAR(255),
+		mode VARCHAR(20), plan LONGTEXT, before_plan LONGTEXT, after_plan LONGTEXT)`,
 	`CREATE TABLE IF NOT EXISTS _devlake_pipelines (
 		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, blueprint_id BIGINT UNSIGNED)`,
 	`CREATE TABLE IF NOT EXISTS _devlake_tasks (
@@ -57,6 +58,8 @@ func ownersTx(t *testing.T) dal.Transaction {
 	if err != nil {
 		t.Fatalf("connect to E2E_DB_URL: %v", err)
 	}
+	// the blueprint plans are read through this serializer
+	dalgorm.Init("test-secret")
 	db := dalgorm.NewDalgorm(gormDB)
 	for _, table := range []interface{}{&models.UserProjectMapping{}, &models.BlueprintConnection{}, &models.BlueprintScope{}, &models.ConnectionOwner{}} {
 		if !db.HasTable(table) {
@@ -185,6 +188,12 @@ func TestOwnersAndProjectAccessOnMySQL(t *testing.T) {
 		}
 		if got, err := owners.ConnectionProjects("github", 999); err != nil || len(got) != 0 {
 			t.Errorf("ConnectionProjects(github, 999) = %q, %v, want none", got, err)
+		}
+	})
+
+	t.Run("plans that use a connection, of blueprints with no plans", func(t *testing.T) {
+		if got, err := owners.PlanProjects("github", 2); err != nil || len(got) != 0 {
+			t.Errorf("PlanProjects(github, 2) = %q, %v, want none", got, err)
 		}
 	})
 
