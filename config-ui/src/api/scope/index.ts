@@ -120,6 +120,8 @@ export type ScopeDuplicateGroup = {
   htmlUrl: string;
   fullName: string;
   connections: ScopeDuplicateConnection[];
+  /** How many more connections have the item that the caller can't see. Not set for administrators. */
+  otherConnections?: number;
 };
 
 // The query param that carries the comma-separated scope ids is named differently per

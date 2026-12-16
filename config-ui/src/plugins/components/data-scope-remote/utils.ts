@@ -40,12 +40,13 @@ export const buildDuplicateWarning = (duplicates: ScopeDuplicateGroup[]): string
   const connectionNames = Array.from(
     new Set(duplicates.flatMap((d) => d.connections.map((c) => c.connectionName).filter(Boolean))),
   );
+  const hasHidden = duplicates.some(({ otherConnections = 0 }) => otherConnections > 0);
   const label =
     duplicates.length === 1
       ? duplicates[0].fullName || duplicates[0].htmlUrl || COPY.duplicate.thisItem
       : COPY.duplicate.manyItems;
 
-  return COPY.duplicate.message(label, COPY.duplicate.via(connectionNames));
+  return COPY.duplicate.message(label, COPY.duplicate.via(connectionNames, hasHidden));
 };
 
 export const getScopeLabel = (name: string, scope: Pick<ScopeItem, 'id' | 'name' | 'fullName'>): string =>

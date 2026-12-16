@@ -26,9 +26,15 @@ import { buildDuplicateWarning, getScopeDuplicateId, getScopeLabel } from './uti
 
 const scope = (id: ID, data: ScopeItem['data'] = {}): Pick<ScopeItem, 'id' | 'data'> => ({ id, data });
 
-const group = (fullName: string, connectionNames: string[], htmlUrl = ''): ScopeDuplicateGroup => ({
+const group = (
+  fullName: string,
+  connectionNames: string[],
+  htmlUrl = '',
+  otherConnections?: number,
+): ScopeDuplicateGroup => ({
   fullName,
   htmlUrl,
+  otherConnections,
   connections: connectionNames.map((connectionName, index) => ({ connectionId: index + 1, connectionName })),
 });
 
@@ -64,6 +70,28 @@ describe('buildDuplicateWarning', () => {
   it('lists every distinct connection for several items', () => {
     const message = buildDuplicateWarning([group('o/a', ['one', 'two']), group('o/b', ['two', 'three'])]);
     expect(message).toBe(COPY.duplicate.message(COPY.duplicate.manyItems, 'Connections "one", "two", "three"'));
+  });
+
+  const { thisItem, manyItems } = COPY.duplicate;
+
+  it.each([
+    ['only hidden connections', [group('', [], '', 1)], thisItem, 'another connection'],
+    ['one named and one hidden', [group('o/a', ['a'], '', 1)], 'o/a', 'Connection "a" and another connection'],
+    [
+      'two named and two hidden',
+      [group('o/a', ['a', 'b'], '', 2)],
+      'o/a',
+      'Connections "a", "b" and another connection',
+    ],
+    ['none hidden', [group('o/a', ['a'], '', 0)], 'o/a', 'Connection "a"'],
+    [
+      'a second item that is only hidden',
+      [group('o/a', ['a']), group('', [], '', 1)],
+      manyItems,
+      'Connection "a" and another connection',
+    ],
+  ])('words %s', (_, groups, label, via) => {
+    expect(buildDuplicateWarning(groups)).toBe(COPY.duplicate.message(label, via));
   });
 
   it('says another connection when none is named', () => {

@@ -65,10 +65,10 @@ export const COPY = {
   duplicate: {
     thisItem: 'This item',
     manyItems: 'One or more selected items',
-    via: (connectionNames: string[]) => {
-      if (connectionNames.length === 1) return `Connection ${quote(connectionNames[0])}`;
-      if (connectionNames.length > 1) return `Connections ${connectionNames.map(quote).join(', ')}`;
-      return ANOTHER_CONNECTION;
+    via: (connectionNames: string[], hasHidden: boolean) => {
+      if (connectionNames.length === 0) return ANOTHER_CONNECTION;
+      const named = `${connectionNames.length === 1 ? 'Connection' : 'Connections'} ${connectionNames.map(quote).join(', ')}`;
+      return hasHidden ? `${named} and ${ANOTHER_CONNECTION}` : named;
     },
     message: (label: string, via: string) =>
       `${label} is already connected via ${via}. Collecting it here will create duplicate records, which will inflate all metrics for this repository.`,
