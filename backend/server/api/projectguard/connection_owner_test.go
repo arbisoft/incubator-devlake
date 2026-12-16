@@ -145,6 +145,8 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 		want     int
 	}{
 		{name: "create with the project's own", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
+		{name: "create with the project's own, name in another case", method: create, body: `{"projectName":"mine","connections":[{"pluginName":"github","connectionId":1}]}`, want: http.StatusNoContent},
+		{name: "an empty project owns nothing", method: create, body: `{"projectName":"","connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
 		{name: "create with another project's", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":2}]}`, want: http.StatusForbidden},
 		{name: "create with an unowned one", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"github","connectionId":3}]}`, want: http.StatusForbidden},
 		{name: "create with claude_otel", method: create, body: `{"projectName":"Mine","connections":[{"pluginName":"claude_otel","connectionId":9}]}`, want: http.StatusNoContent},
@@ -158,7 +160,7 @@ func TestBlueprintConnectionsMustBelongToTheProject(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true, "Mine2": true}},
+			g := newGuard(t, editor, &fakeProjects{reach: map[string]bool{"Mine": true, "mine": true, "Mine2": true}},
 				fakeOwners{projects: map[uint64]string{7: "Mine"}, connections: tc.existing, ownerOf: owners})
 			check, route, target := g.BlueprintCreate(), "/b", "/b"
 			if tc.method == patch {

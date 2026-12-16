@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -222,7 +223,8 @@ func (g *Guard) ownsAll(c *gin.Context, project string, added []Connection) bool
 			unavailable(c, err)
 			return false
 		}
-		if owner == "" || owner != project {
+		// names are compared as the database compares them, ignoring case
+		if owner == "" || !strings.EqualFold(owner, project) {
 			abort(c, http.StatusForbidden, connectionNotInProjectMessage, CodeConnectionNotInProject)
 			return false
 		}
