@@ -151,7 +151,7 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) PutMultiple(input *plugin.ApiResourc
 	stored := func(row map[string]interface{}) (uint64, errors.Error) {
 		var scope S
 		if err := DecodeMapStruct(row, &scope, false); err != nil {
-			return 0, err
+			return 0, errors.BadInput.Wrap(err, "invalid data row")
 		}
 		return scopeConfigOfStored(scopeApi.ScopeSrvHelper.ModelSrvHelper.FindByPk(connectionId, scope.ScopeId()))
 	}

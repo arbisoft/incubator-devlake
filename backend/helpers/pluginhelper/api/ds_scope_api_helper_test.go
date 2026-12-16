@@ -476,3 +476,18 @@ func failingScopeLookup(db *mockdal.Dal) *mockdal.Dal {
 	db.On("IsErrorNotFound", mock.Anything).Return(false)
 	return db
 }
+
+func TestPutScopesRefusesABadRowWithAForeignConfig(t *testing.T) {
+	var saved []fakeScope
+	helper := scopeHelperOver[fakeScopeConfig](scopeDB(&saved, storedScope(0)))
+
+	_, err := helper.PutMultiple(&plugin.ApiResourceInput{
+		Params: map[string]string{"connectionId": "1"},
+		Body: map[string]interface{}{"data": []interface{}{
+			map[string]interface{}{"scopeId": "s", "scopeConfigId": float64(8), "createdAt": []interface{}{1}},
+		}},
+	})
+
+	assertRefused(t, err, "invalid data row")
+	assert.Empty(t, saved)
+}
