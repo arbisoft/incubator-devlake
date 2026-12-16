@@ -156,6 +156,11 @@ func TestTokensByModel(t *testing.T) {
 		{"2026-11-02", sonnet, 5, 1},
 		{"2026-11-02", mixed, 20, 1},
 	}
+	sharedWeek := []tokenSlice{
+		{"2026-11-02", opus, 110, 2},
+		{"2026-11-02", sonnet, 45, 2},
+		{"2026-11-02", mixed, 20, 1},
+	}
 	gammaWeek := tokenSlice{"2026-11-09", opus, 7, 1}
 	cases := []struct {
 		name     string
@@ -166,10 +171,10 @@ func TestTokensByModel(t *testing.T) {
 		want     []tokenSlice
 	}{
 		{"alpha", []string{"Alpha"}, "", "2026-11-16", models.BucketWeek, alphaWeek},
-		{"alpha and beta count the shared repo once", []string{"Alpha", "Beta"}, "", "2026-11-16", models.BucketWeek, alphaWeek},
+		{"alpha and beta count the shared repo once and the shared connection's prompts", []string{"Alpha", "Beta"}, "", "2026-11-16", models.BucketWeek, sharedWeek},
 		{"beta", []string{"Beta"}, "", "2026-11-16", models.BucketWeek, []tokenSlice{{"2026-11-02", opus, 10, 1}}},
 		{"gamma", []string{"Gamma"}, "", "2026-11-16", models.BucketWeek, []tokenSlice{gammaWeek}},
-		{"all projects", nil, "", "2026-11-16", models.BucketWeek, append(append([]tokenSlice{}, alphaWeek...), gammaWeek)},
+		{"all projects", nil, "", "2026-11-16", models.BucketWeek, append(append([]tokenSlice{}, sharedWeek...), gammaWeek)},
 		{"mid-week from snaps back to the bucket start", []string{"Alpha"}, "2026-11-04", "2026-11-16", models.BucketWeek, alphaWeek},
 		{"month bucket", []string{"Alpha"}, "", "2026-12-02", models.BucketMonth, []tokenSlice{
 			{"2026-11-01", opus, 110, 2},

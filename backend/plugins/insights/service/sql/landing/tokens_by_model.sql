@@ -7,11 +7,11 @@ WITH repo_scope AS (
   WHERE r.url <> ''
   GROUP BY 1
 ),
-single_connection AS (
-  SELECT connection_id, MIN(project_name) AS project_name
+scoped_connection AS (
+  SELECT connection_id
   FROM _tool_claude_code_otel_connection_projects
   GROUP BY connection_id
-  HAVING COUNT(DISTINCT project_name) = 1
+  HAVING MIN(project_name IN @projects) = 1
 ),
 prompts AS (
   SELECT
@@ -44,9 +44,9 @@ SELECT
   ROUND(SUM(p.estimated_cost_usd), 2) AS cost_usd
 FROM prompts p
 LEFT JOIN repo_scope rs ON rs.repo_url = p.repo_url
-LEFT JOIN single_connection sc ON sc.connection_id = p.source_connection_id
+LEFT JOIN scoped_connection sc ON sc.connection_id = p.source_connection_id
 WHERE rs.in_scope = 1
-   OR (rs.repo_url IS NULL AND sc.project_name IN @projects)
+   OR (rs.repo_url IS NULL AND sc.connection_id IS NOT NULL)
 GROUP BY 1, 2
 HAVING SUM(p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens) > 0
 ORDER BY 1, 2
