@@ -47,6 +47,21 @@ type PutScopesReqBody[T any] struct {
 	Data []*T `json:"data"`
 }
 
+// storedScopeConfig returns the scope config that the stored copy of a scope body has, or 0 when it has none or the
+// scope is new.
+type storedScopeConfig func(row map[string]interface{}) (uint64, errors.Error)
+
+// scopeConfigOfStored returns the scope config of a scope that was looked up, or 0 when the scope does not exist.
+func scopeConfigOfStored[S plugin.ToolLayerScope](scope *S, err errors.Error) (uint64, errors.Error) {
+	if err != nil {
+		if err.GetType() == errors.NotFound {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return (*scope).ScopeScopeConfigId(), nil
+}
+
 type ScopeDetail[S plugin.ToolLayerScope, SC plugin.ToolLayerScopeConfig] srvhelper.ScopeDetail[S, SC]
 
 type DsScopeApiHelper[C plugin.ToolLayerConnection, S plugin.ToolLayerScope, SC plugin.ToolLayerScopeConfig] struct {
@@ -133,7 +148,14 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) PutMultiple(input *plugin.ApiResourc
 		rows[i] = dict
 	}
 	// every row, before any is saved
-	if err := scopeApi.checkScopeConfigs(connectionId, rows...); err != nil {
+	stored := func(row map[string]interface{}) (uint64, errors.Error) {
+		var scope S
+		if err := DecodeMapStruct(row, &scope, false); err != nil {
+			return 0, err
+		}
+		return scopeConfigOfStored(scopeApi.ScopeSrvHelper.ModelSrvHelper.FindByPk(connectionId, scope.ScopeId()))
+	}
+	if err := scopeApi.checkScopeConfigs(connectionId, stored, rows...); err != nil {
 		return nil, err
 	}
 	return scopeApi.ModelApiHelper.PutMultipleCb(input, func(m *S) errors.Error {
@@ -148,13 +170,17 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) PutMultiple(input *plugin.ApiResourc
 	})
 }
 
-// Patch changes one scope. A scopeConfigId in the body must be 0 or a scope config of the URL's connection.
+// Patch changes one scope. A scopeConfigId in the body must be 0, a scope config of the URL's connection, or the one
+// the scope has already.
 func (scopeApi *DsScopeApiHelper[C, S, SC]) Patch(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 	connectionId, err := extractConnectionId(input)
 	if err != nil {
 		return nil, err
 	}
-	if err := scopeApi.checkScopeConfigs(connectionId, input.Body); err != nil {
+	stored := func(map[string]interface{}) (uint64, errors.Error) {
+		return scopeConfigOfStored(scopeApi.FindByPk(input))
+	}
+	if err := scopeApi.checkScopeConfigs(connectionId, stored, input.Body); err != nil {
 		return nil, err
 	}
 	return scopeApi.ModelApiHelper.Patch(input)
@@ -162,7 +188,7 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) Patch(input *plugin.ApiResourceInput
 
 // checkScopeConfigs refuses scope bodies that name a scope config of another connection. It writes each value back as
 // the number it checked, so that the decoder can't read it another way ("010" is 8 to it).
-func (scopeApi *DsScopeApiHelper[C, S, SC]) checkScopeConfigs(connectionId uint64, rows ...map[string]interface{}) errors.Error {
+func (scopeApi *DsScopeApiHelper[C, S, SC]) checkScopeConfigs(connectionId uint64, stored storedScopeConfig, rows ...map[string]interface{}) errors.Error {
 	checked := map[uint64]bool{}
 	for _, row := range rows {
 		// the decoder matches names ignoring case, so every spelling is checked
@@ -178,8 +204,20 @@ func (scopeApi *DsScopeApiHelper[C, S, SC]) checkScopeConfigs(connectionId uint6
 			if id == 0 || checked[id] {
 				continue
 			}
-			if err := scopeApi.checkScopeConfig(connectionId, id); err != nil {
-				return err
+			if refusal := scopeApi.checkScopeConfig(connectionId, id); refusal != nil {
+				if refusal.GetType() != errors.BadInput {
+					return refusal
+				}
+				// older installs have scopes on another connection's config, and sending it back changes nothing
+				current, err := stored(row)
+				if err != nil {
+					return err
+				}
+				if current != id {
+					return refusal
+				}
+				// true for this scope only, so the id is not remembered as checked
+				continue
 			}
 			checked[id] = true
 		}

@@ -181,7 +181,7 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) PutScopes(input *plug
 	}
 	// every scope, before any is saved
 	for _, scope := range scopes {
-		if err := gs.checkScopeConfig(params.connectionId, scopeConfigIdOf(scope)); err != nil {
+		if err := gs.checkPutScopeConfig(params.connectionId, scope); err != nil {
 			return nil, err
 		}
 	}
@@ -229,7 +229,7 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) UpdateScope(input *pl
 		return nil, errors.Default.Wrap(err, "Invalid scope")
 	}
 	// a change that leaves the scope config alone must not fail on the one the scope already has
-	if id := scopeConfigIdOf(scope); id != storedScopeConfigId || namesScopeConfig(input.Body) {
+	if id := scopeConfigIdOf(scope); id != storedScopeConfigId {
 		if err := gs.checkScopeConfig(params.connectionId, id); err != nil {
 			return nil, err
 		}
@@ -371,6 +371,26 @@ func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) checkScopeConfig(conn
 	return nil
 }
 
+// checkPutScopeConfig is checkScopeConfig for a scope that is put whole: it also accepts the config the scope has already.
+func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) checkPutScopeConfig(connectionId uint64, scope *Scope) errors.Error {
+	id := scopeConfigIdOf(scope)
+	refusal := gs.checkScopeConfig(connectionId, id)
+	if refusal == nil || refusal.GetType() != errors.BadInput {
+		return refusal
+	}
+	stored, err := gs.dbHelper.GetScope(connectionId, (*scope).ScopeId())
+	if err != nil {
+		if gs.db.IsErrorNotFound(err) {
+			return refusal
+		}
+		return err
+	}
+	if scopeConfigIdOf(stored) == id {
+		return nil
+	}
+	return refusal
+}
+
 // scopeConfigIdOf returns the scope config of a scope, or 0 when it has none.
 func scopeConfigIdOf(scope any) uint64 {
 	field := reflectField(scope, "ScopeConfigId")
@@ -378,16 +398,6 @@ func scopeConfigIdOf(scope any) uint64 {
 		return 0
 	}
 	return field.Uint()
-}
-
-// namesScopeConfig reports whether a body sets the scope config, in any spelling the decoder takes.
-func namesScopeConfig(body map[string]interface{}) bool {
-	for key := range body {
-		if strings.EqualFold(key, scopeConfigIdField) {
-			return true
-		}
-	}
-	return false
 }
 
 func (gs *GenericScopeApiHelper[Conn, Scope, ScopeConfig]) addScopeConfig(scopes ...*Scope) ([]*ScopeRes[Scope, ScopeConfig], errors.Error) {

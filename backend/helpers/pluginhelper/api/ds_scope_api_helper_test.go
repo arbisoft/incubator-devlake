@@ -69,8 +69,16 @@ func copyBody(body map[string]interface{}) map[string]interface{} {
 	return copied
 }
 
-// scopeDB is a database that holds the scope configs of scopeConfigOwners and records the scopes saved.
-func scopeDB(saved *[]fakeScope) *mockdal.Dal {
+// storedScope is a scope of connection 1 that uses the given scope config.
+func storedScope(scopeConfigID uint64) *fakeScope {
+	scope := &fakeScope{}
+	scope.ConnectionId, scope.ScopeConfigId = 1, scopeConfigID
+	return scope
+}
+
+// scopeDB is a database that holds the scope configs of scopeConfigOwners and the scope stored, which may be nil, and
+// records the scopes saved.
+func scopeDB(saved *[]fakeScope, stored *fakeScope) *mockdal.Dal {
 	var columns []dal.ColumnMeta
 	for _, name := range []string{"connection_id", "scope_id"} {
 		column := new(mockdal.ColumnMeta)
@@ -90,9 +98,13 @@ func scopeDB(saved *[]fakeScope) *mockdal.Dal {
 		config.ID, config.ConnectionId = id, owner
 		return nil
 	})
-	db.On("First", mock.AnythingOfType("*api_test.fakeScope"), mock.Anything).Run(func(args mock.Arguments) {
-		args.Get(0).(*fakeScope).ConnectionId = 1
-	}).Return(nil)
+	db.On("First", mock.AnythingOfType("*api_test.fakeScope"), mock.Anything).Return(func(dst interface{}, _ ...dal.Clause) errors.Error {
+		if stored == nil {
+			return errors.NotFound.New("no rows")
+		}
+		*dst.(*fakeScope) = *stored
+		return nil
+	})
 	db.On("IsDuplicationError", mock.Anything).Return(false)
 	save := func(args mock.Arguments) { *saved = append(*saved, *args.Get(0).(*fakeScope)) }
 	db.On("CreateOrUpdate", mock.Anything, mock.Anything).Run(save).Return(nil)
@@ -118,7 +130,7 @@ func TestPutScopesKeepsAScopeOnItsConnectionsConfigs(t *testing.T) {
 	for _, tc := range scopeConfigTestCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var saved []fakeScope
-			helper := scopeHelperOver[fakeScopeConfig](scopeDB(&saved))
+			helper := scopeHelperOver[fakeScopeConfig](scopeDB(&saved, storedScope(0)))
 
 			_, err := helper.PutMultiple(&plugin.ApiResourceInput{
 				Params: map[string]string{"connectionId": "1"},
@@ -140,7 +152,7 @@ func TestPutScopesKeepsAScopeOnItsConnectionsConfigs(t *testing.T) {
 
 func TestPutScopesSavesNothingWhenOneRowIsRefused(t *testing.T) {
 	var saved []fakeScope
-	helper := scopeHelperOver[fakeScopeConfig](scopeDB(&saved))
+	helper := scopeHelperOver[fakeScopeConfig](scopeDB(&saved, storedScope(0)))
 
 	_, err := helper.PutMultiple(&plugin.ApiResourceInput{
 		Params: map[string]string{"connectionId": "1"},
@@ -158,7 +170,7 @@ func TestPatchScopeKeepsAScopeOnItsConnectionsConfigs(t *testing.T) {
 	for _, tc := range scopeConfigTestCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var saved []fakeScope
-			db := scopeDB(&saved)
+			db := scopeDB(&saved, storedScope(0))
 			helper := scopeHelperOver[fakeScopeConfig](db)
 
 			_, err := helper.Patch(&plugin.ApiResourceInput{
@@ -184,7 +196,7 @@ func TestPatchScopeKeepsAScopeOnItsConnectionsConfigs(t *testing.T) {
 
 func TestPatchScopeOfAPluginWithoutScopeConfigs(t *testing.T) {
 	var saved []fakeScope
-	helper := scopeHelperOver[srvhelper.NoScopeConfig](scopeDB(&saved))
+	helper := scopeHelperOver[srvhelper.NoScopeConfig](scopeDB(&saved, storedScope(0)))
 
 	_, err := helper.Patch(&plugin.ApiResourceInput{
 		Params: map[string]string{"connectionId": "1", "scopeId": "s"},
@@ -210,6 +222,9 @@ func (db *remoteScopeDB) GetScopeConfig(id uint64) (*remoteModels.RemoteScopeCon
 }
 
 func (db *remoteScopeDB) GetScope(uint64, string) (*remoteModels.DynamicScopeModel, errors.Error) {
+	if db.scope == nil {
+		return nil, errors.NotFound.New("no rows")
+	}
 	return db.scope, nil
 }
 
@@ -319,4 +334,145 @@ func TestGenericUpdateScopeKeepsAScopeOnItsConnectionsConfigs(t *testing.T) {
 		assert.Nil(t, err)
 		assert.Equal(t, 1, saved)
 	})
+}
+
+// keptConfigSave sends a scope config for a scope of connection 1, whose stored copy has the config stored, or does not
+// exist when stored is nil. It returns the error and the configs of the scopes saved.
+type keptConfigSave struct {
+	name  string
+	isNew bool // the helper saves scopes that don't exist yet
+	run   func(t *testing.T, stored *uint64, sent uint64) (errors.Error, []uint64)
+}
+
+var keptConfigSaves = []keptConfigSave{
+	{name: "Patch", run: func(t *testing.T, stored *uint64, sent uint64) (errors.Error, []uint64) {
+		return dsSave(t, stored, sent, false)
+	}},
+	{name: "PutMultiple", isNew: true, run: func(t *testing.T, stored *uint64, sent uint64) (errors.Error, []uint64) {
+		return dsSave(t, stored, sent, true)
+	}},
+	{name: "UpdateScope", run: func(t *testing.T, stored *uint64, sent uint64) (errors.Error, []uint64) {
+		return genericSave(t, stored, sent, false)
+	}},
+	{name: "PutScopes", isNew: true, run: func(t *testing.T, stored *uint64, sent uint64) (errors.Error, []uint64) {
+		return genericSave(t, stored, sent, true)
+	}},
+}
+
+func dsSave(t *testing.T, stored *uint64, sent uint64, put bool) (errors.Error, []uint64) {
+	t.Helper()
+	var scope *fakeScope
+	if stored != nil {
+		scope = storedScope(*stored)
+	}
+	var saved []fakeScope
+	helper := scopeHelperOver[fakeScopeConfig](scopeDB(&saved, scope))
+	body := map[string]interface{}{"scopeConfigId": float64(sent)}
+	input := &plugin.ApiResourceInput{Params: map[string]string{"connectionId": "1", "scopeId": "s"}, Body: body}
+	var err errors.Error
+	if put {
+		input.Body = map[string]interface{}{"data": []interface{}{body}}
+		_, err = helper.PutMultiple(input)
+	} else {
+		_, err = helper.Patch(input)
+	}
+	var configs []uint64
+	for _, item := range saved {
+		configs = append(configs, item.ScopeConfigId)
+	}
+	return err, configs
+}
+
+func genericSave(t *testing.T, stored *uint64, sent uint64, put bool) (errors.Error, []uint64) {
+	t.Helper()
+	helper, store, newScope := remoteHelper(t)
+	if stored != nil {
+		store.scope = newScope(*stored)
+	}
+	input := &plugin.ApiResourceInput{
+		Params: map[string]string{"connectionId": "1", "scopeId": "s"},
+		Body:   map[string]interface{}{"scopeConfigId": float64(sent)},
+	}
+	var err errors.Error
+	if put {
+		_, err = helper.PutScopes(input, []*remoteModels.DynamicScopeModel{newScope(sent)})
+	} else {
+		_, err = helper.UpdateScope(input)
+	}
+	var configs []uint64
+	if store.saved > 0 {
+		configs = append(configs, sent)
+	}
+	return err, configs
+}
+
+func TestScopeKeepsTheForeignConfigItHas(t *testing.T) {
+	for _, save := range keptConfigSaves {
+		t.Run(save.name, func(t *testing.T) {
+			stored := uint64(8)
+
+			err, saved := save.run(t, &stored, 8)
+
+			assert.Nil(t, err)
+			assert.Equal(t, []uint64{8}, saved)
+		})
+	}
+}
+
+func TestScopeCantChangeToAForeignConfig(t *testing.T) {
+	for _, save := range keptConfigSaves {
+		t.Run(save.name, func(t *testing.T) {
+			stored := uint64(8)
+
+			err, saved := save.run(t, &stored, 99)
+
+			assertRefused(t, err, foreignScopeConfig)
+			assert.Empty(t, saved)
+		})
+	}
+}
+
+func TestNewScopeCantTakeAForeignConfig(t *testing.T) {
+	for _, save := range keptConfigSaves {
+		if !save.isNew {
+			continue
+		}
+		t.Run(save.name, func(t *testing.T) {
+			err, saved := save.run(t, nil, 8)
+
+			assertRefused(t, err, foreignScopeConfig)
+			assert.Empty(t, saved)
+		})
+	}
+}
+
+func TestScopeLookupFailureIsReturned(t *testing.T) {
+	var saved []fakeScope
+	db := failingScopeLookup(scopeDB(&saved, nil))
+	helper := scopeHelperOver[fakeScopeConfig](db)
+
+	_, err := helper.PutMultiple(&plugin.ApiResourceInput{
+		Params: map[string]string{"connectionId": "1"},
+		Body:   map[string]interface{}{"data": []interface{}{map[string]interface{}{"scopeConfigId": float64(8)}}},
+	})
+
+	if assert.NotNil(t, err) {
+		assert.Equal(t, http.StatusInternalServerError, err.GetType().GetHttpCode())
+	}
+	assert.Empty(t, saved)
+}
+
+// failingScopeLookup makes every lookup of a scope in db fail.
+func failingScopeLookup(db *mockdal.Dal) *mockdal.Dal {
+	var others []*mock.Call
+	for _, call := range db.ExpectedCalls {
+		isScopeLookup := call.Method == "First" && call.Arguments[0] == mock.AnythingOfType("*api_test.fakeScope")
+		if !isScopeLookup && call.Method != "IsErrorNotFound" {
+			others = append(others, call)
+		}
+	}
+	db.ExpectedCalls = others
+	db.On("First", mock.AnythingOfType("*api_test.fakeScope"), mock.Anything).Return(errors.Default.New("db"))
+	db.On("IsErrorNotFound", mock.Anything).Return(false)
+	return db
 }
