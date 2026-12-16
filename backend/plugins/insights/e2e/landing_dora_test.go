@@ -64,7 +64,7 @@ func (w *world) landingProject(name string) *service.Insights {
 func landingDeployment(id, sha, env, result, finished string) *devops.CicdDeploymentCommit {
 	return &devops.CicdDeploymentCommit{
 		DomainEntity: domainlayer.DomainEntity{Id: id}, CicdScopeId: landingScope, CicdDeploymentId: "dep-" + id, Result: result,
-		Environment: env, CommitSha: sha, RepoUrl: "https://github.com/acme/api",
+		Environment: env, CommitSha: sha, RepoId: landingRepo, RepoUrl: "https://github.com/acme/api",
 		TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at(finished), FinishedDate: ptrTime(finished)},
 	}
 }
@@ -120,7 +120,7 @@ func (w *world) seedDoraSeries() *service.Insights {
 		// a cancelled run is not a failure
 		&devops.CicdDeploymentCommit{
 			DomainEntity: domainlayer.DomainEntity{Id: "jenkins:Deploy:1:5"}, CicdScopeId: landingScope, CicdDeploymentId: "dep-5", Result: "FAILURE",
-			OriginalResult: "cancelled", Environment: prod, CommitSha: "sha-c", RepoUrl: "https://github.com/acme/api",
+			OriginalResult: "cancelled", Environment: prod, CommitSha: "sha-c", RepoId: landingRepo, RepoUrl: "https://github.com/acme/api",
 			TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at("2026-11-05 10:00"), FinishedDate: ptrTime("2026-11-05 10:00")},
 		},
 		landingDeployment("jenkins:Deploy:1:6", "sha-d", prod, "SUCCESS", "2026-11-10 09:00"),
@@ -512,6 +512,21 @@ func TestLandingPeriodPrsLaterEvents(t *testing.T) {
 		})
 		require.Equal(t, models.PrOutcomeFailedDeployment, got)
 	})
+
+	t.Run("a linked incident replaces the CI rule and a revert by title still counts", func(t *testing.T) {
+		seed := func(w *world) {
+			w.create(deploy("1", "2026-11-04 10:00"), deploy("3", "2026-11-06 10:00"),
+				landingDeployment("jenkins:Deploy:5:2", "sha-2", "production", "FAILURE", "2026-11-05 10:00"),
+				&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "LaterEvents", DeploymentId: "dep-jenkins:Deploy:5:1"},
+				landingPR("github:GithubPullRequest:1:900", 900, "Revert Fix c", "2026-11-14 10:00"))
+			w.create(pr(601, "Add a", "2026-11-03 09:00", "1")...)
+			w.create(pr(602, "Add b", "2026-11-04 09:00", "2")...)
+			w.create(pr(603, "Fix c", "2026-11-05 09:00", "3")...)
+		}
+		require.Equal(t, models.PrOutcomeFailedDeployment, outcomeOf(t, "601", seed))
+		require.Equal(t, models.PrOutcomeNotDeployed, outcomeOf(t, "602", seed))
+		require.Equal(t, models.PrOutcomeFailedDeployment, outcomeOf(t, "603", seed))
+	})
 }
 
 func TestLandingAiVsOther(t *testing.T) {
@@ -575,6 +590,15 @@ func TestLandingAiVsOther(t *testing.T) {
 			require.Equal(t, want.aiN, rows[i].AiN, string(rows[i].Metric))
 			require.Equal(t, want.n, rows[i].OtherN, string(rows[i].Metric))
 		}
+	})
+
+	t.Run("a linked incident replaces the CI rule", func(t *testing.T) {
+		w.create(&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "Ai", DeploymentId: "dep-jenkins:Deploy:4:2"})
+		// a window not asked for before, so the cached result from the earlier subtests is not reused
+		rows := run("2026-11-01", "2026-11-09")
+		require.Equal(t, models.AiVsOtherFailedDeployPer100, rows[2].Metric)
+		requireFloatPtr(t, ptr(0), rows[2].Ai, "ai")
+		requireFloatPtr(t, ptr(100), rows[2].Other, "other")
 	})
 
 	t.Run("an empty window still returns the five rows", func(t *testing.T) {

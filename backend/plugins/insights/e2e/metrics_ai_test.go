@@ -270,6 +270,15 @@ func TestAiDefectRatioDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRep
 	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 }
 
+func TestAiDefectRatioUsesLinkedIncidents(t *testing.T) {
+	w := newWorld(t)
+	w.aiFixture()
+	w.create(&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "p1", DeploymentId: "dep-ok"})
+	// AI: m2 shipped in the deployment with the incident and m1's CI failure no longer counts, so 1 in 2
+	// other: only m4, reverted by title, is defective now that the CI rule is off, so 1 in 6
+	requireRow(t, wantRow{value: ptr(3), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+}
+
 func TestAiQualityDeltaSplitsTheReworkRate(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()
