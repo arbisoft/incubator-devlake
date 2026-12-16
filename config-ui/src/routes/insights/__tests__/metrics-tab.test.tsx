@@ -23,9 +23,11 @@ import { AXIS, GATE_TYPE, KIND, METRIC_STATE, type HealthMetricSetting } from '@
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { COPY, GATE_LABEL } from '../constants';
+import { axisFrame } from '../drawers/axis/axis-frame';
+import { FormulaTab } from '../drawers/axis/formula-tab';
 import { MetricsTab } from '../drawers/axis/metrics-tab';
 
-import { axis, metric, period } from './fixtures';
+import { allReady, axis, metric, period } from './fixtures';
 
 const SETTING: HealthMetricSetting = {
   key: 'lead_time_h_p50',
@@ -136,6 +138,8 @@ describe('MetricsTab', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText('p85: 78h · To merge (p50): 12h')).toBeTruthy();
+    expect(screen.queryByText(/lead_time_h_p50/)).toBeNull();
+    expect(screen.queryByText(/pull_requests, project_pr_metrics/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: COPY.drawer.metrics.expand('Other') }));
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('p85: 78h · To merge (p50): 12h')).toBeNull();
@@ -168,5 +172,34 @@ describe('MetricsTab', () => {
     expect(screen.getByText(COPY.drawer.metrics.ai.share)).toBeTruthy();
     expect(screen.getByText('+13 pp vs previous · not scored')).toBeTruthy();
     expect(screen.getByText('+1 pp vs previous · not scored')).toBeTruthy();
+  });
+});
+
+describe('FormulaTab', () => {
+  it('shows the label, source tables and formula but not the metric key', () => {
+    const m = metric();
+    renderWithTheme(<FormulaTab axis={axis(AXIS.THROUGHPUT, { metrics: [m] })} />);
+    expect(screen.getByText(m.label)).toBeTruthy();
+    expect(screen.getByText(m.source)).toBeTruthy();
+    expect(screen.getByText(m.formula)).toBeTruthy();
+    expect(screen.queryByText(m.key)).toBeNull();
+  });
+});
+
+describe('axis drawer footer', () => {
+  it('offers the queue button without naming an endpoint', () => {
+    const frame = axisFrame({
+      project: 'Demo',
+      axis: AXIS.THROUGHPUT,
+      asOf: undefined,
+      states: allReady(),
+      settings: new Map(),
+      onOpenAxis: () => {},
+      onRetryAxis: () => {},
+      onOpenQueue: () => {},
+    });
+    renderWithTheme(<>{frame.footer}</>);
+    expect(screen.getByRole('button', { name: COPY.drawer.footer.openQueue })).toBeTruthy();
+    expect(screen.queryByText(/\/plugins\/insights/)).toBeNull();
   });
 });

@@ -25,7 +25,7 @@ import { GateThresholds } from '../../scoring/gate-thresholds';
 import { TRUST_COPY } from '../../trust-copy';
 import type { AxisStates } from '../../types';
 import { summarizeSuppressed, suppressedChip, type SuppressedRow } from '../../utils/suppressed';
-import { Caption, Cell, Hint, Mono, Stack, Strong } from '../styled';
+import { Caption, Cell, Hint, Stack, Strong } from '../styled';
 
 const S = TRUST_COPY.suppressed;
 
@@ -36,12 +36,7 @@ export const SuppressedTab = ({ states }: { states: AxisStates }) => {
       {
         title: S.columns.metric,
         key: 'metric',
-        render: (_, row) => (
-          <Cell>
-            <Strong>{row.label}</Strong>
-            <Mono>{row.metricKey}</Mono>
-          </Cell>
-        ),
+        render: (_, row) => <Strong>{row.label}</Strong>,
       },
       { title: S.columns.axis, key: 'axis', render: (_, row) => <Caption>{row.axisLabel}</Caption> },
       {

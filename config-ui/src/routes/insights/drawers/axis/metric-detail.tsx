@@ -23,7 +23,7 @@ import { COPY } from '../../constants';
 import { MetricEdit } from '../../scoring/metric-edit';
 import { formatValue } from '../../utils/format';
 import { isDescriptive, windowLabel } from '../../utils/metrics';
-import { Detail, Mono } from '../styled';
+import { Detail } from '../styled';
 
 type MetricDetailProps = { metric: HealthMetric; setting: HealthMetricSetting | undefined };
 
@@ -46,7 +46,6 @@ export const MetricDetail = ({ metric, setting }: MetricDetailProps) => {
   const isLeadTime = extras !== null && 'p85_h' in extras;
   return (
     <Detail>
-      <Mono>{D.source(metric.key, metric.source)}</Mono>
       <span>{D.formula(metric.formula)}</span>
       {anchors && <span>{anchors}</span>}
       <span>

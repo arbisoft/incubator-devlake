@@ -116,7 +116,7 @@ describe('TrustDrawer suppressed tab', () => {
     expect(screen.getByText(TRUST_COPY.suppressed.intro(1, 8))).toBeTruthy();
     const table = rowsOf(TRUST_COPY.suppressed.tableLabel);
     expect(table.getByText('AI PR share')).toBeTruthy();
-    expect(table.getByText('ai_pr_share')).toBeTruthy();
+    expect(table.queryByText('ai_pr_share')).toBeNull();
     expect(table.getByText('Insufficient')).toBeTruthy();
     expect(table.getByText('Fewer than 10 PRs')).toBeTruthy();
   });
