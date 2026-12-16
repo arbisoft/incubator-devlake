@@ -133,3 +133,26 @@ func TestDeploymentsWebhookIsOwnedByItsProject(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateProjectWebhookRollsBackOnAPanic(t *testing.T) {
+	tx := new(mockdal.Transaction)
+	tx.On("Create", mock.Anything, mock.Anything).Run(func(mock.Arguments) { panic("boom") }).Return(nil)
+	tx.On("Rollback").Return(nil)
+	db := new(mockdal.Dal)
+	db.On("Begin").Return(tx)
+	previousRes, previousLogger, previousHelper := basicRes, logger, connectionHelper
+	t.Cleanup(func() { basicRes, logger, connectionHelper = previousRes, previousLogger, previousHelper })
+	basicRes = implcontext.NewDefaultBasicRes(viper.New(), logruslog.Global, db)
+	logger = logruslog.Global
+	connectionHelper = helper.NewConnectionHelper(basicRes, validator.New(), pluginName)
+
+	connection := &models.WebhookConnection{}
+	connection.Name = "MyProj_deployments"
+
+	assert.Panics(t, func() {
+		_ = createProjectWebhook(connection, "MyProj", 3)
+	})
+
+	tx.AssertNumberOfCalls(t, "Rollback", 1)
+	tx.AssertNotCalled(t, "Commit")
+}

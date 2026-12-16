@@ -186,12 +186,20 @@ func getOrCreateConnection(input *plugin.ApiResourceInput) (*models.WebhookConne
 // does all three or none: a webhook that is not attached would not be found by the next push.
 func createProjectWebhook(connection *models.WebhookConnection, projectName string, blueprintID uint64) errors.Error {
 	tx := basicRes.GetDal().Begin()
-	if err := writeProjectWebhook(tx, connection, projectName, blueprintID); err != nil {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			logger.Error(rollbackErr, "transaction Rollback")
+	written := false
+	// deferred, so that a panic does not leave the transaction open
+	defer func() {
+		if written {
+			return
 		}
+		if err := tx.Rollback(); err != nil {
+			logger.Error(err, "transaction Rollback")
+		}
+	}()
+	if err := writeProjectWebhook(tx, connection, projectName, blueprintID); err != nil {
 		return err
 	}
+	written = true
 	if err := tx.Commit(); err != nil {
 		return errors.Default.Wrap(err, "save the webhook connection of a project")
 	}
