@@ -18,15 +18,17 @@
 import { WarningOutlined } from '@ant-design/icons';
 import { Button, Switch } from 'antd';
 import { useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import API from '@/api';
 import { PATHS } from '@/config';
 import {
+  readOrigin,
   selectAllConnections,
   selectHealth,
   selectPlugins,
   selectWebhooks,
+  toOriginSearch,
   useHealthChecks,
   WEBHOOK_PLUGIN,
 } from '@/features/connections';
@@ -75,6 +77,7 @@ type CatalogFilters = { [CATALOG_FILTER.CATEGORY]: string; [CATALOG_FILTER.CONNE
 
 export const Connections = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const dialog = useManageDialog();
   const { check } = useHealthChecks();
 
@@ -127,7 +130,14 @@ export const Connections = () => {
     else if (item.key === WEBHOOK_PLUGIN) dialog.showList(item.key);
     else dialog.showForm(item.key);
   };
-  const handleCreated = useCallback((plugin: string, id: ID) => navigate(PATHS.CONNECTION(plugin, id)), [navigate]);
+  // the new connection still needs its data scopes, so its page comes first and links back to the blueprint
+  const handleCreated = useCallback(
+    (plugin: string, id: ID) => {
+      const origin = readOrigin(searchParams);
+      navigate(`${PATHS.CONNECTION(plugin, id)}${origin ? toOriginSearch(origin) : ''}`);
+    },
+    [navigate, searchParams],
+  );
 
   const isFiltered = list.keyword !== '' || category !== CATEGORY_ALL;
   const empty = isFiltered

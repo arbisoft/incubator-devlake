@@ -27,6 +27,7 @@ import { useAccessPermissions, useAppSelector } from '@/hooks';
 import { ConnectionStatus, getPluginConfig } from '@/plugins';
 import { ConfirmModal, ListPage, ListToolbar, PageHeader, buildListEmpty } from '@/ui';
 
+import { BackToBlueprint } from './back-to-blueprint';
 import { DELETE_KIND, DETAIL_COPY, SCOPE_CONFIG_UNSUPPORTED_PLUGIN } from './constants';
 import { AddDataScopeModal, AssociateScopeConfigModal, BulkDeleteModal, ConflictModal } from './modals';
 import { ScopeTable, selectedScopes, useScopeSelection } from './scope-table';
@@ -133,15 +134,18 @@ export const Connection = () => {
         ]}
         status={<ConnectionStatus connection={connection} />}
         actions={
-          canDelete && (
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => flow.request({ kind: DELETE_KIND.CONNECTION, name })}
-            >
-              {DETAIL_COPY.deleteConnection}
-            </Button>
-          )
+          <>
+            <BackToBlueprint />
+            {canDelete && (
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => flow.request({ kind: DELETE_KIND.CONNECTION, name })}
+              >
+                {DETAIL_COPY.deleteConnection}
+              </Button>
+            )}
+          </>
         }
       />
       <ListToolbar

@@ -23,6 +23,8 @@ export const WEBHOOK_PLUGIN = 'webhook';
 
 /** Query parameter that names the project a new connection is for. */
 export const PROJECT_PARAM = 'project';
+/** The blueprint a new connection is made for, so that its page can offer a way back. */
+export const BLUEPRINT_PARAM = 'blueprint';
 
 export const OWNER_COPY = {
   label: { admin: 'Owner project', member: 'Project' },

@@ -81,6 +81,7 @@ export const DETAIL_COPY = {
   },
   membershipLoadFailed: 'Existing data scopes could not be loaded.',
   breadcrumbRoot: 'Connections',
+  backToBlueprint: 'Back to the blueprint',
   description: "To view DORA metrics, you'll need to add Scope Configs.",
   deleteConnection: 'Delete connection',
   searchPlaceholder: 'Search data scope',

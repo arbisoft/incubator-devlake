@@ -17,12 +17,14 @@
  */
 
 import { fireEvent, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IConnectionStatus, type IConnection } from '@/types';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { Connection } from './connection';
+import { DETAIL_COPY } from './constants';
 
 const mocks = vi.hoisted(() => ({
   connection: undefined as IConnection | undefined,
@@ -109,6 +111,24 @@ vi.mock('./use-associate-scope-config', () => ({ useAssociateScopeConfig: () => 
 vi.mock('./use-bulk-delete', () => ({ useBulkDelete: () => mocks.bulk }));
 vi.mock('./use-delete-flow', () => ({ useDeleteFlow: () => mocks.flow }));
 
+const renderPage = (search = '') =>
+  renderWithTheme(
+    <MemoryRouter initialEntries={[`/connections/github/3${search}`]}>
+      <Connection />
+    </MemoryRouter>,
+  );
+
+const connection: IConnection = {
+  unique: 'github-3',
+  plugin: 'github',
+  pluginName: 'GitHub',
+  id: 3,
+  name: 'GitHub connection',
+  status: IConnectionStatus.IDLE,
+  endpoint: '',
+  proxy: '',
+};
+
 describe('Connection details page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -116,7 +136,7 @@ describe('Connection details page', () => {
   });
 
   it('shows a recoverable missing-connection state and navigates back', () => {
-    renderWithTheme(<Connection />);
+    renderPage();
 
     expect(screen.getByRole('heading', { name: 'Connection not found' })).toBeTruthy();
     expect(screen.getByText('This connection may have been removed.')).toBeTruthy();
@@ -125,22 +145,29 @@ describe('Connection details page', () => {
   });
 
   it('keeps the connection table actions when the store entry is present', () => {
-    mocks.connection = {
-      unique: 'github-3',
-      plugin: 'github',
-      pluginName: 'GitHub',
-      id: 3,
-      name: 'GitHub connection',
-      status: IConnectionStatus.IDLE,
-      endpoint: '',
-      proxy: '',
-    };
-    renderWithTheme(<Connection />);
+    mocks.connection = connection;
+    renderPage();
 
     expect(screen.getByRole('heading', { name: 'GitHub connection' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Delete connection/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Delete data scope/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Add data scope/ })).toBeTruthy();
     expect(screen.getByTestId('scope-table')).toBeTruthy();
+  });
+  it.each([
+    ['the project blueprint', '?blueprint=5&project=alpha', '/projects/alpha/blueprint/configuration'],
+    ['a blueprint without a project', '?blueprint=5', '/advanced/blueprints/5/configuration'],
+  ])('leads back to %s it was made for', (_, search, path) => {
+    mocks.connection = connection;
+    renderPage(search);
+
+    expect(screen.getByRole('link', { name: DETAIL_COPY.backToBlueprint }).getAttribute('href')).toBe(path);
+  });
+
+  it('offers no way back when it was not made for a blueprint', () => {
+    mocks.connection = connection;
+    renderPage();
+
+    expect(screen.queryByRole('link', { name: DETAIL_COPY.backToBlueprint })).toBeNull();
   });
 });

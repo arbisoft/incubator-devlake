@@ -17,13 +17,13 @@
  */
 
 export * from './components';
+export * from './blueprint-origin';
 export {
   BLUEPRINT_ERROR_MAP,
   COPY as CONNECTION_COPY,
   HTTP_STATUS as CONNECTION_HTTP_STATUS,
   HEALTH_FAILURE_REASON,
   OWNER_COPY,
-  PROJECT_PARAM,
   WEBHOOK_PLUGIN,
 } from './constants';
 export * from './health';

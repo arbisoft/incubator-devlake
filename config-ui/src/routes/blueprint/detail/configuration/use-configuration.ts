@@ -17,11 +17,11 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { createSearchParams, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import API from '@/api';
 import { PATHS } from '@/config/paths';
-import { BLUEPRINT_ERROR_MAP, PROJECT_PARAM, selectAllConnections } from '@/features/connections';
+import { BLUEPRINT_ERROR_MAP, selectAllConnections, toOriginSearch } from '@/features/connections';
 import { useAccessPermissions, useAppSelector } from '@/hooks';
 import type { IBlueprint } from '@/types';
 import { toUserMessage } from '@/ui/utils';
@@ -43,7 +43,7 @@ import {
 
 const CLOSED: AddConnectionState = { step: ADD_CONNECTION_STEP.CLOSED };
 
-const useAddConnection = (disabled: string[], projectName: string) => {
+const useAddConnection = (disabled: string[], { id: blueprintId, projectName }: IBlueprint) => {
   const navigate = useNavigate();
   const connections = useAppSelector(selectAllConnections);
   const { isAdmin } = useAccessPermissions();
@@ -61,11 +61,10 @@ const useAddConnection = (disabled: string[], projectName: string) => {
   const select = useCallback(
     (value: string) => {
       if (value === NEW_CONNECTION_VALUE) {
-        const search = projectName ? `?${createSearchParams({ [PROJECT_PARAM]: projectName })}` : '';
-        navigate(`${PATHS.CONNECTIONS()}${search}`);
+        navigate(`${PATHS.CONNECTIONS()}${toOriginSearch({ blueprintId, projectName })}`);
       } else setState({ step: ADD_CONNECTION_STEP.SELECT, selected: value });
     },
-    [navigate, projectName],
+    [navigate, blueprintId, projectName],
   );
 
   return {
@@ -92,7 +91,7 @@ export const useBlueprintConfiguration = ({
 
   const cards = useMemo(() => toConnectionCards(blueprint.connections), [blueprint.connections]);
   const connectionKeys = useMemo(() => cards.map(({ key }) => key), [cards]);
-  const addConnection = useAddConnection(connectionKeys, blueprint.projectName);
+  const addConnection = useAddConnection(connectionKeys, blueprint);
 
   const savedPlan = useMemo(() => stringifyPlan(blueprint.plan), [blueprint.plan]);
   const rawPlan = planEdit?.base === savedPlan ? planEdit.text : savedPlan;
