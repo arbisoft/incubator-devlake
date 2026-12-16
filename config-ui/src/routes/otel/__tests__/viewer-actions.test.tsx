@@ -18,7 +18,7 @@
 
 import { screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ACCESS_ROLE, type AccessRole } from '@/api/access/constants';
 import type { OtelConnectionResponse } from '@/api/otel';
@@ -60,6 +60,10 @@ const renderAs = (role: AccessRole, url: string, page: React.ReactNode) =>
 
 const button = (name: string) => screen.queryByRole('button', { name: new RegExp(name) });
 
+afterEach(() => {
+  mocks.list = undefined;
+});
+
 describe('Claude Code OTel actions', () => {
   it.each([
     [ACCESS_ROLE.VIEWER, false],
@@ -83,16 +87,16 @@ describe('Claude Code OTel empty list', () => {
   const { empty, emptyReadOnly } = COPY.connections;
 
   it.each([
-    [ACCESS_ROLE.CUSTOMER_ADMIN, empty, emptyReadOnly],
-    [ACCESS_ROLE.EDITOR, empty, emptyReadOnly],
-    [ACCESS_ROLE.VIEWER, emptyReadOnly, empty],
-  ])('tells a %s only what they may do', async (role, own, other) => {
+    [ACCESS_ROLE.CUSTOMER_ADMIN, empty, emptyReadOnly, COPY.description],
+    [ACCESS_ROLE.EDITOR, empty, emptyReadOnly, COPY.description],
+    [ACCESS_ROLE.VIEWER, emptyReadOnly, empty, COPY.descriptionReadOnly],
+  ])('tells a %s only what they may do', async (role, own, other, description) => {
     mocks.list = () => Promise.resolve([]);
     renderAs(role, '/', <Otel />);
 
     expect(await screen.findByText(own.description)).toBeTruthy();
     expect(screen.queryByText(other.description)).toBeNull();
-    mocks.list = undefined;
+    expect(screen.getByText(description)).toBeTruthy();
   });
 });
 
@@ -121,6 +125,5 @@ describe('Claude Code OTel notices', () => {
     expect(screen.queryByText(COPY.notices.recovery[other])).toBeNull();
     expect(screen.queryByText(COPY.notices.storage[other])).toBeNull();
     expect(screen.queryByText(new RegExp(COPY.attention.restartAdvice[other]))).toBeNull();
-    mocks.list = undefined;
   });
 });

@@ -58,6 +58,11 @@ import {
 
 const BREADCRUMBS = [{ label: COPY.breadcrumbConnections, path: PATHS.CONNECTIONS() }, { label: COPY.title }];
 
+const NOTICES = [
+  { type: 'error', isNeeded: hasRecoveryRequired, copy: COPY.notices.recovery },
+  { type: 'warning', isNeeded: hasStorageNeedsApplying, copy: COPY.notices.storage },
+] as const;
+
 export const Otel = () => {
   const { version, refresh } = useRefreshVersion();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -163,7 +168,11 @@ export const Otel = () => {
 
   return (
     <ListPage>
-      <PageHeader title={COPY.title} description={COPY.description} breadcrumbs={BREADCRUMBS} />
+      <PageHeader
+        title={COPY.title}
+        description={canWrite ? COPY.description : COPY.descriptionReadOnly}
+        breadcrumbs={BREADCRUMBS}
+      />
       <Toolbar
         end={
           canWrite && (
@@ -178,10 +187,9 @@ export const Otel = () => {
           )
         }
       />
-      {hasRecoveryRequired(rows) && <Alert type="error" showIcon title={forRole(COPY.notices.recovery, isAdmin)} />}
-      {hasStorageNeedsApplying(rows) && (
-        <Alert type="warning" showIcon title={forRole(COPY.notices.storage, isAdmin)} />
-      )}
+      {NOTICES.filter(({ isNeeded }) => isNeeded(rows)).map(({ type, copy }) => (
+        <Alert key={type} type={type} showIcon title={forRole(copy, isAdmin)} />
+      ))}
       <SectionCard title={COPY.connections.title} count={connections.data && rows.length}>
         {rows.length > 0 && <Hint>{COPY.connections.scrollHint}</Hint>}
         <DataTable

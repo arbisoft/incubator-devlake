@@ -70,6 +70,8 @@ export const POLICY_COLUMN = { WORKSPACE: 'workspace', FAMILY: 'family', SOURCE:
 
 export const OTEL_MODAL = { CREATE: 'create', PROJECTS: 'projects', REBIND: 'rebind' } as const;
 
+const NO_CONNECTIONS_TITLE = 'No Claude Code OTel connections yet';
+
 /*
  * Only an administrator may apply, revoke or rebind a connection, so copy that names one of those actions comes in
  * two versions. Pick one with forRole from @/utils/role-copy.
@@ -77,6 +79,8 @@ export const OTEL_MODAL = { CREATE: 'create', PROJECTS: 'projects', REBIND: 'reb
 export const COPY = {
   title: 'Claude Code OTel',
   description: 'Generate and manage the Basic Auth credential used by Claude Code telemetry.',
+  // for viewers, who may not generate settings
+  descriptionReadOnly: 'See the connections that Claude Code telemetry uses, and their status.',
   breadcrumbConnections: 'Connections',
   generate: 'Generate Claude Settings',
   projectOptionsUnavailable: 'DevLake projects could not be loaded.',
@@ -99,12 +103,12 @@ export const COPY = {
     tableLabel: 'Claude Code OTel connections',
     scrollHint: 'Scroll horizontally to see every connection detail and action.',
     empty: {
-      title: 'No Claude Code OTel connections yet',
+      title: NO_CONNECTIONS_TITLE,
       description: 'Generate Claude settings to create a connection and its telemetry credential.',
     },
     // for viewers, who may not generate settings
     emptyReadOnly: {
-      title: 'No Claude Code OTel connections yet',
+      title: NO_CONNECTIONS_TITLE,
       description: 'An editor or an administrator can generate Claude settings to create one.',
     },
     columns: {

@@ -34,11 +34,11 @@ export const getClaudeCodeOtelProjectColumns = (onManage: () => void): TableColu
     title: COPY.otel.columns.placement,
     render: (_, record) => {
       const count = countOtelProjects(record);
-      return count > 1 ? (
-        <StatusBadge tone={STATUS_TONE.INFO} label={COPY.otel.shared(count)} variant={STATUS_BADGE_VARIANT.TEXT} />
-      ) : (
-        <StatusBadge tone={STATUS_TONE.NEUTRAL} label={COPY.otel.projectOnly} variant={STATUS_BADGE_VARIANT.DOT} />
-      );
+      const badge =
+        count > 1
+          ? { tone: STATUS_TONE.INFO, label: COPY.otel.shared(count), variant: STATUS_BADGE_VARIANT.TEXT }
+          : { tone: STATUS_TONE.NEUTRAL, label: COPY.otel.projectOnly, variant: STATUS_BADGE_VARIANT.DOT };
+      return <StatusBadge {...badge} />;
     },
   },
   {

@@ -192,12 +192,14 @@ export const getOtelProjectError = (error: unknown) => toUserMessage(error, PROJ
 export const getOtelLifecycleError = (error: unknown) =>
   toUserMessage(error, LIFECYCLE_ERROR_MAP, COPY.errors.lifecycle);
 
-const getApplyReason = (restartHint = '') => {
-  const { cooldown, inProgress, failed } = COPY.errors.applyReason;
-  const hint = restartHint.toLowerCase();
-  if (hint.includes(RESTART_HINT_MARKER.COOLDOWN)) return cooldown;
-  return hint.includes(RESTART_HINT_MARKER.IN_PROGRESS) ? inProgress : failed;
-};
+const APPLY_REASONS = [
+  { marker: RESTART_HINT_MARKER.COOLDOWN, reason: COPY.errors.applyReason.cooldown },
+  { marker: RESTART_HINT_MARKER.IN_PROGRESS, reason: COPY.errors.applyReason.inProgress },
+];
+
+const getApplyReason = (restartHint = '') =>
+  APPLY_REASONS.find(({ marker }) => restartHint.toLowerCase().includes(marker))?.reason ??
+  COPY.errors.applyReason.failed;
 
 export const getOtelApplyError = ({ restartHint }: Pick<OtelConnectionResponse, 'restartHint'>, isAdmin: boolean) =>
   `${getApplyReason(restartHint)} ${forRole(COPY.errors.applyNextStep, isAdmin)}`;
