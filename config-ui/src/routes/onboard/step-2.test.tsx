@@ -147,7 +147,8 @@ describe('Step2 connection tests', () => {
     await waitFor(() => expect(value.setStep).toHaveBeenCalledWith(WIZARD_STEP.SCOPE));
     expect(createConnection).toHaveBeenCalledTimes(1);
     expect(Boolean(createConnection.mock.calls[0]?.[1].token)).toBe(true);
-    expect(createConnection.mock.calls[0]?.[1]).toMatchObject({ projectName: 'alpha' });
+    // the project doesn't exist yet, and the server refuses an owner it can't find
+    expect(createConnection.mock.calls[0]?.[1]).not.toHaveProperty('projectName');
     expect(storeSet).toHaveBeenCalledTimes(1);
   });
 

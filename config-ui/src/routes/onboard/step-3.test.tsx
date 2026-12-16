@@ -16,7 +16,7 @@
  *
  */
 
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { message } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -39,6 +39,7 @@ vi.mock('antd', async (importOriginal) =>
 vi.mock('@/api', () => ({
   default: {
     project: { create: vi.fn() },
+    connectionOwner: { update: vi.fn() },
     scope: { batch: vi.fn() },
     blueprint: { update: vi.fn(), trigger: vi.fn(), pipelines: vi.fn() },
     store: { set: vi.fn() },
@@ -67,21 +68,40 @@ vi.mock('@/plugins', async () => {
 vi.mock('./use-guide', () => ({ useGuide: () => '' }));
 
 const projectCreate = vi.mocked(API.project.create);
+const ownerUpdate = vi.mocked(API.connectionOwner.update);
 const scopeBatch = vi.mocked(API.scope.batch);
 const blueprintUpdate = vi.mocked(API.blueprint.update);
 const blueprintTrigger = vi.mocked(API.blueprint.trigger);
 const blueprintPipelines = vi.mocked(API.blueprint.pipelines);
 const storeSet = vi.mocked(API.store.set);
 
-describe('Step3 pipeline lookup', () => {
+describe('Step3', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     projectCreate.mockResolvedValue({ blueprint: { id: 51 } });
+    ownerUpdate.mockResolvedValue({ projectName: 'alpha' });
     scopeBatch.mockResolvedValue(undefined);
     blueprintUpdate.mockResolvedValue(undefined);
     blueprintTrigger.mockResolvedValue({});
     blueprintPipelines.mockResolvedValue({ pipelines: [{}] });
     storeSet.mockResolvedValue(undefined);
+  });
+
+  it('makes the new project the owner of the connection before it adds data scopes', async () => {
+    blueprintPipelines.mockResolvedValue({ pipelines: [{ id: 83 }] });
+    const value = makeOnboardContext({ step: WIZARD_STEP.SCOPE, records: [makeOnboardRecord()] });
+    renderOnboard(<Step3 />, value);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose repository' }));
+    fireEvent.click(screen.getByRole('button', { name: COPY.next }));
+    await waitFor(() => expect(value.setStep).toHaveBeenCalledWith(WIZARD_STEP.RESULT));
+
+    expect(ownerUpdate).toHaveBeenCalledExactlyOnceWith('github', 41, 'alpha');
+    const [created, owned, scoped] = [projectCreate, ownerUpdate, scopeBatch].map(
+      ({ mock }) => mock.invocationCallOrder[0],
+    );
+    expect(created).toBeLessThan(owned);
+    expect(owned).toBeLessThan(scoped);
   });
 
   it('keeps selected scopes and does not advance or persist when the triggered pipeline has no usable ID', async () => {

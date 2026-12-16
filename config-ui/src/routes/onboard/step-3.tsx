@@ -64,6 +64,9 @@ export const Step3 = () => {
           ],
         });
 
+        // step 2 made the connection before the project existed, so it has no owner yet
+        await API.connectionOwner.update(plugin, connectionId, projectName);
+
         await API.scope.batch(plugin, connectionId, { data: scopes.map((it) => it.data) });
 
         await API.blueprint.update(blueprint.id, buildOnboardBlueprintUpdatePayload(plugin, connectionId, scopes));

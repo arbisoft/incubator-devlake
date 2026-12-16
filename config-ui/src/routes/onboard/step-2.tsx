@@ -92,7 +92,6 @@ export const Step2 = () => {
             name: `${plugin}-${Date.now()}`,
             ...getDefaults(plugin),
             ...payload,
-            projectName,
           } as Parameters<typeof API.connection.create>[1]);
           connectionId = connection.id;
           setCreatedConnectionId(connectionId);
