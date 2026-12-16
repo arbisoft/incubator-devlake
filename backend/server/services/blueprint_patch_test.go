@@ -18,6 +18,7 @@ limitations under the License.
 package services
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -56,4 +57,37 @@ func TestApplyBlueprintPatchRefusesAModeChange(t *testing.T) {
 	err := applyBlueprintPatch(blueprint, map[string]interface{}{"mode": models.BLUEPRINT_MODE_ADVANCED})
 
 	assert.NotNil(t, err)
+}
+
+func TestCheckBlueprintVersion(t *testing.T) {
+	stored := time.Date(2026, 1, 2, 3, 4, 5, 678_000_000, time.UTC)
+	cases := []struct {
+		name string
+		body map[string]interface{}
+		want int
+	}{
+		{name: "the stored version", body: map[string]interface{}{"updatedAt": "2026-01-02T03:04:05.678Z"}},
+		{name: "the stored version in another time zone", body: map[string]interface{}{"updatedAt": "2026-01-02T08:04:05.678+05:00"}},
+		{name: "a time more precise than the database", body: map[string]interface{}{"updatedAt": "2026-01-02T03:04:05.6784321Z"}},
+		{name: "no version", body: map[string]interface{}{"enable": true}},
+		{name: "a null version", body: map[string]interface{}{"updatedAt": nil}},
+		{name: "a zero version", body: map[string]interface{}{"updatedAt": "0001-01-01T00:00:00Z"}},
+		{name: "an older version", body: map[string]interface{}{"updatedAt": "2026-01-02T03:04:05.677Z"}, want: http.StatusConflict},
+		{name: "a newer version", body: map[string]interface{}{"updatedAt": "2026-01-02T03:04:06Z"}, want: http.StatusConflict},
+		{name: "not a time", body: map[string]interface{}{"updatedAt": "yesterday"}, want: http.StatusBadRequest},
+		{name: "not a string", body: map[string]interface{}{"updatedAt": float64(5)}, want: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkBlueprintVersion(stored, tc.body)
+
+			if tc.want == 0 {
+				assert.Nil(t, err)
+				return
+			}
+			if assert.NotNil(t, err) {
+				assert.Equal(t, tc.want, err.GetType().GetHttpCode())
+			}
+		})
+	}
 }

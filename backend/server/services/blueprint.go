@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/services"
 
@@ -247,11 +248,41 @@ func applyBlueprintPatch(blueprint *models.Blueprint, body map[string]interface{
 	return nil
 }
 
-// PatchBlueprint FIXME ...
+// blueprintVersionTolerance covers what the database cuts off a stored time: MySQL keeps milliseconds.
+const blueprintVersionTolerance = time.Millisecond
+
+// checkBlueprintVersion refuses with 409 a PATCH made from an older copy of the blueprint. The copy's updatedAt tells
+// which one it is. A body without it, or with a null or zero one, is not checked, so a caller that sends only the fields
+// it changes is never refused.
+func checkBlueprintVersion(updatedAt time.Time, body map[string]interface{}) errors.Error {
+	sent, ok := body["updatedAt"]
+	if !ok || sent == nil {
+		return nil
+	}
+	text, ok := sent.(string)
+	if !ok {
+		return errors.BadInput.New("updatedAt must be a time in RFC 3339 format")
+	}
+	version, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		return errors.BadInput.New("updatedAt must be a time in RFC 3339 format")
+	}
+	if version.IsZero() || version.Sub(updatedAt).Abs() < blueprintVersionTolerance {
+		return nil
+	}
+	return errors.Conflict.New("the blueprint was changed since it was loaded, load it again and repeat the change")
+}
+
+// PatchBlueprint merges body into the stored blueprint and saves it. A body made from an older copy of the blueprint
+// is refused, see checkBlueprintVersion.
 func PatchBlueprint(id uint64, body map[string]interface{}) (*models.Blueprint, errors.Error) {
 	// load record from db
 	blueprint, err := GetBlueprint(id, false)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := checkBlueprintVersion(blueprint.UpdatedAt, body); err != nil {
 		return nil, err
 	}
 

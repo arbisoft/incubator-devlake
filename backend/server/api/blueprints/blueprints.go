@@ -163,7 +163,7 @@ func Get(c *gin.Context) {
 // }
 
 // @Summary patch blueprints
-// @Description patch blueprints
+// @Description patch blueprints. When the body has updatedAt, it must be that of the stored blueprint: an older copy is refused with 409. Leave it out to skip the check.
 // @Tags framework/blueprints
 // @Accept application/json
 // @Param blueprintId path string true "blueprintId"
@@ -172,6 +172,7 @@ func Get(c *gin.Context) {
 // @Failure 500  {object} shared.ApiBody "Internal Error"
 // @Failure 401  {object} shared.ApiBody "Not signed in"
 // @Failure 403  {object} shared.ApiBody "No access to the project (code PROJECT_FORBIDDEN), a Viewer (code ROLE_FORBIDDEN), or an Editor changing an ADVANCED blueprint (code ADVANCED_BLUEPRINT_ADMIN_ONLY) or its plans (code PLAN_ADMIN_ONLY), adding a connection the project does not own (code CONNECTION_NOT_IN_PROJECT), or adding a data scope another project collects (code SCOPE_IN_OTHER_PROJECT)"
+// @Failure 409  {object} shared.ApiBody "The blueprint was changed since the updatedAt in the body"
 // @Router /blueprints/{blueprintId} [Patch]
 func Patch(c *gin.Context) {
 	blueprintId := c.Param("blueprintId")
