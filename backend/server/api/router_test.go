@@ -944,3 +944,25 @@ func TestConnectionOwnerRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectionRemover(t *testing.T) {
+	var got map[string]string
+	failure := errors.Default.New("boom")
+	remove := connectionRemover(map[string]map[string]map[string]plugin.ApiResourceHandler{
+		"github": {connectionResource: {http.MethodDelete: func(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+			got = input.Params
+			return nil, failure
+		}}},
+		"org": {},
+	})
+
+	if err := remove("github", 7); err != failure {
+		t.Fatalf("error = %v, want the handler's", err)
+	}
+	if got["connectionId"] != "7" || got["plugin"] != "github" {
+		t.Errorf("params = %v", got)
+	}
+	if err := remove("org", 7); err == nil {
+		t.Error("want an error for a plugin without the route")
+	}
+}

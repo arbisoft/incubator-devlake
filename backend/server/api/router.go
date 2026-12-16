@@ -94,7 +94,7 @@ func RegisterRouter(r *gin.Engine, basicRes context.BasicRes) {
 		panic(err)
 	}
 	notices := newChangeNotices(basicRes, resources, mailService)
-	owners := errors.Must1(newConnectionOwners(serviceOwners{}, basicRes.GetLogger().Nested("connection-owners")))
+	owners := errors.Must1(newConnectionOwners(serviceOwners{}, basicRes.GetLogger().Nested("connection-owners"), connectionRemover(resources)))
 	ownerHandlers := errors.Must1(connectionowner.NewHandlers(connectionowner.ServiceStore{}, connectionExists(resources)))
 	registerConnectionOwnerRoutes(r, guard, ownerHandlers)
 	// mount all api resources for all plugins
@@ -115,6 +115,21 @@ func connectionExists(resources map[string]map[string]map[string]plugin.ApiResou
 	return func(pluginName string, connectionID uint64) (bool, errors.Error) {
 		_, found, err := storedHostFrom(pluginName, resources[pluginName])(connectionID)
 		return found, err
+	}
+}
+
+// connectionRemover deletes a connection through the plugin's own DELETE route for it.
+func connectionRemover(resources map[string]map[string]map[string]plugin.ApiResourceHandler) removeConnection {
+	return func(pluginName string, connectionID uint64) errors.Error {
+		handler := resources[pluginName][connectionResource][http.MethodDelete]
+		if handler == nil {
+			return errors.Default.New(pluginName + " has no route that deletes a connection")
+		}
+		_, err := handler(&plugin.ApiResourceInput{Params: map[string]string{
+			"plugin":          pluginName,
+			connectionIDParam: strconv.FormatUint(connectionID, 10),
+		}})
+		return err
 	}
 }
 

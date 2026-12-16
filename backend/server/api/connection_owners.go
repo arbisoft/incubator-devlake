@@ -58,19 +58,23 @@ func (serviceOwners) SetConnectionOwner(pluginName string, connectionID uint64, 
 	return services.SetConnectionOwner(pluginName, connectionID, projectName)
 }
 
+// removeConnection deletes a stored connection through its plugin.
+type removeConnection func(pluginName string, connectionID uint64) errors.Error
+
 // connectionOwners records who owns a connection as the plugins create and delete them. A nil *connectionOwners does
 // nothing, so tests can leave it out.
 type connectionOwners struct {
 	store  connectionOwnerStore
 	logger log.Logger
+	remove removeConnection
 }
 
-// newConnectionOwners returns the hook. Neither dependency may be nil.
-func newConnectionOwners(store connectionOwnerStore, logger log.Logger) (*connectionOwners, errors.Error) {
-	if store == nil || logger == nil {
+// newConnectionOwners returns the hook. No dependency may be nil.
+func newConnectionOwners(store connectionOwnerStore, logger log.Logger, remove removeConnection) (*connectionOwners, errors.Error) {
+	if store == nil || logger == nil || remove == nil {
 		return nil, errors.Default.New("connection owners: nil dependency")
 	}
-	return &connectionOwners{store: store, logger: logger}, nil
+	return &connectionOwners{store: store, logger: logger, remove: remove}, nil
 }
 
 // before runs ahead of the plugin handler. For a new connection it takes projectName out of the body, so that the
@@ -103,7 +107,7 @@ func (o *connectionOwners) before(pluginName, resourcePath, method string, input
 }
 
 // after runs when the plugin handler succeeded. It saves the owner of a new connection, and removes that of a deleted
-// one. A new connection whose owner can't be saved is an error: it stays, with no owner, so only admins see it.
+// one. When the owner of a new connection can't be saved, the connection is removed again and the call is an error.
 func (o *connectionOwners) after(pluginName, resourcePath, method, owner string, input *plugin.ApiResourceInput, output *plugin.ApiResourceOutput) errors.Error {
 	if o == nil || pluginName == claudeOtelPlugin || (output != nil && output.Status >= http.StatusMultipleChoices) {
 		return nil
@@ -116,6 +120,10 @@ func (o *connectionOwners) after(pluginName, resourcePath, method, owner string,
 		}
 		// an empty owner also clears a row left by an earlier connection with this id
 		if err := o.store.SetConnectionOwner(pluginName, id, owner); err != nil {
+			// without its owner only admins would see the connection, and its name would block a second try
+			if removeErr := o.remove(pluginName, id); removeErr != nil {
+				o.logger.Error(removeErr, "remove %s connection %d, whose owner could not be saved", pluginName, id)
+			}
 			return errors.Internal.Wrap(err, fmt.Sprintf("save the owner of %s connection %d", pluginName, id))
 		}
 	case method == http.MethodDelete && resourcePath == connectionResource:

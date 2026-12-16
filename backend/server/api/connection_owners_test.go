@@ -19,6 +19,7 @@ package api
 
 import (
 	"net/http"
+	"reflect"
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -51,7 +52,7 @@ func (f *fakeOwnerStore) SetConnectionOwner(pluginName string, id uint64, projec
 
 func newTestOwners(t *testing.T, store connectionOwnerStore) *connectionOwners {
 	t.Helper()
-	owners, err := newConnectionOwners(store, logruslog.Global)
+	owners, err := newConnectionOwners(store, logruslog.Global, func(string, uint64) errors.Error { return nil })
 	if err != nil {
 		t.Fatalf("newConnectionOwners() error = %v", err)
 	}
@@ -105,9 +106,13 @@ func TestConnectionOwnersAfter(t *testing.T) {
 		storeErr errors.Error
 		want     []savedOwner
 		wantErr  bool
+		// removeErr is what removing the connection answers, and wantRemoved tells that it is removed
+		removeErr   errors.Error
+		wantRemoved bool
 	}{
 		{name: "a new connection", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, want: []savedOwner{{"github", 7, "Mine"}}},
-		{name: "a save that fails", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, storeErr: errors.BadInput.New("db"), want: []savedOwner{{"github", 7, "Mine"}}, wantErr: true},
+		{name: "a save that fails", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, storeErr: errors.BadInput.New("db"), want: []savedOwner{{"github", 7, "Mine"}}, wantErr: true, wantRemoved: true},
+		{name: "a save and a removal that fail", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: created, storeErr: errors.BadInput.New("db"), removeErr: errors.Default.New("db"), want: []savedOwner{{"github", 7, "Mine"}}, wantErr: true, wantRemoved: true},
 		{name: "an answer with no id", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: &plugin.ApiResourceOutput{Body: map[string]interface{}{}}, wantErr: true},
 		{name: "a refused create", plugin: "github", method: http.MethodPost, resource: connectionsResource, output: &plugin.ApiResourceOutput{Status: http.StatusBadRequest}},
 		{name: "a delete", plugin: "github", method: http.MethodDelete, resource: connectionResource, want: []savedOwner{{"github", 3, ""}}},
@@ -120,7 +125,16 @@ func TestConnectionOwnersAfter(t *testing.T) {
 			store := &fakeOwnerStore{err: tc.storeErr}
 			input := &plugin.ApiResourceInput{Params: map[string]string{connectionIDParam: "3"}}
 
-			err := newTestOwners(t, store).after(tc.plugin, tc.resource, tc.method, "Mine", input, tc.output)
+			var removed []savedOwner
+			owners, newErr := newConnectionOwners(store, logruslog.Global, func(pluginName string, id uint64) errors.Error {
+				removed = append(removed, savedOwner{plugin: pluginName, id: id})
+				return tc.removeErr
+			})
+			if newErr != nil {
+				t.Fatalf("newConnectionOwners() error = %v", newErr)
+			}
+
+			err := owners.after(tc.plugin, tc.resource, tc.method, "Mine", input, tc.output)
 
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("after() error = %v, want error %v", err, tc.wantErr)
@@ -131,6 +145,31 @@ func TestConnectionOwnersAfter(t *testing.T) {
 			}
 			if len(store.saved) != len(tc.want) || (len(tc.want) > 0 && store.saved[0] != tc.want[0]) {
 				t.Errorf("saved = %v, want %v", store.saved, tc.want)
+			}
+			var wantRemoved []savedOwner
+			if tc.wantRemoved {
+				wantRemoved = []savedOwner{{plugin: "github", id: 7}}
+			}
+			if !reflect.DeepEqual(removed, wantRemoved) {
+				t.Errorf("removed = %v, want %v", removed, wantRemoved)
+			}
+		})
+	}
+}
+
+func TestNewConnectionOwnersRefusesNil(t *testing.T) {
+	remove := func(string, uint64) errors.Error { return nil }
+	cases := map[string]func() (*connectionOwners, errors.Error){
+		"store":  func() (*connectionOwners, errors.Error) { return newConnectionOwners(nil, logruslog.Global, remove) },
+		"logger": func() (*connectionOwners, errors.Error) { return newConnectionOwners(&fakeOwnerStore{}, nil, remove) },
+		"remove": func() (*connectionOwners, errors.Error) {
+			return newConnectionOwners(&fakeOwnerStore{}, logruslog.Global, nil)
+		},
+	}
+	for name, build := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := build(); err == nil {
+				t.Fatal("want an error")
 			}
 		})
 	}

@@ -173,6 +173,14 @@ func deleteConnection(e error, connectionId uint64) (*plugin.ApiResourceOutput, 
 		logger.Error(err, "delete connection extra: %d, name: %s", extra, pluginName)
 		return nil, err
 	}
+	err = tx.Delete(&coreModels.ConnectionOwner{}, dal.Where("plugin_name = ? AND connection_id = ?", pluginName, connectionId))
+	if err != nil {
+		if err := tx.Rollback(); err != nil {
+			logger.Error(err, "transaction Rollback")
+		}
+		logger.Error(err, "delete the owner of connection: %d", connectionId)
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		logger.Info("transaction commit: %s", err)
 	}
