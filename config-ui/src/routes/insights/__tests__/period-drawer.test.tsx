@@ -179,7 +179,7 @@ describe('period drawer', () => {
     fireEvent.click(screen.getByRole('button', { name: '← Previous' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next →' }));
     expect(onOpenPeriod.mock.calls).toEqual([['2026-11-23'], ['2026-12-07']]);
-    expect(screen.getByText('Source: landing.period_prs')).toBeTruthy();
+    expect(screen.queryByText(/landing\./)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Inspect 4-stage lead time →' }));
     expect(onOpenDora).toHaveBeenCalledOnce();
   });

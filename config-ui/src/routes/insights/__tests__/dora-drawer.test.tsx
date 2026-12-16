@@ -93,13 +93,11 @@ describe('DORA drawer', () => {
     runQuery.mockImplementation((id: string) => answers[id]());
   });
 
-  it('is titled and sourced', () => {
+  it('is titled and shows no internal source names', () => {
     const { frame } = open();
     expect(frame.title).toBe('DORA and 4-stage lead time');
     expect(frame.eyebrow).toBe('DORA and lead time · Demo');
-    expect(
-      screen.getByText('Source: landing.dora_stages, landing.cycle_time_histogram, landing.recovery_summary'),
-    ).toBeTruthy();
+    expect(screen.queryByText(/landing\./)).toBeNull();
   });
 
   it('shows the five DORA metrics with value, band, score or its state', () => {

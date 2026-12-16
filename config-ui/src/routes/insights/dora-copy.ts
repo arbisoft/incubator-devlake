@@ -102,7 +102,6 @@ export const DORA_COPY = {
     week: (label: string) => `Week of ${label}`,
     previous: '← Previous',
     next: 'Next →',
-    source: 'Source: landing.period_prs',
     inspect: 'Inspect 4-stage lead time →',
     tiles: {
       tokens: 'AI tokens',
@@ -145,7 +144,6 @@ export const DORA_COPY = {
   drawer: {
     eyebrow: (project: string) => `DORA and lead time · ${project}`,
     title: 'DORA and 4-stage lead time',
-    source: 'Source: landing.dora_stages, landing.cycle_time_histogram, landing.recovery_summary',
     inspect: 'Inspect Throughput axis →',
     five: 'The five DORA metrics',
     noScore: 'no data',

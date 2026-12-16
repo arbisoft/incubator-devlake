@@ -20,7 +20,7 @@ import { Button } from 'antd';
 
 import { COPY } from '../../constants';
 import type { AxisStates, DrawerFrame } from '../../types';
-import { Caption, FooterBar, Stack } from '../styled';
+import { FooterBar, Stack } from '../styled';
 
 import { DoraTiles } from './dora-tiles';
 import { HistogramBlock } from './histogram-block';
@@ -41,7 +41,6 @@ export const doraFrame = ({ project, end, states, onOpenThroughput }: DoraFrameI
   eyebrow: D.eyebrow(project),
   footer: (
     <FooterBar>
-      <Caption>{D.source}</Caption>
       <Button onClick={onOpenThroughput}>{D.inspect}</Button>
     </FooterBar>
   ),
