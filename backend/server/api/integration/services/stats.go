@@ -68,6 +68,14 @@ type versionControlStatsReader interface {
 	PullRequestsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.PullRequestGroupRow, errors.Error)
 }
 
+// githubIDReader lists the ids behind the distinct counts of the GitHub stats, for callers that merge several windows.
+// repositories.Code satisfies it when it has an id hasher.
+type githubIDReader interface {
+	ContributorIDsByGroup(from, to time.Time, group repositories.Group) (map[string][]string, errors.Error)
+	PullRequestIDsWithCommits(email string, from, to time.Time) ([]string, errors.Error)
+	PullRequestIDsReviewed(email string, from, to time.Time) ([]string, errors.Error)
+}
+
 // aiReader reads AI activity and cost over a half-open range of days, [fromDay, toDay). repositories.AI satisfies it.
 type aiReader interface {
 	Providers(email, fromDay, toDay string) ([]repositories.AIProviderRow, errors.Error)
@@ -82,6 +90,7 @@ var (
 	_ activityReader            = (*repositories.Activity)(nil)
 	_ ticketStatsReader         = (*repositories.Issues)(nil)
 	_ versionControlStatsReader = (*repositories.Code)(nil)
+	_ githubIDReader            = (*repositories.Code)(nil)
 	_ aiReader                  = (*repositories.AI)(nil)
 )
 
@@ -92,6 +101,7 @@ type StatsService struct {
 	ticketStats         ticketStatsReader
 	versionControlStats versionControlStatsReader
 	ai                  aiReader
+	githubIDs           githubIDReader
 	now                 func() time.Time
 }
 
@@ -101,6 +111,12 @@ type Option func(*StatsService)
 // WithClock sets the clock that ends every window. The default is time.Now.
 func WithClock(now func() time.Time) Option {
 	return func(s *StatsService) { s.now = now }
+}
+
+// WithGitHubIDs sets the reader behind include_ids=true on the GitHub stats. Without it, that request fails with a
+// server error, because the service can't build the ids. A nil reader is the same as none.
+func WithGitHubIDs(ids githubIDReader) Option {
+	return func(s *StatsService) { s.githubIDs = ids }
 }
 
 // NewStatsService returns a service that reads through the given repositories, none of which may be nil.
@@ -202,8 +218,16 @@ func (s *StatsService) Jira(email string, p utils.Period) (*JiraStats, errors.Er
 	}, nil
 }
 
-// GitHub returns the GitHub stats for email over the period.
+// GitHub returns the GitHub stats for email over the period. With p.IncludeIDs set to true, it adds the ids of the
+// contributors and pull requests behind the distinct counts.
 func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, errors.Error) {
+	includeIDs, err := parseIncludeIDs(p.IncludeIDs)
+	if err != nil {
+		return nil, err
+	}
+	if includeIDs && s.githubIDs == nil {
+		return nil, errors.Default.New("include_ids is not available: the stats service has no id reader")
+	}
 	w, err := s.window(email, p)
 	if err != nil {
 		return nil, err
@@ -232,7 +256,7 @@ func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, error
 	if err != nil {
 		return nil, err
 	}
-	return &GitHubStats{
+	out := &GitHubStats{
 		StatsWindow:             w,
 		Commits:                 commits.Commits,
 		Additions:               commits.Additions,
@@ -246,7 +270,67 @@ func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, error
 		AvgPrMergeHours:         authored.AvgPrMergeHours,
 		ByRepo:                  byRepo,
 		ByTeam:                  byTeam,
-	}, nil
+	}
+	if includeIDs {
+		if err := s.addGitHubIDs(out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// parseIncludeIDs reads the include_ids query value: true, false, or empty for false. Anything else is BadInput.
+func parseIncludeIDs(value string) (bool, errors.Error) {
+	switch value {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	default:
+		return false, errors.BadInput.New("include_ids must be true or false")
+	}
+}
+
+// addGitHubIDs fills the id lists of out with four grouped reads, however many groups out has. Each breakdown entry
+// gets the ids of its group, or an empty list when the group has no commits.
+func (s *StatsService) addGitHubIDs(out *GitHubStats) errors.Error {
+	w := out.StatsWindow
+	byRepo, err := s.githubIDs.ContributorIDsByGroup(w.From, w.To, repositories.GroupByRepo)
+	if err != nil {
+		return err
+	}
+	byTeam, err := s.githubIDs.ContributorIDsByGroup(w.From, w.To, repositories.GroupByTeam)
+	if err != nil {
+		return err
+	}
+	withCommits, err := s.githubIDs.PullRequestIDsWithCommits(w.Email, w.From, w.To)
+	if err != nil {
+		return err
+	}
+	reviewed, err := s.githubIDs.PullRequestIDsReviewed(w.Email, w.From, w.To)
+	if err != nil {
+		return err
+	}
+	setContributorIDs(out.ByRepo, byRepo)
+	setContributorIDs(out.ByTeam, byTeam)
+	out.PullRequestsWithCommitsIDs = idList(withCommits)
+	out.PullRequestsReviewedIDs = idList(reviewed)
+	return nil
+}
+
+// setContributorIDs gives each entry the ids of its group, from ids keyed by group name.
+func setContributorIDs(entries []GitHubBreakdown, ids map[string][]string) {
+	for i := range entries {
+		entries[i].ContributorIDs = idList(ids[entries[i].Name])
+	}
+}
+
+// idList returns a pointer to ids, as an empty list when ids is nil, so the JSON is [] and the field is still there.
+func idList(ids []string) *[]string {
+	if ids == nil {
+		ids = []string{}
+	}
+	return &ids
 }
 
 // githubBreakdown merges the commit and pull request rows of each group into one entry, sorted by name, and works

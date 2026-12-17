@@ -19,6 +19,7 @@ package repositories
 
 import (
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/dal"
@@ -56,9 +57,12 @@ const (
 	GroupByTeam
 )
 
+// groupExpr is the SQL that groups work: the group name expression and the join format.
+type groupExpr struct{ name, joinFormat string }
+
 // groupSQL is the SQL for each Group: the group name over the repository (r) or project (pm), and a join
 // format that takes the repo id column.
-var groupSQL = map[Group]struct{ name, joinFormat string }{
+var groupSQL = map[Group]groupExpr{
 	GroupByRepo: {"r.name", "JOIN repos r ON r.id = %s"},
 	GroupByTeam: {"pm.project_name", "JOIN project_mapping pm ON pm.row_id = %s AND pm.`table` = 'repos'"},
 }
@@ -102,11 +106,28 @@ type Code struct {
 	db     rowsReader
 	source string
 	idLike string
+	hasher idHasher
+}
+
+// idHasher hides an email or a pull request key behind an opaque id. IDHasher satisfies it.
+type idHasher interface {
+	Hash(value string) string
+}
+
+var _ idHasher = (*IDHasher)(nil)
+
+// CodeOption configures a Code repository.
+type CodeOption func(*Code)
+
+// WithIDHasher sets the hasher behind the id methods: ContributorIDsByGroup, PullRequestIDsWithCommits and
+// PullRequestIDsReviewed. Without one, those methods return an error and the other methods are not affected.
+func WithIDHasher(h idHasher) CodeOption {
+	return func(r *Code) { r.hasher = h }
 }
 
 // NewCode returns a repository that reads source's work through db. db must not be nil, and source must be a
 // lowercase tool name such as github (SourceGitHub).
-func NewCode(db rowsReader, source string) (*Code, errors.Error) {
+func NewCode(db rowsReader, source string, opts ...CodeOption) (*Code, errors.Error) {
 	if db == nil {
 		return nil, errors.Default.New("code repository: nil db")
 	}
@@ -114,7 +135,11 @@ func NewCode(db rowsReader, source string) (*Code, errors.Error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Code{db: db, source: source, idLike: like}, nil
+	r := &Code{db: db, source: source, idLike: like}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r, nil
 }
 
 // Commits summarizes the commits email authored in the window in the source's repositories, leaving out merge
@@ -164,17 +189,25 @@ func (r *Code) Authored(email string, from, to time.Time) (AuthoredCounts, error
 // PullRequestsWithCommits counts the pull requests holding a commit email authored in the window.
 func (r *Code) PullRequestsWithCommits(email string, from, to time.Time) (int64, errors.Error) {
 	var rows []struct{ PullRequestsWithCommits int64 }
-	if err := r.db.All(&rows,
-		dal.Select("COUNT(DISTINCT "+prKey+") AS pull_requests_with_commits"),
+	clauses := append([]dal.Clause{
+		dal.Select("COUNT(DISTINCT " + prKey + ") AS pull_requests_with_commits"),
+	}, r.withCommitsClauses(email, from, to)...)
+	if err := r.db.All(&rows, clauses...); err != nil {
+		return 0, errors.Default.Wrap(err, "read "+r.source+" pull requests with the engineer's commits")
+	}
+	return singleRow(rows).PullRequestsWithCommits, nil
+}
+
+// withCommitsClauses is the FROM and WHERE of the pull requests PullRequestsWithCommits counts and
+// PullRequestIDsWithCommits lists.
+func (r *Code) withCommitsClauses(email string, from, to time.Time) []dal.Clause {
+	return []dal.Clause{
 		dal.From("pull_request_commits prc JOIN pull_requests p ON p.id = prc.pull_request_id"),
 		dal.Where(`prc.pull_request_id LIKE ?
 			AND LOWER(prc.commit_author_email) = ?
 			AND prc.commit_authored_date >= ?
 			AND prc.commit_authored_date < ?`, r.idLike, email, from, to),
-	); err != nil {
-		return 0, errors.Default.Wrap(err, "read "+r.source+" pull requests with the engineer's commits")
 	}
-	return singleRow(rows).PullRequestsWithCommits, nil
 }
 
 // Reviews summarizes the reviews and comments email's account wrote in the window on pull requests someone else
@@ -182,10 +215,21 @@ func (r *Code) PullRequestsWithCommits(email string, from, to time.Time) (int64,
 // left out. A pull request whose author has no email, or no account, still counts: it isn't the engineer's.
 func (r *Code) Reviews(email string, from, to time.Time) (ReviewCounts, errors.Error) {
 	var rows []ReviewCounts
-	if err := r.db.All(&rows,
-		dal.Select(`COUNT(DISTINCT CASE WHEN pc.type = 'REVIEW' THEN `+toolID+` END) AS reviews,
-			COUNT(DISTINCT CASE WHEN pc.type IN ('NORMAL', 'DIFF') THEN `+toolID+` END) AS review_comments,
-			COUNT(DISTINCT `+prKey+`) AS pull_requests_reviewed`),
+	clauses := append([]dal.Clause{
+		dal.Select(`COUNT(DISTINCT CASE WHEN pc.type = 'REVIEW' THEN ` + toolID + ` END) AS reviews,
+			COUNT(DISTINCT CASE WHEN pc.type IN ('NORMAL', 'DIFF') THEN ` + toolID + ` END) AS review_comments,
+			COUNT(DISTINCT ` + prKey + `) AS pull_requests_reviewed`),
+	}, r.reviewedClauses(email, from, to)...)
+	if err := r.db.All(&rows, clauses...); err != nil {
+		return ReviewCounts{}, errors.Default.Wrap(err, "read "+r.source+" reviews")
+	}
+	return singleRow(rows), nil
+}
+
+// reviewedClauses is the FROM and WHERE of the review rows Reviews counts and PullRequestIDsReviewed lists, so the
+// ids and the counts come from the same population.
+func (r *Code) reviewedClauses(email string, from, to time.Time) []dal.Clause {
+	return []dal.Clause{
 		dal.From(`pull_request_comments pc
 			JOIN accounts a ON a.id = pc.account_id
 			JOIN pull_requests p ON p.id = pc.pull_request_id
@@ -197,11 +241,18 @@ func (r *Code) Reviews(email string, from, to time.Time) (ReviewCounts, errors.E
 			AND pc.created_date < ?
 			AND (pa.email IS NULL OR LOWER(pa.email) <> ?)`,
 			r.idLike, email, from, to, email),
-	); err != nil {
-		return ReviewCounts{}, errors.Default.Wrap(err, "read "+r.source+" reviews")
 	}
-	return singleRow(rows), nil
 }
+
+// groupedCommitsFrom joins the commits to the group's table through the repositories that hold them.
+func groupedCommitsFrom(g groupExpr) string {
+	return "commits c JOIN repo_commits rc ON rc.commit_sha = c.sha " + fmt.Sprintf(g.joinFormat, "rc.repo_id")
+}
+
+// groupedCommitsWhere keeps the source's non-merge commits authored in the window. It takes the id pattern, from and to.
+// CommitsByGroup counts contributors over these rows and ContributorIDsByGroup lists them, so both read the same
+// population.
+const groupedCommitsWhere = "rc.repo_id LIKE ? AND c.authored_date >= ? AND c.authored_date < ? AND " + notMerge
 
 // CommitsByGroup lists, per group with a commit in the window, email's commits and lines changed next to every
 // author's, leaving out merge commits. It lists groups where email has no commits too, so the caller can show the
@@ -222,9 +273,8 @@ func (r *Code) CommitsByGroup(email string, from, to time.Time, group Group) ([]
 			email, email),
 		dal.From("(SELECT DISTINCT "+g.name+" AS name, c.sha, LOWER(c.author_email) AS email,"+
 			" COALESCE(c.additions, 0) + COALESCE(c.deletions, 0) AS lines_changed"+
-			" FROM commits c"+
-			" JOIN repo_commits rc ON rc.commit_sha = c.sha "+fmt.Sprintf(g.joinFormat, "rc.repo_id")+
-			" WHERE rc.repo_id LIKE ? AND c.authored_date >= ? AND c.authored_date < ? AND "+notMerge+") t",
+			" FROM "+groupedCommitsFrom(g)+
+			" WHERE "+groupedCommitsWhere+") t",
 			r.idLike, from, to),
 		dal.Groupby("t.name"),
 		dal.Orderby("t.name"),
@@ -261,4 +311,101 @@ func (r *Code) PullRequestsByGroup(email string, from, to time.Time, group Group
 		return nil, errors.Default.Wrap(err, "read "+r.source+" pull requests by group")
 	}
 	return rows, nil
+}
+
+// groupIDRow is one raw id of a group: a commit author email or a pull request key, before hashing.
+type groupIDRow struct {
+	Name  string
+	RawID string
+}
+
+// ContributorIDsByGroup lists, per group, the ids of the authors CommitsByGroup counts as that group's contributors:
+// the distinct lowercased commit author emails of the window, leaving out merge commits. Each list is sorted and has
+// no repeats, and its length is the group's Contributors. A group with no commits is absent. It needs an IDHasher.
+func (r *Code) ContributorIDsByGroup(from, to time.Time, group Group) (map[string][]string, errors.Error) {
+	g, ok := groupSQL[group]
+	if !ok {
+		return nil, errors.Default.New(fmt.Sprintf("unknown group %d", group))
+	}
+	if err := r.requireHasher(); err != nil {
+		return nil, err
+	}
+	// COUNT(DISTINCT) skips a NULL email, so the ids do too.
+	var rows []groupIDRow
+	if err := r.db.All(&rows,
+		dal.Select("DISTINCT "+g.name+" AS name, LOWER(c.author_email) AS raw_id"),
+		dal.From(groupedCommitsFrom(g)),
+		dal.Where(groupedCommitsWhere+" AND c.author_email IS NOT NULL", r.idLike, from, to),
+	); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" contributors by group")
+	}
+	raw := make(map[string][]string)
+	for _, row := range rows {
+		raw[row.Name] = append(raw[row.Name], row.RawID)
+	}
+	out := make(map[string][]string, len(raw))
+	for name, values := range raw {
+		out[name] = r.hashAll(values)
+	}
+	return out, nil
+}
+
+// PullRequestIDsWithCommits lists the ids of the pull requests PullRequestsWithCommits counts, sorted and without
+// repeats, so its length is that count. It needs an IDHasher.
+func (r *Code) PullRequestIDsWithCommits(email string, from, to time.Time) ([]string, errors.Error) {
+	if err := r.requireHasher(); err != nil {
+		return nil, err
+	}
+	var rows []groupIDRow
+	clauses := append([]dal.Clause{dal.Select("DISTINCT " + prKey + " AS raw_id")}, r.withCommitsClauses(email, from, to)...)
+	if err := r.db.All(&rows, clauses...); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" ids of the pull requests with the engineer's commits")
+	}
+	return r.hashRows(rows), nil
+}
+
+// PullRequestIDsReviewed lists the ids of the pull requests Reviews counts as reviewed, sorted and without repeats,
+// so its length is ReviewCounts.PullRequestsReviewed. It needs an IDHasher.
+func (r *Code) PullRequestIDsReviewed(email string, from, to time.Time) ([]string, errors.Error) {
+	if err := r.requireHasher(); err != nil {
+		return nil, err
+	}
+	var rows []groupIDRow
+	clauses := append([]dal.Clause{dal.Select("DISTINCT " + prKey + " AS raw_id")}, r.reviewedClauses(email, from, to)...)
+	if err := r.db.All(&rows, clauses...); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" ids of the reviewed pull requests")
+	}
+	return r.hashRows(rows), nil
+}
+
+// requireHasher fails when the repository was built without an IDHasher.
+func (r *Code) requireHasher() errors.Error {
+	if r.hasher == nil {
+		return errors.Default.New("code repository: ids need an id hasher")
+	}
+	return nil
+}
+
+func (r *Code) hashRows(rows []groupIDRow) []string {
+	values := make([]string, 0, len(rows))
+	for _, row := range rows {
+		values = append(values, row.RawID)
+	}
+	return r.hashAll(values)
+}
+
+// hashAll hashes values and returns the ids sorted and without repeats, never nil.
+func (r *Code) hashAll(values []string) []string {
+	ids := make([]string, 0, len(values))
+	for _, v := range values {
+		ids = append(ids, r.hasher.Hash(v))
+	}
+	sort.Strings(ids)
+	unique := ids[:0]
+	for _, id := range ids {
+		if len(unique) == 0 || id != unique[len(unique)-1] {
+			unique = append(unique, id)
+		}
+	}
+	return unique
 }

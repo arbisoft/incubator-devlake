@@ -40,11 +40,12 @@ type statsProvider interface {
 var _ statsProvider = (*services.StatsService)(nil)
 
 const (
-	emailParam     = "email"
-	timeFrameParam = "tf"
-	sinceParam     = "since"
-	fromParam      = "from"
-	toParam        = "to"
+	emailParam      = "email"
+	timeFrameParam  = "tf"
+	sinceParam      = "since"
+	fromParam       = "from"
+	toParam         = "to"
+	includeIDsParam = "include_ids"
 )
 
 // Handlers serves the endpoints the Integration Service calls.
@@ -97,7 +98,8 @@ func (h *Handlers) GetJiraStats(c *gin.Context) {
 	respond(c, stats, err)
 }
 
-// GetGitHubStats returns an engineer's GitHub stats.
+// GetGitHubStats returns an engineer's GitHub stats, with hashed contributor and pull request ids when include_ids is
+// true.
 // @Summary Get an engineer's GitHub stats
 // @Description Commits, pull requests and reviews in GitHub repositories for this email, over the time frame. An email with no data returns zero counts. Call it as /rest/stats/{email}/github.
 // @Tags framework/integration
@@ -108,14 +110,17 @@ func (h *Handlers) GetJiraStats(c *gin.Context) {
 // @Param since query string false "Use joining to start at the email's first Jira, GitHub or AI activity and end now" Enums(joining)
 // @Param from query string false "Start of an explicit range, RFC 3339 with an offset, for example 2026-11-01T00:00:00Z"
 // @Param to query string false "End of an explicit range, RFC 3339 with an offset"
+// @Param include_ids query string false "Set to true to add contributorIds to every byRepo and byTeam entry, and pullRequestsWithCommitsIds and pullRequestsReviewedIds to the response. The ids are hashes of author emails and pull request URLs: HMAC-SHA256 with the server's key when one is configured, plain SHA-256 otherwise. They are not reversible, and the same author or pull request has the same id in every window, so a caller can merge the ids of several windows to count each person or pull request once. Without it, or with false, the response has no id fields. Any other value is rejected." Enums(true, false)
 // @Success 200 {object} services.GitHubStats
-// @Failure 400 {object} shared.ApiBody "Invalid email, tf or range"
+// @Failure 400 {object} shared.ApiBody "Invalid email, tf, range or include_ids"
 // @Failure 401 {object} shared.ApiBody "API key missing"
 // @Failure 403 {object} shared.ApiBody "API key invalid or out of scope"
 // @Failure 500 {object} shared.ApiBody "Internal Error"
 // @Router /stats/{email}/github [get]
 func (h *Handlers) GetGitHubStats(c *gin.Context) {
-	stats, err := h.stats.GitHub(c.Param(emailParam), periodOf(c))
+	p := periodOf(c)
+	p.IncludeIDs = c.Query(includeIDsParam)
+	stats, err := h.stats.GitHub(c.Param(emailParam), p)
 	respond(c, stats, err)
 }
 

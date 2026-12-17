@@ -82,6 +82,9 @@ type Period struct {
 	Since string
 	From  string
 	To    string
+	// IncludeIDs is the raw include_ids query value, "true", "false" or empty. Only the GitHub stats read it. It does
+	// not take part in the window, so Resolve ignores it.
+	IncludeIDs string
 }
 
 // Resolve returns the half-open window [from, to) in UTC and the time frame text (empty for a range). Errors are BadInput.
