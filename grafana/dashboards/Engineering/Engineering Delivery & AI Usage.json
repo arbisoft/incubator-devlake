@@ -4874,7 +4874,7 @@
         "spec": {
           "id": 6,
           "title": "Tickets done",
-          "description": "Tickets created in the selected range that are now done, over all created in that window; epics are not counted. The label compares with the previous period of the same length.",
+          "description": "Tickets closed in the selected range (last 7 days by default), vs the previous period of the same length. Epics and cancelled or invalid tickets aren't counted. Matches the Shipped tab's Tickets closed.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -4894,56 +4894,15 @@
                         "editorMode": "code",
                         "format": "table",
                         "rawQuery": true,
-                        "rawSql": "SELECT value FROM (\nWITH\nscoped_boards AS (\n  SELECT DISTINCT pm.row_id AS board_id\n  FROM project_mapping pm\n  WHERE pm.`table` = 'boards' AND pm.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring} AND upm_g.project_name IN ($project))\n),\nscoped_issues AS (\n  SELECT DISTINCT bi.issue_id\n  FROM board_issues bi\n  JOIN scoped_boards sb ON sb.board_id = bi.board_id\n),\nopen_pr_issues AS (\n  SELECT DISTINCT pri.issue_id\n  FROM pull_request_issues pri\n  JOIN pull_requests p2 ON p2.id = pri.pull_request_id AND p2.status = 'OPEN'\n)\n, created AS (\n  SELECT i.id, i.created_date, CASE WHEN i.original_status = 'Closed' THEN 'DONE' WHEN i.original_status IN ('To Do', 'To do', 'Todo') THEN 'TODO' WHEN i.original_status = 'Ready for Development' THEN 'TODO' WHEN i.id NOT LIKE 'jira:%' AND i.status <> 'DONE' THEN CASE WHEN i_opr.issue_id IS NOT NULL THEN 'IN_PROGRESS' WHEN COALESCE(i.assignee_id, '') <> '' THEN 'IN_PROGRESS' ELSE 'TODO' END ELSE i.status END AS status_bucket\n  FROM issues i\n  LEFT JOIN open_pr_issues i_opr ON i_opr.issue_id = i.id\n  WHERE i.id IN (SELECT issue_id FROM scoped_issues)\n    AND i.created_date >= ($__timeFrom() - INTERVAL TIMESTAMPDIFF(SECOND, $__timeFrom(), $__timeTo()) SECOND) AND i.created_date < $__timeTo()\n    AND COALESCE(i.type, '') <> 'EPIC'\n),\ncounts AS (\n  SELECT\n    SUM(created_date >= $__timeFrom() AND status_bucket = 'DONE') AS done,\n    SUM(created_date >= $__timeFrom()) AS total,\n    SUM(created_date < $__timeFrom() AND status_bucket = 'DONE') AS prev_done,\n    SUM(created_date < $__timeFrom()) AS prev_total\n  FROM created\n)\nSELECT CONCAT(done, '/', total) AS value,\n  CONCAT(COALESCE(CONCAT(ROUND(100 * done / NULLIF(total, 0)), '%'), '–'), ' done, was ',\n    COALESCE(CONCAT(ROUND(100 * prev_done / NULLIF(prev_total, 0)), '%'), '–')) AS label\nFROM counts\n) AS labelled"
+                        "rawSql": "WITH\nscoped_boards AS (\n  SELECT DISTINCT pm.row_id AS board_id\n  FROM project_mapping pm\n  WHERE pm.`table` = 'boards' AND pm.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring} AND upm_g.project_name IN ($project))\n),\nscoped_issues AS (\n  SELECT DISTINCT bi.issue_id\n  FROM board_issues bi\n  JOIN scoped_boards sb ON sb.board_id = bi.board_id\n),\nclosed AS (\n  SELECT i.id, i.resolution_date\n  FROM issues i\n  WHERE i.id IN (SELECT issue_id FROM scoped_issues)\n    AND i.resolution_date >= ($__timeFrom() - INTERVAL TIMESTAMPDIFF(SECOND, $__timeFrom(), $__timeTo()) SECOND) AND i.resolution_date < $__timeTo()\n    AND COALESCE(i.type, '') <> 'EPIC'\n    AND COALESCE(i.original_status, '') NOT IN ('Cancelled', 'Invalid')\n)\nSELECT $__timeFrom() AS time, COUNT(*) AS value FROM closed WHERE resolution_date < $__timeFrom()\nUNION ALL\nSELECT $__timeTo() AS time, COUNT(*) AS value FROM closed WHERE resolution_date >= $__timeFrom()\nORDER BY time"
                       }
                     },
                     "refId": "A",
                     "hidden": false
                   }
-                },
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "mysql",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "devlake-mysql"
-                      },
-                      "spec": {
-                        "editorMode": "code",
-                        "format": "table",
-                        "rawQuery": true,
-                        "rawSql": "WITH\nscoped_boards AS (\n  SELECT DISTINCT pm.row_id AS board_id\n  FROM project_mapping pm\n  WHERE pm.`table` = 'boards' AND pm.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring} AND upm_g.project_name IN ($project))\n),\nscoped_issues AS (\n  SELECT DISTINCT bi.issue_id\n  FROM board_issues bi\n  JOIN scoped_boards sb ON sb.board_id = bi.board_id\n),\nopen_pr_issues AS (\n  SELECT DISTINCT pri.issue_id\n  FROM pull_request_issues pri\n  JOIN pull_requests p2 ON p2.id = pri.pull_request_id AND p2.status = 'OPEN'\n)\n, created AS (\n  SELECT i.id, i.created_date, CASE WHEN i.original_status = 'Closed' THEN 'DONE' WHEN i.original_status IN ('To Do', 'To do', 'Todo') THEN 'TODO' WHEN i.original_status = 'Ready for Development' THEN 'TODO' WHEN i.id NOT LIKE 'jira:%' AND i.status <> 'DONE' THEN CASE WHEN i_opr.issue_id IS NOT NULL THEN 'IN_PROGRESS' WHEN COALESCE(i.assignee_id, '') <> '' THEN 'IN_PROGRESS' ELSE 'TODO' END ELSE i.status END AS status_bucket\n  FROM issues i\n  LEFT JOIN open_pr_issues i_opr ON i_opr.issue_id = i.id\n  WHERE i.id IN (SELECT issue_id FROM scoped_issues)\n    AND i.created_date >= ($__timeFrom() - INTERVAL TIMESTAMPDIFF(SECOND, $__timeFrom(), $__timeTo()) SECOND) AND i.created_date < $__timeTo()\n    AND COALESCE(i.type, '') <> 'EPIC'\n),\ncounts AS (\n  SELECT\n    SUM(created_date >= $__timeFrom() AND status_bucket = 'DONE') AS done,\n    SUM(created_date >= $__timeFrom()) AS total,\n    SUM(created_date < $__timeFrom() AND status_bucket = 'DONE') AS prev_done,\n    SUM(created_date < $__timeFrom()) AS prev_total\n  FROM created\n)\nSELECT CONCAT(done, '/', total) AS value,\n  CONCAT(COALESCE(CONCAT(ROUND(100 * done / NULLIF(total, 0)), '%'), '–'), ' done, was ',\n    COALESCE(CONCAT(ROUND(100 * prev_done / NULLIF(prev_total, 0)), '%'), '–')) AS label\nFROM counts"
-                      }
-                    },
-                    "refId": "B",
-                    "hidden": false
-                  }
                 }
               ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "configFromData",
-                  "spec": {
-                    "options": {
-                      "applyTo": {
-                        "id": "byFrameRefID",
-                        "options": "A"
-                      },
-                      "configRefId": "B",
-                      "mappings": [
-                        {
-                          "fieldName": "label",
-                          "handlerKey": "displayName"
-                        }
-                      ]
-                    }
-                  }
-                }
-              ],
+              "transformations": [],
               "queryOptions": {}
             }
           },
@@ -4962,18 +4921,18 @@
                   "calcs": [
                     "lastNotNull"
                   ],
-                  "fields": "/.*/",
+                  "fields": "",
                   "values": false
                 },
-                "showPercentChange": false,
-                "text": {
-                  "titleSize": 13
-                },
-                "textMode": "value_and_name",
-                "wideLayout": false
+                "showPercentChange": true,
+                "text": {},
+                "textMode": "value",
+                "wideLayout": true
               },
               "fieldConfig": {
                 "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
                   "thresholds": {
                     "mode": "absolute",
                     "steps": [
