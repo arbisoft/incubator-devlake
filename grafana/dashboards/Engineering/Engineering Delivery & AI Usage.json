@@ -6062,7 +6062,7 @@
         "spec": {
           "id": 70,
           "title": "Ticket progress",
-          "description": "Every ticket on the selected projects' boards, done or not, from all time; it ignores the time picker. Epics and cancelled or invalid tickets aren't counted. Jira, Plane and Taiga use their own status; GitHub and GitLab issues count as in progress when a linked pull request is open, otherwise when they have an assignee.",
+          "description": "Every ticket on the selected projects' boards, done or not, from all time; it ignores the time picker. Epics and cancelled or invalid tickets aren't counted. Jira, Plane and Taiga use their own status; GitHub and GitLab issues count as in progress when a linked pull request is open, otherwise when they have an assignee. Hover the bar for the counts.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -6111,7 +6111,7 @@
                   "showLegend": true
                 },
                 "orientation": "horizontal",
-                "showValue": "always",
+                "showValue": "never",
                 "stacking": "percent",
                 "tooltip": {
                   "hideZeros": false,
@@ -6161,7 +6161,9 @@
                       "mode": "off"
                     },
                     "axisGridShow": false
-                  }
+                  },
+                  "min": 0,
+                  "max": 1
                 },
                 "overrides": [
                   {
@@ -6206,6 +6208,18 @@
                           "fixedColor": "gray",
                           "mode": "fixed"
                         }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "label"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.axisPlacement",
+                        "value": "auto"
                       }
                     ]
                   }
@@ -6308,7 +6322,7 @@
                         "x": 0,
                         "y": 0,
                         "width": 24,
-                        "height": 3,
+                        "height": 4,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-70"
