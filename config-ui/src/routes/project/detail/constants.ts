@@ -128,12 +128,6 @@ export const COPY = {
 export const OTEL_FINAL_PLACEMENT_MARKER =
   'revoke the active Claude Code OTel connection before deleting its final project placement';
 
-export const PROJECT_PLUGIN = {
-  DORA: 'dora',
-  LINKER: 'linker',
-  ISSUE_TRACE: 'issue_trace',
-} as const;
-
 export const DEFAULT_PR_ISSUE_REGEXP = '(?mi)(Closes)[\\s]*.*(((and )?#\\d+[ ]*)+)';
 
 export const DELETE_WARNING = {

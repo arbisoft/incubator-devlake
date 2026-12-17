@@ -37,6 +37,7 @@ const SCOPE_LABEL: Record<string, (options: Options) => string | undefined> = {
   github_graphql: byKey('name'),
   gitextractor: byKey('name'),
   dora: byKey('projectName'),
+  insights: byKey('projectName'),
   gitlab: byKey('projectId'),
   bitbucket: byKey('fullName'),
   tapd: byKey('workspaceId'),

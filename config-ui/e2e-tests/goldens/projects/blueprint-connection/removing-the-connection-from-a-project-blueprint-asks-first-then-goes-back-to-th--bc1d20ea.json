@@ -125,6 +125,13 @@
               },
               "plugin": "dora",
               "subtasks": ["generateDeployments", "generateDeploymentCommits", "enrichPrevSuccessDeploymentCommits"]
+            },
+            {
+              "options": {
+                "projectName": "e2e-*-proj"
+              },
+              "plugin": "insights",
+              "subtasks": ["storeDailyValues"]
             }
           ],
           [

@@ -23,5 +23,6 @@ export * from './endpoint';
 export * from './entities';
 export * from './links';
 export * from './paths';
+export * from './project-metrics';
 export * from './route-keys';
 export type * from './types';

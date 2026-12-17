@@ -138,6 +138,13 @@
             },
             {
               "options": {
+                "projectName": "e2e-*"
+              },
+              "plugin": "insights",
+              "subtasks": ["storeDailyValues"]
+            },
+            {
+              "options": {
                 "projectName": "e2e-*",
                 "scopeIds": null
               },

@@ -19,6 +19,7 @@ package e2e
 
 import (
 	"context"
+	"database/sql"
 	"sort"
 	"strconv"
 	"testing"
@@ -75,6 +76,48 @@ func TestRegisteredQueryColumns(t *testing.T) {
 			sort.Strings(got)
 			sort.Strings(want)
 			require.Equal(t, want, got)
+		})
+	}
+}
+
+func TestMetricQueries(t *testing.T) {
+	w := newWorld(t)
+	w.importMetricFixtures()
+	reader := w.reader()
+	metricReader, err := service.NewMetricReader(reader)
+	require.NoError(t, err)
+	for _, metric := range service.DefaultMetrics() {
+		t.Run(string(metric.Key), func(t *testing.T) {
+			_, runErr := metricReader.Run(context.Background(), metric, "none", fixedNow)
+			require.NoError(t, runErr)
+			txErr := service.ReadOnlyTx(context.Background(), reader, service.TxLimits{Acquire: 5 * time.Second, Statement: 10 * time.Second}, func(tx *gorm.DB) error {
+				cursor, queryErr := tx.Raw(metric.SQL, sql.Named("projects", []string{"alpha", "beta"}), sql.Named("to", fixedNow)).Rows()
+				if queryErr != nil {
+					return queryErr
+				}
+				return cursor.Close()
+			})
+			require.NoError(t, txErr)
+		})
+	}
+}
+
+func TestMetricReaderRejectsBadShape(t *testing.T) {
+	w := newWorld(t)
+	w.importMetricFixtures()
+	metricReader, err := service.NewMetricReader(w.reader())
+	require.NoError(t, err)
+	cases := []struct {
+		name string
+		sql  string
+	}{
+		{"misnamed column", "SELECT 1 AS val, COUNT(*) AS n, NULL AS numerator, NULL AS denominator FROM project_mapping WHERE project_name IN @projects"},
+		{"two rows", "SELECT NULL AS value, COUNT(*) AS n, NULL AS numerator, NULL AS denominator FROM project_mapping WHERE project_name IN @projects GROUP BY row_id"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, runErr := metricReader.Run(context.Background(), service.Metric{Key: "bad", SQL: tc.sql}, "alpha", fixedNow)
+			require.Error(t, runErr)
 		})
 	}
 }

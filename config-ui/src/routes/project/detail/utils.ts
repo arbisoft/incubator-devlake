@@ -19,7 +19,7 @@
 import { HttpStatusCode } from 'axios';
 
 import { OTEL_STATUS, type OtelConnectionResponse } from '@/api/otel';
-import { PATHS, PROJECT_TAB, type ProjectTab } from '@/config';
+import { INSIGHTS_METRIC, PATHS, PROJECT_PLUGIN, PROJECT_TAB, type ProjectTab } from '@/config';
 import { WEBHOOK_PLUGIN } from '@/features';
 import { getErrorResponse } from '@/features/connections';
 import type { IBlueprint, IProject } from '@/types';
@@ -31,7 +31,6 @@ import {
   DELETE_ERROR_MAP,
   DELETE_WARNING,
   OTEL_FINAL_PLACEMENT_MARKER,
-  PROJECT_PLUGIN,
 } from './constants';
 import type { DeleteWarning, OtelPlacementState, ProjectPayload, ProjectRouteTab, SettingsForm } from './types';
 
@@ -89,6 +88,7 @@ export const buildProjectPayload = (form: SettingsForm, description: IProject['d
     { pluginName: PROJECT_PLUGIN.DORA, pluginOption: {}, enable: form.dora },
     { pluginName: PROJECT_PLUGIN.LINKER, pluginOption: { prToIssueRegexp: form.linkerRegexp }, enable: form.linker },
     { pluginName: PROJECT_PLUGIN.ISSUE_TRACE, pluginOption: {}, enable: form.issueTrace },
+    INSIGHTS_METRIC,
   ],
 });
 

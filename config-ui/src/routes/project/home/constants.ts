@@ -55,11 +55,6 @@ export const LAST_RUN_STATUS_OPTIONS = Object.values(LAST_RUN_STATUS_GROUP).map(
   value: group,
 }));
 
-export const PROJECT_METRICS = [
-  { pluginName: 'dora', pluginOption: {}, enable: true },
-  { pluginName: 'issue_trace', pluginOption: {}, enable: true },
-];
-
 export const NO_CONNECTIONS = 'N/A';
 export const MAX_VISIBLE_CONNECTIONS = 5;
 export const CONNECTION_ENTRY_KIND = { PLUGIN: 'plugin', OTEL: 'otel' } as const;

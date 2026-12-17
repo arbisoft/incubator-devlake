@@ -29,6 +29,7 @@ describe('getTaskName', () => {
     ['github', 'GitHub', { name: 'org/repo' }, 'GitHub:org/repo'],
     ['gitlab', 'GitLab', { projectId: 12 }, 'GitLab:12'],
     ['jira', 'Jira', { boardId: 4 }, 'Jira:4'],
+    ['insights', 'insights', { projectName: 'p' }, 'insights:p'],
     ['zentao', ZENTAO, { projectId: 9 }, 'ZenTao:project/9'],
     ['zentao', ZENTAO, { productId: 3 }, 'ZenTao:product/3'],
     ['refdiff', REFDIFF, { repoId: 'r1', projectName: 'p' }, 'RefDiff:r1'],

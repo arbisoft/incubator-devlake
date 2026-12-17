@@ -19,6 +19,7 @@
 import { useState, useContext, useMemo } from 'react';
 
 import API from '@/api';
+import { buildNewProjectPayload } from '@/config';
 import { DataScopeRemote, getPluginScopeName } from '@/plugins';
 import type { ScopeItem } from '@/plugins/components/data-scope-remote/types';
 import { operator } from '@/utils';
@@ -52,17 +53,7 @@ export const Step3 = () => {
 
     const [success] = await operator(
       async () => {
-        const { blueprint } = await API.project.create({
-          name: projectName,
-          description: '',
-          metrics: [
-            {
-              pluginName: 'dora',
-              pluginOption: '',
-              enable: true,
-            },
-          ],
-        });
+        const { blueprint } = await API.project.create(buildNewProjectPayload(projectName));
 
         await API.scope.batch(plugin, connectionId, { data: scopes.map((it) => it.data) });
 

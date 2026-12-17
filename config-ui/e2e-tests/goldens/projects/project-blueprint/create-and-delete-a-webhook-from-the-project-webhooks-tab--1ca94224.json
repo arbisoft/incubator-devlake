@@ -149,6 +149,13 @@
             },
             {
               "options": {
+                "projectName": "e2e-*"
+              },
+              "plugin": "insights",
+              "subtasks": ["storeDailyValues"]
+            },
+            {
+              "options": {
                 "projectName": "e2e-*",
                 "scopeIds": null
               },
@@ -331,6 +338,13 @@
               },
               "plugin": "dora",
               "subtasks": ["generateDeployments", "generateDeploymentCommits", "enrichPrevSuccessDeploymentCommits"]
+            },
+            {
+              "options": {
+                "projectName": "e2e-*"
+              },
+              "plugin": "insights",
+              "subtasks": ["storeDailyValues"]
             },
             {
               "options": {

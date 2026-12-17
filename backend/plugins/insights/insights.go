@@ -26,7 +26,9 @@ var PluginEntry impl.Insights
 
 func main() {
 	cmd := &cobra.Command{Use: "insights"}
-	cmd.Run = func(_ *cobra.Command, _ []string) { println("insights plugin can only run in API") }
+	cmd.Run = func(_ *cobra.Command, _ []string) {
+		println("insights plugin runs inside DevLake only (API and pipeline step)")
+	}
 	if err := cmd.Execute(); err != nil {
 		panic(err)
 	}
