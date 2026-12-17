@@ -318,18 +318,17 @@ func TestMetricRegistryAcceptsOptionalParams(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestMetricRegistryMetricsKeepsOrder(t *testing.T) {
+func TestMetricRegistryStoredFilters(t *testing.T) {
 	registry, err := NewMetricRegistry(
 		validMetric("a", func(m *Metric) { m.Kind = models.KindStored }),
 		validMetric("b"),
 		validMetric("c", func(m *Metric) { m.Kind = models.KindStored }),
 	)
 	require.NoError(t, err)
-	metrics := registry.Metrics()
-	require.Len(t, metrics, 3)
-	require.Equal(t, models.MetricKey("a"), metrics[0].Key)
-	require.Equal(t, models.MetricKey("b"), metrics[1].Key)
-	require.Equal(t, models.MetricKey("c"), metrics[2].Key)
+	stored := registry.Stored()
+	require.Len(t, stored, 2)
+	require.Equal(t, models.MetricKey("a"), stored[0].Key)
+	require.Equal(t, models.MetricKey("c"), stored[1].Key)
 }
 
 func TestNewMetricReaderRejectsNil(t *testing.T) {
@@ -413,7 +412,7 @@ func TestMetricReaderRunLogsDuration(t *testing.T) {
 func TestMetricReaderRunRejectsBlankProject(t *testing.T) {
 	reader, err := NewMetricReader(&gorm.DB{}, &recordingLogger{}, time.Now, &stubSettings{})
 	require.NoError(t, err)
-	_, err = reader.Run(context.Background(), Metric{Key: "a", SQL: validMetricSQL}, "  ", time.Time{})
+	_, err = reader.Run(context.Background(), Metric{Key: "a", SQL: validMetricSQL}, "  ", MetricWindow{})
 	require.Error(t, err)
 	require.Equal(t, errors.BadInput.GetHttpCode(), err.GetType().GetHttpCode())
 }

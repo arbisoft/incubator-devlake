@@ -67,7 +67,7 @@ func TestProjectSettingsHooks(t *testing.T) {
 	w.tester.FlushTabler(&models.DailyValue{})
 	store, err := service.NewProjectSettingsStore(w.tester.Dal)
 	require.NoError(t, err)
-	day := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	day := models.NewDay(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
 	seed := func() {
 		w.tester.FlushTabler(&models.ProjectSetting{})
 		w.tester.FlushTabler(&models.DailyValue{})

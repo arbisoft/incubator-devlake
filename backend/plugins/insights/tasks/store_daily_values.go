@@ -26,6 +26,7 @@ import (
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/apache/incubator-devlake/plugins/insights/service"
 )
 
 const retentionDays = 400
@@ -63,7 +64,7 @@ func storeProjectValues(ctx context.Context, logger log.Logger, data *TaskData) 
 		if ctx.Err() != nil {
 			return errors.Default.Wrap(ctx.Err(), "daily values step cancelled")
 		}
-		row, err := data.Runner.Run(ctx, metric, project, day.AddDate(0, 0, 1))
+		row, err := data.Runner.Run(ctx, metric, project, service.MetricWindow{From: day.Time, To: day.AddDate(0, 0, 1)})
 		if err != nil {
 			if ctx.Err() != nil {
 				return errors.Default.Wrap(ctx.Err(), "daily values step cancelled")

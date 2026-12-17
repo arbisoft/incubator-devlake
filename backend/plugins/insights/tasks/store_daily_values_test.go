@@ -50,9 +50,9 @@ type fakeRunner struct {
 	tos      []time.Time
 }
 
-func (f *fakeRunner) Run(_ context.Context, metric service.Metric, _ string, to time.Time) (models.MetricRow, errors.Error) {
+func (f *fakeRunner) Run(_ context.Context, metric service.Metric, _ string, window service.MetricWindow) (models.MetricRow, errors.Error) {
 	f.calls = append(f.calls, metric.Key)
-	f.tos = append(f.tos, to)
+	f.tos = append(f.tos, window.To)
 	if metric.Key == f.cancelAt {
 		f.cancel()
 		return models.MetricRow{}, errors.Default.Wrap(context.Canceled, "query cancelled")

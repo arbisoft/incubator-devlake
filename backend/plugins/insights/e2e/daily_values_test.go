@@ -55,7 +55,7 @@ func (w *world) taskData(project string, now time.Time) *tasks.TaskData {
 	require.NoError(w.t, err)
 	return &tasks.TaskData{
 		Options: &tasks.Options{ProjectName: project},
-		Metrics: registry.Metrics(),
+		Metrics: registry.Stored(),
 		Runner:  runner,
 		Store:   store,
 		Now:     func() time.Time { return now },

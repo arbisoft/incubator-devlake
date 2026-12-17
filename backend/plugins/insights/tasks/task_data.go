@@ -44,7 +44,7 @@ func DecodeAndValidateTaskOptions(options map[string]interface{}) (*Options, err
 }
 
 type MetricRunner interface {
-	Run(ctx context.Context, metric service.Metric, project string, to time.Time) (models.MetricRow, errors.Error)
+	Run(ctx context.Context, metric service.Metric, project string, window service.MetricWindow) (models.MetricRow, errors.Error)
 }
 
 type ValueStore interface {

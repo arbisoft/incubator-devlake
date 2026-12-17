@@ -108,7 +108,7 @@ func (p Insights) PrepareTaskData(taskCtx plugin.TaskContext, options map[string
 	}
 	return &tasks.TaskData{
 		Options: op,
-		Metrics: shared.registry.Metrics(),
+		Metrics: shared.registry.Stored(),
 		Runner:  runner,
 		Store:   store,
 		Now:     time.Now,

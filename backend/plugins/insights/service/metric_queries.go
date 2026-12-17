@@ -341,8 +341,8 @@ func NewMetricReader(reader *gorm.DB, logger log.Logger, now func() time.Time, s
 	return &MetricReader{reader: reader, logger: logger, now: now, settings: settings}, nil
 }
 
-// Run returns the metric's single row for one project, computed up to the exclusive end time.
-func (r *MetricReader) Run(ctx context.Context, metric Metric, project string, to time.Time) (models.MetricRow, errors.Error) {
+// Run returns the metric's single row for one project.
+func (r *MetricReader) Run(ctx context.Context, metric Metric, project string, window MetricWindow) (models.MetricRow, errors.Error) {
 	if strings.TrimSpace(project) == "" {
 		return models.MetricRow{}, errors.BadInput.New("project is required")
 	}
@@ -382,13 +382,16 @@ func (r *MetricReader) run(ctx context.Context, metric Metric, project string, w
 			}
 			rows = append(rows, row)
 		}
-		return nil
+		return cursor.Err()
 	})
 	if err != nil {
 		return models.MetricRow{}, err
 	}
-	if truncated || len(rows) != 1 {
-		return models.MetricRow{}, errors.Default.New(fmt.Sprintf("metric %s must return exactly one row", metric.Key))
+	switch len(rows) {
+	case 0:
+		return models.MetricRow{}, nil
+	case 1:
+		return rows[0], nil
 	}
 	return models.MetricRow{}, errors.Default.New(fmt.Sprintf("metric %s: query must return one row", metric.ID()))
 }
