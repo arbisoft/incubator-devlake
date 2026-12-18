@@ -60,7 +60,10 @@ func (w *world) trustProject(name string) *service.Insights {
 }
 
 func trustRows(t *testing.T, svc *service.Insights, project string) []models.DataTrustCheckRow {
-	return runLanding[models.DataTrustCheckRow](t, svc, models.QueryDataTrustChecks, project, nil)
+	rows := runLanding[models.DataTrustCheckRow](t, svc, models.QueryDataTrustChecks, project, nil)
+	ci := runLanding[models.DataTrustCheckRow](t, svc, models.QueryDataTrustCiOnPrCommits, project, nil)
+	// the CI row sits right before review_data, as in the full list
+	return append(append(rows[:len(rows)-1:len(rows)-1], ci...), rows[len(rows)-1])
 }
 
 func requireChecks(t *testing.T, rows []models.DataTrustCheckRow, want map[models.DataTrustCheck]wantCheck) {
@@ -280,6 +283,24 @@ func TestDataTrustChecksMissingAndDead(t *testing.T) {
 		models.DataTrustCiOnPrCommits:          {status: "missing"},
 		models.DataTrustReviewData:             {status: "missing"},
 	})
+}
+
+func TestDataTrustCiOnPrCommitsCountsOldRuns(t *testing.T) {
+	w := newWorld(t)
+	svc := w.trustProject("TrustOldCi")
+	// the only run for this merged pull request finished 80 days ago, outside the old 58 day window
+	w.trustCiPr("o1", trustDay, true, "jenkins:Pipeline:3:1")
+	w.create(trustPipeline("jenkins:Pipeline:3:1", ago(80*trustDay), nil))
+	rows := trustRows(t, svc, "TrustOldCi")
+	var got models.DataTrustCheckRow
+	for _, row := range rows {
+		if row.Check == models.DataTrustCiOnPrCommits {
+			got = row
+		}
+	}
+	require.Equal(t, models.DataTrustStatus("ok"), got.Status)
+	requireFloatPtr(t, ptr(1), got.Value, "value")
+	require.Equal(t, int64(1), got.Sample)
 }
 
 func TestLandingAiAttribution(t *testing.T) {

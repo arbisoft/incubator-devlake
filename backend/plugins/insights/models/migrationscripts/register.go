@@ -27,5 +27,6 @@ func All() []plugin.MigrationScript {
 		new(addInsightsCicdPipelinesIndex),
 		new(addInsightsHealthSettings),
 		new(addInsightsQueryIndexes),
+		new(addInsightsPipelineCommitsShaIndex),
 	}
 }
