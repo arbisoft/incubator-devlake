@@ -3,6 +3,11 @@ WITH
 ,
 -- include: merged_prs
 ,
+has_prod_deployment AS (
+  SELECT EXISTS (
+    SELECT 1 FROM prod_deployments d WHERE d.counted = 1 AND d.finished >= @from - INTERVAL 14 DAY
+  ) AS present
+),
 defects AS (
   SELECT DISTINCT i.id
   FROM issues i
@@ -22,7 +27,13 @@ defects AS (
     )
 )
 SELECT
-  CAST((SELECT COUNT(*) FROM defects) AS DOUBLE) / NULLIF((SELECT COUNT(*) FROM merged_prs), 0) * 100 AS value,
+  CASE WHEN (SELECT present FROM has_prod_deployment) = 0 THEN NULL
+    ELSE CAST((SELECT COUNT(*) FROM defects) AS DOUBLE) / NULLIF((SELECT COUNT(*) FROM merged_prs), 0) * 100
+  END AS value,
   CAST((SELECT COUNT(*) FROM merged_prs) AS SIGNED) AS n,
-  CAST((SELECT COUNT(*) FROM defects) AS DOUBLE) AS numerator,
-  CAST((SELECT COUNT(*) FROM merged_prs) AS DOUBLE) AS denominator
+  CASE WHEN (SELECT present FROM has_prod_deployment) = 0 THEN NULL
+    ELSE CAST((SELECT COUNT(*) FROM defects) AS DOUBLE)
+  END AS numerator,
+  CASE WHEN (SELECT present FROM has_prod_deployment) = 0 THEN NULL
+    ELSE CAST((SELECT COUNT(*) FROM merged_prs) AS DOUBLE)
+  END AS denominator

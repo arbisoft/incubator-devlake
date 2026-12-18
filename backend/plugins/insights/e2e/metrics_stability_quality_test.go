@@ -119,6 +119,15 @@ func TestEscapedDefectRate(t *testing.T) {
 	)
 	// two defects over the two merged pull requests and rv1 and rv2 from the fixtures
 	requireRow(t, wantRow{value: ptr(50), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricEscapedDefectRate, "p1", 28, fixedNow))
+
+	// p7 merged a pull request but has no production deployment, so there is no rate to report
+	w.mapProject7()
+	w.create(mergedPR("m7", "repo-7", "acct:1", "2026-11-20 00:00", "2026-12-02 00:00", 10))
+	requireRow(t, wantRow{n: 1}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+
+	// a production deployment 13 days before the window opens still counts as having a source
+	w.create(prodSuccessIn("scope-7", "e1", "sha-e1", "2026-10-29 10:00"))
+	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
 }
 
 func TestReworkRate(t *testing.T) {
