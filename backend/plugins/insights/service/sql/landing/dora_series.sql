@@ -218,7 +218,9 @@ defect_stats AS (
   GROUP BY 1
 ),
 tracking AS (
-  SELECT COUNT(*) > 0 AS has_board
+  SELECT
+    COUNT(*) > 0 AS has_board,
+    EXISTS (SELECT 1 FROM defect_deploys x WHERE x.is_prod = 1) AS has_prod
   FROM project_mapping
   WHERE `table` = 'boards' AND project_name IN (@projects)
 ),
@@ -243,7 +245,7 @@ SELECT
   COALESCE(ps.prs_merged, 0) AS prs_merged,
   COALESCE(fs.defects_prod, 0) AS defects_prod,
   COALESCE(fs.defects_staging, 0) AS defects_staging,
-  CAST(IF(t.has_board, COALESCE(fs.defects_prod, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_prod_per100,
+  CAST(IF(t.has_board AND t.has_prod, COALESCE(fs.defects_prod, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_prod_per100,
   CAST(IF(t.has_board, COALESCE(fs.defects_staging, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_staging_per100
 FROM periods p
 CROSS JOIN tracking t
