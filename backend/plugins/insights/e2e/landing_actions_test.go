@@ -336,6 +336,13 @@ func TestActionQueueMergedWithRedCi(t *testing.T) {
 	run("r4", "FAILURE", m.Add(time.Hour), false)
 	run("r5", "FAILURE", m.Add(-time.Hour), true)
 	run("r6", "FAILURE", m, false)
+	// a merge request with an empty head: its newest commit carries the failed run
+	w.create(actionPR("r8", merged, func(p *code.PullRequest) { p.HeadCommitSha = "" }))
+	w.create(
+		&code.PullRequestCommit{PullRequestId: prID("r8"), CommitSha: "sha-r8-old", CommitAuthoredDate: m.Add(-5 * time.Hour)},
+		&code.PullRequestCommit{PullRequestId: prID("r8"), CommitSha: "sha-r8", CommitAuthoredDate: m.Add(-2 * time.Hour)},
+	)
+	run("r8", "FAILURE", m.Add(-time.Hour), false)
 	w.create(
 		landingDeployment("jenkins:Deploy:5:1", "sha-r1", "prod-a", "SUCCESS", ago(minutesPerDay-60)),
 		prMetric(prID("r1"), "Act", func(x *crossdomain.ProjectPrMetric) { x.DeploymentCommitId = "jenkins:Deploy:5:1" }),
@@ -345,7 +352,7 @@ func TestActionQueueMergedWithRedCi(t *testing.T) {
 	for id, row := range itemsOf(rows, models.ActionTypeMergedWithRedCi) {
 		got[id[len(prID("")):]] = row.Severity
 	}
-	require.Equal(t, map[string]int64{"r1": 1, "r2": 2, "r6": 2}, got)
+	require.Equal(t, map[string]int64{"r1": 1, "r2": 2, "r6": 2, "r8": 2}, got)
 	row := itemsOf(rows, models.ActionTypeMergedWithRedCi)[prID("r1")]
 	require.Equal(t, models.AxisCIHealth, row.Axis)
 	require.Equal(t, "alice", row.Owner)
