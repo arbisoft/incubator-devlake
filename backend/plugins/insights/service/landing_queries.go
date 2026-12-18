@@ -141,7 +141,7 @@ func DefaultQueries() []Runner {
 			CacheTTL:      5 * time.Minute,
 			PresentWindow: 90 * 24 * time.Hour,
 			MaxRows:       12,
-			Timeout:       20 * time.Second,
+			Timeout:       45 * time.Second,
 		}),
 		DefineQuery[models.DataTrustCheckRow](Spec{
 			ID:            models.QueryDataTrustCiOnPrCommits,
