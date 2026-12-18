@@ -233,6 +233,25 @@ func TestLandingDoraSeries(t *testing.T) {
 		require.Nil(t, rows[0].DefectsProdPer100)
 		require.Nil(t, rows[0].DefectsStagingPer100)
 	})
+
+	t.Run("no production deployment in range has no production defect rate rather than zero", func(t *testing.T) {
+		w := newWorld(t)
+		svc := w.landingProject("NoProd")
+		w.create(
+			landingDeployment("jenkins:Deploy:6:1", "sha-s", "staging", "SUCCESS", "2026-11-03 10:00"),
+			// a failed production run and one older than the 14 day look-back do not count
+			landingDeployment("jenkins:Deploy:6:2", "sha-f", "production", "FAILURE", "2026-11-04 10:00"),
+			landingDeployment("jenkins:Deploy:6:3", "sha-o", "production", "SUCCESS", "2026-10-01 10:00"),
+			landingPR("github:GithubPullRequest:1:601", 601, "Add thing", "2026-11-05 10:00"),
+		)
+		w.create(landingIssue("jira:JiraIssue:6:1", "BUG", "2026-11-04 09:00")...)
+		rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "NoProd", weekParams("2026-11-02", "2026-11-09"))
+		require.Len(t, rows, 1)
+		require.Equal(t, int64(1), rows[0].PrsMerged)
+		require.Equal(t, int64(1), rows[0].DefectsStaging)
+		require.Nil(t, rows[0].DefectsProdPer100)
+		requireFloatPtr(t, ptr(100), rows[0].DefectsStagingPer100, "staging per 100")
+	})
 }
 
 func TestLandingDoraSeriesRevertFailures(t *testing.T) {
