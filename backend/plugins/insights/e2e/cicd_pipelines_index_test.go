@@ -21,7 +21,9 @@ import (
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
 	"github.com/apache/incubator-devlake/core/plugin"
@@ -37,6 +39,7 @@ const (
 	modelScopeIndex           = "idx_cicd_pipelines_cicd_scope_id"
 	queryIndexesVersion       = 20261211110000
 	pipelineCommitsVersion    = 20261218100000
+	dataTrustIndexesVersion   = 20261218110000
 )
 
 func indexColumns(t *testing.T, tester *e2ehelper.DataFlowTester, table, index string) []string {
@@ -172,4 +175,49 @@ func TestInsightsPipelineCommitsShaIndexMigration(t *testing.T) {
 
 	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
 	require.Equal(t, []string{"commit_sha"}, indexColumns(t, tester, "cicd_pipeline_commits", index))
+}
+
+func TestInsightsDataTrustIndexesMigration(t *testing.T) {
+	tester := e2ehelper.NewDataFlowTester(t, "insights", impl.Insights{})
+	t.Cleanup(func() { closePool(tester.Db) })
+	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
+	for _, model := range []dal.Tabler{&ai.AiPrompt{}, &code.PullRequest{}, &crossdomain.ProjectPrMetric{}} {
+		require.NoError(t, tester.Dal.AutoMigrate(model))
+	}
+	cases := []struct {
+		table, index string
+		columns      []string
+	}{
+		{"ai_prompts", migrationscripts.AiPromptsStartedCoverIndex, []string{"started_at", "source_connection_id", "repository_url", "user_email"}},
+		{"pull_requests", migrationscripts.PullRequestsBaseMergedIndex, []string{"base_repo_id", "merged_date", "created_date", "closed_date"}},
+		{"project_pr_metrics", migrationscripts.ProjectPrMetricsProjectMergedIndex, []string{"project_name", "pr_merged_date"}},
+	}
+	drop := func(table, index string) {
+		if len(indexColumns(t, tester, table, index)) > 0 {
+			require.NoError(t, tester.Dal.Exec("DROP INDEX "+index+" ON "+table))
+		}
+	}
+	for _, c := range cases {
+		drop(c.table, c.index)
+		t.Cleanup(func() { drop(c.table, c.index) })
+	}
+
+	var script plugin.MigrationScript
+	for _, candidate := range migrationscripts.All() {
+		if candidate.Version() == dataTrustIndexesVersion {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "migration %d is not registered", dataTrustIndexesVersion)
+
+	checkAll := func() {
+		for _, c := range cases {
+			require.Equal(t, c.columns, indexColumns(t, tester, c.table, c.index), c.index)
+		}
+	}
+	require.NoError(t, script.Up(basicRes))
+	checkAll()
+
+	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	checkAll()
 }
