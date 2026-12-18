@@ -140,8 +140,16 @@ func DefaultQueries() []Runner {
 			SQL:           mustLandingSQL("data_trust_checks"),
 			CacheTTL:      5 * time.Minute,
 			PresentWindow: 90 * 24 * time.Hour,
-			MaxRows:       13,
+			MaxRows:       12,
 			Timeout:       20 * time.Second,
+		}),
+		DefineQuery[models.DataTrustCheckRow](Spec{
+			ID:            models.QueryDataTrustCiOnPrCommits,
+			SQL:           mustLandingSQL("data_trust_ci_on_pr_commits"),
+			CacheTTL:      5 * time.Minute,
+			PresentWindow: 90 * 24 * time.Hour,
+			MaxRows:       1,
+			Timeout:       10 * time.Second,
 		}),
 		DefineQuery[models.AiAttributionRow](Spec{
 			ID:            models.QueryAiAttribution,
