@@ -2339,8 +2339,14 @@
         "spec": {
           "id": 33,
           "title": "By state",
-          "description": "Tickets open now or resolved in the selected range per group, split by state. Tickets are bucketed by status name: names with \"block\" or \"hold\" count as blocked; \"QA\", \"test\", \"staging\", \"acceptance\" or \"verified\" as QA; \"review\" as in review; any other status uses its tool's own to do, in progress or done. GitHub and GitLab issues count as in review when a linked pull request is open, in progress when they have an assignee, otherwise to do. Cancelled and invalid tickets aren't counted. Names longer than 34 characters are shortened; hover a bar for the full name, the due date and the count in each state. A ticket with several labels is counted under each. Milestone is Jira's first fix version or a GitHub milestone; GitLab has none. The due date is the latest ticket due date in the group.",
-          "links": [],
+          "description": "Tickets open now or resolved in the selected range per group, split by state. Tickets are bucketed by status name: names with \"block\" or \"hold\" count as blocked; \"QA\", \"test\", \"staging\", \"acceptance\" or \"verified\" as QA; \"review\" as in review; any other status uses its tool's own to do, in progress or done. GitHub and GitLab issues count as in review when a linked pull request is open, in progress when they have an assignee, otherwise to do. Cancelled and invalid tickets aren't counted. Names longer than 34 characters are shortened; hover a bar for the full name, the due date and the count in each state. A ticket with several labels is counted under each. Milestone is Jira's first fix version or a GitHub milestone; GitLab has none. The due date is the latest ticket due date in the group. The link in the panel header shows how each status is counted.",
+          "links": [
+            {
+              "title": "How statuses are counted",
+              "url": "/d/engineering_ticket_status_mapping?${project:queryparam}",
+              "targetBlank": false
+            }
+          ],
           "data": {
             "kind": "QueryGroup",
             "spec": {
@@ -6069,8 +6075,14 @@
         "spec": {
           "id": 70,
           "title": "Ticket progress",
-          "description": "Every ticket on the selected projects' boards, done or not, from all time; it ignores the time picker. Epics and cancelled or invalid tickets aren't counted. Tickets are bucketed by status name: names with \"block\" or \"hold\" count as blocked; \"QA\", \"test\", \"staging\", \"acceptance\" or \"verified\" as QA; \"review\" as in review; any other status uses its tool's own to do, in progress or done. GitHub and GitLab issues count as in review when a linked pull request is open, in progress when they have an assignee, otherwise to do. Hover the bar for the counts.",
-          "links": [],
+          "description": "Every ticket on the selected projects' boards, done or not, from all time; it ignores the time picker. Epics and cancelled or invalid tickets aren't counted. Tickets are bucketed by status name: names with \"block\" or \"hold\" count as blocked; \"QA\", \"test\", \"staging\", \"acceptance\" or \"verified\" as QA; \"review\" as in review; any other status uses its tool's own to do, in progress or done. GitHub and GitLab issues count as in review when a linked pull request is open, in progress when they have an assignee, otherwise to do. Hover the bar for the counts; click it, or use the link in the panel header, to see how each status is counted.",
+          "links": [
+            {
+              "title": "How statuses are counted",
+              "url": "/d/engineering_ticket_status_mapping?${project:queryparam}",
+              "targetBlank": false
+            }
+          ],
           "data": {
             "kind": "QueryGroup",
             "spec": {
@@ -6170,7 +6182,13 @@
                     "axisGridShow": false
                   },
                   "min": 0,
-                  "max": 1
+                  "max": 1,
+                  "links": [
+                    {
+                      "title": "How statuses are counted",
+                      "url": "/d/engineering_ticket_status_mapping?${project:queryparam}"
+                    }
+                  ]
                 },
                 "overrides": [
                   {
