@@ -633,7 +633,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricCiBeforeMergeShare, Axis: models.AxisCIHealth, Label: "Green CI before merge", Unit: "ratio",
 			Direction: 1, Anchors: [4]float64{0.99, 0.95, 0.85, 0.60}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "The share of pull requests merged in the window whose last commit had a successful pipeline run finished before the merge.",
+			Formula: "The share of pull requests merged in the window whose last commit had a successful pipeline run finished before the merge. It is empty when the project has no CI runs in the window, and a pull request without a recorded head commit uses its latest commit.",
 			Source:  "pull_requests, cicd_pipelines, cicd_pipeline_commits, project_mapping",
 		},
 		{

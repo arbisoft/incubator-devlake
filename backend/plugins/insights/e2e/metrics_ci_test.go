@@ -142,8 +142,22 @@ func TestCiBeforeMergeShare(t *testing.T) {
 		// no run at all
 		pr("pr-d", "sha-6", "2026-12-05 12:00"),
 		other,
+		// no head commit recorded, so the latest commit sha-1 counts; the older sha-6 has no run
+		pr("pr-f", "", "2026-12-06 12:00"),
+		&code.PullRequestCommit{PullRequestId: "pr-f", CommitSha: "sha-6", CommitAuthoredDate: at("2026-12-04 09:00")},
+		&code.PullRequestCommit{PullRequestId: "pr-f", CommitSha: "sha-1", CommitAuthoredDate: at("2026-12-05 09:00")},
 	)
-	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricCiBeforeMergeShare, "p1", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(0.6), n: 5, numerator: ptr(3), denominator: ptr(5)}, w.runMetric(models.MetricCiBeforeMergeShare, "p1", 28, fixedNow))
+
+	// p7 merged pull requests but has no pipeline run in the window
+	nothing := pr("pr-g", "sha-1", "2026-12-06 12:00")
+	nothing.BaseRepoId = "repo-7"
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "repo-7"},
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "cicd_scopes", RowId: "scope-7"},
+		nothing,
+	)
+	requireRow(t, wantRow{n: 1}, w.runMetric(models.MetricCiBeforeMergeShare, "p7", 28, fixedNow))
 }
 
 func TestUnreviewedMergeRate(t *testing.T) {
