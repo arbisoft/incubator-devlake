@@ -28,15 +28,18 @@ import (
 	"github.com/apache/incubator-devlake/plugins/insights/impl"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 type world struct {
 	t      *testing.T
 	tester *e2ehelper.DataFlowTester
+	db     *gorm.DB
 }
 
 func newWorld(t *testing.T) *world {
 	tester := e2ehelper.NewDataFlowTester(t, "insights", impl.Insights{})
+	t.Cleanup(func() { closePool(tester.Db) })
 	tester.FlushTabler(&coremodels.Project{})
 	tester.FlushTabler(&coremodels.UserProjectMapping{})
 	return &world{t: t, tester: tester}

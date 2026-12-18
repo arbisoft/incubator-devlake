@@ -23,5 +23,9 @@ func All() []plugin.MigrationScript {
 	return []plugin.MigrationScript{
 		new(addInsightsDailyValues),
 		new(enableInsightsForProjects),
+		new(addInsightsProjectSettings),
+		new(addInsightsCicdPipelinesIndex),
+		new(addInsightsHealthSettings),
+		new(addInsightsQueryIndexes),
 	}
 }
