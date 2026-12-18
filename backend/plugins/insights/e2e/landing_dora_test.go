@@ -643,7 +643,7 @@ func TestLandingAiVsOther(t *testing.T) {
 			{ptr(10), ptr(20), 1, 1},
 			{ptr(0.5), ptr(0), 1, 1},
 			{ptr(100), ptr(0), 1, 1},
-			{ptr(2), ptr(1), 1, 1},
+			{ptr(2), nil, 1, 0},
 			{ptr(40), ptr(100), 1, 1},
 		}
 		require.Len(t, rows, 5)
@@ -654,6 +654,44 @@ func TestLandingAiVsOther(t *testing.T) {
 			require.Equal(t, want.aiN, rows[i].AiN, string(rows[i].Metric))
 			require.Equal(t, want.n, rows[i].OtherN, string(rows[i].Metric))
 		}
+	})
+
+	t.Run("review rounds are the mean over reviewed pull requests only", func(t *testing.T) {
+		commit := func(id, sha, when string) *code.PullRequestCommit {
+			return &code.PullRequestCommit{PullRequestId: "github:GithubPullRequest:1:" + id, CommitSha: sha, CommitAuthoredDate: at(when)}
+		}
+		comment := func(id, pr, typ, status, when string) *code.PullRequestComment {
+			return &code.PullRequestComment{DomainEntity: domainlayer.DomainEntity{Id: id}, PullRequestId: "github:GithubPullRequest:1:" + pr, AccountId: account + "2", Type: typ, Status: status, CreatedDate: at(when)}
+		}
+		aiCommit := func(id, sha string) *ai.AiCommit {
+			return &ai.AiCommit{DomainEntity: domainlayer.DomainEntity{Id: id}, CommitSha: sha, PromptId: "prompt-1", FirstSeenAt: at("2026-12-01 00:00")}
+		}
+		w.create(
+			// AI: a diff comment then a commit, a change request then a commit, three rounds
+			pr("github:GithubPullRequest:1:411", 411, "2026-12-02 12:00", 5, 5),
+			commit("411", "c411a", "2026-12-02 01:00"), commit("411", "c411b", "2026-12-02 07:00"), commit("411", "c411c", "2026-12-02 11:00"),
+			comment("c411a", "411", "DIFF", "", "2026-12-02 06:00"), comment("c411b", "411", "REVIEW", "CHANGES_REQUESTED", "2026-12-02 09:00"),
+			aiCommit("ac411", "c411a"),
+			// AI: one review followed by a commit, two rounds
+			pr("github:GithubPullRequest:1:412", 412, "2026-12-03 12:00", 5, 5),
+			commit("412", "c412a", "2026-12-03 01:00"), commit("412", "c412b", "2026-12-03 08:00"),
+			comment("c412a", "412", "REVIEW", "COMMENTED", "2026-12-03 06:00"),
+			aiCommit("ac412", "c412a"),
+			// other: a comment with no commit after it, one round
+			pr("github:GithubPullRequest:1:413", 413, "2026-12-04 12:00", 5, 5),
+			commit("413", "c413a", "2026-12-04 01:00"), comment("c413a", "413", "NORMAL", "", "2026-12-04 06:00"),
+			// other: no review at all, and one that was only approved, neither is counted
+			pr("github:GithubPullRequest:1:414", 414, "2026-12-05 12:00", 5, 5),
+			commit("414", "c414a", "2026-12-05 01:00"),
+			pr("github:GithubPullRequest:1:415", 415, "2026-12-06 12:00", 5, 5),
+			commit("415", "c415a", "2026-12-06 01:00"), comment("c415a", "415", "REVIEW", "APPROVED", "2026-12-06 06:00"),
+		)
+		rows := run("2026-12-01", "2026-12-08")
+		require.Equal(t, models.AiVsOtherReviewRoundsP50, rows[3].Metric)
+		requireFloatPtr(t, ptr(2.5), rows[3].Ai, "ai rounds")
+		requireFloatPtr(t, ptr(1), rows[3].Other, "other rounds")
+		require.Equal(t, int64(2), rows[3].AiN)
+		require.Equal(t, int64(1), rows[3].OtherN)
 	})
 
 	t.Run("a linked incident replaces the CI rule", func(t *testing.T) {
