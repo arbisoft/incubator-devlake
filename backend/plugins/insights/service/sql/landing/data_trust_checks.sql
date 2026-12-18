@@ -41,41 +41,45 @@ link_stats AS (
     AND pr.pr_merged_date >= @now - INTERVAL 28 DAY
     AND pr.pr_merged_date < @now
 ),
-prompts_28 AS (
-  SELECT ap.id, ap.ku
-  FROM attributed_prompts ap
-  WHERE ap.started_at >= @now - INTERVAL 28 DAY
-),
 account_emails AS (
   SELECT DISTINCT LOWER(TRIM(email)) AS e
   FROM accounts
   WHERE TRIM(COALESCE(email, '')) <> ''
 ),
+prompt_stats AS (
+  SELECT
+    COUNT(*) AS n,
+    MAX(ap.started_at) AS last_seen,
+    COUNT(CASE WHEN ap.started_at >= @now - INTERVAL 28 DAY THEN 1 END) AS n28,
+    COALESCE(SUM(ap.started_at >= @now - INTERVAL 28 DAY AND ap.ku IS NOT NULL), 0) AS repo_hit,
+    COALESCE(SUM(ap.started_at >= @now - INTERVAL 28 DAY AND ae.e IS NOT NULL), 0) AS identity_hit
+  FROM attributed_prompts ap
+  LEFT JOIN account_emails ae ON ae.e = LOWER(TRIM(ap.email)) AND TRIM(COALESCE(ap.email, '')) <> ''
+),
 identity_stats AS (
-  SELECT COUNT(*) AS n, COALESCE(SUM(ae.e IS NOT NULL), 0) AS hit
-  FROM prompts_28 x
-  JOIN ai_prompts p ON p.id = x.id
-  LEFT JOIN account_emails ae ON ae.e = LOWER(TRIM(p.user_email)) AND TRIM(COALESCE(p.user_email, '')) <> ''
+  SELECT n28 AS n, identity_hit AS hit FROM prompt_stats
 ),
 repo_stats AS (
-  SELECT COUNT(*) AS n, COALESCE(SUM(ku IS NOT NULL), 0) AS hit
-  FROM prompts_28
+  SELECT n28 AS n, repo_hit AS hit FROM prompt_stats
 ),
 landed AS (
-  SELECT MAX(started_at) AS last_seen, COUNT(*) AS n
-  FROM attributed_prompts
+  SELECT last_seen, n FROM prompt_stats
 ),
 queue_stats AS (
   SELECT
-    COUNT(*) AS n,
-    COALESCE(SUM(cp.queued_duration_sec IS NOT NULL), 0) AS hit
+    CAST(COALESCE(SUM(x.n), 0) AS SIGNED) AS n,
+    COALESCE(SUM(x.hit), 0) AS hit
   FROM project_mapping pm
-  JOIN cicd_pipelines cp ON cp.cicd_scope_id = pm.row_id
+  JOIN LATERAL (
+    SELECT COUNT(*) AS n, SUM(cp.queued_duration_sec IS NOT NULL) AS hit
+    FROM cicd_pipelines cp
+    WHERE cp.cicd_scope_id = pm.row_id
+      AND cp.is_child = 0
+      AND cp.finished_date >= @now - INTERVAL 28 DAY
+      AND cp.finished_date < @now
+  ) x
   WHERE pm.project_name IN @projects
     AND pm.`table` = 'cicd_scopes'
-    AND cp.is_child = 0
-    AND cp.finished_date >= @now - INTERVAL 28 DAY
-    AND cp.finished_date < @now
 ),
 aws AS (
   SELECT EXISTS (
