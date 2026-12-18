@@ -121,6 +121,7 @@ func TestInsightsQueryIndexesMigration(t *testing.T) {
 	}
 	for _, c := range cases {
 		drop(c.table, c.index)
+		c := c
 		t.Cleanup(func() { drop(c.table, c.index) })
 	}
 
@@ -199,6 +200,7 @@ func TestInsightsDataTrustIndexesMigration(t *testing.T) {
 	}
 	for _, c := range cases {
 		drop(c.table, c.index)
+		c := c
 		t.Cleanup(func() { drop(c.table, c.index) })
 	}
 
