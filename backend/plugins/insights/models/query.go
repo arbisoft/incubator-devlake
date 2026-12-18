@@ -20,17 +20,18 @@ package models
 type QueryID string
 
 const (
-	QueryTokensByModel      QueryID = "landing.tokens_by_model"
-	QueryDoraSeries         QueryID = "landing.dora_series"
-	QueryDoraStages         QueryID = "landing.dora_stages"
-	QueryCycleTimeHistogram QueryID = "landing.cycle_time_histogram"
-	QueryRecoverySummary    QueryID = "landing.recovery_summary"
-	QueryPeriodPrs          QueryID = "landing.period_prs"
-	QueryAiVsOther          QueryID = "landing.ai_vs_other"
-	QueryActionQueue        QueryID = "landing.action_queue"
-	QueryDataTrustChecks    QueryID = "landing.data_trust_checks"
-	QueryAiAttribution      QueryID = "landing.ai_attribution"
-	QueryBranchProtection   QueryID = "landing.branch_protection"
+	QueryTokensByModel          QueryID = "landing.tokens_by_model"
+	QueryDoraSeries             QueryID = "landing.dora_series"
+	QueryDoraStages             QueryID = "landing.dora_stages"
+	QueryCycleTimeHistogram     QueryID = "landing.cycle_time_histogram"
+	QueryRecoverySummary        QueryID = "landing.recovery_summary"
+	QueryPeriodPrs              QueryID = "landing.period_prs"
+	QueryAiVsOther              QueryID = "landing.ai_vs_other"
+	QueryActionQueue            QueryID = "landing.action_queue"
+	QueryDataTrustChecks        QueryID = "landing.data_trust_checks"
+	QueryDataTrustCiOnPrCommits QueryID = "landing.data_trust_ci_on_pr_commits"
+	QueryAiAttribution          QueryID = "landing.ai_attribution"
+	QueryBranchProtection       QueryID = "landing.branch_protection"
 )
 
 type Bucket string

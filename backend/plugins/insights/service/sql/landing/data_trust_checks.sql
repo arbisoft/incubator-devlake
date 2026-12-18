@@ -121,28 +121,6 @@ merged_28 AS (
     AND p.merged_date >= @now - INTERVAL 28 DAY
     AND p.merged_date < @now
 ),
-ci_shas AS (
-  SELECT DISTINCT pc.commit_sha AS sha
-  FROM project_mapping pm
-  JOIN cicd_pipelines cp ON cp.cicd_scope_id = pm.row_id
-  JOIN cicd_pipeline_commits pc ON pc.pipeline_id = cp.id
-  WHERE pm.project_name IN @projects
-    AND pm.`table` = 'cicd_scopes'
-    AND cp.is_child = 0
-    AND cp.finished_date >= @now - INTERVAL 58 DAY
-    AND cp.finished_date < @now
-),
-ci_pr_stats AS (
-  SELECT
-    COUNT(*) AS n,
-    COALESCE(SUM(EXISTS (
-      SELECT 1
-      FROM pull_request_commits prc
-      JOIN ci_shas s ON s.sha = prc.commit_sha
-      WHERE prc.pull_request_id = m.id
-    )), 0) AS hit
-  FROM merged_28 m
-),
 review_pr_stats AS (
   SELECT
     COUNT(*) AS n,
@@ -244,13 +222,7 @@ FROM (
   FROM prod_stats s
   UNION ALL
   SELECT
-    12, 'ci_on_pr_commits',
-    CASE WHEN s.n = 0 OR s.hit = 0 THEN 'missing' WHEN s.hit * 5 >= s.n * 4 THEN 'ok' ELSE 'partial' END,
-    CAST(s.hit AS DOUBLE) / NULLIF(s.n, 0), s.n, NULL, ''
-  FROM ci_pr_stats s
-  UNION ALL
-  SELECT
-    13, 'review_data',
+    12, 'review_data',
     CASE WHEN s.n = 0 OR s.hit = 0 THEN 'missing' WHEN s.hit * 2 >= s.n THEN 'ok' ELSE 'partial' END,
     CAST(s.hit AS DOUBLE) / NULLIF(s.n, 0), s.n, NULL, ''
   FROM review_pr_stats s
