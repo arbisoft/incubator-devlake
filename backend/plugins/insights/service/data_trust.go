@@ -71,7 +71,7 @@ func trustRows[Row any](ctx context.Context, s *Insights, caller Caller, id mode
 	return result.Rows, trustOK
 }
 
-// DataTrust reports whether the project's data can be trusted: activity, ten checks, AI attribution and branch protection.
+// DataTrust reports whether the project's data can be trusted: activity, thirteen checks, AI attribution and branch protection.
 func (s *Insights) DataTrust(ctx context.Context, caller Caller, project string) (models.DataTrustResponse, errors.Error) {
 	if err := s.requireProject(ctx, caller, project); err != nil {
 		return models.DataTrustResponse{}, err
@@ -102,6 +102,12 @@ func (s *Insights) DataTrust(ctx context.Context, caller Caller, project string)
 	go func() {
 		defer wg.Done()
 		checkRows, checks = trustRows[models.DataTrustCheckRow](deadline, s, caller, models.QueryDataTrustChecks, project, state.Running)
+		if checks.state != models.DataTrustPartOk {
+			return
+		}
+		// the CI check runs after the others in this goroutine so Data Trust never holds two health slots at once
+		ciRows, ci := trustRows[models.DataTrustCheckRow](deadline, s, caller, models.QueryDataTrustCiOnPrCommits, project, state.Running)
+		checkRows = withCiRow(checkRows, ciRows, ci, caller)
 	}()
 	go func() {
 		defer wg.Done()
@@ -158,10 +164,31 @@ func (s *Insights) trustLiveness(ctx context.Context, project, hash string, now 
 	return out
 }
 
+// withCiRow puts the CI check, or the failure of its query, just before the review check.
+func withCiRow(rows, ciRows []models.DataTrustCheckRow, outcome trustOutcome, caller Caller) []models.DataTrustCheckRow {
+	extra := ciRows
+	if outcome.state != models.DataTrustPartOk {
+		extra = []models.DataTrustCheckRow{{Check: models.DataTrustCiOnPrCommits, Part: outcome.state, Error: outcome.visibleTo(caller)}}
+	}
+	at := len(rows)
+	for i, row := range rows {
+		if row.Check == models.DataTrustReviewData {
+			at = i
+			break
+		}
+	}
+	merged := append([]models.DataTrustCheckRow{}, rows[:at]...)
+	merged = append(merged, extra...)
+	return append(merged, rows[at:]...)
+}
+
 func trustChecksOf(rows []models.DataTrustCheckRow, outcome trustOutcome, caller Caller) models.DataTrustChecks {
 	out := models.DataTrustChecks{Rows: []models.DataTrustCheckRow{}, Part: outcome.state, Error: outcome.visibleTo(caller)}
 	for _, row := range rows {
 		out.Rows = append(out.Rows, row)
+		if row.Part != "" && row.Part != models.DataTrustPartOk {
+			continue
+		}
 		if row.Status == models.DataTrustStatusOk || (row.Status == models.DataTrustStatusMissing && row.Note == models.DataTrustNoteExpectedWithoutAws) {
 			out.Passing++
 		}

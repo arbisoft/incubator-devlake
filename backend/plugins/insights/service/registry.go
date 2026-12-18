@@ -128,7 +128,9 @@ func (q queryRunner[Row]) Columns() []string {
 	}
 	columns := make([]string, 0, len(parsed.Fields))
 	for _, field := range parsed.Fields {
-		columns = append(columns, field.DBName)
+		if field.DBName != "" {
+			columns = append(columns, field.DBName)
+		}
 	}
 	return columns
 }

@@ -60,10 +60,10 @@ func (w *world) trustProject(name string) *service.Insights {
 }
 
 func trustRows(t *testing.T, svc *service.Insights, project string) []models.DataTrustCheckRow {
-	rows := runLanding[models.DataTrustCheckRow](t, svc, models.QueryDataTrustChecks, project, nil)
-	ci := runLanding[models.DataTrustCheckRow](t, svc, models.QueryDataTrustCiOnPrCommits, project, nil)
-	// the CI row sits right before review_data, as in the full list
-	return append(append(rows[:len(rows)-1:len(rows)-1], ci...), rows[len(rows)-1])
+	resp, err := svc.DataTrust(context.Background(), service.Caller{Admin: true}, project)
+	require.NoError(t, err)
+	require.Equal(t, models.DataTrustPartOk, resp.Checks.Part)
+	return resp.Checks.Rows
 }
 
 func requireChecks(t *testing.T, rows []models.DataTrustCheckRow, want map[models.DataTrustCheck]wantCheck) {
