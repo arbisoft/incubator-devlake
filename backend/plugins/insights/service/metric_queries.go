@@ -572,7 +572,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricEscapedDefectRate, Axis: models.AxisQuality, Label: "Escaped defect rate", Unit: "per 100 PRs",
 			Direction: -1, Anchors: [4]float64{5, 15, 30, 50}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "Production bugs created within 14 days of a production deployment, per 100 pull requests merged in the window.",
+			Formula: "Production bugs created within 14 days of a production deployment, per 100 pull requests merged in the window. Empty when the project has no production deployments in the window or the 14 days before it.",
 			Source:  "issues, issue_labels, board_issues, cicd_deployment_commits, pull_requests, project_mapping",
 		},
 		{
