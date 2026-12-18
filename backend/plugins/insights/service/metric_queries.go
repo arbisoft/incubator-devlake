@@ -554,7 +554,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricChangeFailureRate, Axis: models.AxisStability, Label: "Change failure rate", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.05, 0.10, 0.15, 0.40}, Weight: 1.0, WindowDays: 90, MinN: 5, Kind: models.KindWindow,
-			Formula: "Every failed production run that was not cancelled counts as a failure, and a failed or successful re-run of the same commit and environment within an hour of the previous one is merged into the first. A success followed within 7 days by a revert or hotfix pull request also counts, divided by all production runs; projects with linked incidents count the successes that have one instead.",
+			Formula: "Every failed production run that was not cancelled counts as a failure, and a failed or successful re-run of the same commit and environment within an hour of the previous one is merged into the first. A revert or hotfix pull request also marks the latest production deployment of the same repository in the 7 days before it as a failure, divided by all production runs; projects with linked incidents count the successes that have one instead.",
 			Source:  "cicd_deployment_commits, pull_requests, project_incident_deployment_relationships, project_mapping",
 		},
 		{
@@ -827,7 +827,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricAiDefectRatio, Axis: models.AxisAILeverage, Label: "AI defect ratio", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.80, 1.00, 1.25, 1.60}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "How often AI pull requests merged in the window shipped in a failed production deployment or were later reverted, divided by the same rate for the other pull requests.",
+			Formula: "How often AI pull requests merged in the window shipped in a failed production deployment or were later reverted, where a revert or hotfix pull request marks the latest production deployment of the same repository in the 7 days before it, divided by the same rate for the other pull requests.",
 			Source:  "pull_requests, pull_request_commits, ai_commits, project_pr_metrics, cicd_deployment_commits, project_mapping",
 		},
 		{

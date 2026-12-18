@@ -25,6 +25,7 @@ import (
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 )
 
@@ -159,6 +160,11 @@ func (w *world) aiFixture() {
 		successfulDeployment("d-ok2", "dep-ok2", "sha-o2", "2026-11-21 10:00"),
 		successfulDeployment("d-rev", "dep-rev", "sha-r", "2026-12-03 12:00"),
 	)
+	for _, row := range rows {
+		if d, ok := row.(*devops.CicdDeploymentCommit); ok {
+			d.RepoId = "repo-1"
+		}
+	}
 	w.create(rows...)
 }
 
@@ -203,6 +209,17 @@ func TestAiDefectRatio(t *testing.T) {
 	w.aiFixture()
 	// AI: m1 shipped in a failed deployment, m2 did not, so 1 in 2
 	// other: m3 is followed by a revert within 7 days and m4 was reverted by title, so 2 in 6
+	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+
+	// a revert marks only the latest deployment of its own repository: m7 shipped in an older repo-1 deployment and m8 in a repo-2 one
+	older := successfulDeployment("d-mid", "dep-mid", "sha-m", "2026-12-02 10:00")
+	older.RepoId = "repo-1"
+	other := successfulDeployment("d-other", "dep-other", "sha-x", "2026-12-04 10:00")
+	other.RepoId = "repo-2"
+	w.create(older, other,
+		metricRow("m7", "2026-12-06 00:00", "2026-12-06 10:00", "d-mid"),
+		metricRow("m8", "2026-12-07 00:00", "2026-12-07 10:00", "d-other"),
+	)
 	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricAiDefectRatio, "p3", 28, fixedNow))
 }

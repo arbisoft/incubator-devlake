@@ -159,6 +159,34 @@ func TestChangeFailureRate(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(0.2), n: 5, numerator: ptr(1), denominator: ptr(5)}, w.runMetric(models.MetricChangeFailureRate, "p1", 90, fixedNow))
 }
 
+func TestChangeFailureRateRevertFlagsOnlyTheLatestDeploymentOfItsRepo(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	w.create(&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "repo-8"})
+	deploy := func(id, repo, sha, finished string) *devops.CicdDeploymentCommit {
+		row := prodSuccessIn("scope-7", id, sha, finished)
+		row.RepoId = repo
+		return row
+	}
+	revert := func(id, repo, merged string) *code.PullRequest {
+		row := mergedPR(id, repo, "acct:1", "2026-12-02 00:00", merged, 1)
+		row.Title = `Revert "x"`
+		return row
+	}
+	// a revert in repo-8, which has no deployment, leaves the repo-7 deployment alone
+	w.create(deploy("c1", "repo-7", "sha-c1", "2026-12-01 10:00"), revert("rv9", "repo-8", "2026-12-03 00:00"))
+	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
+
+	// two deployments of repo-7 within a week before one revert: only the later one fails
+	w.create(
+		deploy("c2", "repo-7", "sha-c2", "2026-12-04 10:00"),
+		deploy("c3", "repo-7", "sha-c3", "2026-12-05 10:00"),
+		revert("rv10", "repo-7", "2026-12-06 00:00"),
+	)
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
+}
+
 func TestFailedRetriesOfOneShaCountOnce(t *testing.T) {
 	w := newWorld(t)
 	w.flushCiFlowTables()
