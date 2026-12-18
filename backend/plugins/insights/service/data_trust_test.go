@@ -84,7 +84,7 @@ func (r *trustRunner) callCount() int {
 
 type trustFixture struct {
 	*healthFixture
-	checks, attribution, protection *trustRunner
+	checks, ci, attribution, protection *trustRunner
 }
 
 func newTrustFixture(t *testing.T, edit ...func(*Deps)) *trustFixture {
@@ -94,6 +94,10 @@ func newTrustFixture(t *testing.T, edit ...func(*Deps)) *trustFixture {
 			{Check: models.DataTrustPrDeploymentLink, Status: models.DataTrustStatusPartial, Value: fp(0.2), Sample: 5},
 			{Check: models.DataTrustCiQueueTime, Status: models.DataTrustStatusMissing, Note: models.DataTrustNoteExpectedWithoutAws},
 			{Check: models.DataTrustSonarFreshness, Status: models.DataTrustStatusMissing},
+			{Check: models.DataTrustReviewData, Status: models.DataTrustStatusOk, Value: fp(1), Sample: 3},
+		}}),
+		ci: newTrustRunner(models.QueryDataTrustCiOnPrCommits, Result[models.DataTrustCheckRow]{Rows: []models.DataTrustCheckRow{}}, Result[models.DataTrustCheckRow]{Rows: []models.DataTrustCheckRow{
+			{Check: models.DataTrustCiOnPrCommits, Status: models.DataTrustStatusOk, Value: fp(0.9), Sample: 10},
 		}}),
 		attribution: newTrustRunner(models.QueryAiAttribution, Result[models.AiAttributionRow]{Rows: []models.AiAttributionRow{}}, Result[models.AiAttributionRow]{Rows: []models.AiAttributionRow{
 			{ByRepo: 6, ByConnection: 2, Attributed: 8, OrgPrompts: 20, OrgAttributed: 16},
@@ -102,7 +106,7 @@ func newTrustFixture(t *testing.T, edit ...func(*Deps)) *trustFixture {
 			{DirectPushes: 3, MergedPrs: 10, MergedWithoutApproval: 4, MeanApprovers: fp(1.5)},
 		}}),
 	}
-	registry, err := NewRegistry(f.checks, f.attribution, f.protection)
+	registry, err := NewRegistry(f.checks, f.ci, f.attribution, f.protection)
 	require.NoError(t, err)
 	edits := append([]func(*Deps){func(d *Deps) { d.Registry = registry }}, edit...)
 	f.healthFixture = newHealthFixture(t, edits...)
@@ -129,10 +133,13 @@ func TestDataTrustAssemblesTheParts(t *testing.T) {
 		require.Equal(t, models.DataTrustPartOk, part)
 	}
 
-	require.Len(t, resp.Checks.Rows, 4)
-	require.Equal(t, 4, resp.Checks.Total)
+	require.Equal(t, []models.DataTrustCheck{
+		models.DataTrustGitCommitsFreshness, models.DataTrustPrDeploymentLink, models.DataTrustCiQueueTime, models.DataTrustSonarFreshness,
+		models.DataTrustCiOnPrCommits, models.DataTrustReviewData,
+	}, checkNames(resp.Checks.Rows))
+	require.Equal(t, 6, resp.Checks.Total)
 	// an expected-without-aws gap passes, a plain gap does not
-	require.Equal(t, 2, resp.Checks.Passing)
+	require.Equal(t, 4, resp.Checks.Passing)
 
 	require.Equal(t, int64(8), resp.Attribution.Row.Attributed)
 	require.InDelta(t, 0.75, *resp.Attribution.RepoShare, 1e-9)
@@ -140,10 +147,36 @@ func TestDataTrustAssemblesTheParts(t *testing.T) {
 	require.Equal(t, int64(3), resp.Protection.Row.DirectPushes)
 	require.InDelta(t, 0.4, *resp.Protection.ShareWithoutApproval, 1e-9)
 
-	for _, runner := range []*trustRunner{f.checks, f.attribution, f.protection} {
+	for _, runner := range []*trustRunner{f.checks, f.ci, f.attribution, f.protection} {
 		require.Equal(t, 1, runner.callCount())
 		require.Equal(t, [][]string{{"alpha"}}, runner.bound)
 	}
+}
+
+func checkNames(rows []models.DataTrustCheckRow) []models.DataTrustCheck {
+	names := []models.DataTrustCheck{}
+	for _, row := range rows {
+		names = append(names, row.Check)
+	}
+	return names
+}
+
+func TestDataTrustCiPartTimingOutKeepsTheOtherChecks(t *testing.T) {
+	f := newTrustFixture(t)
+	f.ci.err = errors.Timeout.New("secret ci statement")
+	admin := f.dataTrust(t, Caller{Admin: true})
+	require.Equal(t, models.DataTrustPartOk, admin.Checks.Part)
+	require.Equal(t, 6, admin.Checks.Total)
+	require.Equal(t, 3, admin.Checks.Passing)
+	ciRow := admin.Checks.Rows[4]
+	require.Equal(t, models.DataTrustCiOnPrCommits, ciRow.Check)
+	require.Equal(t, models.DataTrustPartTimedOut, ciRow.Part)
+	require.Contains(t, ciRow.Error, "secret ci statement")
+	require.Equal(t, models.DataTrustReviewData, admin.Checks.Rows[5].Check)
+
+	other := f.dataTrust(t, Caller{})
+	require.Equal(t, models.DataTrustPartTimedOut, other.Checks.Rows[4].Part)
+	require.Empty(t, other.Checks.Rows[4].Error)
 }
 
 func TestDataTrustSharesAreNullWithoutADenominator(t *testing.T) {

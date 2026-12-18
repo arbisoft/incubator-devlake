@@ -61,6 +61,9 @@ type DataTrustCheckRow struct {
 	Sample   int64           `json:"sample" gorm:"column:sample"`
 	LastSeen *time.Time      `json:"lastSeen" gorm:"column:last_seen"`
 	Note     DataTrustNote   `json:"note" gorm:"column:note"`
+	// Part and Error are set only when the row's own query failed.
+	Part  DataTrustPartState `json:"part,omitempty" gorm:"-"`
+	Error string             `json:"error,omitempty" gorm:"-"`
 }
 
 // DataTrustPartState is how one part of the response came out.
