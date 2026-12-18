@@ -68,6 +68,7 @@ describe('formatAiVsValue', () => {
     ['lead_time_p50_h', 4.25, '4.3 h'],
     ['rework', 0.12, '12%'],
     ['review_rounds_p50', 2, '2'],
+    ['review_rounds_p50', 1.76, '1.8'],
     ['pr_size_loc_p50', null, '—'],
   ] as const)('%s %s', (name, value, expected) => {
     expect(formatAiVsValue(name, value)).toBe(expected);

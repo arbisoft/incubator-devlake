@@ -93,6 +93,12 @@ export const checkDetail = (row: DataTrustCheckRow): string => {
       return D.repoScope(formatFixed(value * sample, 0), count);
     case DATA_TRUST_CHECK.SONAR_FRESHNESS:
       return D.lastAnalysis(age(value));
+    case DATA_TRUST_CHECK.PRODUCTION_DEPLOYMENTS:
+      return D.prodDeploys(formatCount(value));
+    case DATA_TRUST_CHECK.CI_ON_PR_COMMITS:
+      return D.ciOnPrs(pct, count);
+    case DATA_TRUST_CHECK.REVIEW_DATA:
+      return D.reviewData(pct, count);
   }
 };
 
