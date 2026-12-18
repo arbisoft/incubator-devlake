@@ -7,7 +7,7 @@ native AS (
   WHERE project_name IN (@projects)
 ),
 revert_prs AS (
-  SELECT p.merged_date
+  SELECT p.base_repo_id AS repo_id, p.merged_date
   FROM pull_requests p
   JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
   WHERE pm.project_name IN (@projects)
@@ -16,26 +16,31 @@ revert_prs AS (
     AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
 ),
 windowed AS (
-  SELECT deployment_id, finished, failure_counted, counted, 0 AS is_revert
+  SELECT deployment_id, repo_id, finished, failure_counted, counted
   FROM prod_deployments
   WHERE finished >= @from
     AND (counted = 1 OR failure_counted = 1)
+),
+repo_events AS (
+  SELECT repo_id, finished, 0 AS is_revert
+  FROM prod_deployments
+  WHERE counted = 1
   UNION ALL
-  SELECT NULL, merged_date, 0, 0, 1
+  SELECT repo_id, merged_date, 1
   FROM revert_prs
 ),
-revert_groups AS (
+latest_before_revert AS (
   SELECT
-    w.*,
-    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
-    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
-  FROM windowed w
+    e.*,
+    -- the newest counted deployment of the same repo up to this event, a revert sorts before a deployment at the same time
+    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (PARTITION BY repo_id ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at
+  FROM repo_events e
 ),
-next_revert AS (
-  SELECT
-    g.*,
-    MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
-  FROM revert_groups g
+reverted_deployments AS (
+  SELECT DISTINCT repo_id, latest_deploy_at
+  FROM latest_before_revert
+  WHERE is_revert = 1
+    AND latest_deploy_at >= finished - INTERVAL 7 DAY
 ),
 flagged AS (
   SELECT
@@ -49,11 +54,12 @@ flagged AS (
         WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
       )
       ELSE d.failure_counted = 1
-        OR (d.counted = 1 AND COALESCE(d.next_revert_at <= d.finished + INTERVAL 7 DAY, 0))
+        OR (d.counted = 1 AND EXISTS (
+          SELECT 1 FROM reverted_deployments rd WHERE rd.repo_id = d.repo_id AND rd.latest_deploy_at = d.finished
+        ))
     END AS is_failure
-  FROM next_revert d
+  FROM windowed d
   CROSS JOIN native nt
-  WHERE d.is_revert = 0
 )
 SELECT
   CAST(COALESCE(SUM(is_failure), 0) AS DOUBLE) / NULLIF(SUM(in_denominator), 0) AS value,

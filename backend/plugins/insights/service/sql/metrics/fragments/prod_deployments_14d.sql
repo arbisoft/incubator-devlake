@@ -1,6 +1,7 @@
 prod_raw AS (
   SELECT
     cdc.cicd_scope_id AS scope_id,
+    cdc.repo_id AS repo_id,
     LOWER(cdc.environment) AS env,
     cdc.commit_sha AS sha,
     cdc.cicd_deployment_id AS deployment_id,
@@ -24,7 +25,7 @@ prod_lag AS (
 ),
 prod_deployments AS (
   SELECT
-    scope_id, env, sha, deployment_id, deployment_commit_id, finished, result, cancelled,
+    scope_id, repo_id, env, sha, deployment_id, deployment_commit_id, finished, result, cancelled,
     CASE
       WHEN result <> 'SUCCESS' THEN 0
       WHEN prev_finished IS NULL THEN 1

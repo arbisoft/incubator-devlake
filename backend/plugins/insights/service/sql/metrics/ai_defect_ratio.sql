@@ -6,7 +6,7 @@ WITH
 -- include: ai_prs
 ,
 revert_prs AS (
-  SELECT p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
+  SELECT p.base_repo_id AS repo_id, p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
   FROM pull_requests p
   JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
   WHERE pm.project_name IN (@projects)
@@ -15,30 +15,33 @@ revert_prs AS (
     AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
 ),
 fd_events AS (
-  SELECT deployment_commit_id, finished, failure_counted, counted, 0 AS is_revert
+  SELECT repo_id, finished, 0 AS is_revert
   FROM prod_deployments
-  WHERE counted = 1 OR failure_counted = 1
+  WHERE counted = 1
   UNION ALL
-  SELECT NULL, merged_date, 0, 0, 1
+  SELECT repo_id, merged_date, 1
   FROM revert_prs
 ),
-fd_groups AS (
+fd_latest AS (
   SELECT
     e.*,
-    -- reverts seen so far, newest first, a deployment shares its group with the next revert after it
-    SUM(is_revert) OVER (ORDER BY finished DESC, is_revert ROWS UNBOUNDED PRECEDING) AS grp
+    -- the newest counted deployment of the same repo up to this event, a revert sorts before a deployment at the same time
+    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (PARTITION BY repo_id ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at
   FROM fd_events e
 ),
-fd_next AS (
-  SELECT g.*, MIN(CASE WHEN is_revert = 1 THEN finished END) OVER (PARTITION BY grp) AS next_revert_at
-  FROM fd_groups g
+reverted_deployments AS (
+  SELECT DISTINCT repo_id, latest_deploy_at
+  FROM fd_latest
+  WHERE is_revert = 1
+    AND latest_deploy_at >= finished - INTERVAL 7 DAY
 ),
 failed_deployments AS (
-  SELECT deployment_commit_id
-  FROM fd_next
-  WHERE is_revert = 0
-    AND (failure_counted = 1
-      OR (counted = 1 AND next_revert_at <= finished + INTERVAL 7 DAY))
+  SELECT d.deployment_commit_id
+  FROM prod_deployments d
+  WHERE d.failure_counted = 1
+    OR (d.counted = 1 AND EXISTS (
+      SELECT 1 FROM reverted_deployments rd WHERE rd.repo_id = d.repo_id AND rd.latest_deploy_at = d.finished
+    ))
 ),
 reverted AS (
   SELECT m.id
