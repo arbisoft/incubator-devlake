@@ -69,6 +69,21 @@ func landingDeployment(id, sha, env, result, finished string) *devops.CicdDeploy
 	}
 }
 
+const landingOtherRepo = "github:GithubRepo:1:200"
+
+// addOtherRepo maps a second repository into the project.
+func (w *world) addOtherRepo(project string) {
+	w.create(
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: landingOtherRepo}, Name: "acme/web", Url: "https://github.com/acme/web"},
+		&crossdomain.ProjectMapping{ProjectName: project, Table: "repos", RowId: landingOtherRepo},
+	)
+}
+
+func inOtherRepo(pr *code.PullRequest) *code.PullRequest {
+	pr.BaseRepoId = landingOtherRepo
+	return pr
+}
+
 func landingPR(id string, key int, title, merged string) *code.PullRequest {
 	return &code.PullRequest{
 		DomainEntity: domainlayer.DomainEntity{Id: id}, BaseRepoId: landingRepo, AuthorId: "github:GithubAccount:1:1", PullRequestKey: key,
@@ -242,6 +257,34 @@ func TestLandingDoraSeriesRevertFailures(t *testing.T) {
 	require.Equal(t, int64(1), second.Deploys)
 	require.Zero(t, second.Failures)
 	requireFloatPtr(t, ptr(0), second.ChangeFailureRate, "revert after 7 days")
+
+	t.Run("a revert in another repository flags nothing", func(t *testing.T) {
+		w := newWorld(t)
+		svc := w.landingProject("DoraRevertRepo")
+		w.addOtherRepo("DoraRevertRepo")
+		w.create(
+			landingDeployment("jenkins:Deploy:4:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00"),
+			inOtherRepo(landingPR("github:GithubPullRequest:1:403", 403, "Revert elsewhere", "2026-11-05 10:00")),
+		)
+		rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraRevertRepo", weekParams("2026-11-02", "2026-11-09"))
+		require.Len(t, rows, 1)
+		require.Equal(t, int64(1), rows[0].Deploys)
+		require.Zero(t, rows[0].Failures)
+	})
+
+	t.Run("only the latest deployment before a revert is flagged", func(t *testing.T) {
+		w := newWorld(t)
+		svc := w.landingProject("DoraRevertLatest")
+		w.create(
+			landingDeployment("jenkins:Deploy:4:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00"),
+			landingDeployment("jenkins:Deploy:4:2", "sha-b", "production", "SUCCESS", "2026-11-04 10:00"),
+			landingPR("github:GithubPullRequest:1:404", 404, "Revert latest", "2026-11-05 10:00"),
+		)
+		rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraRevertLatest", weekParams("2026-11-02", "2026-11-09"))
+		require.Len(t, rows, 1)
+		require.Equal(t, int64(2), rows[0].Deploys)
+		require.Equal(t, int64(1), rows[0].Failures)
+	})
 }
 
 func TestLandingDoraStages(t *testing.T) {
@@ -511,6 +554,27 @@ func TestLandingPeriodPrsLaterEvents(t *testing.T) {
 			w.create(landingPR("github:GithubPullRequest:1:901", 901, "Revert unrelated change", "2026-11-14 10:00"))
 		})
 		require.Equal(t, models.PrOutcomeFailedDeployment, got)
+	})
+
+	t.Run("a revert in another repository flags nothing", func(t *testing.T) {
+		got := outcomeOf(t, "504", func(w *world) {
+			w.addOtherRepo("LaterEvents")
+			w.create(deploy("1", "2026-11-04 10:00"))
+			w.create(pr(504, "Add cart", "2026-11-03 09:00", "1")...)
+			w.create(inOtherRepo(landingPR("github:GithubPullRequest:1:902", 902, "Revert elsewhere", "2026-11-05 10:00")))
+		})
+		require.Equal(t, models.PrOutcomeClean, got)
+	})
+
+	t.Run("only the latest deployment before a revert is a failed deployment", func(t *testing.T) {
+		seed := func(w *world) {
+			w.create(deploy("1", "2026-11-04 10:00"), deploy("2", "2026-11-06 10:00"))
+			w.create(pr(505, "Add earlier", "2026-11-03 09:00", "1")...)
+			w.create(pr(506, "Add later", "2026-11-05 09:00", "2")...)
+			w.create(landingPR("github:GithubPullRequest:1:903", 903, "Revert something", "2026-11-08 10:00"))
+		}
+		require.Equal(t, models.PrOutcomeClean, outcomeOf(t, "505", seed))
+		require.Equal(t, models.PrOutcomeFailedDeployment, outcomeOf(t, "506", seed))
 	})
 
 	t.Run("a linked incident replaces the CI rule and a revert by title still counts", func(t *testing.T) {
