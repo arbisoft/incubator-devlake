@@ -241,9 +241,10 @@ func TestReviewRoundsP50(t *testing.T) {
 	}
 	w.create(
 		botAccount(),
-		// v1: two comment and commit cycles make three rounds
+		// v1: two comment and commit cycles make three rounds, and two comments before one commit are one round
 		mergedPR("v1", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-06 00:00", 10),
 		prComment("c1", "v1", "acct:2", "REVIEW", "CHANGES_REQUESTED", "2026-12-02 00:00"),
+		prComment("c1b", "v1", "acct:2", "DIFF", "", "2026-12-02 06:00"),
 		commit("v1", "k1", "2026-12-02 12:00"),
 		prComment("c2", "v1", "acct:2", "DIFF", "", "2026-12-03 00:00"),
 		commit("v1", "k2", "2026-12-03 12:00"),
