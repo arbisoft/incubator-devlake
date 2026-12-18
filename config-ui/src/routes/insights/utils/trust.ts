@@ -25,6 +25,7 @@ import {
   LIVENESS,
   type DataTrustResponse,
   type Liveness,
+  type PartState,
 } from '@/api/insights';
 import { STATUS_TONE, VERDICT_TONE, type StatusTone, type VerdictTone } from '@/ui';
 
@@ -44,10 +45,17 @@ export const checkLabel = (row: Pick<DataTrustCheckRow, 'check'>): string => TRU
 const expectedMissing = (row: DataTrustCheckRow) =>
   row.status === DATA_TRUST_STATUS.MISSING && row.note === DATA_TRUST_NOTE.EXPECTED_WITHOUT_AWS;
 
-const isPassing = (row: DataTrustCheckRow): boolean => row.status === DATA_TRUST_STATUS.OK || expectedMissing(row);
+const partFailed = (
+  row: DataTrustCheckRow,
+): row is DataTrustCheckRow & { partState: Exclude<PartState, typeof PART_STATE.OK> } =>
+  row.partState !== undefined && row.partState !== PART_STATE.OK;
+
+const isPassing = (row: DataTrustCheckRow): boolean =>
+  !partFailed(row) && (row.status === DATA_TRUST_STATUS.OK || expectedMissing(row));
 
 export const checkChip = (row: DataTrustCheckRow): Chip => {
   const S = TRUST_COPY.status;
+  if (partFailed(row)) return { label: TRUST_COPY.suppressed.state[row.partState], tone: STATUS_TONE.NEUTRAL };
   if (expectedMissing(row)) return { label: S.notExpected, tone: STATUS_TONE.NEUTRAL };
   switch (row.status) {
     case DATA_TRUST_STATUS.OK:
@@ -68,6 +76,7 @@ const age = (days: number): string =>
   days < 1 ? D.age.hours(formatFixed(days * HOURS_PER_DAY, 0)) : D.age.days(formatCount(days));
 
 export const checkDetail = (row: DataTrustCheckRow): string => {
+  if (partFailed(row)) return row.partState === PART_STATE.TIMED_OUT ? TRUST_COPY.partTimedOut : TRUST_COPY.partError;
   const { value, sample } = row;
   if (value === null) return D.none;
   const count = formatCount(sample);

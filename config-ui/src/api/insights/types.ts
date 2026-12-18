@@ -239,6 +239,8 @@ export type DataTrustCheckRow = {
   sample: number;
   lastSeen: string | null;
   note: DataTrustNote;
+  partState?: PartState;
+  error?: string;
 };
 
 // models/data_trust.go DataTrustWindow
