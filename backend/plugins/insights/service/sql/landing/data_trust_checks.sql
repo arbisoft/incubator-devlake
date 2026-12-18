@@ -100,6 +100,54 @@ sonar AS (
   LEFT JOIN cq_projects q ON q.id = pm.row_id
   WHERE pm.project_name IN @projects
     AND pm.`table` = 'cq_projects'
+),
+prod_stats AS (
+  SELECT COUNT(*) AS n, MAX(cdc.finished_date) AS last_seen
+  FROM project_mapping pm
+  JOIN cicd_deployment_commits cdc ON cdc.cicd_scope_id = pm.row_id
+  WHERE pm.project_name IN @projects
+    AND pm.`table` = 'cicd_scopes'
+    AND cdc.result = 'SUCCESS'
+    AND LOWER(cdc.environment) REGEXP @prod_pattern
+    AND cdc.finished_date >= @now - INTERVAL 28 DAY
+    AND cdc.finished_date < @now
+),
+merged_28 AS (
+  SELECT p.id
+  FROM project_mapping pm
+  JOIN pull_requests p ON p.base_repo_id = pm.row_id
+  WHERE pm.project_name IN @projects
+    AND pm.`table` = 'repos'
+    AND p.merged_date >= @now - INTERVAL 28 DAY
+    AND p.merged_date < @now
+),
+ci_shas AS (
+  SELECT DISTINCT pc.commit_sha AS sha
+  FROM project_mapping pm
+  JOIN cicd_pipelines cp ON cp.cicd_scope_id = pm.row_id
+  JOIN cicd_pipeline_commits pc ON pc.pipeline_id = cp.id
+  WHERE pm.project_name IN @projects
+    AND pm.`table` = 'cicd_scopes'
+    AND cp.is_child = 0
+    AND cp.finished_date >= @now - INTERVAL 58 DAY
+    AND cp.finished_date < @now
+),
+ci_pr_stats AS (
+  SELECT
+    COUNT(*) AS n,
+    COALESCE(SUM(EXISTS (
+      SELECT 1
+      FROM pull_request_commits prc
+      JOIN ci_shas s ON s.sha = prc.commit_sha
+      WHERE prc.pull_request_id = m.id
+    )), 0) AS hit
+  FROM merged_28 m
+),
+review_pr_stats AS (
+  SELECT
+    COUNT(*) AS n,
+    COALESCE(SUM(EXISTS (SELECT 1 FROM pull_request_comments c WHERE c.pull_request_id = m.id)), 0) AS hit
+  FROM merged_28 m
 )
 SELECT t.check_name, t.status, t.value, t.sample, t.last_seen, t.note
 FROM (
@@ -188,5 +236,23 @@ FROM (
     CAST(TIMESTAMPDIFF(MINUTE, s.last_seen, @now) AS DOUBLE) / 1440,
     s.n, s.last_seen, ''
   FROM sonar s
+  UNION ALL
+  SELECT
+    11, 'production_deployments',
+    CASE WHEN s.n = 0 THEN 'missing' ELSE 'ok' END,
+    CAST(s.n AS DOUBLE), s.n, s.last_seen, ''
+  FROM prod_stats s
+  UNION ALL
+  SELECT
+    12, 'ci_on_pr_commits',
+    CASE WHEN s.n = 0 OR s.hit = 0 THEN 'missing' WHEN s.hit * 5 >= s.n * 4 THEN 'ok' ELSE 'partial' END,
+    CAST(s.hit AS DOUBLE) / NULLIF(s.n, 0), s.n, NULL, ''
+  FROM ci_pr_stats s
+  UNION ALL
+  SELECT
+    13, 'review_data',
+    CASE WHEN s.n = 0 OR s.hit = 0 THEN 'missing' WHEN s.hit * 2 >= s.n THEN 'ok' ELSE 'partial' END,
+    CAST(s.hit AS DOUBLE) / NULLIF(s.n, 0), s.n, NULL, ''
+  FROM review_pr_stats s
 ) t
 ORDER BY t.ord

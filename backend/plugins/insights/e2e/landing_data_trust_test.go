@@ -41,6 +41,7 @@ var trustChecks = []models.DataTrustCheck{
 	models.DataTrustGitCommitsFreshness, models.DataTrustPullRequestsFreshness, models.DataTrustIssueChangelogsPresent,
 	models.DataTrustPrDeploymentLink, models.DataTrustClaudeIdentityJoin, models.DataTrustCiQueueTime, models.DataTrustOtelRepoAttribution,
 	models.DataTrustClaudeEventsLanded, models.DataTrustRepoScopeCoverage, models.DataTrustSonarFreshness,
+	models.DataTrustProductionDeployments, models.DataTrustCiOnPrCommits, models.DataTrustReviewData,
 }
 
 type wantCheck struct {
@@ -113,6 +114,14 @@ func (w *world) mapSonar(project, id string, analysed time.Time) {
 	)
 }
 
+// trustCiPr seeds a merged pull request with one commit; ci links that commit to a finished pipeline run.
+func (w *world) trustCiPr(key string, mergedAgo int, ci bool, pipelineID string) {
+	w.create(actionPR(key, ago(mergedAgo), nil), &code.PullRequestCommit{PullRequestId: prID(key), CommitSha: "ci-" + key, CommitAuthoredDate: at(ago(mergedAgo + 60))})
+	if ci {
+		w.create(&devops.CiCDPipelineCommit{PipelineId: pipelineID, CommitSha: "ci-" + key})
+	}
+}
+
 func TestDataTrustChecksAllOk(t *testing.T) {
 	w := newWorld(t)
 	svc := w.trustProject("TrustOk")
@@ -123,7 +132,19 @@ func TestDataTrustChecksAllOk(t *testing.T) {
 		&crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: "acct:dev"}, Email: "Dev@Example.test"},
 	)
 	w.create(commitRows("sha-1", landingRepo, "alice", "alice@example.test", ago(2*trustDay))...)
-	w.create(actionPR("t1", ago(trustDay), nil))
+	// five merged pull requests: four have a CI run on one of their commits, three have a comment
+	for i, key := range []string{"t1", "t2", "t3", "t4", "t5"} {
+		w.trustCiPr(key, trustDay, i < 4, "jenkins:Pipeline:3:"+string(rune('1'+i)))
+	}
+	w.create(review("rv1", "t1", actionReviewer, ago(trustDay+30)), review("rv2", "t2", actionReviewer, ago(trustDay+30)), prComment("rv3", prID("t3"), actionReviewer, "NORMAL", "", ago(trustDay+30)))
+	// two successful production deployments count, a failed one, a staging one and one older than 28 days do not
+	w.create(
+		landingDeployment("jenkins:Deploy:3:1", "sha-1", "production", "SUCCESS", ago(3*trustDay)),
+		landingDeployment("jenkins:Deploy:3:2", "sha-2", "production", "SUCCESS", ago(2*trustDay)),
+		landingDeployment("jenkins:Deploy:3:3", "sha-3", "production", "FAILURE", ago(trustDay)),
+		landingDeployment("jenkins:Deploy:3:4", "sha-4", "staging", "SUCCESS", ago(trustDay)),
+		landingDeployment("jenkins:Deploy:3:5", "sha-5", "production", "SUCCESS", ago(29*trustDay)),
+	)
 	// four of five recently updated issues have a changelog
 	for i, key := range []string{"1", "2", "3", "4", "5"} {
 		w.create(trustIssue(key, ago(trustDay), i < 4)...)
@@ -166,6 +187,9 @@ func TestDataTrustChecksAllOk(t *testing.T) {
 		models.DataTrustClaudeEventsLanded:     {status: "ok", value: ptr(2), sample: 10, seen: true},
 		models.DataTrustRepoScopeCoverage:      {status: "ok", value: ptr(1), sample: 1},
 		models.DataTrustSonarFreshness:         {status: "ok", value: ptr(7), sample: 1, seen: true},
+		models.DataTrustProductionDeployments:  {status: "ok", value: ptr(2), sample: 2, seen: true},
+		models.DataTrustCiOnPrCommits:          {status: "ok", value: ptr(0.8), sample: 5},
+		models.DataTrustReviewData:             {status: "ok", value: ptr(0.6), sample: 5},
 	})
 }
 
@@ -183,6 +207,15 @@ func TestDataTrustChecksPartialStaleAndDead(t *testing.T) {
 	// the newest commit is exactly 14 days old, the newest pull request a minute older
 	w.create(commitRows("sha-1", landingRepo, "alice", "alice@example.test", ago(14*trustDay))...)
 	w.create(actionPR("t1", ago(14*trustDay+1), func(p *code.PullRequest) { p.CreatedDate = at(ago(30 * trustDay)) }))
+	// three merged pull requests: one has a CI run and one has a comment; a deployment exactly 28 days old still counts
+	w.trustCiPr("t2", 14*trustDay+2, false, "")
+	w.trustCiPr("t3", 14*trustDay+3, false, "")
+	w.create(&code.PullRequestCommit{PullRequestId: prID("t1"), CommitSha: "ci-t1", CommitAuthoredDate: at(ago(14*trustDay + 60))}, &devops.CiCDPipelineCommit{PipelineId: "jenkins:Pipeline:3:1", CommitSha: "ci-t1"})
+	w.create(review("rv1", "t1", actionReviewer, ago(14*trustDay+30)))
+	w.create(
+		landingDeployment("jenkins:Deploy:3:1", "sha-1", "production", "SUCCESS", ago(28*trustDay)),
+		landingDeployment("jenkins:Deploy:3:2", "sha-2", "production", "SUCCESS", ago(28*trustDay+1)),
+	)
 	for i, key := range []string{"1", "2", "3", "4", "5"} {
 		w.create(trustIssue(key, ago(trustDay), i < 1)...)
 	}
@@ -218,6 +251,9 @@ func TestDataTrustChecksPartialStaleAndDead(t *testing.T) {
 		models.DataTrustClaudeEventsLanded:     {status: "stale", value: ptr(3), sample: 2, seen: true},
 		models.DataTrustRepoScopeCoverage:      {status: "partial", value: ptr(0.5), sample: 2},
 		models.DataTrustSonarFreshness:         {status: "stale", value: ptr(30), sample: 1, seen: true},
+		models.DataTrustProductionDeployments:  {status: "ok", value: ptr(1), sample: 1, seen: true},
+		models.DataTrustCiOnPrCommits:          {status: "partial", value: ptr(1.0 / 3), sample: 3},
+		models.DataTrustReviewData:             {status: "partial", value: ptr(1.0 / 3), sample: 3},
 	})
 }
 
@@ -240,6 +276,9 @@ func TestDataTrustChecksMissingAndDead(t *testing.T) {
 		models.DataTrustClaudeEventsLanded:     {status: "dead", value: ptr(40), sample: 1, seen: true},
 		models.DataTrustRepoScopeCoverage:      {status: "missing", value: ptr(0), sample: 1},
 		models.DataTrustSonarFreshness:         {status: "missing"},
+		models.DataTrustProductionDeployments:  {status: "missing", value: ptr(0)},
+		models.DataTrustCiOnPrCommits:          {status: "missing"},
+		models.DataTrustReviewData:             {status: "missing"},
 	})
 }
 
