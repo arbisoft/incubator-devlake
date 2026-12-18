@@ -70,7 +70,16 @@ first_review AS (
   GROUP BY m.id
 ),
 recent_merged AS (
-  SELECT m.id, m.head_sha, m.merged_date
+  SELECT
+    m.id,
+    COALESCE(NULLIF(m.head_sha, ''), (
+      SELECT prc.commit_sha
+      FROM pull_request_commits prc
+      WHERE prc.pull_request_id = m.id
+      ORDER BY prc.commit_authored_date DESC, prc.commit_sha DESC
+      LIMIT 1
+    )) AS head_sha,
+    m.merged_date
   FROM merged_prs m
   WHERE m.merged_date >= @now - INTERVAL 7 DAY
 ),

@@ -17,25 +17,38 @@ durations AS (
   WHERE m.first_commit_authored_date IS NOT NULL
     AND TIMESTAMPDIFF(MINUTE, m.first_commit_authored_date, p.merged_date) >= 0
 ),
-rounds AS (
-  SELECT m.id, 1 + COUNT(c.id) AS r
+ev AS (
+  SELECT
+    m.id,
+    m.merged_date,
+    c.created_date AS at,
+    LEAD(c.created_date) OVER (PARTITION BY m.id ORDER BY c.created_date, c.id) AS next_at
   FROM merged_prs m
-  LEFT JOIN pull_request_comments c
-    ON c.pull_request_id = m.id
+  JOIN pull_request_comments c ON c.pull_request_id = m.id
+  LEFT JOIN bots b ON b.id = c.account_id
+  WHERE c.created_date < m.merged_date
     AND c.created_date < @to
-    AND c.type = 'REVIEW'
-    AND c.status = 'CHANGES_REQUESTED'
+    AND c.account_id <> m.author_id
     AND c.account_id NOT LIKE '%:0'
-    AND c.account_id NOT IN (SELECT id FROM bots)
-  GROUP BY m.id
+    AND b.id IS NULL
+    AND ((c.type = 'REVIEW' AND c.status <> 'APPROVED') OR c.type IN ('DIFF', 'NORMAL'))
+),
+rounds AS (
+  SELECT
+    ev.id,
+    1 + SUM(EXISTS (
+      SELECT 1
+      FROM pull_request_commits prc
+      WHERE prc.pull_request_id = ev.id
+        AND prc.commit_authored_date > ev.at
+        AND prc.commit_authored_date <= COALESCE(ev.next_at, ev.merged_date)
+    )) AS r
+  FROM ev
+  GROUP BY ev.id
 ),
 p50_inputs AS (
   SELECT 'lead_time_p50_h' AS metric, is_ai, h AS v
   FROM durations
-  UNION ALL
-  SELECT 'review_rounds_p50', a.id IS NOT NULL, rd.r
-  FROM rounds rd
-  LEFT JOIN ai_prs a ON a.id = rd.id
   UNION ALL
   SELECT 'pr_size_loc_p50', a.id IS NOT NULL, p.loc
   FROM merged_prs p
@@ -60,7 +73,6 @@ p50 AS (
 ),
 p50_metrics AS (
   SELECT 1 AS ord, 'lead_time_p50_h' AS metric
-  UNION ALL SELECT 4, 'review_rounds_p50'
   UNION ALL SELECT 5, 'pr_size_loc_p50'
 ),
 first_review AS (
@@ -117,6 +129,16 @@ FROM (
     CAST(COALESCE(p.other_n, 0) AS SIGNED) AS other_n
   FROM p50_metrics pm
   LEFT JOIN p50 p ON p.metric = pm.metric
+  UNION ALL
+  SELECT
+    4,
+    'review_rounds_p50',
+    CAST(AVG(CASE WHEN a.id IS NOT NULL THEN rd.r END) AS DOUBLE),
+    CAST(AVG(CASE WHEN a.id IS NULL THEN rd.r END) AS DOUBLE),
+    CAST(COALESCE(SUM(a.id IS NOT NULL), 0) AS SIGNED),
+    CAST(COALESCE(SUM(a.id IS NULL), 0) AS SIGNED)
+  FROM rounds rd
+  LEFT JOIN ai_prs a ON a.id = rd.id
   UNION ALL
   SELECT
     2,
