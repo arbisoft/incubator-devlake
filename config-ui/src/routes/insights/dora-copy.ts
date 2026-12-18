@@ -219,7 +219,7 @@ export const DORA_COPY = {
       lead_time_p50_h: 'Lead time p50',
       rework: 'Rework (21-day churn)',
       failed_deploy_per_100: 'Failed deployments per 100 PRs',
-      review_rounds_p50: 'Review rounds p50',
+      review_rounds_p50: 'Review rounds',
       pr_size_loc_p50: 'PR size p50 (lines)',
     },
     columns: { metric: 'Metric', ai: 'AI-assisted', other: 'Other PRs', ratio: 'Ratio' },
