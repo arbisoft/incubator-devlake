@@ -18,9 +18,9 @@
 
 import { theme as antdTheme, ThemeConfig } from 'antd';
 
+import { LAYOUT } from './layout';
 import {
   CONTROL_HEIGHT,
-  LAYOUT,
   MOTION,
   RADIUS,
   SPACE,

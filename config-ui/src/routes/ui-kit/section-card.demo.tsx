@@ -18,7 +18,7 @@
 
 import { Button } from 'antd';
 
-import { EMPTY_STATE_SIZE, EmptyState, SectionCard } from '@/ui';
+import { EMPTY_STATE_SIZE, EmptyState, SectionCard, STATUS_BADGE_VARIANT, STATUS_TONE, StatusBadge } from '@/ui';
 
 import { COPY, SECTION } from './constants';
 import { DemoCase, DemoSection } from './demo-section';
@@ -33,6 +33,16 @@ export const SectionCardDemo = () => (
     </DemoCase>
     <DemoCase label={`${COPY.cases.withValue}, ${COPY.cases.withAction}`}>
       <SectionCard title={text.title} count={2} description={text.description} actions={<Button>{text.action}</Button>}>
+        {text.body}
+      </SectionCard>
+    </DemoCase>
+    <DemoCase label={text.adornmentCase}>
+      <SectionCard
+        title={text.title}
+        titleAdornment={
+          <StatusBadge tone={STATUS_TONE.SUCCESS} label={text.adornment} variant={STATUS_BADGE_VARIANT.CHIP} />
+        }
+      >
         {text.body}
       </SectionCard>
     </DemoCase>

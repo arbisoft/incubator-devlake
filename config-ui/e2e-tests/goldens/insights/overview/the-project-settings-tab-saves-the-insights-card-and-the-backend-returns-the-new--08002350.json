@@ -1,0 +1,16 @@
+{
+  "titlePath": [
+    "AI-SDLC overview",
+    "the project Settings tab saves the insights card and the backend returns the new values"
+  ],
+  "writes": [
+    {
+      "method": "PUT",
+      "path": "/api/plugins/insights/projects/e2e-*/settings",
+      "body": {
+        "productionEnvironments": ["prod", "e2e-live"],
+        "timezone": "Europe/London"
+      }
+    }
+  ]
+}

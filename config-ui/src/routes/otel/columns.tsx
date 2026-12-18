@@ -28,7 +28,7 @@ import {
 import { Tooltip, Typography, type TableColumnsType } from 'antd';
 
 import { OTEL_STATUS, type OtelConnectionResponse } from '@/api/otel';
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import {
   ICON_BUTTON_TONE,
   IconButton,

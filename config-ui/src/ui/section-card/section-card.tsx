@@ -18,24 +18,40 @@
 
 import { useId } from 'react';
 
-import { Actions, Body, Count, Description, Head, HeadCopy, Root, Title, TitleRow } from './styled';
+import { Actions, Adornment, Body, Count, Description, Head, HeadCopy, Root, Title, TitleRow } from './styled';
 import type { SectionCardProps } from './types';
 
-export const SectionCard = ({ title, count, description, actions, children }: SectionCardProps) => {
+export const SectionCard = ({
+  title,
+  titleAdornment,
+  count,
+  description,
+  actions,
+  fill = false,
+  singleLineHead = false,
+  children,
+}: SectionCardProps) => {
   const titleId = useId();
   return (
-    <Root aria-labelledby={titleId}>
-      <Head>
-        <HeadCopy>
+    <Root aria-labelledby={titleId} $fill={fill}>
+      <Head $single={singleLineHead}>
+        <HeadCopy $single={singleLineHead}>
           <TitleRow>
-            <Title id={titleId}>{title}</Title>
+            <Title id={titleId} $single={singleLineHead}>
+              {title}
+            </Title>
             {count !== undefined && <Count>{count}</Count>}
+            {titleAdornment && <Adornment>{titleAdornment}</Adornment>}
           </TitleRow>
-          {description && <Description>{description}</Description>}
+          {description && (
+            <Description $single={singleLineHead} title={singleLineHead ? description : undefined}>
+              {description}
+            </Description>
+          )}
         </HeadCopy>
-        {actions && <Actions>{actions}</Actions>}
+        {actions && <Actions $single={singleLineHead}>{actions}</Actions>}
       </Head>
-      <Body>{children}</Body>
+      <Body $fill={fill}>{children}</Body>
     </Root>
   );
 };

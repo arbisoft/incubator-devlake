@@ -16,9 +16,15 @@
  *
  */
 
-import type { METRIC_TILE_TONE } from './constants';
+import type { ReactNode } from 'react';
+
+import type { METRIC_TILE_LABEL_VARIANT, METRIC_TILE_TONE, METRIC_TILE_VALUE_VARIANT } from './constants';
 
 export type MetricTileTone = (typeof METRIC_TILE_TONE)[keyof typeof METRIC_TILE_TONE];
+
+export type MetricTileLabelVariant = (typeof METRIC_TILE_LABEL_VARIANT)[keyof typeof METRIC_TILE_LABEL_VARIANT];
+
+export type MetricTileValueVariant = (typeof METRIC_TILE_VALUE_VARIANT)[keyof typeof METRIC_TILE_VALUE_VARIANT];
 
 export type MetricTileProps = {
   label: string;
@@ -26,4 +32,12 @@ export type MetricTileProps = {
   hint?: string;
   tone?: MetricTileTone;
   bordered?: boolean;
+  onClick?: () => void;
+  stripeTone?: MetricTileTone;
+  detail?: ReactNode;
+  adornment?: ReactNode;
+  hoverHint?: string;
+  labelVariant?: MetricTileLabelVariant;
+  valueVariant?: MetricTileValueVariant;
+  valueTone?: 'danger';
 };

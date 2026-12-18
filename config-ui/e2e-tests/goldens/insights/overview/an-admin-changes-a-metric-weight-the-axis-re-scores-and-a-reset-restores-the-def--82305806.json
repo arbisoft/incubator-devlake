@@ -1,0 +1,24 @@
+{
+  "titlePath": [
+    "AI-SDLC overview",
+    "an admin changes a metric weight, the axis re-scores, and a reset restores the default"
+  ],
+  "writes": [
+    {
+      "method": "PUT",
+      "path": "/api/plugins/insights/health/settings",
+      "body": {
+        "metrics": {
+          "change_failure_rate": {
+            "weight": 1.25
+          }
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/insights/health/settings/metric_weight/change_failure_rate",
+      "body": null
+    }
+  ]
+}

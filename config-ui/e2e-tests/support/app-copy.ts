@@ -82,3 +82,14 @@ export { REPLAY_COPY } from '../../src/routes/otel/replay-constants';
 export { OTEL_INGESTION_STATE, OTEL_REPLAY_KIND, OTEL_STATUS } from '../../src/api/otel/constants';
 export type { OtelReplayKind } from '../../src/api/otel/types';
 export { PIPELINE_STATUS_COPY } from '../../src/routes/pipeline/status-tone';
+export {
+  COPY as INSIGHTS_COPY,
+  AXIS_META,
+  AXIS_TAB,
+  LAST_PROJECT_KEY,
+  PARAM as INSIGHTS_PARAM,
+} from '../../src/routes/insights/constants';
+export { OVERVIEW_TAB, TAB_COPY as OVERVIEW_TAB_COPY } from '../../src/routes/insights/tab-copy';
+export { SCORING_COPY } from '../../src/routes/insights/scoring/scoring-copy';
+export { COPY as FILTER_TABS_COPY } from '../../src/ui/filter-tabs/constants';
+export { INSIGHTS_CARD_COPY } from '../../src/routes/project/detail/insights-settings-card-copy';

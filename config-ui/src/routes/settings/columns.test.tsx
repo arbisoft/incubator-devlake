@@ -21,7 +21,7 @@ import type { TableColumnType } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ACCESS_STATUS, type AccessUser } from '@/api/access';
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { buildActionsColumn, buildRoleColumn, buildStatusColumn } from './columns';
