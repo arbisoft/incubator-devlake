@@ -22,6 +22,7 @@ import {
   DATA_TRUST_CHECK,
   DATA_TRUST_NOTE,
   DATA_TRUST_STATUS,
+  type DataTrustStatus,
   LIVENESS,
   PART_STATE,
   type PartState,
@@ -73,6 +74,28 @@ describe('checkDetail', () => {
     });
     expect(checkDetail(row)).toBe('No AWS CI connected, so none expected');
   });
+
+  it('says a timed-out or failed check did not compute', () => {
+    const base = {
+      check: DATA_TRUST_CHECK.CI_ON_PR_COMMITS,
+      status: '' as DataTrustStatus,
+      value: null,
+      sample: 0,
+    } as const;
+    expect(checkDetail(checkRow({ ...base, partState: PART_STATE.TIMED_OUT }))).toBe('This part timed out.');
+    expect(checkDetail(checkRow({ ...base, partState: PART_STATE.ERROR }))).toBe("This part couldn't be computed.");
+  });
+
+  it('keeps the raw error text out of the detail of a failed check', () => {
+    const row = checkRow({
+      status: '' as DataTrustStatus,
+      value: null,
+      sample: 0,
+      partState: PART_STATE.ERROR,
+      error: 'boom',
+    });
+    expect(checkDetail(row)).toBe("This part couldn't be computed.");
+  });
 });
 
 describe('checkChip', () => {
@@ -86,6 +109,16 @@ describe('checkChip', () => {
   ])('maps %s with note "%s" to %s', (status, note, label, tone) => {
     expect(checkChip(checkRow({ status, note }))).toEqual({ label, tone });
   });
+
+  it.each([
+    [PART_STATE.TIMED_OUT, 'Timed out'],
+    [PART_STATE.ERROR, 'Error'],
+  ])('shows a %s check as a neutral %s chip', (part, label) => {
+    expect(checkChip(checkRow({ status: '' as DataTrustStatus, value: null, sample: 0, partState: part }))).toEqual({
+      label,
+      tone: STATUS_TONE.NEUTRAL,
+    });
+  });
 });
 
 describe('sortChecks', () => {
@@ -98,6 +131,20 @@ describe('sortChecks', () => {
     ];
     expect(sortChecks(rows).map(({ check }) => check)).toEqual([
       CLAUDE_EVENTS_LANDED,
+      CI_QUEUE_TIME,
+      GIT_COMMITS_FRESHNESS,
+      REPO_SCOPE_COVERAGE,
+    ]);
+  });
+
+  it('sorts a timed-out or failed check with the not-passing group', () => {
+    const failed = { status: '' as DataTrustStatus, value: null, sample: 0 } as const;
+    const rows = [
+      checkRow({ check: GIT_COMMITS_FRESHNESS }),
+      checkRow({ check: CI_QUEUE_TIME, ...failed, partState: PART_STATE.TIMED_OUT }),
+      checkRow({ check: REPO_SCOPE_COVERAGE }),
+    ];
+    expect(sortChecks(rows).map(({ check }) => check)).toEqual([
       CI_QUEUE_TIME,
       GIT_COMMITS_FRESHNESS,
       REPO_SCOPE_COVERAGE,
