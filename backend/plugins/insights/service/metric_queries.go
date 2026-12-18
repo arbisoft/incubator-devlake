@@ -693,8 +693,8 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricReviewRoundsP50, Axis: models.AxisFlow, Label: "Review rounds", Unit: "count",
 			Direction: -1, Anchors: [4]float64{1.0, 2.0, 3.5, 5.0}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "The median review rounds of pull requests merged in the window: one plus the changes-requested reviews from people.",
-			Source:  "pull_requests, pull_request_comments, accounts, project_mapping",
+			Formula: "The mean review rounds of pull requests merged in the window that got a review comment from someone other than the author: one plus each review comment followed by a new commit before the next comment or the merge.",
+			Source:  "pull_requests, pull_request_comments, pull_request_commits, accounts, project_mapping",
 		},
 		{
 			Key: models.MetricGuardrailCoverage, Axis: models.AxisCIHealth, Label: "Guardrail coverage", Unit: "ratio",

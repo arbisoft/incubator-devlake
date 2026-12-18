@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/apache/incubator-devlake/core/models/domainlayer"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
@@ -235,23 +236,34 @@ func TestStgToProdLag(t *testing.T) {
 func TestReviewRoundsP50(t *testing.T) {
 	w := newWorld(t)
 	w.flushCiFlowTables()
+	commit := func(pr, sha, when string) *code.PullRequestCommit {
+		return &code.PullRequestCommit{PullRequestId: pr, CommitSha: sha, CommitAuthoredDate: at(when)}
+	}
 	w.create(
 		botAccount(),
-		mergedPR("v1", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-05 00:00", 10),
+		// v1: two comment and commit cycles make three rounds
+		mergedPR("v1", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-06 00:00", 10),
 		prComment("c1", "v1", "acct:2", "REVIEW", "CHANGES_REQUESTED", "2026-12-02 00:00"),
-		prComment("c2", "v1", "acct:2", "REVIEW", "CHANGES_REQUESTED", "2026-12-03 00:00"),
-		prComment("c3", "v1", "acct:2", "REVIEW", "APPROVED", "2026-12-04 00:00"),
+		commit("v1", "k1", "2026-12-02 12:00"),
+		prComment("c2", "v1", "acct:2", "DIFF", "", "2026-12-03 00:00"),
+		commit("v1", "k2", "2026-12-03 12:00"),
+		// v2: a comment with a commit only before it adds no round
+		mergedPR("v2", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-06 00:00", 10),
+		commit("v2", "k3", "2026-12-01 12:00"),
+		prComment("c3", "v2", "acct:2", "NORMAL", "", "2026-12-02 00:00"),
+		// v3: an approval alone, and v4: no comments at all, are not reviewed
+		mergedPR("v3", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-06 00:00", 10),
+		prComment("c4", "v3", "acct:2", "REVIEW", "APPROVED", "2026-12-02 00:00"),
+		commit("v3", "k4", "2026-12-03 00:00"),
+		mergedPR("v4", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-06 00:00", 10),
+		commit("v4", "k5", "2026-12-03 00:00"),
+		// v5: the author's own and a bot's comments are ignored
+		mergedPR("v5", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-06 00:00", 10),
+		prComment("c5", "v5", "acct:1", "NORMAL", "", "2026-12-02 00:00"),
+		prComment("c6", "v5", "acct:bot", "REVIEW", "CHANGES_REQUESTED", "2026-12-02 00:00"),
+		commit("v5", "k6", "2026-12-03 00:00"),
 	)
-	// two human reviews asking for changes make three rounds
-	requireRow(t, wantRow{value: ptr(3), n: 1}, w.runMetric(models.MetricReviewRoundsP50, "p1", 28, fixedNow))
-
-	w.create(
-		mergedPR("v2", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-05 00:00", 10),
-		mergedPR("v3", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-05 00:00", 10),
-		// a bot's request for changes adds no round
-		prComment("c4", "v2", "acct:2", "REVIEW", "CHANGES_REQUESTED", "2026-12-02 00:00"),
-		prComment("c5", "v2", "acct:bot", "REVIEW", "CHANGES_REQUESTED", "2026-12-02 00:00"),
-	)
-	requireRow(t, wantRow{value: ptr(2), n: 3}, w.runMetric(models.MetricReviewRoundsP50, "p1", 28, fixedNow))
+	// v1 has 3 rounds and v2 has 1; v3, v4 and v5 are not reviewed
+	requireRow(t, wantRow{value: ptr(2), n: 2}, w.runMetric(models.MetricReviewRoundsP50, "p1", 28, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricReviewRoundsP50, "p2", 28, fixedNow))
 }
