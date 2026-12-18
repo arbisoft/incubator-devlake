@@ -32,6 +32,9 @@ const (
 	DataTrustClaudeEventsLanded     DataTrustCheck = "claude_events_landed"
 	DataTrustRepoScopeCoverage      DataTrustCheck = "repo_scope_coverage"
 	DataTrustSonarFreshness         DataTrustCheck = "sonar_freshness"
+	DataTrustProductionDeployments  DataTrustCheck = "production_deployments"
+	DataTrustCiOnPrCommits          DataTrustCheck = "ci_on_pr_commits"
+	DataTrustReviewData             DataTrustCheck = "review_data"
 )
 
 type DataTrustStatus string
