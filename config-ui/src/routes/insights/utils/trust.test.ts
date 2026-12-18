@@ -52,6 +52,12 @@ describe('checkDetail', () => {
     [{ check: CLAUDE_EVENTS_LANDED, value: 1, sample: 5000 }, 'Last event 1d ago · 5,000 events'],
     [{ check: REPO_SCOPE_COVERAGE, value: 0.75, sample: 8 }, '6 of 8 mapped repos active'],
     [{ check: DATA_TRUST_CHECK.SONAR_FRESHNESS, value: 12 }, 'Last analysis 12d ago'],
+    [{ check: DATA_TRUST_CHECK.PRODUCTION_DEPLOYMENTS, value: 12, sample: 12 }, '12 in the last 28 days'],
+    [{ check: DATA_TRUST_CHECK.PRODUCTION_DEPLOYMENTS, value: 0, sample: 0 }, '0 in the last 28 days'],
+    [{ check: DATA_TRUST_CHECK.CI_ON_PR_COMMITS, value: 0.85, sample: 60 }, '85% of 60 merged PRs have a CI run'],
+    [{ check: DATA_TRUST_CHECK.CI_ON_PR_COMMITS, value: null, sample: 0 }, 'none found'],
+    [{ check: DATA_TRUST_CHECK.REVIEW_DATA, value: 0.5, sample: 40 }, '50% of 40 merged PRs have review comments'],
+    [{ check: DATA_TRUST_CHECK.REVIEW_DATA, value: null, sample: 0 }, 'none found'],
     [{ check: GIT_COMMITS_FRESHNESS, value: null }, 'none found'],
     [{ check: REPO_SCOPE_COVERAGE, value: null }, 'none found'],
   ])('writes %j as %s', (overrides, expected) => {

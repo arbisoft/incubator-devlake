@@ -82,6 +82,9 @@ export const DATA_TRUST_CHECK = {
   CLAUDE_EVENTS_LANDED: 'claude_events_landed',
   REPO_SCOPE_COVERAGE: 'repo_scope_coverage',
   SONAR_FRESHNESS: 'sonar_freshness',
+  PRODUCTION_DEPLOYMENTS: 'production_deployments',
+  CI_ON_PR_COMMITS: 'ci_on_pr_commits',
+  REVIEW_DATA: 'review_data',
 } as const;
 
 export const DATA_TRUST_STATUS = {

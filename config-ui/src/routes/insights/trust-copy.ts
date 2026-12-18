@@ -56,6 +56,9 @@ export const TRUST_COPY = {
     claude_events_landed: 'Claude Code events landed',
     repo_scope_coverage: 'Repo scope coverage',
     sonar_freshness: 'Sonar analysis freshness',
+    production_deployments: 'Production deployments',
+    ci_on_pr_commits: 'CI on PR commits',
+    review_data: 'Review data',
   },
   detail: {
     none: 'none found',
@@ -71,6 +74,9 @@ export const TRUST_COPY = {
     queueExpected: 'No AWS CI connected, so none expected',
     otelRepo: (pct: string, sample: string) => `${pct} of ${sample} prompts carry a repo`,
     repoScope: (active: string, sample: string) => `${active} of ${sample} mapped repos active`,
+    prodDeploys: (count: string) => `${count} in the last 28 days`,
+    ciOnPrs: (pct: string, sample: string) => `${pct} of ${sample} merged PRs have a CI run`,
+    reviewData: (pct: string, sample: string) => `${pct} of ${sample} merged PRs have review comments`,
   },
   status: {
     ok: 'OK',
