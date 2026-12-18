@@ -1,0 +1,518 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Engineering Delivery & AI Usage",
+      "tooltip": "",
+      "type": "link",
+      "url": "/d/engineering_delivery_ai_usage"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": null,
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "title": "",
+      "transparent": true,
+      "type": "text",
+      "options": {
+        "mode": "markdown",
+        "content": "How [Engineering Delivery & AI Usage](/d/engineering_delivery_ai_usage?${project:queryparam}) puts tickets into six states (Done, QA, In review, In progress, Blocked, To do) for its Ticket progress bar and By state. All time, every ticket on the selected projects' boards; epics and cancelled or invalid tickets aren't counted. The first rule that matches wins: Done in the tool → Done; GitHub and GitLab issues → In review with an open linked pull request, In progress when assigned, otherwise To do; a status name with \"block\" or \"hold\" → Blocked; \"QA\", \"test\", \"staging\", \"acceptance\" or \"verified\" → QA; \"review\" → In review; otherwise the tool's own To do or In progress. **Why** in the table says which rule placed each status; statuses no rule matched count as in progress by default and are worth a look. A ticket on boards in several projects counts under each project.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "datasource": "mysql",
+      "description": "Tickets on the selected projects' boards (each counted once), the distinct status names they use, and how many of those names matched no rule and count as in progress by default.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "id": 2,
+      "title": "",
+      "type": "stat",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH\nproject_boards AS (\n  SELECT DISTINCT pm.project_name, pm.row_id AS board_id\n  FROM project_mapping pm\n  WHERE pm.`table` = 'boards' AND pm.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring} AND upm_g.project_name IN ($project))\n),\nproject_issues AS (\n  SELECT DISTINCT pb.project_name, bi.issue_id\n  FROM board_issues bi\n  JOIN project_boards pb ON pb.board_id = bi.board_id\n),\nopen_pr_issues AS (\n  SELECT DISTINCT pri.issue_id\n  FROM pull_request_issues pri\n  JOIN pull_requests p2 ON p2.id = pri.pull_request_id AND p2.status = 'OPEN'\n),\ntickets AS (\n  SELECT pi.project_name, i.id, i.updated_date,\n    CASE WHEN i.id LIKE 'jira:%' THEN 'Jira' WHEN i.id LIKE 'github:%' THEN 'GitHub' WHEN i.id LIKE 'gitlab:%' THEN 'GitLab' WHEN i.id LIKE 'plane:%' THEN 'Plane' WHEN i.id LIKE 'taiga:%' THEN 'Taiga' ELSE SUBSTRING_INDEX(i.id, ':', 1) END AS source,\n    COALESCE(NULLIF(i.original_status, ''), i.status) AS raw_status,\n    CASE WHEN i.original_status = 'Closed' THEN 'Named Closed' WHEN i.original_status IN ('To Do', 'To do', 'Todo', 'Ready for Development') THEN 'Named To do' WHEN i.status IN ('DONE', 'Done', 'Closed', 'Archived') THEN 'Done in the tool' WHEN i.id LIKE 'github:%' OR i.id LIKE 'gitlab:%' THEN CASE WHEN i_opr.issue_id IS NOT NULL THEN 'Open linked pull request' WHEN COALESCE(i.assignee_id, '') <> '' THEN 'Assigned' ELSE 'Not assigned' END WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) REGEXP 'block|hold' THEN 'Name has block or hold' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) REGEXP 'qa|test|stag|acceptance|verified' THEN 'Name has QA, test, staging, acceptance or verified' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) LIKE '%review%' THEN 'Name has review' WHEN i.status IN ('TODO', 'New', 'Backlog', 'To do') THEN 'To do in the tool' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) = 'in progress' THEN 'Named In progress' ELSE 'No rule; in progress by default' END AS why\n  FROM project_issues pi\n  JOIN issues i ON i.id = pi.issue_id\n  LEFT JOIN open_pr_issues i_opr ON i_opr.issue_id = i.id\n  WHERE COALESCE(i.type, '') <> 'EPIC'\n    AND COALESCE(i.original_status, '') NOT IN ('Cancelled', 'Invalid')\n)\nSELECT COUNT(DISTINCT id) AS Tickets,\n  COUNT(DISTINCT source, raw_status) AS \"Status names\",\n  COUNT(DISTINCT CASE WHEN why = 'No rule; in progress by default' THEN CONCAT(source, ':', raw_status) END) AS \"In progress by default\"\nFROM tickets\n",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "datasource": "mysql",
+      "description": "Each selected project's tickets split into the six states, all time. Hover a bar for the counts.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": 0,
+                "color": "text"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "–",
+          "custom": {
+            "axisBorderShow": false,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "hidden",
+            "axisSoftMin": 0,
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineWidth": 1,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisGridShow": false
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Done"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "QA"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "In review"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "purple",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "In progress"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Blocked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "To do"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "gray",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "label"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "auto"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "title": "State by project",
+      "type": "barchart",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH\nproject_boards AS (\n  SELECT DISTINCT pm.project_name, pm.row_id AS board_id\n  FROM project_mapping pm\n  WHERE pm.`table` = 'boards' AND pm.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring} AND upm_g.project_name IN ($project))\n),\nproject_issues AS (\n  SELECT DISTINCT pb.project_name, bi.issue_id\n  FROM board_issues bi\n  JOIN project_boards pb ON pb.board_id = bi.board_id\n),\nopen_pr_issues AS (\n  SELECT DISTINCT pri.issue_id\n  FROM pull_request_issues pri\n  JOIN pull_requests p2 ON p2.id = pri.pull_request_id AND p2.status = 'OPEN'\n),\ntickets AS (\n  SELECT pi.project_name, i.id, i.updated_date,\n    CASE WHEN i.id LIKE 'jira:%' THEN 'Jira' WHEN i.id LIKE 'github:%' THEN 'GitHub' WHEN i.id LIKE 'gitlab:%' THEN 'GitLab' WHEN i.id LIKE 'plane:%' THEN 'Plane' WHEN i.id LIKE 'taiga:%' THEN 'Taiga' ELSE SUBSTRING_INDEX(i.id, ':', 1) END AS source,\n    COALESCE(NULLIF(i.original_status, ''), i.status) AS raw_status,\n    CASE WHEN i.original_status = 'Closed' THEN 'Named Closed' WHEN i.original_status IN ('To Do', 'To do', 'Todo', 'Ready for Development') THEN 'Named To do' WHEN i.status IN ('DONE', 'Done', 'Closed', 'Archived') THEN 'Done in the tool' WHEN i.id LIKE 'github:%' OR i.id LIKE 'gitlab:%' THEN CASE WHEN i_opr.issue_id IS NOT NULL THEN 'Open linked pull request' WHEN COALESCE(i.assignee_id, '') <> '' THEN 'Assigned' ELSE 'Not assigned' END WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) REGEXP 'block|hold' THEN 'Name has block or hold' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) REGEXP 'qa|test|stag|acceptance|verified' THEN 'Name has QA, test, staging, acceptance or verified' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) LIKE '%review%' THEN 'Name has review' WHEN i.status IN ('TODO', 'New', 'Backlog', 'To do') THEN 'To do in the tool' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) = 'in progress' THEN 'Named In progress' ELSE 'No rule; in progress by default' END AS why\n  FROM project_issues pi\n  JOIN issues i ON i.id = pi.issue_id\n  LEFT JOIN open_pr_issues i_opr ON i_opr.issue_id = i.id\n  WHERE COALESCE(i.type, '') <> 'EPIC'\n    AND COALESCE(i.original_status, '') NOT IN ('Cancelled', 'Invalid')\n)\n, states AS (SELECT project_name, CASE WHEN why IN ('Named Closed', 'Done in the tool') THEN 'Done' WHEN why = 'Name has QA, test, staging, acceptance or verified' THEN 'QA' WHEN why IN ('Open linked pull request', 'Name has review') THEN 'In review' WHEN why = 'Name has block or hold' THEN 'Blocked' WHEN why IN ('Named To do', 'Not assigned', 'To do in the tool') THEN 'To do' ELSE 'In progress' END AS state FROM tickets)\nSELECT CONCAT(project_name, ' · ', FORMAT(COUNT(*), 0), ' tickets · ', ROUND(100 * SUM(state = 'Done') / COUNT(*)), '% done') AS label,\n  SUM(state = 'Done') AS Done,\n  SUM(state = 'QA') AS QA,\n  SUM(state = 'In review') AS \"In review\",\n  SUM(state = 'In progress') AS \"In progress\",\n  SUM(state = 'Blocked') AS Blocked,\n  SUM(state = 'To do') AS \"To do\"\nFROM states\nGROUP BY project_name\nORDER BY COUNT(*) DESC, project_name\n",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "barRadius": 0,
+        "barWidth": 0.8,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "orientation": "horizontal",
+        "showValue": "never",
+        "stacking": "percent",
+        "tooltip": {
+          "hideZeros": false,
+          "mode": "multi",
+          "sort": "none"
+        },
+        "xField": "label",
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      }
+    },
+    {
+      "datasource": "mysql",
+      "description": "One row per project, status name and rule. Why is the rule that placed the status in its state. Last updated is the latest update to any of those tickets, so an old date means the status is no longer used. Filter any column from its header.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "mappings": [],
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Counted as"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Done": {
+                        "text": "Done",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "QA": {
+                        "text": "QA",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "In review": {
+                        "text": "In review",
+                        "color": "purple",
+                        "index": 2
+                      },
+                      "In progress": {
+                        "text": "In progress",
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "Blocked": {
+                        "text": "Blocked",
+                        "color": "red",
+                        "index": 4
+                      },
+                      "To do": {
+                        "text": "To do",
+                        "color": "gray",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Why"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 260
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tickets"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last updated"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time: YYYY-MM-DD"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 20,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "id": 4,
+      "title": "Statuses",
+      "type": "table",
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH\nproject_boards AS (\n  SELECT DISTINCT pm.project_name, pm.row_id AS board_id\n  FROM project_mapping pm\n  WHERE pm.`table` = 'boards' AND pm.project_name IN (SELECT upm_g.project_name FROM user_project_mapping upm_g WHERE upm_g.user_login = ${__user.login:sqlstring} AND upm_g.project_name IN ($project))\n),\nproject_issues AS (\n  SELECT DISTINCT pb.project_name, bi.issue_id\n  FROM board_issues bi\n  JOIN project_boards pb ON pb.board_id = bi.board_id\n),\nopen_pr_issues AS (\n  SELECT DISTINCT pri.issue_id\n  FROM pull_request_issues pri\n  JOIN pull_requests p2 ON p2.id = pri.pull_request_id AND p2.status = 'OPEN'\n),\ntickets AS (\n  SELECT pi.project_name, i.id, i.updated_date,\n    CASE WHEN i.id LIKE 'jira:%' THEN 'Jira' WHEN i.id LIKE 'github:%' THEN 'GitHub' WHEN i.id LIKE 'gitlab:%' THEN 'GitLab' WHEN i.id LIKE 'plane:%' THEN 'Plane' WHEN i.id LIKE 'taiga:%' THEN 'Taiga' ELSE SUBSTRING_INDEX(i.id, ':', 1) END AS source,\n    COALESCE(NULLIF(i.original_status, ''), i.status) AS raw_status,\n    CASE WHEN i.original_status = 'Closed' THEN 'Named Closed' WHEN i.original_status IN ('To Do', 'To do', 'Todo', 'Ready for Development') THEN 'Named To do' WHEN i.status IN ('DONE', 'Done', 'Closed', 'Archived') THEN 'Done in the tool' WHEN i.id LIKE 'github:%' OR i.id LIKE 'gitlab:%' THEN CASE WHEN i_opr.issue_id IS NOT NULL THEN 'Open linked pull request' WHEN COALESCE(i.assignee_id, '') <> '' THEN 'Assigned' ELSE 'Not assigned' END WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) REGEXP 'block|hold' THEN 'Name has block or hold' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) REGEXP 'qa|test|stag|acceptance|verified' THEN 'Name has QA, test, staging, acceptance or verified' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) LIKE '%review%' THEN 'Name has review' WHEN i.status IN ('TODO', 'New', 'Backlog', 'To do') THEN 'To do in the tool' WHEN LOWER(COALESCE(NULLIF(i.original_status, ''), i.status)) = 'in progress' THEN 'Named In progress' ELSE 'No rule; in progress by default' END AS why\n  FROM project_issues pi\n  JOIN issues i ON i.id = pi.issue_id\n  LEFT JOIN open_pr_issues i_opr ON i_opr.issue_id = i.id\n  WHERE COALESCE(i.type, '') <> 'EPIC'\n    AND COALESCE(i.original_status, '') NOT IN ('Cancelled', 'Invalid')\n)\nSELECT project_name AS Project, source AS Source, raw_status AS Status, CASE WHEN why IN ('Named Closed', 'Done in the tool') THEN 'Done' WHEN why = 'Name has QA, test, staging, acceptance or verified' THEN 'QA' WHEN why IN ('Open linked pull request', 'Name has review') THEN 'In review' WHEN why = 'Name has block or hold' THEN 'Blocked' WHEN why IN ('Named To do', 'Not assigned', 'To do in the tool') THEN 'To do' ELSE 'In progress' END AS \"Counted as\", why AS Why,\n  COUNT(*) AS Tickets, DATE(MAX(updated_date)) AS \"Last updated\"\nFROM tickets\nGROUP BY project_name, source, raw_status, why\nORDER BY Project, Tickets DESC, Status\n",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": ""
+        },
+        "showHeader": true
+      }
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 41,
+  "tags": [
+    "devlake",
+    "engineering",
+    "delivery",
+    "tickets"
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "project",
+        "label": "Project",
+        "datasource": "mysql",
+        "definition": "SELECT p.name AS __text, p.name AS __value\nFROM projects p\nWHERE p.name IN (SELECT upm.project_name FROM user_project_mapping upm WHERE upm.user_login = ${__user.login:sqlstring})\nORDER BY p.name",
+        "query": "SELECT p.name AS __text, p.name AS __value\nFROM projects p\nWHERE p.name IN (SELECT upm.project_name FROM user_project_mapping upm WHERE upm.user_login = ${__user.login:sqlstring})\nORDER BY p.name",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "includeAll": true,
+        "multi": true,
+        "options": [],
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "timezone": "browser",
+  "title": "Ticket Status Mapping",
+  "uid": "engineering_ticket_status_mapping",
+  "version": 1,
+  "weekStart": "monday"
+}
