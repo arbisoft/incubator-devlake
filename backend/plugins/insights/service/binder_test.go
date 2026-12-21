@@ -241,7 +241,7 @@ func TestBindServerValues(t *testing.T) {
 	t.Run("settings bind the pattern and offset", func(t *testing.T) {
 		args, err := Bind(serverSpec(settingsSQL), nil, []string{"Alpha"}, ServerValues{Now: now, Project: "Alpha", Settings: &settings})
 		require.NoError(t, err)
-		require.Equal(t, "prod|live", namedValue(t, args, "prod_pattern"))
+		require.Equal(t, ProductionPattern([]string{"prod", "live"}), namedValue(t, args, "prod_pattern"))
 		require.Equal(t, 0, namedValue(t, args, "utc_offset_s"))
 	})
 	t.Run("a changed setting changes the key", func(t *testing.T) {
