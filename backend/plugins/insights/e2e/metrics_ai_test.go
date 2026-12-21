@@ -190,8 +190,8 @@ func TestAiPromptMetrics(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(0.06), n: 100, numerator: ptr(6), denominator: ptr(100)}, w.runMetric(models.MetricMcpErrorRate, "p1", 28, fixedNow))
 	// 1100 cached tokens read of 1600 input, cached and cache creation tokens, over three sessions
 	requireRow(t, wantRow{value: ptr(1100.0 / 1600), n: 3, numerator: ptr(1100), denominator: ptr(1600)}, w.runMetric(models.MetricAiCacheHitRatio, "p1", 28, fixedNow))
-	// pc is in no known repository and pg reports none, out of four
-	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(2), denominator: ptr(4)}, w.runMetric(models.MetricAiUnmappedRepoShare, "p1", 28, fixedNow))
+	// pc is in no known repository, out of the three prompts with a URL; pg reports none and is left out
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricAiUnmappedRepoShare, "p1", 28, fixedNow))
 	// five dollars across eight merged pull requests
 	requireRow(t, wantRow{value: ptr(0.625), n: 8}, w.runMetric(models.MetricAiCostPerMergedPr, "p1", 28, fixedNow))
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricAiEditAcceptRate, "p3", 28, fixedNow))

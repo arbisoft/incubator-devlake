@@ -620,7 +620,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricCiRerunRate, Axis: models.AxisCIHealth, Label: "CI rerun rate", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.02, 0.07, 0.15, 0.30}, Weight: 0.75, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
-			Formula: "The share of pipeline and commit pairs finished in the window that ran more than once.",
+			Formula: "The share of scope, pipeline name and commit groups finished in the window that ran more than once; pipelines named by their own id are left out.",
 			Source:  "cicd_pipelines, cicd_pipeline_commits, project_mapping",
 		},
 		{
@@ -645,8 +645,8 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricDirectPushShare, Axis: models.AxisCIHealth, Label: "Direct push share", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.01, 0.05, 0.15, 0.35}, Weight: 1.0, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
-			Formula: "The share of commits authored in the window, by people rather than bots, that are in no pull request and are not a pull request merge commit.",
-			Source:  "commits, repo_commits, pull_requests, pull_request_commits, project_mapping",
+			Formula: "The share of commits authored in the window, by people rather than bots, that are in no pull request, even rebased, and are not a pull request merge or squash commit.",
+			Source:  "commits, repo_commits, pull_requests, pull_request_commits, _tool_gitlab_merge_requests, project_mapping",
 		},
 		{
 			Key: models.MetricRubberStampRate, Axis: models.AxisCIHealth, Label: "Rubber-stamp rate", Unit: "ratio",
@@ -700,8 +700,8 @@ func windowDefinitions() []Metric {
 			Key: models.MetricGuardrailCoverage, Axis: models.AxisCIHealth, Label: "Guardrail coverage", Unit: "ratio",
 			Direction: 1, Anchors: [4]float64{1.0, 0.75, 0.50, 0.25}, Weight: 0.75, MinN: 1, Kind: models.KindRebuilt,
 			Gates:   []models.Gate{models.GateAWSOnly},
-			Formula: "The share of the project's AWS pipelines that deploy and have both a test action and an approval action. It reads the current pipeline definitions and does not check the order of the actions.",
-			Source:  "_tool_aws_pipeline_actions, project_mapping",
+			Formula: "The share of the project's AWS pipelines that deploy, by a Deploy action or a production deployment recorded on them, and have both a test action and an approval action. It reads the current pipeline definitions and does not check the order of the actions.",
+			Source:  "_tool_aws_pipeline_actions, cicd_deployment_commits, project_mapping",
 		},
 		{
 			Key: models.MetricSprintCompletionPct, Axis: models.AxisPredictability, Label: "Sprint completion", Unit: "percent",
@@ -809,7 +809,7 @@ func windowDefinitions() []Metric {
 			Key: models.MetricAiUnmappedRepoShare, Axis: models.AxisAILeverage, Label: "AI prompts outside known repositories", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.05, 0.15, 0.30, 0.50}, Weight: 0.75, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
 			Gates:   []models.Gate{models.GateNeedsRepoURL},
-			Formula: "The share of the project's AI prompts in the window whose repository is not one of the project's repositories.",
+			Formula: "The share of the project's AI prompts with a repository URL in the window whose repository is not one of the project's repositories.",
 			Source:  "ai_prompts, repos, project_mapping",
 		},
 		{

@@ -54,9 +54,20 @@ func (awsCodebuildBuild) TableName() string { return "_tool_aws_codebuild_builds
 
 const awsPipelineScope = "aws:AwsPipeline:1:arn:aws:codepipeline:us-east-2:111122223333:pipe"
 
+// gitlabMergeRequest mirrors the GitLab plugin's merge request table.
+type gitlabMergeRequest struct {
+	ConnectionId    uint64 `gorm:"primaryKey;type:BIGINT"`
+	GitlabId        int    `gorm:"primaryKey"`
+	SquashCommitSha string `gorm:"type:varchar(255)"`
+}
+
+func (gitlabMergeRequest) TableName() string { return "_tool_gitlab_merge_requests" }
+
 // flushCiFlowTables empties every table the CI and flow metrics read, keeping the real schema and indexes of the shared ones.
 func (w *world) flushCiFlowTables() {
 	w.flushMetricTables()
+	require.NoError(w.t, w.tester.Dal.AutoMigrate(&gitlabMergeRequest{}))
+	require.NoError(w.t, w.tester.Dal.Exec("DELETE FROM _tool_gitlab_merge_requests"))
 	w.tester.FlushTabler(&code.RepoCommit{})
 	for _, table := range []string{"cicd_pipelines", "cicd_pipeline_commits", "_tool_aws_action_executions", "_tool_aws_codebuild_builds"} {
 		require.NoError(w.t, w.tester.Dal.Exec("DELETE FROM "+table))
@@ -335,4 +346,96 @@ func TestReworkRateIgnoresReviewsAfterTheMerge(t *testing.T) {
 		&code.PullRequestCommit{PullRequestId: "gr2", CommitSha: "g-4", CommitAuthoredDate: at("2026-12-04 10:00")},
 	)
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricReworkRate, "p1", 28, fixedNow))
+}
+
+func pipelineRun(id, name, scope, sha, finished string) []interface{} {
+	return []interface{}{
+		&devops.CICDPipeline{
+			DomainEntity: domainlayer.DomainEntity{Id: id}, Name: name, Result: "SUCCESS", CicdScopeId: scope, DurationSec: 60,
+			TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at(finished), FinishedDate: ptrTime(finished)},
+		},
+		&devops.CiCDPipelineCommit{PipelineId: id, CommitSha: sha},
+	}
+}
+
+func TestCiRerunRateLeavesOutPipelinesNamedByTheirOwnId(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(&crossdomain.ProjectMapping{ProjectName: "p8", Table: "cicd_scopes", RowId: "scope-8"})
+	for _, id := range []string{"gl-1", "gl-2", "gl-3"} {
+		w.create(pipelineRun(id, id, "scope-8", "sha-gl", "2026-12-06 10:00")...)
+	}
+	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricCiRerunRate, "p8", 28, fixedNow))
+}
+
+func TestCiRerunRateKeepsScopesApart(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p9", Table: "cicd_scopes", RowId: "scope-9a"},
+		&crossdomain.ProjectMapping{ProjectName: "p9", Table: "cicd_scopes", RowId: "scope-9b"},
+	)
+	w.create(pipelineRun("sc-1", "build", "scope-9a", "sha-sc", "2026-12-06 10:00")...)
+	w.create(pipelineRun("sc-2", "build", "scope-9b", "sha-sc", "2026-12-06 10:00")...)
+	requireRow(t, wantRow{value: ptr(0), n: 2, numerator: ptr(0), denominator: ptr(2)}, w.runMetric(models.MetricCiRerunRate, "p9", 28, fixedNow))
+}
+
+func TestCiPassRateLeavesOutGitlabCancellations(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(&crossdomain.ProjectMapping{ProjectName: "p8", Table: "cicd_scopes", RowId: "scope-8"})
+	w.create(pipelineRun("cp-1", "build", "scope-8", "sha-1", "2026-12-06 10:00")...)
+	cancelled := pipelineRun("cp-2", "build", "scope-8", "sha-2", "2026-12-06 11:00")
+	cancelled[0].(*devops.CICDPipeline).Result = "FAILURE"
+	cancelled[0].(*devops.CICDPipeline).OriginalStatus = "canceled"
+	w.create(cancelled...)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricCiPassRate, "p8", 28, fixedNow))
+}
+
+func TestPipelineDurationSkipsZeroSecondRuns(t *testing.T) {
+	w := newWorld(t)
+	w.importPipelineFixtures()
+	zero := pipelineRun("pl14", "build", "scope-1", "sha-z", "2026-12-06 10:00")
+	zero[0].(*devops.CICDPipeline).DurationSec = 0
+	w.create(zero...)
+	requireRow(t, wantRow{value: ptr(20), n: 5}, w.runMetric(models.MetricPipelineDurP75Min, "p1", 28, fixedNow))
+}
+
+func TestDirectPushShareCountsRebasedPullRequestCommitsAsReviewed(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	rows := []interface{}{
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "rb1"}, BaseRepoId: "repo-1", CreatedDate: at("2026-12-01 00:00"), MergedDate: ptrTime("2026-12-05 00:00"), MergeCommitSha: "r3"},
+		&code.PullRequestCommit{PullRequestId: "rb1", CommitSha: "ra", CommitAuthorEmail: "a@example.test", CommitAuthoredDate: at("2026-12-02 10:00")},
+		&code.PullRequestCommit{PullRequestId: "rb1", CommitSha: "rb", CommitAuthorEmail: "B@example.test", CommitAuthoredDate: at("2026-12-03 10:00")},
+		&code.PullRequestCommit{PullRequestId: "rb1", CommitSha: "rc", CommitAuthorEmail: "c@example.test", CommitAuthoredDate: at("2026-12-04 10:00")},
+	}
+	rows = append(rows, commitRows("r1", "repo-1", "a", "a@example.test", "2026-12-02 10:00")...)
+	rows = append(rows, commitRows("r2", "repo-1", "b", "b@example.test", "2026-12-03 10:00")...)
+	rows = append(rows, commitRows("r3", "repo-1", "c", "c@example.test", "2026-12-04 10:00")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(0), n: 3, numerator: ptr(0), denominator: ptr(3)}, w.runMetric(models.MetricDirectPushShare, "p1", 28, fixedNow))
+}
+
+func TestDirectPushShareCountsGitlabSquashCommitsAsReviewed(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	rows := []interface{}{
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "gitlab:GitlabMergeRequest:1:5"}, BaseRepoId: "repo-1", CreatedDate: at("2026-12-01 00:00"), MergedDate: ptrTime("2026-12-05 00:00"), MergeCommitSha: "m1"},
+		&gitlabMergeRequest{ConnectionId: 1, GitlabId: 5, SquashCommitSha: "s1"},
+	}
+	rows = append(rows, commitRows("m1", "repo-1", "dev", "dev@example.test", "2026-12-05 00:00")...)
+	rows = append(rows, commitRows("s1", "repo-1", "dev", "dev@example.test", "2026-12-04 23:00")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(0), n: 2, numerator: ptr(0), denominator: ptr(2)}, w.runMetric(models.MetricDirectPushShare, "p1", 28, fixedNow))
+}
+
+func TestDirectPushShareLeavesOutGitlabBots(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	var rows []interface{}
+	rows = append(rows, commitRows("h1", "repo-1", "dev", "dev@example.test", "2026-12-02 10:00")...)
+	rows = append(rows, commitRows("h2", "repo-1", "Release Helper", "project_304_bot_abc@noreply.example.test", "2026-12-02 11:00")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricDirectPushShare, "p1", 28, fixedNow))
 }

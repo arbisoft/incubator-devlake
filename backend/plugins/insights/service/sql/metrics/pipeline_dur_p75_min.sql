@@ -8,6 +8,7 @@ WITH successes AS (
     AND cp.finished_date >= @from
     AND cp.finished_date < @to
     AND cp.result = 'SUCCESS'
+    AND cp.duration_sec > 0
 ),
 ranked AS (
   SELECT duration_sec, ROW_NUMBER() OVER (ORDER BY duration_sec) AS rn, COUNT(*) OVER () AS c

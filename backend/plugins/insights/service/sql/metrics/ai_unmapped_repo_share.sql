@@ -2,7 +2,7 @@ WITH
 -- include: attributed_prompts
 ,
 totals AS (
-  SELECT COALESCE(SUM(ku IS NULL), 0) AS unmapped, COUNT(*) AS prompts
+  SELECT COALESCE(SUM(ku IS NULL AND u <> ''), 0) AS unmapped, COALESCE(SUM(u <> ''), 0) AS prompts
   FROM attributed_prompts
 )
 SELECT

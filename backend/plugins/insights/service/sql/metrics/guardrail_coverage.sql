@@ -15,10 +15,19 @@ per_pipeline AS (
   JOIN _tool_aws_pipeline_actions a ON s.scope_id = CONCAT('aws:AwsPipeline:', a.connection_id, ':', a.pipeline_arn)
   GROUP BY s.scope_id
 ),
+prod_scopes AS (
+  SELECT DISTINCT cdc.cicd_scope_id AS scope_id
+  FROM aws_scopes s
+  JOIN cicd_deployment_commits cdc ON cdc.cicd_scope_id = s.scope_id
+  WHERE cdc.result = 'SUCCESS'
+    AND cdc.finished_date < @to
+    AND LOWER(cdc.environment) REGEXP @prod_pattern
+),
 deploying AS (
-  SELECT has_test = 1 AND has_approval = 1 AS covered
-  FROM per_pipeline
-  WHERE has_deploy = 1
+  SELECT p.has_test = 1 AND p.has_approval = 1 AS covered
+  FROM per_pipeline p
+  LEFT JOIN prod_scopes d ON d.scope_id = p.scope_id
+  WHERE p.has_deploy = 1 OR d.scope_id IS NOT NULL
 )
 SELECT
   CAST(COALESCE(SUM(covered), 0) AS DOUBLE) / NULLIF(COUNT(*), 0) AS value,

@@ -8,7 +8,7 @@ WITH pipelines AS (
     AND cp.finished_date >= @from
     AND cp.finished_date < @to
     AND cp.result IN ('SUCCESS', 'FAILURE')
-    AND COALESCE(LOWER(cp.original_result), '') NOT IN ('cancelled', 'canceled', 'aborted', 'stopped')
+    AND LOWER(COALESCE(NULLIF(cp.original_result, ''), cp.original_status, '')) NOT IN ('cancelled', 'canceled', 'aborted', 'stopped')
 )
 SELECT
   CAST(COALESCE(SUM(result = 'SUCCESS'), 0) AS DOUBLE) / NULLIF(COUNT(*), 0) AS value,

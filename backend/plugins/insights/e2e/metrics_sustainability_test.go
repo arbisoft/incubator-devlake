@@ -21,8 +21,10 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/apache/incubator-devlake/core/models/domainlayer"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
 	"github.com/stretchr/testify/require"
@@ -213,4 +215,30 @@ func TestKnowledgeConcentrationLeavesOutEmptyEmails(t *testing.T) {
 	rows = append(rows, commitsBy("c", "repo-1", "Unknown", "", "2026-11-20 10:00", 6)...)
 	w.create(rows...)
 	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricKnowledgeConcentration, "p1", 90, fixedNow))
+}
+
+func TestGuardrailCoverageCountsPipelinesWithAProductionDeployment(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.flushPipelineActions()
+	scope := func(arn string) string { return "aws:AwsPipeline:1:" + arn }
+	action := func(arn, stage, name, category string) *awsPipelineAction {
+		return &awsPipelineAction{ConnectionId: 1, PipelineArn: arn, StageName: stage, ActionName: name, Category: category}
+	}
+	deployment := func(id, arn, environment string) *devops.CicdDeploymentCommit {
+		return &devops.CicdDeploymentCommit{
+			DomainEntity: domainlayer.DomainEntity{Id: id}, CicdScopeId: scope(arn), Result: "SUCCESS", Environment: environment,
+			CommitSha: id, RepoUrl: "https://example.test/p1",
+			TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at("2026-12-01 10:00"), FinishedDate: ptrTime("2026-12-01 10:00")},
+		}
+	}
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p1", Table: "cicd_scopes", RowId: scope("arn-g")},
+		&crossdomain.ProjectMapping{ProjectName: "p1", Table: "cicd_scopes", RowId: scope("arn-h")},
+		// g only builds but has a test, an approval and a production deployment; h's only deployment is to staging
+		action("arn-g", "Build", "compile", "Build"), action("arn-g", "Build", "unit", "Test"), action("arn-g", "Gate", "manual", "Approval"),
+		action("arn-h", "Build", "compile", "Build"), action("arn-h", "Build", "unit", "Test"), action("arn-h", "Gate", "manual", "Approval"),
+		deployment("dg", "arn-g", "production"), deployment("dh", "arn-h", "staging"),
+	)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricGuardrailCoverage, "p1", 0, fixedNow))
 }
