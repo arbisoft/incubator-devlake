@@ -205,7 +205,7 @@ latest_deploy AS (
 ),
 deploy_events AS (
   SELECT
-    deployment_commit_id, scope_id, env, finished, counted,
+    deployment_commit_id, deployment_id, scope_id, env, finished, counted,
     failure_counted = 1 AND finished >= @now - INTERVAL 7 DAY AS is_failure,
     -- successes seen so far, newest first, a failure shares its group with the next success after it
     SUM(counted) OVER (PARTITION BY scope_id, env ORDER BY finished DESC, counted ROWS UNBOUNDED PRECEDING) AS grp
@@ -214,15 +214,15 @@ deploy_events AS (
 ),
 deploy_next AS (
   SELECT
-    deployment_commit_id, scope_id, env, finished, is_failure,
+    deployment_commit_id, deployment_id, scope_id, env, finished, is_failure,
     MIN(CASE WHEN counted = 1 THEN finished END) OVER (PARTITION BY scope_id, env, grp) AS next_success
   FROM deploy_events
 ),
 recovered AS (
-  SELECT deployment_commit_id, scope_id, env, finished, MIN(next_success) AS next_success
+  SELECT deployment_commit_id, deployment_id, scope_id, env, finished, MIN(next_success) AS next_success
   FROM deploy_next
   WHERE is_failure = 1 AND next_success IS NOT NULL
-  GROUP BY deployment_commit_id, scope_id, env, finished
+  GROUP BY deployment_commit_id, deployment_id, scope_id, env, finished
 ),
 items AS (
   SELECT
@@ -322,7 +322,7 @@ items AS (
     CONCAT(r.scope_id, '/', r.env), CONCAT(r.env, ' · ', COALESCE(s.name, r.scope_id)), '',
     CAST(TIMESTAMPDIFF(MINUTE, MAX(r.finished), @now) AS DOUBLE) / 1440, '',
     CAST(MAX(TIMESTAMPDIFF(MINUTE, r.finished, r.next_success)) AS DOUBLE) / 60,
-    NULL, CAST(COUNT(*) AS SIGNED), NULL, NULL
+    NULL, CAST(COUNT(DISTINCT r.deployment_id) AS SIGNED), NULL, NULL
   FROM recovered r
   CROSS JOIN native nt
   LEFT JOIN cicd_scopes s ON s.id = r.scope_id

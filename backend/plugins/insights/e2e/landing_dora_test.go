@@ -254,6 +254,59 @@ func TestLandingDoraSeries(t *testing.T) {
 	})
 }
 
+// multiRepoDoraWeek seeds releases that each deploy two repositories under one deployment id, in the week of 2 November.
+func (w *world) multiRepoDoraWeek(name string) *service.Insights {
+	svc := w.landingProject(name)
+	w.addOtherRepo(name)
+	// the second release fails in both repos and the third succeeds, which recovers it
+	w.multiRepoRelease("1", "SUCCESS", "2026-11-03 10:00", "2026-11-03 10:05")
+	w.multiRepoRelease("2", "FAILURE", "2026-11-04 12:00", "2026-11-04 12:05")
+	w.multiRepoRelease("3", "SUCCESS", "2026-11-04 18:00", "2026-11-04 18:05")
+	return svc
+}
+
+// multiRepoRelease deploys the project's two repositories under one deployment id.
+func (w *world) multiRepoRelease(n, result, first, second string) {
+	a := landingDeployment("jenkins:Deploy:9:"+n+"a", "sha-"+n+"a", "production", result, first)
+	b := landingDeployment("jenkins:Deploy:9:"+n+"b", "sha-"+n+"b", "production", result, second)
+	b.RepoId, b.RepoUrl = landingOtherRepo, "https://github.com/acme/web"
+	a.CicdDeploymentId, b.CicdDeploymentId = "rel-"+n, "rel-"+n
+	w.create(a, b)
+}
+
+// multiRepoDoraRow returns the landing bucket and the Health rows for the same window.
+func (w *world) multiRepoDoraRow(name string) (models.DoraSeriesRow, map[models.MetricKey]models.MetricRow) {
+	svc := w.multiRepoDoraWeek(name)
+	rows := runLanding[models.DoraSeriesRow](w.t, svc, models.QueryDoraSeries, name, weekParams("2026-11-02", "2026-11-09"))
+	require.Len(w.t, rows, 1)
+	health := map[models.MetricKey]models.MetricRow{}
+	for _, key := range []models.MetricKey{models.MetricDeployFreqPerDay, models.MetricChangeFailureRate, models.MetricRecoveryHP50} {
+		health[key] = w.runMetric(key, name, 7, at("2026-11-09 00:00"))
+	}
+	return rows[0], health
+}
+
+func TestLandingDoraSeriesCountsAMultiRepoReleaseOnceForDeploys(t *testing.T) {
+	got, health := newWorld(t).multiRepoDoraRow("DoraMulti")
+	requireFloatPtr(t, health[models.MetricDeployFreqPerDay].Numerator, ptr(float64(got.Deploys)), "deploys")
+	require.Equal(t, int64(2), got.Deploys)
+}
+
+func TestLandingDoraSeriesCountsAMultiRepoReleaseOnceForChangeFailures(t *testing.T) {
+	got, health := newWorld(t).multiRepoDoraRow("DoraMulti")
+	cfr := health[models.MetricChangeFailureRate]
+	requireFloatPtr(t, cfr.Numerator, ptr(float64(got.Failures)), "failures")
+	requireFloatPtr(t, cfr.Value, got.ChangeFailureRate, "change failure rate")
+	require.Equal(t, int64(1), got.Failures)
+	requireFloatPtr(t, ptr(3), cfr.Denominator, "denominator")
+}
+
+func TestLandingDoraSeriesCountsAMultiRepoReleaseOnceForRecovery(t *testing.T) {
+	got, health := newWorld(t).multiRepoDoraRow("DoraMulti")
+	requireFloatPtr(t, health[models.MetricRecoveryHP50].Value, got.RecoveryP50H, "recovery")
+	requireFloatPtr(t, ptr(6), got.RecoveryP50H, "recovery hours")
+}
+
 func TestLandingDoraSeriesRevertFailures(t *testing.T) {
 	w := newWorld(t)
 	svc := w.landingProject("DoraRevert")
@@ -410,6 +463,17 @@ func TestLandingRecoverySummary(t *testing.T) {
 	require.Len(t, empty, 1)
 	require.Nil(t, empty[0].MeanH)
 	require.Zero(t, empty[0].N)
+}
+
+func TestLandingRecoverySummaryCountsAMultiRepoReleaseOnce(t *testing.T) {
+	w := newWorld(t)
+	svc := w.multiRepoDoraWeek("RecoveryMulti")
+	rows := runLanding[models.RecoverySummaryRow](t, svc, models.QueryRecoverySummary, "RecoveryMulti", rangeOnly("2026-11-02", "2026-11-09"))
+	require.Len(t, rows, 1)
+	health := w.runMetric(models.MetricRecoveryHP50, "RecoveryMulti", 7, at("2026-11-09 00:00"))
+	require.Equal(t, health.N, rows[0].N)
+	requireFloatPtr(t, health.Value, rows[0].MedianH, "median")
+	require.Equal(t, int64(1), rows[0].N)
 }
 
 func (w *world) seedPeriodPrs() *service.Insights {
