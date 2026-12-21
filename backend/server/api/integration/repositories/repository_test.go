@@ -95,6 +95,19 @@ func repoCalls(t *testing.T, issueSource, codeSource string) []repoCall {
 			_, err := issues(db).ResolvedByMonth(email, repoFrom, repoTo)
 			return err
 		}, "read " + issueSource + " issues resolved by month"},
+		{"ResolvedBySize", func(db rowsReader) errors.Error {
+			_, err := issues(db).ResolvedBySize(email, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " issues resolved by size"},
+		{"CycleTimeByMonth", func(db rowsReader) errors.Error {
+			_, err := issues(db).CycleTimeByMonth(email, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " issue cycle time by month"},
+		{"Reopens", func(db rowsReader) errors.Error { _, err := issues(db).Reopens(email, repoFrom, repoTo); return err }, "read " + issueSource + " reopened issues"},
+		{"TeamReopens", func(db rowsReader) errors.Error {
+			_, err := issues(db).TeamReopens([]string{"Akina"}, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " reopened issues"},
 		{"Commits", func(db rowsReader) errors.Error { _, err := codeHost(db).Commits(email, repoFrom, repoTo); return err }, "read " + codeSource + " commits"},
 		{"Authored", func(db rowsReader) errors.Error { _, err := codeHost(db).Authored(email, repoFrom, repoTo); return err }, "read " + codeSource + " pull requests authored"},
 		{"MergedByMonth", func(db rowsReader) errors.Error {

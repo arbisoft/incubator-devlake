@@ -57,6 +57,10 @@ type ticketStatsReader interface {
 	ResolvedByType(email string, from, to time.Time) ([]repositories.IssueTypeRow, errors.Error)
 	ResolvedByTeam(email string, from, to time.Time) ([]repositories.IssueTeamRow, errors.Error)
 	ResolvedByMonth(email string, from, to time.Time) ([]repositories.IssueMonthRow, errors.Error)
+	ResolvedBySize(email string, from, to time.Time) ([]repositories.IssueSizeRow, errors.Error)
+	CycleTimeByMonth(email string, from, to time.Time) ([]repositories.CycleTimeRow, errors.Error)
+	Reopens(email string, from, to time.Time) (repositories.ReopenRow, errors.Error)
+	TeamReopens(teams []string, from, to time.Time) ([]repositories.ReopenRow, errors.Error)
 }
 
 // versionControlStatsReader reads the work in an engineer's code host, such as GitHub. repositories.Code satisfies it.
@@ -198,6 +202,36 @@ func (s *StatsService) Jira(email string, p utils.Period) (*JiraStats, errors.Er
 	if err != nil {
 		return nil, err
 	}
+	bySize, err := s.ticketStats.ResolvedBySize(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
+	cycleTime, err := s.ticketStats.CycleTimeByMonth(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
+	reopens, err := s.ticketStats.Reopens(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
+	teamNames := make([]string, 0, len(byTeam))
+	for _, t := range byTeam {
+		teamNames = append(teamNames, t.Team)
+	}
+	teamReopens, err := s.ticketStats.TeamReopens(teamNames, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
+	reopensByTeam := make(map[string]repositories.ReopenRow, len(teamReopens))
+	for _, r := range teamReopens {
+		reopensByTeam[r.Team] = r
+	}
+	cycleByMonth := make(map[string]repositories.CycleTimeRow, len(cycleTime))
+	var totalMinutes, totalIssues int64
+	for _, c := range cycleTime {
+		cycleByMonth[c.Month] = c
+		totalMinutes, totalIssues = totalMinutes+c.Minutes, totalIssues+c.Issues
+	}
 	return &JiraStats{
 		StatsWindow:         w,
 		IssuesResolved:      assigned.IssuesResolved,
@@ -207,9 +241,38 @@ func (s *StatsService) Jira(email string, p utils.Period) (*JiraStats, errors.Er
 		IssuesTodo:          assigned.IssuesTodo,
 		AvgResolutionHours:  assigned.AvgResolutionHours,
 		ByType:              convert(byType, func(r repositories.IssueTypeRow) JiraTypeStats { return JiraTypeStats(r) }),
-		ByTeam:              convert(byTeam, func(r repositories.IssueTeamRow) JiraTeamStats { return JiraTeamStats(r) }),
-		Monthly:             convert(byMonth, func(r repositories.IssueMonthRow) JiraMonthlyStats { return JiraMonthlyStats(r) }),
+		ByTeam: convert(byTeam, func(r repositories.IssueTeamRow) JiraTeamStats {
+			return JiraTeamStats{Team: r.Team, IssuesResolved: r.IssuesResolved, StoryPoints: r.StoryPoints, ReopenStats: reopenStats(reopensByTeam[r.Team])}
+		}),
+		BySize: convert(bySize, func(r repositories.IssueSizeRow) JiraSizeStats { return JiraSizeStats(r) }),
+		Monthly: convert(byMonth, func(r repositories.IssueMonthRow) JiraMonthlyStats {
+			c := cycleByMonth[r.Month]
+			return JiraMonthlyStats{Month: r.Month, IssuesResolved: r.IssuesResolved, StoryPoints: r.StoryPoints, AvgResolutionHours: r.AvgResolutionHours,
+				AvgCycleTimeHours: cycleHours(c.Minutes, c.Issues), IssuesWithCycleTime: c.Issues}
+		}),
+		AvgCycleTimeHours:   cycleHours(totalMinutes, totalIssues),
+		IssuesWithCycleTime: totalIssues,
+		ReopenStats:         reopenStats(reopens),
 	}, nil
+}
+
+// reopenStats turns a reopen row into the response, with no rate when no resolved issue has status history.
+func reopenStats(r repositories.ReopenRow) ReopenStats {
+	out := ReopenStats{ReopenedIssues: r.ReopenedIssues, ReopenDenominator: r.ReopenDenominator}
+	if r.HasHistory {
+		rate := sharePct(r.ReopenedIssues, r.ReopenDenominator)
+		out.ReopenRate = &rate
+	}
+	return out
+}
+
+// cycleHours returns the average of minutes over issues in hours, or nil for no issues.
+func cycleHours(minutes, issues int64) *float64 {
+	if issues == 0 {
+		return nil
+	}
+	hours := float64(minutes) / float64(issues) / 60
+	return &hours
 }
 
 // GitHub returns the GitHub stats for email over the period.

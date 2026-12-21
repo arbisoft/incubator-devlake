@@ -53,9 +53,38 @@ type JiraStats struct {
 	ByType []JiraTypeStats `json:"byType"`
 	// ByTeam splits the resolved issues by DevLake project, so an engineer on several teams appears in each.
 	ByTeam []JiraTeamStats `json:"byTeam"`
+	// BySize splits the resolved issues by story points: XS under 2, S under 5, M under 8, L under 13, XL from 13 and
+	// UNSIZED without points. Sized bands come first, smallest first. It is empty, never null, without data.
+	BySize []JiraSizeStats `json:"bySize"`
 	// Monthly splits the resolved issues by UTC month, oldest first. Months with none are left out. It is empty,
 	// never null, without data.
 	Monthly []JiraMonthlyStats `json:"monthly"`
+	// AvgCycleTimeHours averages, over the resolved issues IssuesWithCycleTime counts, the time from the first
+	// in-progress status to the last done status. It is null when there are none.
+	AvgCycleTimeHours *float64 `json:"avgCycleTimeHours"`
+	// IssuesWithCycleTime counts the resolved issues that have a cycle time. Epics, subtasks and issues that never
+	// went through an in-progress status are left out.
+	IssuesWithCycleTime int64 `json:"issuesWithCycleTime"`
+	ReopenStats
+}
+
+// ReopenStats is how many issues were reopened against how many were resolved.
+type ReopenStats struct {
+	// ReopenedIssues counts issues moved out of done in the window.
+	ReopenedIssues int64 `json:"reopenedIssues"`
+	// ReopenDenominator counts issues resolved in the window and not cancelled.
+	ReopenDenominator int64 `json:"reopenDenominator"`
+	// ReopenRate is ReopenedIssues as a percentage of ReopenDenominator with one decimal. It can pass 100, because a
+	// reopened issue may have been resolved outside the window. It is null when nothing was resolved or no resolved
+	// issue has status history.
+	ReopenRate *float64 `json:"reopenRate"`
+}
+
+// JiraSizeStats is the resolved work of one story point band.
+type JiraSizeStats struct {
+	Size           string  `json:"size" example:"M"`
+	IssuesResolved int64   `json:"issuesResolved"`
+	StoryPoints    float64 `json:"storyPoints"`
 }
 
 // JiraMonthlyStats is the resolved work of one UTC month.
@@ -64,6 +93,9 @@ type JiraMonthlyStats struct {
 	IssuesResolved     int64   `json:"issuesResolved"`
 	StoryPoints        float64 `json:"storyPointsResolved"`
 	AvgResolutionHours float64 `json:"avgResolutionHours"`
+	// AvgCycleTimeHours is null when no issue resolved in the month has a cycle time.
+	AvgCycleTimeHours   *float64 `json:"avgCycleTimeHours"`
+	IssuesWithCycleTime int64    `json:"issuesWithCycleTime"`
 }
 
 // JiraTypeStats is the resolved work of one ticket type.
@@ -78,6 +110,8 @@ type JiraTeamStats struct {
 	Team           string  `json:"team" example:"Akina"`
 	IssuesResolved int64   `json:"issuesResolved"`
 	StoryPoints    float64 `json:"storyPoints"`
+	// ReopenStats covers every issue on the team's boards, whoever it is assigned to.
+	ReopenStats
 }
 
 // GitHubStats summarizes GitHub work. Commit counts use the commit author email, which is reliable. Pull request
