@@ -19,24 +19,25 @@ prod_raw AS (
 prod_lag AS (
   SELECT
     r.*,
-    -- a success is only compared with earlier successes, a real failure with earlier real failures
-    LAG(r.finished) OVER (PARTITION BY r.scope_id, r.env, r.sha, CASE WHEN r.result = 'SUCCESS' THEN 1 WHEN r.result = 'FAILURE' AND r.cancelled = 0 THEN 2 ELSE 0 END ORDER BY r.finished, r.deployment_commit_id) AS prev_finished
+    -- each real run is compared with the previous real run of its repo, cancelled runs sit apart and fold nothing
+    LAG(r.finished) OVER w AS prev_finished,
+    LAG(r.sha) OVER w AS prev_sha,
+    LAG(r.result) OVER w AS prev_result
   FROM prod_raw r
+  WINDOW w AS (PARTITION BY r.scope_id, r.env, r.repo_id, (r.result = 'SUCCESS' OR (r.result = 'FAILURE' AND r.cancelled = 0)) ORDER BY r.finished, r.deployment_commit_id)
 ),
 prod_deployments AS (
   SELECT
     scope_id, repo_id, env, sha, deployment_id, deployment_commit_id, finished, result, cancelled,
     CASE
       WHEN result <> 'SUCCESS' THEN 0
-      WHEN prev_finished IS NULL THEN 1
-      WHEN finished >= prev_finished + INTERVAL 1 HOUR THEN 1
-      ELSE 0
+      WHEN prev_result = 'SUCCESS' AND prev_sha = sha AND finished < prev_finished + INTERVAL 1 HOUR THEN 0
+      ELSE 1
     END AS counted,
     CASE
       WHEN result <> 'FAILURE' OR cancelled = 1 THEN 0
-      WHEN prev_finished IS NULL THEN 1
-      WHEN finished >= prev_finished + INTERVAL 1 HOUR THEN 1
-      ELSE 0
+      WHEN prev_result = 'FAILURE' AND prev_sha = sha AND finished < prev_finished + INTERVAL 1 HOUR THEN 0
+      ELSE 1
     END AS failure_counted
   FROM prod_lag
 )

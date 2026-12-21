@@ -239,10 +239,22 @@ func TestDeployFreqReRunsAtTheWindowBoundary(t *testing.T) {
 	)
 	requireRow(t, wantRow{value: ptr(0), n: 0, numerator: ptr(0), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
 
-	// a re-run 90 minutes after the first success is a new deployment
+	// a re-run 100 minutes after the first success is a new deployment
 	w.create(
-		prodSuccessIn("scope-7", "b3", "sha-t", "2026-11-11 11:30"),
+		prodSuccessIn("scope-7", "b3", "sha-t", "2026-11-11 11:20"),
 		prodSuccessIn("scope-7", "b4", "sha-t", "2026-11-11 13:00"),
 	)
 	requireRow(t, wantRow{value: ptr(1.0 / 28), n: 1, numerator: ptr(1), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+}
+
+func TestMultiRepoReleaseCountsOnceForDeployFreqAndChangeFailureRate(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.seedMultiRepoReleases()
+	revert := mergedPR("rv20", "r2", "acct:1", "2026-12-05 11:00", "2026-12-06 00:00", 1)
+	revert.Title = `Revert "x"`
+	w.create(revert)
+	requireRow(t, wantRow{value: ptr(3.0 / 28), n: 3, numerator: ptr(3), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+	// the revert flags the r2 row of the third release, which flags that release once
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
 }

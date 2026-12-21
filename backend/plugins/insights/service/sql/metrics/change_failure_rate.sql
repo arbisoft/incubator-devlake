@@ -44,6 +44,7 @@ reverted_deployments AS (
 ),
 flagged AS (
   SELECT
+    d.deployment_id,
     CASE
       WHEN nt.c > 0 THEN d.counted = 1
       ELSE d.counted = 1 OR d.failure_counted = 1
@@ -60,11 +61,16 @@ flagged AS (
     END AS is_failure
   FROM windowed d
   CROSS JOIN native nt
+),
+per_deployment AS (
+  SELECT deployment_id, MAX(is_failure) AS is_failure
+  FROM flagged
+  WHERE in_denominator = 1
+  GROUP BY deployment_id
 )
 SELECT
-  CAST(COALESCE(SUM(is_failure), 0) AS DOUBLE) / NULLIF(SUM(in_denominator), 0) AS value,
-  CAST(COALESCE(SUM(in_denominator), 0) AS SIGNED) AS n,
+  CAST(COALESCE(SUM(is_failure), 0) AS DOUBLE) / NULLIF(COUNT(*), 0) AS value,
+  CAST(COUNT(*) AS SIGNED) AS n,
   CAST(COALESCE(SUM(is_failure), 0) AS DOUBLE) AS numerator,
-  CAST(COALESCE(SUM(in_denominator), 0) AS DOUBLE) AS denominator
-FROM flagged
-WHERE in_denominator = 1
+  CAST(COUNT(*) AS DOUBLE) AS denominator
+FROM per_deployment

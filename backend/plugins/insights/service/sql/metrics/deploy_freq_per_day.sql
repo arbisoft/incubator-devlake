@@ -13,11 +13,11 @@ source_present AS (
 )
 SELECT
   CASE WHEN (SELECT present FROM source_present) = 0 THEN NULL
-    ELSE CAST(COALESCE(SUM(counted), 0) AS DOUBLE) / NULLIF(TIMESTAMPDIFF(DAY, @from, @to), 0)
+    ELSE CAST(COALESCE(COUNT(DISTINCT CASE WHEN counted = 1 THEN deployment_id END), 0) AS DOUBLE) / NULLIF(TIMESTAMPDIFF(DAY, @from, @to), 0)
   END AS value,
-  CAST(COALESCE(SUM(counted), 0) AS SIGNED) AS n,
+  CAST(COALESCE(COUNT(DISTINCT CASE WHEN counted = 1 THEN deployment_id END), 0) AS SIGNED) AS n,
   CASE WHEN (SELECT present FROM source_present) = 0 THEN NULL
-    ELSE CAST(COALESCE(SUM(counted), 0) AS DOUBLE)
+    ELSE CAST(COALESCE(COUNT(DISTINCT CASE WHEN counted = 1 THEN deployment_id END), 0) AS DOUBLE)
   END AS numerator,
   CASE WHEN (SELECT present FROM source_present) = 0 THEN NULL
     ELSE CAST(TIMESTAMPDIFF(DAY, @from, @to) AS DOUBLE)

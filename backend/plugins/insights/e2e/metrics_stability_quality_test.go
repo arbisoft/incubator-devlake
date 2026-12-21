@@ -45,7 +45,7 @@ func ptrTime(day string) *time.Time {
 
 func successfulDeployment(id, deployment, sha, finished string) *devops.CicdDeploymentCommit {
 	return &devops.CicdDeploymentCommit{
-		DomainEntity: domainlayer.DomainEntity{Id: id}, CicdScopeId: "scope-1", CicdDeploymentId: deployment, Result: "SUCCESS",
+		DomainEntity: domainlayer.DomainEntity{Id: id}, CicdScopeId: "scope-1", RepoId: "repo-1", CicdDeploymentId: deployment, Result: "SUCCESS",
 		Environment: "prod", CommitSha: sha, RepoUrl: "https://example.test/p1",
 		TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at(finished), FinishedDate: ptrTime(finished)},
 	}
@@ -219,4 +219,60 @@ func TestEscapedDefectRateSeesADeploymentBeforeTheWindow(t *testing.T) {
 		&ticket.BoardIssue{BoardId: "board-7", IssueId: "i7"},
 	)
 	requireRow(t, wantRow{value: ptr(100), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+}
+
+func prodRunIn(repo, id, sha, result, finished string) *devops.CicdDeploymentCommit {
+	row := prodSuccessIn("scope-7", id, sha, finished)
+	row.RepoId, row.Result, row.OriginalResult = repo, result, result
+	return row
+}
+
+func TestQuickRollbackIsNotFoldedIntoTheEarlierRun(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	// a ships, b fails ten minutes later, a is rolled back to twenty minutes after that, c ships six days later
+	w.create(
+		prodRunIn("repo-7", "q1", "sha-a", "SUCCESS", "2026-12-01 10:00"),
+		prodRunIn("repo-7", "q2", "sha-b", "FAILURE", "2026-12-01 10:10"),
+		prodRunIn("repo-7", "q3", "sha-a", "SUCCESS", "2026-12-01 10:30"),
+		prodRunIn("repo-7", "q4", "sha-c", "SUCCESS", "2026-12-07 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0.3333), n: 1}, w.runMetric(models.MetricRecoveryHP50, "p7", 28, fixedNow))
+	// b never succeeded, so going back to a is a recovery and not a rollback
+	requireRow(t, wantRow{value: ptr(0), n: 3, numerator: ptr(0), denominator: ptr(3)}, w.runMetric(models.MetricRollbackRate, "p7", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(3.0 / 28), n: 3, numerator: ptr(3), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+
+	// a plain re-run twenty minutes later with nothing between is still one deployment
+	w.create(
+		prodRunIn("repo-d", "q5", "sha-d", "SUCCESS", "2026-12-02 10:00"),
+		prodRunIn("repo-d", "q6", "sha-d", "SUCCESS", "2026-12-02 10:20"),
+	)
+	requireRow(t, wantRow{value: ptr(4.0 / 28), n: 4, numerator: ptr(4), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+}
+
+// seedMultiRepoReleases ships three releases that each deploy repos r1 and r2 under one deployment id
+func (w *world) seedMultiRepoReleases() {
+	w.mapProject7()
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "r1"},
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "r2"},
+	)
+	release := func(n, day, sha1, sha2 string) {
+		first := prodRunIn("r1", n+"-r1", sha1, "SUCCESS", day+" 10:00")
+		second := prodRunIn("r2", n+"-r2", sha2, "SUCCESS", day+" 10:05")
+		first.CicdDeploymentId, second.CicdDeploymentId = "rel-"+n, "rel-"+n
+		w.create(first, second)
+	}
+	// the third release redeploys the unchanged r1 commit
+	release("1", "2026-12-01", "sha-a1", "sha-b1")
+	release("2", "2026-12-03", "sha-a2", "sha-b2")
+	release("3", "2026-12-05", "sha-a2", "sha-b3")
+}
+
+func TestMultiRepoReleaseCountsOnceForRollbackRate(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.seedMultiRepoReleases()
+	requireRow(t, wantRow{value: ptr(0), n: 3, numerator: ptr(0), denominator: ptr(3)}, w.runMetric(models.MetricRollbackRate, "p7", 28, fixedNow))
 }
