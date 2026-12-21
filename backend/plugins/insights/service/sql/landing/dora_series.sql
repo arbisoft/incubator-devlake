@@ -3,11 +3,8 @@ WITH
 ,
 -- include: merged_prs
 ,
-native AS (
-  SELECT COUNT(*) AS c
-  FROM project_incident_deployment_relationships
-  WHERE project_name IN (@projects)
-),
+-- include: incident_links
+,
 revert_prs AS (
   SELECT p.base_repo_id AS repo_id, p.merged_date
   FROM pull_requests p

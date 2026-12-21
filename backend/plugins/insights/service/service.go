@@ -321,9 +321,20 @@ func (s *Insights) runQuery(ctx context.Context, caller Caller, req models.Query
 
 func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int, noCache bool) (Response, errors.Error) {
 	start := s.now()
-	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
+	returned := false
+	var resp Response
+	var err errors.Error
+	// a panic unwinds past the normal return, so the line is logged from a defer
+	defer func() {
+		outcome := "panic"
+		if returned {
+			outcome = runOutcome(err)
+		}
+		s.logger.Info("insights query %s projects=%d took=%dms outcome=%s", spec.ID, projects, s.now().Sub(start).Milliseconds(), outcome)
+	}()
+	resp, err = runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
+	returned = true
 	took := s.now().Sub(start)
-	s.logger.Info("insights query %s projects=%d took=%dms outcome=%s", spec.ID, projects, took.Milliseconds(), runOutcome(err))
 	if err != nil {
 		return nil, err
 	}

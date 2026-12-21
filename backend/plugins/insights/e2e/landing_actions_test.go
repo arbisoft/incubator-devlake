@@ -512,7 +512,7 @@ func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
 			inc.ResolutionDate = ptrTime(ago(in.resolved))
 		}
 		w.create(
-			dep(in.key, in.env, "SUCCESS", in.deployedAgo), inc,
+			dep(in.key, in.env, "SUCCESS", in.deployedAgo), cicdDeployment("dep-jenkins:Deploy:10:"+in.key, ago(in.deployedAgo)), inc,
 			&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: inc.Id}, ProjectName: "Act", DeploymentId: "dep-jenkins:Deploy:10:" + in.key},
 		)
 	}
@@ -527,6 +527,7 @@ func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
 	// an AI PR deployed by a deployment with a linked incident, and one deployed by a CI failure without one
 	deployed("g1", true, dep("g1", "prod-g", "SUCCESS", 5*day-60))
 	w.create(
+		cicdDeployment("dep-jenkins:Deploy:10:g1", ago(5*day-60)),
 		&ticket.Incident{DomainEntity: domainlayer.DomainEntity{Id: "inc-g1"}, CreatedDate: ptrTime(ago(5*day - 120)), ResolutionDate: ptrTime(ago(5*day - 300))},
 		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-g1"}, ProjectName: "Act", DeploymentId: "dep-jenkins:Deploy:10:g1"},
 	)

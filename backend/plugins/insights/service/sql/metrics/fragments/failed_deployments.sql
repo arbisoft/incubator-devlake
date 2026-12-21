@@ -1,9 +1,4 @@
--- needs prod_deployments included before it
-native AS (
-  SELECT COUNT(*) AS c
-  FROM project_incident_deployment_relationships
-  WHERE project_name IN (@projects)
-),
+-- needs prod_deployments and incident_links included before it
 revert_prs AS (
   SELECT p.base_repo_id AS repo_id, p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
   FROM pull_requests p

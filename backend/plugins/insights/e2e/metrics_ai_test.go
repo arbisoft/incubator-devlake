@@ -273,7 +273,10 @@ func TestAiDefectRatioDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRep
 func TestAiDefectRatioUsesLinkedIncidents(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()
-	w.create(&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "p1", DeploymentId: "dep-ok"})
+	w.create(
+		cicdDeployment("dep-ok", "2026-11-20 10:00"),
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "p1", DeploymentId: "dep-ok"},
+	)
 	// AI: m2 shipped in the deployment with the incident and m1's CI failure no longer counts, so 1 in 2
 	// other: only m4, reverted by title, is defective now that the CI rule is off, so 1 in 6
 	requireRow(t, wantRow{value: ptr(3), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
@@ -285,4 +288,31 @@ func TestAiQualityDeltaSplitsTheReworkRate(t *testing.T) {
 	// AI: 1 of 3 commits came after the first human review; other: 2 of 4
 	requireRow(t, wantRow{value: ptr(2.0 / 3), n: 2}, w.runMetric(models.MetricAiQualityDelta, "p1", 28, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricAiQualityDelta, "p3", 28, fixedNow))
+}
+
+func TestAiDefectRatioMatchesOnlyTheExactRevertTitleInTheSameRepository(t *testing.T) {
+	w := newWorld(t)
+	w.aiFixture()
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p1", Table: "repos", RowId: "repo-2"},
+		titledPR("fx", "Fix login bug", "acct:1", "2026-12-02 10:00"),
+	)
+	// other: m3 and m4 are defective out of seven pull requests now, and the ai side stays at 1 in 2
+	requireRow(t, wantRow{value: ptr(1.75), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+
+	// the same title reverted in another repository of the project, the revert is one more other pull request
+	other := mergedPR("rv-other", "repo-2", "acct:1", "2026-11-01 00:00", "2026-12-04 10:00", 10)
+	other.Title = `Revert "Fix login bug"`
+	w.create(other)
+	requireRow(t, wantRow{value: ptr(2.0), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+
+	// a revert of a longer title in its own repository
+	longer := titledPR("rv-longer", `Revert "Fix login bug in admin"`, "acct:1", "2026-12-04 11:00")
+	w.create(longer)
+	requireRow(t, wantRow{value: ptr(2.25), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+
+	// the exact revert in its own repository flags it
+	exact := titledPR("rv-exact", `Revert "Fix login bug"`, "acct:1", "2026-12-04 12:00")
+	w.create(exact)
+	requireRow(t, wantRow{value: ptr(0.5 / (3.0 / 10)), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 }

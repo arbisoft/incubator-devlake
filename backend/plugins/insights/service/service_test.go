@@ -617,6 +617,16 @@ func TestRunQueryLogsDuration(t *testing.T) {
 		}
 	})
 
+	t.Run("a panicking run logs its duration once and the panic still comes back as an error", func(t *testing.T) {
+		clk := &clock{now: start}
+		svc, runner, logger := newServiceWithClock(t, []string{"Alpha"}, clk.Now)
+		runner.panics = true
+		_, err := svc.RunQuery(ctx, Caller{}, request())
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "panicked")
+		require.Equal(t, []string{"insights query test.fake projects=1 took=0ms outcome=panic"}, logger.recorded())
+	})
+
 	t.Run("joined waiters do not log again", func(t *testing.T) {
 		svc, runner, logger := newServiceWithClock(t, []string{"Alpha"}, time.Now)
 		runner.release = make(chan struct{})

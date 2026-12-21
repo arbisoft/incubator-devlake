@@ -23,6 +23,8 @@ incident_deploys AS (
   ) x
   WHERE rn = 1
 ),
+-- include: incident_links
+,
 -- include: failed_deployments
 ,
 open_prs AS (

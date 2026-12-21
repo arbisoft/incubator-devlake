@@ -97,6 +97,8 @@ rework_commits AS (
   WHERE COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
     AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
 ),
+-- include: incident_links
+,
 -- include: failed_deployments
 ,
 reverted AS (
