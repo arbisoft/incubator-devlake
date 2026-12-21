@@ -212,7 +212,7 @@ test.describe('AI-SDLC overview', () => {
   test('the Data Trust pill opens the drawer with a row for each check', async ({ page }) => {
     const overview = new InsightsOverviewPage(page);
     const trust = await getDataTrust(api, project);
-    expect(trust.checks.rows).toHaveLength(10);
+    expect(trust.checks.rows).toHaveLength(13);
     await overview.openSettled(project);
     await overview.openTrust();
     await expect(overview.trustDrawer).toBeVisible();
