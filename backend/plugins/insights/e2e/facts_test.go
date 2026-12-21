@@ -161,3 +161,15 @@ func TestPromptsWithRepoURL(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(0.75), n: 4, numerator: ptr(3), denominator: ptr(4)}, w.runFact(models.FactPromptsWithRepoURL, "p1", 28, fixedNow))
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runFact(models.FactPromptsWithRepoURL, "p3", 28, fixedNow))
 }
+
+func TestContributorsLeaveOutEmptyEmailsAndGitlabBots(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	var rows []interface{}
+	rows = append(rows, commitRows("b1", "repo-1", "Dev One", "dev1@example.test", "2026-11-20 10:00")...)
+	rows = append(rows, commitRows("b2", "repo-1", "Name A", "", "2026-11-21 10:00")...)
+	rows = append(rows, commitRows("b3", "repo-1", "Name B", "", "2026-11-22 10:00")...)
+	rows = append(rows, commitRows("b4", "repo-1", "Release Helper", "project_304_bot_abc@noreply.example.test", "2026-11-22 10:00")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(1), n: 1}, w.runFact(models.FactContributors, "p1", 90, fixedNow))
+}

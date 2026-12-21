@@ -7,7 +7,8 @@ WITH project_commits AS (
     AND pm.`table` = 'repos'
     AND c.authored_date >= @from
     AND c.authored_date < @to
-    AND NOT (COALESCE(c.author_name, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') LIKE '%[bot]%')
+    AND c.author_email <> ''
+    AND NOT (COALESCE(c.author_name, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') REGEXP '^(project|group)_[0-9]+_bot')
 ),
 per_author AS (
   SELECT email, COUNT(*) AS commits

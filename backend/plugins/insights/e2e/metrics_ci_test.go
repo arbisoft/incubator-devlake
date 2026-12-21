@@ -263,3 +263,76 @@ func TestCiCostPerPr(t *testing.T) {
 	)
 	requireRow(t, wantRow{value: ptr(0.875), n: 2}, w.runMetric(models.MetricCiCostPerPr, "p1", 28, fixedNow))
 }
+
+func TestUnreviewedMergeRateCountsAGitlabBotApprovalAsUnreviewed(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		&crossdomain.Account{DomainEntity: domainlayer.DomainEntity{Id: "gitlab:GitlabAccount:1:304"}, UserName: "project_304_bot_5f7a9d8b"},
+		mergedPR("gl1", "repo-1", "gitlab:GitlabAccount:1:5", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		prComment("g1", "gl1", "gitlab:GitlabAccount:1:304", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricUnreviewedMergeRate, "p1", 28, fixedNow))
+}
+
+func TestUnreviewedMergeRateIgnoresReviewsAfterTheMerge(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		mergedPR("ua", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("ub", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		prComment("a1", "ua", "acct:2", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		// ub is only reviewed three days after it merged
+		prComment("a2", "ub", "acct:2", "REVIEW", "APPROVED", "2026-12-05 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricUnreviewedMergeRate, "p1", 28, fixedNow))
+}
+
+func TestUnreviewedMergeRateLeavesOutBotAuthoredPullRequests(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		botAccount(),
+		mergedPR("ba", "repo-1", "acct:bot", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+		mergedPR("bb", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10),
+	)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricUnreviewedMergeRate, "p1", 28, fixedNow))
+}
+
+func TestRubberStampRateIgnoresApprovalsAfterTheMerge(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		mergedPR("sa", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 400),
+		mergedPR("sb", "repo-1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 400),
+		prComment("d1", "sa", "acct:2", "REVIEW", "APPROVED", "2026-12-01 10:00"),
+		// sb is only approved after it merged
+		prComment("d2", "sb", "acct:2", "REVIEW", "APPROVED", "2026-12-05 10:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricRubberStampRate, "p1", 28, fixedNow))
+}
+
+func TestReworkRateCountsGitlabCommitsAfterTheFirstDiffComment(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		mergedPR("gr1", "repo-1", "gitlab:GitlabAccount:1:5", "2026-11-01 00:00", "2026-12-03 00:00", 10),
+		prComment("e1", "gr1", "gitlab:GitlabAccount:1:77", "DIFF", "", "2026-12-01 10:00"),
+		prComment("e2", "gr1", "gitlab:GitlabAccount:1:77", "REVIEW", "APPROVED", "2026-12-02 10:00"),
+		&code.PullRequestCommit{PullRequestId: "gr1", CommitSha: "g-1", CommitAuthoredDate: at("2026-11-30 10:00")},
+		&code.PullRequestCommit{PullRequestId: "gr1", CommitSha: "g-2", CommitAuthoredDate: at("2026-12-01 11:00")},
+	)
+	requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricReworkRate, "p1", 28, fixedNow))
+}
+
+func TestReworkRateIgnoresReviewsAfterTheMerge(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		mergedPR("gr2", "repo-1", "acct:1", "2026-11-01 00:00", "2026-12-03 00:00", 10),
+		prComment("e3", "gr2", "acct:2", "REVIEW", "APPROVED", "2026-12-06 10:00"),
+		&code.PullRequestCommit{PullRequestId: "gr2", CommitSha: "g-3", CommitAuthoredDate: at("2026-11-30 10:00")},
+		&code.PullRequestCommit{PullRequestId: "gr2", CommitSha: "g-4", CommitAuthoredDate: at("2026-12-04 10:00")},
+	)
+	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricReworkRate, "p1", 28, fixedNow))
+}

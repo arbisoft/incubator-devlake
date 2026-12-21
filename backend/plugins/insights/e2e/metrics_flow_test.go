@@ -268,3 +268,16 @@ func TestReviewRoundsP50(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(2), n: 2}, w.runMetric(models.MetricReviewRoundsP50, "p1", 28, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricReviewRoundsP50, "p2", 28, fixedNow))
 }
+
+func TestPickupTimeLeavesOutReviewsAfterTheMerge(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.create(
+		mergedPR("pa", "repo-1", "acct:1", "2026-11-25 00:00", "2026-12-01 00:00", 10),
+		mergedPR("pb", "repo-1", "acct:1", "2026-11-25 00:00", "2026-12-01 00:00", 10),
+		prComment("f1", "pa", "acct:2", "REVIEW", "APPROVED", "2026-11-25 04:00"),
+		// pb is only reviewed a week after it merged
+		prComment("f2", "pb", "acct:2", "REVIEW", "APPROVED", "2026-12-08 00:00"),
+	)
+	requireRow(t, wantRow{value: ptr(4), n: 1}, w.runMetric(models.MetricPickupTimeHP50, "p1", 28, fixedNow))
+}

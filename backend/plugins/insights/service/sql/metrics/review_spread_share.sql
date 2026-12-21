@@ -9,6 +9,7 @@ per_reviewer AS (
   WHERE pm.project_name IN (@projects)
     AND pm.`table` = 'repos'
     AND c.type = 'REVIEW'
+    AND c.account_id <> p.author_id
     AND c.created_date >= @from
     AND c.created_date < @to
     AND c.account_id NOT LIKE '%:0'

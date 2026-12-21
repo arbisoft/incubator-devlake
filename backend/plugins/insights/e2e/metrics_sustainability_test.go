@@ -180,3 +180,37 @@ func TestGuardrailCoverage(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricGuardrailCoverage, "p2", 0, fixedNow))
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricGuardrailCoverage, "p3", 0, fixedNow))
 }
+
+func TestReviewSpreadShareLeavesOutTheAuthorsOwnReplies(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	rows := []interface{}{mergedPR("rs1", "repo-1", "acct:9", "2026-11-01 00:00", "2026-11-05 00:00", 10)}
+	for i := 1; i <= 5; i++ {
+		rows = append(rows, prComment(fmt.Sprintf("own-%d", i), "rs1", "acct:9", "REVIEW", "COMMENTED", "2026-11-10 10:00"))
+	}
+	rows = append(rows, prComment("other-1", "rs1", "acct:1", "REVIEW", "APPROVED", "2026-11-10 10:00"))
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricReviewSpreadShare, "p1", 90, fixedNow))
+}
+
+func TestCommitSpreadShareLeavesOutEmptyEmails(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	var rows []interface{}
+	rows = append(rows, commitsBy("a", "repo-1", "Dev One", "dev1@example.test", "2026-11-20 10:00", 2)...)
+	rows = append(rows, commitsBy("b", "repo-1", "Dev Two", "dev2@example.test", "2026-11-20 10:00", 2)...)
+	rows = append(rows, commitsBy("c", "repo-1", "Unknown", "", "2026-11-20 10:00", 6)...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(0.5), n: 4, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricCommitSpreadShare, "p1", 90, fixedNow))
+}
+
+func TestKnowledgeConcentrationLeavesOutEmptyEmails(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	var rows []interface{}
+	rows = append(rows, commitsBy("a", "repo-1", "Dev One", "dev1@example.test", "2026-11-20 10:00", 2)...)
+	rows = append(rows, commitsBy("b", "repo-1", "Dev Two", "dev2@example.test", "2026-11-20 10:00", 2)...)
+	rows = append(rows, commitsBy("c", "repo-1", "Unknown", "", "2026-11-20 10:00", 6)...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricKnowledgeConcentration, "p1", 90, fixedNow))
+}
