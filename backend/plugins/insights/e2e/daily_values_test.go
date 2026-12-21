@@ -47,13 +47,15 @@ func (w *world) importMetricFixtures() {
 func (w *world) taskData(project string, now time.Time) *tasks.TaskData {
 	registry, err := service.NewMetricRegistry(service.DefaultMetrics()...)
 	require.NoError(w.t, err)
-	runner, err := service.NewMetricReader(w.reader())
+	settings, err := service.NewProjectSettingsStore(w.tester.Dal)
+	require.NoError(w.t, err)
+	runner, err := service.NewMetricReader(w.reader(), w.tester.Log, time.Now, settings)
 	require.NoError(w.t, err)
 	store, err := service.NewDailyValueStore(w.tester.Dal)
 	require.NoError(w.t, err)
 	return &tasks.TaskData{
 		Options: &tasks.Options{ProjectName: project},
-		Metrics: registry.Metrics(),
+		Metrics: registry.Stored(),
 		Runner:  runner,
 		Store:   store,
 		Now:     func() time.Time { return now },

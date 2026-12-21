@@ -1,0 +1,93 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"testing"
+
+	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
+	"github.com/apache/incubator-devlake/core/plugin"
+	"github.com/apache/incubator-devlake/helpers/e2ehelper"
+	contextimpl "github.com/apache/incubator-devlake/impls/context"
+	"github.com/apache/incubator-devlake/plugins/insights/impl"
+	"github.com/apache/incubator-devlake/plugins/insights/models/migrationscripts"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	cicdPipelinesIndexVersion = 20261210110000
+	modelScopeIndex           = "idx_cicd_pipelines_cicd_scope_id"
+)
+
+func indexColumns(t *testing.T, tester *e2ehelper.DataFlowTester, table, index string) []string {
+	var columns []string
+	require.NoError(t, tester.Dal.Pluck("COLUMN_NAME", &columns,
+		dal.From("information_schema.STATISTICS"),
+		dal.Where("TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?", table, index),
+		dal.Orderby("SEQ_IN_INDEX")))
+	return columns
+}
+
+// The model declares cicd_scope_id as varchar(255), but databases migrated through the core history have longtext.
+func TestCicdPipelinesIndexMigration(t *testing.T) {
+	for _, columnType := range []string{"varchar(255)", "longtext"} {
+		t.Run(columnType, func(t *testing.T) { runCicdPipelinesIndexMigration(t, columnType) })
+	}
+}
+
+func runCicdPipelinesIndexMigration(t *testing.T, columnType string) {
+	tester := e2ehelper.NewDataFlowTester(t, "insights", impl.Insights{})
+	t.Cleanup(func() { closePool(tester.Db) })
+	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
+	require.NoError(t, tester.Dal.AutoMigrate(&devops.CICDPipeline{}))
+	index := migrationscripts.CicdPipelinesScopeFinishedIndex
+	drop := func() {
+		if len(indexColumns(t, tester, "cicd_pipelines", index)) > 0 {
+			require.NoError(t, tester.Dal.Exec("DROP INDEX "+index+" ON cicd_pipelines"))
+		}
+	}
+	drop()
+	if columnType != "varchar(255)" {
+		// a migrated database has no index on the text column, so drop the model's before changing the type
+		if len(indexColumns(t, tester, "cicd_pipelines", modelScopeIndex)) > 0 {
+			require.NoError(t, tester.Dal.Exec("DROP INDEX "+modelScopeIndex+" ON cicd_pipelines"))
+		}
+		require.NoError(t, tester.Dal.Exec("ALTER TABLE cicd_pipelines MODIFY cicd_scope_id "+columnType))
+		t.Cleanup(func() {
+			drop()
+			require.NoError(t, tester.Dal.Exec("ALTER TABLE cicd_pipelines MODIFY cicd_scope_id varchar(255)"))
+			require.NoError(t, tester.Dal.AutoMigrate(&devops.CICDPipeline{}))
+		})
+	}
+	t.Cleanup(drop)
+
+	var script plugin.MigrationScript
+	for _, candidate := range migrationscripts.All() {
+		if candidate.Version() == cicdPipelinesIndexVersion {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "migration %d is not registered", cicdPipelinesIndexVersion)
+
+	require.NoError(t, script.Up(basicRes))
+	require.Equal(t, []string{"cicd_scope_id", "finished_date"}, indexColumns(t, tester, "cicd_pipelines", index))
+
+	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	require.Equal(t, []string{"cicd_scope_id", "finished_date"}, indexColumns(t, tester, "cicd_pipelines", index))
+}
