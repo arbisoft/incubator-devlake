@@ -122,6 +122,19 @@ const reviewedByEngineer = `pc.id LIKE ?
 // Merged PR Details dashboard.
 const claudeTrailer = `CONVERT(%[1]s USING utf8mb4) LIKE '%%noreply@anthropic.com%%' AND REGEXP_LIKE(CONVERT(%[1]s USING utf8mb4), 'co-authored-by:[^\\n\\\\]*noreply@anthropic[.]com', 'i')`
 
+// mergedCommits lists each commit, and the merge commit, of the source's pull requests an email authored that were
+// merged in the window. Params: idLike, email, from, to, twice.
+const mergedCommits = `SELECT ` + prKey + ` AS pr, prc.commit_sha
+	FROM pull_requests p
+	JOIN accounts a ON a.id = p.author_id
+	JOIN pull_request_commits prc ON prc.pull_request_id = p.id
+	WHERE ` + mergedByEngineer + `
+	UNION
+	SELECT ` + prKey + `, p.merge_commit_sha
+	FROM pull_requests p
+	JOIN accounts a ON a.id = p.author_id
+	WHERE ` + mergedByEngineer
+
 // authoredPullRequests lists the source's pull requests an email authored, once each. Params: idLike, email.
 const authoredPullRequests = `(SELECT DISTINCT ` + prKey + ` AS pr, p.created_date, p.merged_date
 	FROM pull_requests p
@@ -227,21 +240,14 @@ func (r *Code) LinkedToIssue(email string, from, to time.Time) (int64, errors.Er
 func (r *Code) AIAssisted(email string, from, to time.Time) (int64, errors.Error) {
 	var rows []struct{ PullRequestsAiAssisted int64 }
 	if err := r.db.All(&rows,
-		dal.Select("COUNT(DISTINCT s.pr) AS pull_requests_ai_assisted"),
-		dal.From(`(SELECT `+prKey+` AS pr, prc.commit_sha
-				FROM pull_requests p
-				JOIN accounts a ON a.id = p.author_id
-				JOIN pull_request_commits prc ON prc.pull_request_id = p.id
-				WHERE `+mergedByEngineer+`
-				UNION
-				SELECT `+prKey+`, p.merge_commit_sha
-				FROM pull_requests p
-				JOIN accounts a ON a.id = p.author_id
-				WHERE `+mergedByEngineer+`) s
-			LEFT JOIN commits c ON c.sha = s.commit_sha
-			LEFT JOIN _tool_github_commits gc ON gc.sha = s.commit_sha`,
-			r.idLike, email, from, to, r.idLike, email, from, to),
-		dal.Where("("+fmt.Sprintf(claudeTrailer, "c.message")+") OR ("+fmt.Sprintf(claudeTrailer, "gc.message")+")"),
+		dal.Select("COUNT(DISTINCT x.pr) AS pull_requests_ai_assisted"),
+		// One join per commit table: their sha collations differ, so an OR across both can't use the indexes.
+		dal.From(`(SELECT s.pr FROM (`+mergedCommits+`) s JOIN commits c ON c.sha = s.commit_sha
+				WHERE `+fmt.Sprintf(claudeTrailer, "c.message")+`
+				UNION ALL
+				SELECT s.pr FROM (`+mergedCommits+`) s JOIN _tool_github_commits gc ON gc.sha = s.commit_sha
+				WHERE `+fmt.Sprintf(claudeTrailer, "gc.message")+`) x`,
+			r.idLike, email, from, to, r.idLike, email, from, to, r.idLike, email, from, to, r.idLike, email, from, to),
 	); err != nil {
 		return 0, errors.Default.Wrap(err, "read "+r.source+" AI-assisted pull requests")
 	}
