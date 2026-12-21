@@ -307,6 +307,48 @@ func TestLandingDoraSeriesCountsAMultiRepoReleaseOnceForRecovery(t *testing.T) {
 	requireFloatPtr(t, ptr(6), got.RecoveryP50H, "recovery hours")
 }
 
+func TestLandingDoraSeriesAppliesTheIncidentRuleFromTheWeekOfTheFirstLink(t *testing.T) {
+	w := newWorld(t)
+	svc := w.landingProject("DoraRuleSwitch")
+	w.create(
+		// week of 2 November on the CI rule: two successes, a failure and the success that recovers it six hours later
+		landingDeployment("jenkins:Deploy:8:1", "sha-1", "production", "SUCCESS", "2026-11-03 10:00"),
+		landingDeployment("jenkins:Deploy:8:2", "sha-2", "production", "FAILURE", "2026-11-04 10:00"),
+		landingDeployment("jenkins:Deploy:8:3", "sha-3", "production", "SUCCESS", "2026-11-04 16:00"),
+		// week of 14 December: the first linked incident, resolved four hours after it opened
+		landingDeployment("jenkins:Deploy:8:4", "sha-4", "production", "SUCCESS", "2026-12-15 10:00"),
+		landingDeployment("jenkins:Deploy:8:5", "sha-5", "production", "SUCCESS", "2026-12-16 10:00"),
+		cicdDeployment("dep-jenkins:Deploy:8:4", "2026-12-15 10:00"),
+		&ticket.Incident{DomainEntity: domainlayer.DomainEntity{Id: "inc-8"}, CreatedDate: ptrTime("2026-12-15 11:00"), ResolutionDate: ptrTime("2026-12-15 15:00")},
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-8"}, ProjectName: "DoraRuleSwitch", DeploymentId: "dep-jenkins:Deploy:8:4"},
+	)
+	rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraRuleSwitch", weekParams("2026-11-02", "2026-12-21"))
+	byPeriod := map[string]models.DoraSeriesRow{}
+	for _, row := range rows {
+		byPeriod[row.Period] = row
+	}
+
+	early := byPeriod["2026-11-02"]
+	health := map[models.MetricKey]models.MetricRow{}
+	for _, key := range []models.MetricKey{models.MetricChangeFailureRate, models.MetricRecoveryHP50} {
+		health[key] = w.runMetric(key, "DoraRuleSwitch", 7, at("2026-11-09 00:00"))
+	}
+	cfr := health[models.MetricChangeFailureRate]
+	requireFloatPtr(t, cfr.Numerator, ptr(float64(early.Failures)), "early failures")
+	requireFloatPtr(t, cfr.Value, early.ChangeFailureRate, "early change failure rate")
+	requireFloatPtr(t, ptr(3.0), cfr.Denominator, "early denominator")
+	requireFloatPtr(t, health[models.MetricRecoveryHP50].Value, early.RecoveryP50H, "early recovery")
+	require.Equal(t, int64(1), early.Failures)
+	requireFloatPtr(t, ptr(6), early.RecoveryP50H, "early recovery hours")
+
+	// the linked week uses the incident rule: one of two deployments fails and recovery is the incident's four hours
+	late := byPeriod["2026-12-14"]
+	require.Equal(t, int64(2), late.Deploys)
+	require.Equal(t, int64(1), late.Failures)
+	requireFloatPtr(t, ptr(0.5), late.ChangeFailureRate, "late change failure rate")
+	requireFloatPtr(t, ptr(4), late.RecoveryP50H, "late recovery hours")
+}
+
 func TestLandingDoraSeriesRevertFailures(t *testing.T) {
 	w := newWorld(t)
 	svc := w.landingProject("DoraRevert")
