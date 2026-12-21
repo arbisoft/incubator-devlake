@@ -26,7 +26,7 @@ export const INSIGHTS_CARD_COPY = {
   environments: {
     label: 'Production environments',
     description:
-      'Deployments whose environment contains any of these names count as production. Matching is exact text, anywhere in the name.',
+      'Deployments count as production when one of these names starts a word in their environment, so prod matches production and hks-prod but not preprod.',
     placeholder: 'Type a name and press Enter',
   },
   usingDefaults: 'Using the defaults.',
