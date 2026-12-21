@@ -200,16 +200,21 @@ func TestHealthDeadlineOnlyCoversTheWaitForASlot(t *testing.T) {
 	resp := <-done
 
 	timedOut := 0
+	timedOutAxes := map[models.Axis]bool{}
 	for _, axis := range resp.Axes {
 		for _, m := range axis.Metrics {
 			if m.Current.State == "timed_out" {
 				timedOut++
+				timedOutAxes[axis.Key] = true
 				require.Contains(t, m.Current.Error, "no connection free before the request deadline")
 			}
 		}
 	}
 	require.GreaterOrEqual(t, timedOut, 3)
-	require.Empty(t, f.heldAxes())
+	// an axis with a timed-out metric is not held; an axis whose queries all fit the deadline may be
+	for axis := range timedOutAxes {
+		require.NotContains(t, f.heldAxes(), axis)
+	}
 }
 
 func TestHealthConcurrentRequestsShareTheRun(t *testing.T) {

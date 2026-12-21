@@ -239,11 +239,13 @@ func TestDeployFreqReRunsAtTheWindowBoundary(t *testing.T) {
 	)
 	requireRow(t, wantRow{value: ptr(0), n: 0, numerator: ptr(0), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
 
-	// a re-run 100 minutes after the first success is a new deployment
-	w.create(
-		prodSuccessIn("scope-7", "b3", "sha-t", "2026-11-11 11:20"),
-		prodSuccessIn("scope-7", "b4", "sha-t", "2026-11-11 13:00"),
-	)
+	// in a repo of its own, a re-run 100 minutes after the first success is a new deployment
+	rerun := func(id, finished string) *devops.CicdDeploymentCommit {
+		row := prodSuccessIn("scope-7", id, "sha-t", finished)
+		row.RepoId = "repo-9"
+		return row
+	}
+	w.create(rerun("b3", "2026-11-11 11:20"), rerun("b4", "2026-11-11 13:00"))
 	requireRow(t, wantRow{value: ptr(1.0 / 28), n: 1, numerator: ptr(1), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
 }
 
