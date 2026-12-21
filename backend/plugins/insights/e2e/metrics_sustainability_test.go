@@ -242,3 +242,22 @@ func TestGuardrailCoverageCountsPipelinesWithAProductionDeployment(t *testing.T)
 	)
 	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricGuardrailCoverage, "p1", 0, fixedNow))
 }
+
+func TestGuardrailCoverageIgnoresDeploymentsToEnvironmentsEndingInProd(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	w.flushPipelineActions()
+	arn := "aws:AwsPipeline:1:arn-k"
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p1", Table: "cicd_scopes", RowId: arn},
+		&awsPipelineAction{ConnectionId: 1, PipelineArn: "arn-k", StageName: "Build", ActionName: "compile", Category: "Build"},
+		&awsPipelineAction{ConnectionId: 1, PipelineArn: "arn-k", StageName: "Build", ActionName: "unit", Category: "Test"},
+		&awsPipelineAction{ConnectionId: 1, PipelineArn: "arn-k", StageName: "Gate", ActionName: "manual", Category: "Approval"},
+		&devops.CicdDeploymentCommit{
+			DomainEntity: domainlayer.DomainEntity{Id: "dk"}, CicdScopeId: arn, Result: "SUCCESS", Environment: "preprod",
+			CommitSha: "dk", RepoUrl: "https://example.test/p1",
+			TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at("2026-12-01 10:00"), FinishedDate: ptrTime("2026-12-01 10:00")},
+		},
+	)
+	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricGuardrailCoverage, "p1", 0, fixedNow))
+}

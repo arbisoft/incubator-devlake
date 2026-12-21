@@ -18,6 +18,7 @@ limitations under the License.
 package service
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -74,13 +75,38 @@ func TestProductionPattern(t *testing.T) {
 		envs []string
 		want string
 	}{
-		{"single", []string{"prod"}, "prod"},
-		{"metacharacters are quoted", []string{"a.b"}, `a\.b`},
-		{"joined with a bar", []string{"prod", "live"}, "prod|live"},
+		{"single", []string{"prod"}, `(^|[^a-z0-9])(?:prod)`},
+		{"metacharacters are quoted", []string{"a.b"}, `(^|[^a-z0-9])(?:a\.b)`},
+		{"joined with a bar", []string{"prod", "live"}, `(^|[^a-z0-9])(?:prod|live)`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			require.Equal(t, tc.want, ProductionPattern(tc.envs))
+		})
+	}
+}
+
+func TestProductionPatternMatchesNamesAtTheStartOfAWord(t *testing.T) {
+	cases := []struct {
+		envs  []string
+		value string
+		want  bool
+	}{
+		{[]string{"prod"}, "production", true},
+		{[]string{"prod"}, "prod-us", true},
+		{[]string{"prod"}, "hks-prod", true},
+		{[]string{"prod"}, "sophia-prod", true},
+		{[]string{"prod"}, "non-prod", true},
+		{[]string{"prod"}, "preprod", false},
+		{[]string{"prod"}, "nonprod", false},
+		{[]string{"mit"}, "summit-staging", false},
+		{[]string{"mit"}, "mit-production", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.value, func(t *testing.T) {
+			got, err := regexp.MatchString(ProductionPattern(tc.envs), tc.value)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
 		})
 	}
 }

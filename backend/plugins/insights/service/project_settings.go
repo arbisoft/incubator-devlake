@@ -171,13 +171,13 @@ func normaliseEnvironments(in []string) ([]string, errors.Error) {
 	return out, nil
 }
 
-// ProductionPattern joins the environments into one regular expression alternation.
+// ProductionPattern builds one regular expression matching the environments at the start of a word.
 func ProductionPattern(envs []string) string {
 	quoted := make([]string, 0, len(envs))
 	for _, env := range envs {
 		quoted = append(quoted, regexp.QuoteMeta(env))
 	}
-	return strings.Join(quoted, "|")
+	return "(^|[^a-z0-9])(?:" + strings.Join(quoted, "|") + ")"
 }
 
 // UTCOffsetSeconds is the zone's offset from UTC at the given instant.

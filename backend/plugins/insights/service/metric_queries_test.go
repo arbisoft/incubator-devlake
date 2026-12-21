@@ -445,9 +445,9 @@ func TestMetricReaderBindsOnlyWhatTheSQLUses(t *testing.T) {
 		{"utc offset follows the zone at the window end", validMetricSQL + " AND @to < @utc_offset_s", settingsFor("America/New_York", "prod"),
 			map[string]interface{}{"projects": []string{"alpha"}, "to": to, "utc_offset_s": -5 * 3600}, 1},
 		{"prod pattern", validMetricSQL + " AND 'x' REGEXP @prod_pattern", settingsFor("Asia/Karachi", "prod", "theology"),
-			map[string]interface{}{"projects": []string{"alpha"}, "prod_pattern": "prod|theology"}, 1},
+			map[string]interface{}{"projects": []string{"alpha"}, "prod_pattern": "(^|[^a-z0-9])(?:prod|theology)"}, 1},
 		{"both settings read once", validMetricSQL + " AND 0 < @utc_offset_s AND 'x' REGEXP @prod_pattern", settingsFor("Asia/Karachi", "prod"),
-			map[string]interface{}{"projects": []string{"alpha"}, "utc_offset_s": 5 * 3600, "prod_pattern": "prod"}, 1},
+			map[string]interface{}{"projects": []string{"alpha"}, "utc_offset_s": 5 * 3600, "prod_pattern": "(^|[^a-z0-9])(?:prod)"}, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
