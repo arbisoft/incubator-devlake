@@ -101,6 +101,18 @@ func repoCalls(t *testing.T, issueSource, codeSource string) []repoCall {
 			_, err := codeHost(db).MergedByMonth(email, repoFrom, repoTo)
 			return err
 		}, "read " + codeSource + " pull requests merged by month"},
+		{"LinkedToIssue", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).LinkedToIssue(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " pull requests linked to an issue"},
+		{"AIAssisted", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).AIAssisted(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " AI-assisted pull requests"},
+		{"ReviewTurnaround", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).ReviewTurnaround(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " review turnaround"},
 		{"PullRequestsWithCommits", func(db rowsReader) errors.Error {
 			_, err := codeHost(db).PullRequestsWithCommits(email, repoFrom, repoTo)
 			return err

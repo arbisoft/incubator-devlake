@@ -18,6 +18,7 @@ limitations under the License.
 package services
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -50,6 +51,9 @@ type fakeRepos struct {
 	withCommits  int64
 	reviews      repositories.ReviewCounts
 	mergedMonths []repositories.PullRequestMonthRow
+	linked       int64
+	aiAssisted   int64
+	turnaround   *float64
 	commitGroups map[repositories.Group][]repositories.CommitGroupRow
 	prGroups     map[repositories.Group][]repositories.PullRequestGroupRow
 	providers    []repositories.AIProviderRow
@@ -122,6 +126,18 @@ func (f *fakeRepos) Reviews(email string, from, to time.Time) (repositories.Revi
 
 func (f *fakeRepos) MergedByMonth(email string, from, to time.Time) ([]repositories.PullRequestMonthRow, errors.Error) {
 	return f.mergedMonths, f.record("MergedByMonth", email, from, to)
+}
+
+func (f *fakeRepos) LinkedToIssue(email string, from, to time.Time) (int64, errors.Error) {
+	return f.linked, f.record("LinkedToIssue", email, from, to)
+}
+
+func (f *fakeRepos) AIAssisted(email string, from, to time.Time) (int64, errors.Error) {
+	return f.aiAssisted, f.record("AIAssisted", email, from, to)
+}
+
+func (f *fakeRepos) ReviewTurnaround(email string, from, to time.Time) (*float64, errors.Error) {
+	return f.turnaround, f.record("ReviewTurnaround", email, from, to)
 }
 
 func (f *fakeRepos) CommitsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.CommitGroupRow, errors.Error) {
@@ -257,7 +273,7 @@ func TestStatsServiceReturnsRepositoryErrorsUnchanged(t *testing.T) {
 	tests := []struct{ stats, failOn string }{
 		{"Jira", "Assigned"}, {"Jira", "Created"}, {"Jira", "ResolvedByType"}, {"Jira", "ResolvedByTeam"}, {"Jira", "ResolvedByMonth"},
 		{"Jira", "FirstActivity"},
-		{"GitHub", "Commits"}, {"GitHub", "Authored"}, {"GitHub", "PullRequestsWithCommits"}, {"GitHub", "Reviews"}, {"GitHub", "MergedByMonth"},
+		{"GitHub", "Commits"}, {"GitHub", "Authored"}, {"GitHub", "PullRequestsWithCommits"}, {"GitHub", "Reviews"}, {"GitHub", "MergedByMonth"}, {"GitHub", "LinkedToIssue"}, {"GitHub", "AIAssisted"}, {"GitHub", "ReviewTurnaround"},
 		{"GitHub", "CommitsByGroup"}, {"GitHub", "PullRequestsByGroup"},
 		{"AIUsage", "Providers"}, {"AIUsage", "ToolDecisions"}, {"AIUsage", "Monthly"},
 		{"AICost", "ModelCosts"}, {"AICost", "TotalCost"}, {"AICost", "MonthlyCosts"},
@@ -301,6 +317,7 @@ func TestJiraMapsTheRepositoryRows(t *testing.T) {
 }
 
 func TestGitHubMapsTheRepositoryRows(t *testing.T) {
+	turnaround := 1.5
 	repoRows := []repositories.CommitGroupRow{{Name: "org/a", RepoCommits: 4, Contributors: 2, EngineerCommits: 1}}
 	teamRows := []repositories.CommitGroupRow{{Name: "Akina", RepoCommits: 10, Contributors: 5, EngineerCommits: 1}}
 	repos := &fakeRepos{
@@ -309,6 +326,9 @@ func TestGitHubMapsTheRepositoryRows(t *testing.T) {
 		withCommits:  3,
 		reviews:      repositories.ReviewCounts{Reviews: 6, ReviewComments: 4, PullRequestsReviewed: 5},
 		mergedMonths: []repositories.PullRequestMonthRow{{Month: "2026-11", PullRequestsMerged: 1}},
+		linked:       2,
+		aiAssisted:   1,
+		turnaround:   &turnaround,
 		commitGroups: map[repositories.Group][]repositories.CommitGroupRow{repositories.GroupByRepo: repoRows, repositories.GroupByTeam: teamRows},
 	}
 
@@ -320,6 +340,7 @@ func TestGitHubMapsTheRepositoryRows(t *testing.T) {
 	want := &GitHubStats{StatsWindow: StatsWindow{Email: "abc@arbisoft.com", TimeFrame: "30d", From: fixedNow.AddDate(0, 0, -30), To: fixedNow},
 		Commits: 9, Additions: 120, Deletions: 30, PullRequestsOpened: 2, PullRequestsMerged: 1, PullRequestsWithCommits: 3,
 		Reviews: 6, ReviewComments: 4, PullRequestsReviewed: 5, AvgPrMergeHours: 4.5,
+		PullRequestsLinkedToIssue: 2, PullRequestsAiAssisted: 1, AvgReviewTurnaroundHours: &turnaround,
 		ByRepo:  []GitHubBreakdown{{Name: "org/a", Commits: 1, RepoCommits: 4, Contributors: 2, CommitSharePct: 25}},
 		ByTeam:  []GitHubBreakdown{{Name: "Akina", Commits: 1, RepoCommits: 10, Contributors: 5, CommitSharePct: 10}},
 		Monthly: []GitHubMonthlyStats{{Month: "2026-11", PullRequestsMerged: 1}}}
@@ -510,6 +531,9 @@ func TestStatsWithNoDataAreZeroAndNeverNull(t *testing.T) {
 	github, err := s.GitHub("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
 	if err != nil || github.ByRepo == nil || github.ByTeam == nil || github.Monthly == nil || github.Reviews != 0 {
 		t.Errorf("GitHub() = %+v, %v; want zeros and empty lists", github, err)
+	}
+	if out, err := json.Marshal(github); err != nil || !strings.Contains(string(out), `"avgReviewTurnaroundHours":null`) {
+		t.Errorf("GitHub() JSON = %s, %v; want avgReviewTurnaroundHours null", out, err)
 	}
 	usage, err := s.AIUsage("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
 	if err != nil || usage.Providers == nil || usage.Monthly == nil || len(usage.Providers)+len(usage.Monthly) != 0 {

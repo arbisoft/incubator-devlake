@@ -18,6 +18,7 @@ limitations under the License.
 package repositories
 
 import (
+	"fmt"
 	"os"
 	"reflect"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"github.com/apache/incubator-devlake/core/config"
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/models/domainlayer"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
@@ -44,6 +46,26 @@ const (
 	dbTestUser  = "repo-test-user@example.invalid"
 	dbTestOther = "repo-test-other@example.invalid"
 )
+
+// githubCommit is the table of the GitHub plugin's commits, which server/ must not import.
+type githubCommit struct {
+	Sha            string `gorm:"primaryKey;type:varchar(40)"`
+	AuthorId       int
+	AuthorName     string `gorm:"type:varchar(255)"`
+	AuthorEmail    string `gorm:"type:varchar(255)"`
+	AuthoredDate   time.Time
+	CommitterId    int
+	CommitterName  string `gorm:"type:varchar(255)"`
+	CommitterEmail string `gorm:"type:varchar(255)"`
+	CommittedDate  time.Time
+	Message        string
+	Url            string `gorm:"type:varchar(255)"`
+	Additions      int
+	Deletions      int
+	common.NoPKModel
+}
+
+func (githubCommit) TableName() string { return "_tool_github_commits" }
 
 // testDB connects to the E2E database, or skips the test.
 func testDB(t *testing.T) dal.Dal {
@@ -66,7 +88,7 @@ func testTx(t *testing.T) dal.Transaction {
 	t.Helper()
 	db := testDB(t)
 	for _, table := range []interface{}{
-		&crossdomain.Account{}, &crossdomain.ProjectMapping{}, &code.PullRequest{}, &code.PullRequestComment{},
+		&crossdomain.Account{}, &crossdomain.ProjectMapping{}, &crossdomain.PullRequestIssue{}, &githubCommit{}, &code.PullRequest{}, &code.PullRequestComment{},
 		&code.PullRequestCommit{}, &code.Commit{}, &code.CommitParent{}, &code.RepoCommit{}, &code.Repo{}, &ticket.Issue{}, &ticket.BoardIssue{},
 		&ai.AiActivity{}, &ai.AiModelUsage{}, &ai.AiToolDecision{},
 	} {
@@ -518,5 +540,99 @@ func TestMonthlyArraysOnMySQL(t *testing.T) {
 	}
 	if total != authored.PullRequestsMerged {
 		t.Errorf("months sum to %d, want Authored's %d", total, authored.PullRequestsMerged)
+	}
+}
+
+func TestMergedPullRequestCountsOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	in, out := day("2026-11-05"), day("2026-10-01")
+	const trailer = "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+	pr := func(conn, id, author, mergeSha string, merged time.Time) *code.PullRequest {
+		p := "github:IntegrationRepoTest:" + conn + ":"
+		return &code.PullRequest{DomainEntity: entity(p + id), Url: "https://github.com/org/counts/pull/" + id, AuthorId: p + author,
+			CreatedDate: out, MergedDate: &merged, MergeCommitSha: mergeSha}
+	}
+	link := func(conn, id, key string) *crossdomain.PullRequestIssue {
+		p := "github:IntegrationRepoTest:" + conn + ":" + id
+		return &crossdomain.PullRequestIssue{PullRequestId: p, IssueId: "jira:IntegrationRepoTest:" + key + id, IssueKey: key}
+	}
+	commit := func(conn, id, sha string) *code.PullRequestCommit {
+		return &code.PullRequestCommit{PullRequestId: "github:IntegrationRepoTest:" + conn + ":" + id, CommitSha: sha, CommitAuthoredDate: in}
+	}
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity("github:IntegrationRepoTest:1:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity("github:IntegrationRepoTest:2:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity("github:IntegrationRepoTest:1:other"), Email: dbTestOther},
+		pr("1", "linked", "user", "", in), link("1", "linked", "ABC-1"),
+		pr("1", "blank-key", "user", "", in), link("1", "blank-key", ""),
+		pr("1", "linked-old", "user", "", out), link("1", "linked-old", "ABC-2"),
+		pr("1", "linked-theirs", "other", "", in), link("1", "linked-theirs", "ABC-3"),
+		// A pull request stored under two connections counts once.
+		pr("1", "dual", "user", "", in), link("1", "dual", "ABC-4"), commit("1", "dual", "countstest-dual"),
+		pr("2", "dual", "user", "", in), link("2", "dual", "ABC-4"), commit("2", "dual", "countstest-dual"),
+		pr("1", "ai-commit", "user", "", in), commit("1", "ai-commit", "countstest-ai"),
+		pr("1", "ai-squash", "user", "countstest-squash", in),
+		pr("1", "plain-text", "user", "", in), commit("1", "plain-text", "countstest-text"),
+		pr("1", "plain-merge", "user", "countstest-merge", in),
+		pr("1", "ai-old", "user", "", out), commit("1", "ai-old", "countstest-ai"),
+		pr("1", "ai-theirs", "other", "", in), commit("1", "ai-theirs", "countstest-ai"),
+		&code.Commit{Sha: "countstest-dual", Message: trailer, AuthoredDate: in, CommittedDate: in},
+		&code.Commit{Sha: "countstest-ai", Message: trailer, AuthoredDate: in, CommittedDate: in},
+		&code.Commit{Sha: "countstest-text", Message: "mention noreply@anthropic.com only", AuthoredDate: in, CommittedDate: in},
+		&code.Commit{Sha: "countstest-merge", Message: "Merge pull request #1", AuthoredDate: in, CommittedDate: in},
+		&githubCommit{Sha: "countstest-squash", Message: trailer, AuthoredDate: in, CommittedDate: in},
+	)
+	r := codeRepo(t, rowsReader(tx), SourceGitHub)
+	from, to := day("2026-11-01"), day("2026-11-10")
+
+	linked, err := r.LinkedToIssue(dbTestUser, from, to)
+	if err != nil || linked != 2 {
+		t.Errorf("LinkedToIssue() = (%d, %v), want 2: linked and dual", linked, err)
+	}
+	assisted, err := r.AIAssisted(dbTestUser, from, to)
+	if err != nil || assisted != 3 {
+		t.Errorf("AIAssisted() = (%d, %v), want 3: ai-commit, ai-squash and dual", assisted, err)
+	}
+}
+
+func TestReviewTurnaroundOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const p = "github:IntegrationRepoTest:"
+	hour := func(s string) time.Time {
+		v, err := time.Parse("2006-01-02 15:04", s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	pr := func(id, author, created string) *code.PullRequest {
+		return &code.PullRequest{DomainEntity: entity(p + id), Url: "https://github.com/org/turnaround/pull/" + id, AuthorId: p + author, CreatedDate: hour(created)}
+	}
+	n := 0
+	comment := func(prID, at string) *code.PullRequestComment {
+		n++
+		return &code.PullRequestComment{DomainEntity: entity(fmt.Sprintf("github:GithubPrComment:1:%d", n)), PullRequestId: p + prID, AccountId: p + "user", Type: "NORMAL", CreatedDate: hour(at)}
+	}
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(p + "user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(p + "other"), Email: dbTestOther},
+		// First review a day after opening, before the window; a later one inside it.
+		pr("early", "other", "2026-11-01 00:00"), comment("early", "2026-11-02 00:00"), comment("early", "2026-11-12 00:00"),
+		pr("fast", "other", "2026-11-11 00:00"), comment("fast", "2026-11-11 06:00"),
+		pr("outside", "other", "2026-11-01 00:00"), comment("outside", "2026-11-05 00:00"),
+		pr("own", "user", "2026-11-11 00:00"), comment("own", "2026-11-11 01:00"),
+	)
+	r := codeRepo(t, rowsReader(tx), SourceGitHub)
+
+	got, err := r.ReviewTurnaround(dbTestUser, day("2026-11-10"), day("2026-11-20"))
+	if err != nil {
+		t.Fatalf("ReviewTurnaround() error = %v", err)
+	}
+	if got == nil || *got != 15 {
+		t.Errorf("ReviewTurnaround() = %v, want 15: (24h + 6h) / 2", got)
+	}
+	none, err := r.ReviewTurnaround(dbTestOther, day("2026-11-10"), day("2026-11-20"))
+	if err != nil || none != nil {
+		t.Errorf("ReviewTurnaround() with no reviews = (%v, %v), want nil", none, err)
 	}
 }

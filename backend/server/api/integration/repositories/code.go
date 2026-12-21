@@ -101,6 +101,27 @@ const prKey = "COALESCE(NULLIF(p.url, ''), p.id)"
 // id>", and the tool id is the same under every connection.
 const toolID = "SUBSTRING_INDEX(pc.id, ':', -1)"
 
+// mergedByEngineer picks the source's pull requests an email authored that were merged in the window. Params: idLike, email, from, to.
+const mergedByEngineer = "p.id LIKE ? AND LOWER(a.email) = ? AND p.merged_date >= ? AND p.merged_date < ?"
+
+// reviewedPullRequests joins a review or comment to its account and to the pull request and that one's author.
+const reviewedPullRequests = `pull_request_comments pc
+	JOIN accounts a ON a.id = pc.account_id
+	JOIN pull_requests p ON p.id = pc.pull_request_id
+	LEFT JOIN accounts pa ON pa.id = p.author_id`
+
+// reviewedByEngineer picks the source's reviews and comments an email wrote on pull requests someone else authored,
+// whatever the date. Params: idLike, email, email.
+const reviewedByEngineer = `pc.id LIKE ?
+	AND pc.type IN ('REVIEW', 'NORMAL', 'DIFF')
+	AND LOWER(a.email) = ?
+	AND (pa.email IS NULL OR LOWER(pa.email) <> ?)`
+
+// claudeTrailer is the condition that a commit message, given as the column, has a Claude Co-Authored-By trailer. A
+// squash-merged commit is often only in _tool_github_commits; the rule matches the Claude Co-Authored column in the
+// Merged PR Details dashboard.
+const claudeTrailer = `CONVERT(%[1]s USING utf8mb4) LIKE '%%noreply@anthropic.com%%' AND REGEXP_LIKE(CONVERT(%[1]s USING utf8mb4), 'co-authored-by:[^\\n\\\\]*noreply@anthropic[.]com', 'i')`
+
 // authoredPullRequests lists the source's pull requests an email authored, once each. Params: idLike, email.
 const authoredPullRequests = `(SELECT DISTINCT ` + prKey + ` AS pr, p.created_date, p.merged_date
 	FROM pull_requests p
@@ -186,6 +207,47 @@ func (r *Code) MergedByMonth(email string, from, to time.Time) ([]PullRequestMon
 	return rows, nil
 }
 
+// LinkedToIssue counts the pull requests email's account authored that were merged in the window and name an issue.
+func (r *Code) LinkedToIssue(email string, from, to time.Time) (int64, errors.Error) {
+	var rows []struct{ PullRequestsLinkedToIssue int64 }
+	if err := r.db.All(&rows,
+		dal.Select("COUNT(DISTINCT "+prKey+") AS pull_requests_linked_to_issue"),
+		dal.From(`pull_requests p
+			JOIN accounts a ON a.id = p.author_id
+			JOIN pull_request_issues pri ON pri.pull_request_id = p.id AND pri.issue_key <> ''`),
+		dal.Where(mergedByEngineer, r.idLike, email, from, to),
+	); err != nil {
+		return 0, errors.Default.Wrap(err, "read "+r.source+" pull requests linked to an issue")
+	}
+	return singleRow(rows).PullRequestsLinkedToIssue, nil
+}
+
+// AIAssisted counts the pull requests email's account authored that were merged in the window and hold a commit, or
+// the merge commit, with a Claude Co-Authored-By trailer.
+func (r *Code) AIAssisted(email string, from, to time.Time) (int64, errors.Error) {
+	var rows []struct{ PullRequestsAiAssisted int64 }
+	if err := r.db.All(&rows,
+		dal.Select("COUNT(DISTINCT s.pr) AS pull_requests_ai_assisted"),
+		dal.From(`(SELECT `+prKey+` AS pr, prc.commit_sha
+				FROM pull_requests p
+				JOIN accounts a ON a.id = p.author_id
+				JOIN pull_request_commits prc ON prc.pull_request_id = p.id
+				WHERE `+mergedByEngineer+`
+				UNION
+				SELECT `+prKey+`, p.merge_commit_sha
+				FROM pull_requests p
+				JOIN accounts a ON a.id = p.author_id
+				WHERE `+mergedByEngineer+`) s
+			LEFT JOIN commits c ON c.sha = s.commit_sha
+			LEFT JOIN _tool_github_commits gc ON gc.sha = s.commit_sha`,
+			r.idLike, email, from, to, r.idLike, email, from, to),
+		dal.Where("("+fmt.Sprintf(claudeTrailer, "c.message")+") OR ("+fmt.Sprintf(claudeTrailer, "gc.message")+")"),
+	); err != nil {
+		return 0, errors.Default.Wrap(err, "read "+r.source+" AI-assisted pull requests")
+	}
+	return singleRow(rows).PullRequestsAiAssisted, nil
+}
+
 // PullRequestsWithCommits counts the pull requests holding a commit email authored in the window.
 func (r *Code) PullRequestsWithCommits(email string, from, to time.Time) (int64, errors.Error) {
 	var rows []struct{ PullRequestsWithCommits int64 }
@@ -211,21 +273,33 @@ func (r *Code) Reviews(email string, from, to time.Time) (ReviewCounts, errors.E
 		dal.Select(`COUNT(DISTINCT CASE WHEN pc.type = 'REVIEW' THEN `+toolID+` END) AS reviews,
 			COUNT(DISTINCT CASE WHEN pc.type IN ('NORMAL', 'DIFF') THEN `+toolID+` END) AS review_comments,
 			COUNT(DISTINCT `+prKey+`) AS pull_requests_reviewed`),
-		dal.From(`pull_request_comments pc
-			JOIN accounts a ON a.id = pc.account_id
-			JOIN pull_requests p ON p.id = pc.pull_request_id
-			LEFT JOIN accounts pa ON pa.id = p.author_id`),
-		dal.Where(`pc.id LIKE ?
-			AND pc.type IN ('REVIEW', 'NORMAL', 'DIFF')
-			AND LOWER(a.email) = ?
+		dal.From(reviewedPullRequests),
+		dal.Where(reviewedByEngineer+`
 			AND pc.created_date >= ?
-			AND pc.created_date < ?
-			AND (pa.email IS NULL OR LOWER(pa.email) <> ?)`,
-			r.idLike, email, from, to, email),
+			AND pc.created_date < ?`, r.idLike, email, email, from, to),
 	); err != nil {
 		return ReviewCounts{}, errors.Default.Wrap(err, "read "+r.source+" reviews")
 	}
 	return singleRow(rows), nil
+}
+
+// ReviewTurnaround averages, in hours, the time from a pull request being opened to email's first review or comment on
+// it, over the pull requests someone else authored that email reviewed or commented on in the window. It is nil when
+// there are none.
+func (r *Code) ReviewTurnaround(email string, from, to time.Time) (*float64, errors.Error) {
+	var rows []struct{ AvgReviewTurnaroundHours *float64 }
+	if err := r.db.All(&rows,
+		dal.Select("AVG(t.minutes) / 60 AS avg_review_turnaround_hours"),
+		dal.From(`(SELECT TIMESTAMPDIFF(MINUTE, MIN(p.created_date), MIN(pc.created_date)) AS minutes
+			FROM `+reviewedPullRequests+`
+			WHERE `+reviewedByEngineer+`
+			GROUP BY `+prKey+`
+			HAVING SUM(pc.created_date >= ? AND pc.created_date < ?) > 0) t`,
+			r.idLike, email, email, from, to),
+	); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" review turnaround")
+	}
+	return singleRow(rows).AvgReviewTurnaroundHours, nil
 }
 
 // CommitsByGroup lists, per group with a commit in the window, email's commits and lines changed next to every

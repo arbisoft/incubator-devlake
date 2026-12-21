@@ -66,6 +66,9 @@ type versionControlStatsReader interface {
 	PullRequestsWithCommits(email string, from, to time.Time) (int64, errors.Error)
 	Reviews(email string, from, to time.Time) (repositories.ReviewCounts, errors.Error)
 	MergedByMonth(email string, from, to time.Time) ([]repositories.PullRequestMonthRow, errors.Error)
+	LinkedToIssue(email string, from, to time.Time) (int64, errors.Error)
+	AIAssisted(email string, from, to time.Time) (int64, errors.Error)
+	ReviewTurnaround(email string, from, to time.Time) (*float64, errors.Error)
 	CommitsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.CommitGroupRow, errors.Error)
 	PullRequestsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.PullRequestGroupRow, errors.Error)
 }
@@ -235,6 +238,18 @@ func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, error
 	if err != nil {
 		return nil, err
 	}
+	linked, err := s.versionControlStats.LinkedToIssue(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
+	aiAssisted, err := s.versionControlStats.AIAssisted(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
+	turnaround, err := s.versionControlStats.ReviewTurnaround(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
 	byRepo, err := s.githubBreakdown(w, repositories.GroupByRepo)
 	if err != nil {
 		return nil, err
@@ -244,20 +259,23 @@ func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, error
 		return nil, err
 	}
 	return &GitHubStats{
-		StatsWindow:             w,
-		Commits:                 commits.Commits,
-		Additions:               commits.Additions,
-		Deletions:               commits.Deletions,
-		PullRequestsOpened:      authored.PullRequestsOpened,
-		PullRequestsMerged:      authored.PullRequestsMerged,
-		PullRequestsWithCommits: withCommits,
-		Reviews:                 reviews.Reviews,
-		ReviewComments:          reviews.ReviewComments,
-		PullRequestsReviewed:    reviews.PullRequestsReviewed,
-		AvgPrMergeHours:         authored.AvgPrMergeHours,
-		ByRepo:                  byRepo,
-		ByTeam:                  byTeam,
-		Monthly:                 convert(mergedByMonth, func(r repositories.PullRequestMonthRow) GitHubMonthlyStats { return GitHubMonthlyStats(r) }),
+		StatsWindow:               w,
+		Commits:                   commits.Commits,
+		Additions:                 commits.Additions,
+		Deletions:                 commits.Deletions,
+		PullRequestsOpened:        authored.PullRequestsOpened,
+		PullRequestsMerged:        authored.PullRequestsMerged,
+		PullRequestsWithCommits:   withCommits,
+		Reviews:                   reviews.Reviews,
+		ReviewComments:            reviews.ReviewComments,
+		PullRequestsReviewed:      reviews.PullRequestsReviewed,
+		AvgPrMergeHours:           authored.AvgPrMergeHours,
+		PullRequestsLinkedToIssue: linked,
+		PullRequestsAiAssisted:    aiAssisted,
+		AvgReviewTurnaroundHours:  turnaround,
+		ByRepo:                    byRepo,
+		ByTeam:                    byTeam,
+		Monthly:                   convert(mergedByMonth, func(r repositories.PullRequestMonthRow) GitHubMonthlyStats { return GitHubMonthlyStats(r) }),
 	}, nil
 }
 
