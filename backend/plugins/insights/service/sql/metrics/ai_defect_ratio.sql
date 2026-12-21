@@ -5,13 +5,15 @@ WITH
 ,
 -- include: ai_prs
 ,
+-- include: incident_links
+,
 -- include: failed_deployments
 ,
 reverted AS (
   SELECT m.id
   FROM merged_prs m
   JOIN pull_requests p ON p.id = m.id
-  JOIN revert_prs rv ON rv.by_title = 1 AND INSTR(rv.title, p.title) > 0
+  JOIN revert_prs rv ON rv.by_title = 1 AND rv.repo_id = p.base_repo_id AND rv.title = CONCAT('Revert "', p.title, '"')
   WHERE p.title <> ''
   GROUP BY m.id
   HAVING MAX(rv.merged_date > m.merged_date) = 1

@@ -600,6 +600,7 @@ func TestLandingPeriodPrsLaterEvents(t *testing.T) {
 		seed := func(w *world) {
 			w.create(deploy("1", "2026-11-04 10:00"), deploy("3", "2026-11-06 10:00"),
 				landingDeployment("jenkins:Deploy:5:2", "sha-2", "production", "FAILURE", "2026-11-05 10:00"),
+				cicdDeployment("dep-jenkins:Deploy:5:1", "2026-11-04 10:00"),
 				&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "LaterEvents", DeploymentId: "dep-jenkins:Deploy:5:1"},
 				landingPR("github:GithubPullRequest:1:900", 900, "Revert Fix c", "2026-11-14 10:00"))
 			w.create(pr(601, "Add a", "2026-11-03 09:00", "1")...)
@@ -714,7 +715,10 @@ func TestLandingAiVsOther(t *testing.T) {
 	})
 
 	t.Run("a linked incident replaces the CI rule", func(t *testing.T) {
-		w.create(&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "Ai", DeploymentId: "dep-jenkins:Deploy:4:2"})
+		w.create(
+			cicdDeployment("dep-jenkins:Deploy:4:2", "2026-11-04 22:00"),
+			&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "Ai", DeploymentId: "dep-jenkins:Deploy:4:2"},
+		)
 		// a window not asked for before, so the cached result from the earlier subtests is not reused
 		rows := run("2026-11-01", "2026-11-09")
 		require.Equal(t, models.AiVsOtherFailedDeployPer100, rows[2].Metric)

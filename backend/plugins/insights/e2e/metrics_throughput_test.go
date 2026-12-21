@@ -38,7 +38,7 @@ func (w *world) flushMetricTables() {
 	for _, table := range []dal.Tabler{
 		&models.ProjectSetting{}, &crossdomain.ProjectMapping{}, &crossdomain.ProjectPrMetric{},
 		&crossdomain.ProjectIncidentDeploymentRelationship{}, &crossdomain.Account{},
-		&devops.CicdDeploymentCommit{}, &code.PullRequest{}, &code.PullRequestComment{}, &code.PullRequestCommit{},
+		&devops.CicdDeploymentCommit{}, &devops.CICDDeployment{}, &code.PullRequest{}, &code.PullRequestComment{}, &code.PullRequestCommit{},
 		&code.Ref{}, &code.Commit{}, &codequality.CqIssue{}, &codequality.CqFileMetrics{},
 		&ticket.Issue{}, &ticket.BoardIssue{}, &ticket.IssueLabel{}, &ticket.IssueChangelogs{}, &ticket.Incident{},
 	} {
@@ -153,10 +153,33 @@ func TestChangeFailureRate(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(2.0 / 6), n: 6, numerator: ptr(2), denominator: ptr(6)}, w.runMetric(models.MetricChangeFailureRate, "p1", 90, fixedNow))
 
 	// one linked incident switches the project to the native rule: d3 of five counted successes
-	require.NoError(t, w.tester.Dal.Create(&crossdomain.ProjectIncidentDeploymentRelationship{
-		DomainEntity: domainlayer.DomainEntity{Id: "incident-1"}, ProjectName: "p1", DeploymentId: "dep3",
-	}))
+	w.create(
+		cicdDeployment("dep3", "2026-12-01 12:20"),
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "incident-1"}, ProjectName: "p1", DeploymentId: "dep3"},
+	)
 	requireRow(t, wantRow{value: ptr(0.2), n: 5, numerator: ptr(1), denominator: ptr(5)}, w.runMetric(models.MetricChangeFailureRate, "p1", 90, fixedNow))
+}
+
+func TestChangeFailureRateIgnoresIncidentLinksOnLaterDeployments(t *testing.T) {
+	w := newWorld(t)
+	w.flushMetricTables()
+	w.tester.ImportCsvIntoTabler("./metric_tables/project_mapping.csv", &crossdomain.ProjectMapping{})
+	failed := successfulDeployment("n2", "dep-n2", "sha-n2", "2026-11-10 10:00")
+	failed.Result, failed.OriginalResult = "FAILURE", "FAILURE"
+	w.create(
+		successfulDeployment("n1", "dep-n1", "sha-n1", "2026-11-05 10:00"), failed,
+		successfulDeployment("n3", "dep-n3", "sha-n3", "2026-11-15 10:00"),
+	)
+	november := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	// three counted production deployments in November, one of them a CI failure
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricChangeFailureRate, "p1", 30, november))
+
+	// an incident linked to a December deployment does not switch November to the incident rule
+	w.create(
+		successfulDeployment("dec", "dep-dec", "sha-dec", "2026-12-05 10:00"), cicdDeployment("dep-dec", "2026-12-05 10:00"),
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "incident-dec"}, ProjectName: "p1", DeploymentId: "dep-dec"},
+	)
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricChangeFailureRate, "p1", 30, november))
 }
 
 func TestChangeFailureRateRevertFlagsOnlyTheLatestDeploymentOfItsRepo(t *testing.T) {

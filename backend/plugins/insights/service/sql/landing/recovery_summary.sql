@@ -1,11 +1,8 @@
 WITH
 -- include: prod_deployments
 ,
-native AS (
-  SELECT COUNT(*) AS c
-  FROM project_incident_deployment_relationships
-  WHERE project_name IN (@projects)
-),
+-- include: incident_links
+,
 events AS (
   SELECT
     deployment_commit_id, scope_id, env, finished, counted,
