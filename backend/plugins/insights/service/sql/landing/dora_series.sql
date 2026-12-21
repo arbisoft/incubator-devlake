@@ -41,17 +41,28 @@ reverted_deployments AS (
   WHERE is_revert = 1
     AND latest_deploy_at >= finished - INTERVAL 7 DAY
 ),
+ruled AS (
+  SELECT
+    d.*,
+    -- a bucket uses the incident rule only once a linked deployment has finished before it ends
+    nt.since < CASE @bucket
+      WHEN 'month' THEN DATE_FORMAT(d.finished, '%Y-%m-01') + INTERVAL 1 MONTH
+      ELSE DATE_FORMAT(d.finished - INTERVAL WEEKDAY(d.finished) DAY, '%Y-%m-%d') + INTERVAL 7 DAY
+    END AS incident_rule
+  FROM windowed d
+  CROSS JOIN native nt
+),
 flagged AS (
   SELECT
     d.deployment_id,
     d.finished,
     d.counted,
     CASE
-      WHEN nt.c > 0 THEN d.counted = 1
+      WHEN d.incident_rule THEN d.counted = 1
       ELSE d.counted = 1 OR d.failure_counted = 1
     END AS in_denominator,
     CASE
-      WHEN nt.c > 0 THEN d.counted = 1 AND EXISTS (
+      WHEN d.incident_rule THEN d.counted = 1 AND EXISTS (
         SELECT 1 FROM project_incident_deployment_relationships r
         WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
       )
@@ -60,8 +71,7 @@ flagged AS (
           SELECT 1 FROM reverted_deployments rd WHERE rd.repo_id = d.repo_id AND rd.latest_deploy_at = d.finished
         ))
     END AS is_failure
-  FROM windowed d
-  CROSS JOIN native nt
+  FROM ruled d
 ),
 per_deployment AS (
   SELECT deployment_id, MIN(finished) AS finished, MAX(counted) AS counted, MAX(is_failure) AS is_failure
@@ -143,30 +153,39 @@ first_failed AS (
     ROW_NUMBER() OVER (PARTITION BY r.deployment_id ORDER BY r.finished, r.deployment_commit_id) AS rn
   FROM recovered r
 ),
-hours AS (
+hours_raw AS (
   SELECT
     CASE @bucket
       WHEN 'month' THEN DATE_FORMAT(r.finished, '%Y-%m-01')
       ELSE DATE_FORMAT(r.finished - INTERVAL WEEKDAY(r.finished) DAY, '%Y-%m-%d')
     END AS period,
-    TIMESTAMPDIFF(MINUTE, r.finished, r.next_success) / 60 AS h
+    TIMESTAMPDIFF(MINUTE, r.finished, r.next_success) / 60 AS h,
+    0 AS incident
   FROM first_failed r
-  CROSS JOIN native nt
-  WHERE nt.c = 0 AND r.rn = 1
+  WHERE r.rn = 1
   UNION ALL
   SELECT
     CASE @bucket
       WHEN 'month' THEN DATE_FORMAT(i.resolution_date, '%Y-%m-01')
       ELSE DATE_FORMAT(i.resolution_date - INTERVAL WEEKDAY(i.resolution_date) DAY, '%Y-%m-%d')
     END AS period,
-    TIMESTAMPDIFF(MINUTE, i.created_date, i.resolution_date) / 60 AS h
+    TIMESTAMPDIFF(MINUTE, i.created_date, i.resolution_date) / 60 AS h,
+    1 AS incident
   FROM incidents i
   JOIN project_incident_deployment_relationships rel ON rel.id = i.id AND rel.project_name IN (@projects)
-  CROSS JOIN native nt
-  WHERE nt.c > 0
-    AND i.created_date IS NOT NULL
+  WHERE i.created_date IS NOT NULL
     AND i.resolution_date >= @from
     AND i.resolution_date < @to
+),
+hours AS (
+  SELECT h.period, h.h
+  FROM hours_raw h
+  CROSS JOIN native nt
+  -- the CI branch keeps buckets on the CI rule, the incident branch keeps buckets on the incident rule
+  WHERE h.incident = COALESCE(nt.since < CASE @bucket
+    WHEN 'month' THEN h.period + INTERVAL 1 MONTH
+    ELSE h.period + INTERVAL 7 DAY
+  END, 0)
 ),
 hours_ranked AS (
   SELECT period, h, ROW_NUMBER() OVER (PARTITION BY period ORDER BY h) AS rn, COUNT(*) OVER (PARTITION BY period) AS c
