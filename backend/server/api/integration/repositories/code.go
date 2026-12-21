@@ -80,6 +80,12 @@ type PullRequestGroupRow struct {
 	EngineerMerged int64
 }
 
+// PullRequestMonthRow is the merged pull requests of one UTC month.
+type PullRequestMonthRow struct {
+	Month              string
+	PullRequestsMerged int64
+}
+
 // notMerge leaves out merge commits. Their lines are the whole merged branch, because gitextractor diffs a merge only
 // against its first parent, so counting them would credit the merger with everyone's work on the branch. A commit
 // with no parents recorded counts.
@@ -94,6 +100,12 @@ const prKey = "COALESCE(NULLIF(p.url, ''), p.id)"
 // toolID is the git tool's own id of a pull request comment. A domain id is "<source>:<Model>:<connection id>:<tool
 // id>", and the tool id is the same under every connection.
 const toolID = "SUBSTRING_INDEX(pc.id, ':', -1)"
+
+// authoredPullRequests lists the source's pull requests an email authored, once each. Params: idLike, email.
+const authoredPullRequests = `(SELECT DISTINCT ` + prKey + ` AS pr, p.created_date, p.merged_date
+	FROM pull_requests p
+	JOIN accounts a ON a.id = p.author_id
+	WHERE p.id LIKE ? AND LOWER(a.email) = ?) p`
 
 // Code reads one git tool's work from the domain tables: the commits, pull requests and reviews whose ids start with
 // its source, such as github. The tables are the same for every git tool DevLake collects. It is safe for
@@ -151,14 +163,27 @@ func (r *Code) Authored(email string, from, to time.Time) (AuthoredCounts, error
 				THEN TIMESTAMPDIFF(MINUTE, p.created_date, p.merged_date) END), 0
 				) / 60 AS avg_pr_merge_hours`,
 			from, to, from, to, from, to),
-		dal.From(`(SELECT DISTINCT `+prKey+` AS pr, p.created_date, p.merged_date
-			FROM pull_requests p
-			JOIN accounts a ON a.id = p.author_id
-			WHERE p.id LIKE ? AND LOWER(a.email) = ?) p`, r.idLike, email),
+		dal.From(authoredPullRequests, r.idLike, email),
 	); err != nil {
 		return AuthoredCounts{}, errors.Default.Wrap(err, "read "+r.source+" pull requests authored")
 	}
 	return singleRow(rows), nil
+}
+
+// MergedByMonth splits the pull requests email's account authored that were merged in the window by UTC month, oldest
+// first. Months with none are left out.
+func (r *Code) MergedByMonth(email string, from, to time.Time) ([]PullRequestMonthRow, errors.Error) {
+	var rows []PullRequestMonthRow
+	if err := r.db.All(&rows,
+		dal.Select("DATE_FORMAT(p.merged_date, '%Y-%m') AS month, COUNT(*) AS pull_requests_merged"),
+		dal.From(authoredPullRequests, r.idLike, email),
+		dal.Where("p.merged_date >= ? AND p.merged_date < ?", from, to),
+		dal.Groupby("month"),
+		dal.Orderby("month"),
+	); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" pull requests merged by month")
+	}
+	return rows, nil
 }
 
 // PullRequestsWithCommits counts the pull requests holding a commit email authored in the window.

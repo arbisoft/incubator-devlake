@@ -56,6 +56,7 @@ type ticketStatsReader interface {
 	Created(email string, from, to time.Time) (int64, errors.Error)
 	ResolvedByType(email string, from, to time.Time) ([]repositories.IssueTypeRow, errors.Error)
 	ResolvedByTeam(email string, from, to time.Time) ([]repositories.IssueTeamRow, errors.Error)
+	ResolvedByMonth(email string, from, to time.Time) ([]repositories.IssueMonthRow, errors.Error)
 }
 
 // versionControlStatsReader reads the work in an engineer's code host, such as GitHub. repositories.Code satisfies it.
@@ -64,6 +65,7 @@ type versionControlStatsReader interface {
 	Authored(email string, from, to time.Time) (repositories.AuthoredCounts, errors.Error)
 	PullRequestsWithCommits(email string, from, to time.Time) (int64, errors.Error)
 	Reviews(email string, from, to time.Time) (repositories.ReviewCounts, errors.Error)
+	MergedByMonth(email string, from, to time.Time) ([]repositories.PullRequestMonthRow, errors.Error)
 	CommitsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.CommitGroupRow, errors.Error)
 	PullRequestsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.PullRequestGroupRow, errors.Error)
 }
@@ -189,6 +191,10 @@ func (s *StatsService) Jira(email string, p utils.Period) (*JiraStats, errors.Er
 	if err != nil {
 		return nil, err
 	}
+	byMonth, err := s.ticketStats.ResolvedByMonth(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
 	return &JiraStats{
 		StatsWindow:         w,
 		IssuesResolved:      assigned.IssuesResolved,
@@ -199,6 +205,7 @@ func (s *StatsService) Jira(email string, p utils.Period) (*JiraStats, errors.Er
 		AvgResolutionHours:  assigned.AvgResolutionHours,
 		ByType:              convert(byType, func(r repositories.IssueTypeRow) JiraTypeStats { return JiraTypeStats(r) }),
 		ByTeam:              convert(byTeam, func(r repositories.IssueTeamRow) JiraTeamStats { return JiraTeamStats(r) }),
+		Monthly:             convert(byMonth, func(r repositories.IssueMonthRow) JiraMonthlyStats { return JiraMonthlyStats(r) }),
 	}, nil
 }
 
@@ -224,6 +231,10 @@ func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, error
 	if err != nil {
 		return nil, err
 	}
+	mergedByMonth, err := s.versionControlStats.MergedByMonth(w.Email, w.From, w.To)
+	if err != nil {
+		return nil, err
+	}
 	byRepo, err := s.githubBreakdown(w, repositories.GroupByRepo)
 	if err != nil {
 		return nil, err
@@ -246,6 +257,7 @@ func (s *StatsService) GitHub(email string, p utils.Period) (*GitHubStats, error
 		AvgPrMergeHours:         authored.AvgPrMergeHours,
 		ByRepo:                  byRepo,
 		ByTeam:                  byTeam,
+		Monthly:                 convert(mergedByMonth, func(r repositories.PullRequestMonthRow) GitHubMonthlyStats { return GitHubMonthlyStats(r) }),
 	}, nil
 }
 

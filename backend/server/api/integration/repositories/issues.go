@@ -49,10 +49,24 @@ type IssueTeamRow struct {
 	StoryPoints    float64 `gorm:"column:points_total"`
 }
 
+// IssueMonthRow is the resolved work of one UTC month.
+type IssueMonthRow struct {
+	Month              string
+	IssuesResolved     int64   `gorm:"column:resolved_count"`
+	StoryPoints        float64 `gorm:"column:points_total"`
+	AvgResolutionHours float64
+}
+
 // resolvedIn picks the issues resolved in the window [?, ?). An issue counts only while it is DONE: one reopened after
 // it was resolved keeps its resolution date, but it is open again. A DONE issue with no resolution date can't be placed
 // in a window, so it doesn't count.
 const resolvedIn = "(i.status = 'DONE' AND i.resolution_date >= ? AND i.resolution_date < ?)"
+
+// assignedIssues joins the issues to the account they are assigned to.
+const assignedIssues = "issues i JOIN accounts a ON a.id = i.assignee_id"
+
+// resolvedByEngineer picks the source's issues assigned to an email and resolved in the window. Params: idLike, email, from, to.
+const resolvedByEngineer = "i.id LIKE ? AND LOWER(a.email) = ? AND " + resolvedIn
 
 // Issues reads one issue tracker's issues from the domain tables: the issues whose ids start with its source, such
 // as jira. It is safe for concurrent use.
@@ -89,9 +103,8 @@ func (r *Issues) Assigned(email string, from, to time.Time) (AssignedCounts, err
 				THEN TIMESTAMPDIFF(MINUTE, i.created_date, i.resolution_date) END), 0
 				) / 60 AS avg_resolution_hours`,
 			from, to, from, to, from, to),
-		dal.From("issues i JOIN accounts a ON a.id = i.assignee_id"),
-		dal.Where("i.id LIKE ? "+
-			"AND LOWER(a.email) = ?", r.idLike, email),
+		dal.From(assignedIssues),
+		dal.Where("i.id LIKE ? AND LOWER(a.email) = ?", r.idLike, email),
 	); err != nil {
 		return AssignedCounts{}, errors.Default.Wrap(err, "read "+r.source+" issues assigned to the engineer")
 	}
@@ -123,10 +136,8 @@ func (r *Issues) ResolvedByType(email string, from, to time.Time) ([]IssueTypeRo
 			NULLIF(i.original_type, ''), 'UNKNOWN') AS issue_type,
 			COUNT(*) AS resolved_count, 
 			COALESCE(SUM(i.story_point), 0) AS points_total`),
-		dal.From("issues i JOIN accounts a ON a.id = i.assignee_id"),
-		dal.Where("i.id LIKE ? "+
-			"AND LOWER(a.email) = ? "+
-			"AND "+resolvedIn, r.idLike, email, from, to),
+		dal.From(assignedIssues),
+		dal.Where(resolvedByEngineer, r.idLike, email, from, to),
 		dal.Groupby("issue_type"),
 		dal.Orderby("issue_type"),
 	); err != nil {
@@ -145,16 +156,34 @@ func (r *Issues) ResolvedByTeam(email string, from, to time.Time) ([]IssueTeamRo
 			"COALESCE(SUM(t.story_point), 0) AS points_total"),
 		dal.From("(SELECT DISTINCT pm.project_name AS team, "+
 			"i.id, i.story_point"+
-			" FROM issues i"+
-			" JOIN accounts a ON a.id = i.assignee_id"+
+			" FROM "+assignedIssues+
 			" JOIN board_issues bi ON bi.issue_id = i.id"+
 			" JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'"+
-			" WHERE i.id LIKE ? AND LOWER(a.email) = ? AND "+resolvedIn+") t",
+			" WHERE "+resolvedByEngineer+") t",
 			r.idLike, email, from, to),
 		dal.Groupby("t.team"),
 		dal.Orderby("t.team"),
 	); err != nil {
 		return nil, errors.Default.Wrap(err, "read "+r.source+" issues resolved by team")
+	}
+	return rows, nil
+}
+
+// ResolvedByMonth splits the issues assigned to email and resolved in the window by UTC month, oldest first. Months
+// with none are left out.
+func (r *Issues) ResolvedByMonth(email string, from, to time.Time) ([]IssueMonthRow, errors.Error) {
+	var rows []IssueMonthRow
+	if err := r.db.All(&rows,
+		dal.Select(`DATE_FORMAT(i.resolution_date, '%Y-%m') AS month,
+			COUNT(*) AS resolved_count,
+			COALESCE(SUM(i.story_point), 0) AS points_total,
+			COALESCE(AVG(TIMESTAMPDIFF(MINUTE, i.created_date, i.resolution_date)), 0) / 60 AS avg_resolution_hours`),
+		dal.From(assignedIssues),
+		dal.Where(resolvedByEngineer, r.idLike, email, from, to),
+		dal.Groupby("month"),
+		dal.Orderby("month"),
+	); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" issues resolved by month")
 	}
 	return rows, nil
 }

@@ -107,7 +107,7 @@ func day(s string) time.Time {
 
 func TestEveryRepositoryQueryRunsOnMySQL(t *testing.T) {
 	tx := testTx(t)
-	for _, tc := range repoCalls(t) {
+	for _, tc := range repoCalls(t, SourceJira, SourceGitHub) {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.run(tx); err != nil {
 				t.Errorf("error = %v, want the query to run", err)
@@ -423,5 +423,100 @@ func TestCodeCountsARepoUnderTwoConnectionsOnceOnMySQL(t *testing.T) {
 	}
 	if want := []PullRequestGroupRow{{Name: "org/dup-test", RepoMerged: 1, EngineerOpened: 1, EngineerMerged: 1}}; !reflect.DeepEqual(prs, want) {
 		t.Errorf("PullRequestsByGroup() = %+v, want %+v", prs, want)
+	}
+}
+
+func TestMonthlyArraysOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const jira, github = "jira:IntegrationRepoTest:", "github:IntegrationRepoTest:"
+	at := func(s string) *time.Time {
+		v, err := time.Parse("2006-01-02 15:04:05", s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v
+	}
+	points := func(v float64) *float64 { return &v }
+	issue := func(id, status, created, resolved string, sp *float64) *ticket.Issue {
+		i := &ticket.Issue{DomainEntity: entity(jira + id), AssigneeId: jira + "user", Status: status, StoryPoint: sp, ResolutionDate: at(resolved)}
+		if created != "" {
+			i.CreatedDate = at(created)
+		}
+		return i
+	}
+	pr := func(id, conn, author, url, merged string) *code.PullRequest {
+		p := github + conn + ":"
+		return &code.PullRequest{DomainEntity: entity(p + id), Url: url, AuthorId: p + author, CreatedDate: *at("2026-10-01 00:00:00"), MergedDate: at(merged)}
+	}
+	// The window starts and ends mid-month.
+	from, to := *at("2026-11-10 12:00:00"), *at("2027-01-20 06:00:00")
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(jira + "user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(github + "1:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(github + "2:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(github + "1:other"), Email: dbTestOther},
+		issue("last-second", "DONE", "2026-11-28 23:59:59", "2026-11-30 23:59:59", points(2)),
+		issue("mid-nov", "DONE", "2026-11-14 00:00:00", "2026-11-15 00:00:00", nil),
+		issue("first-second", "DONE", "2026-11-30 18:00:00", "2026-12-01 00:00:00", points(3.5)),
+		issue("no-created", "DONE", "", "2027-01-19 00:00:00", points(1)),
+		issue("before", "DONE", "2026-11-01 00:00:00", "2026-11-10 11:59:59", points(8)),
+		issue("at-end", "DONE", "2026-11-01 00:00:00", "2027-01-20 06:00:00", points(8)),
+		issue("reopened", "IN_PROGRESS", "2026-11-01 00:00:00", "2026-12-05 00:00:00", points(8)),
+		&ticket.Issue{DomainEntity: entity(jira + "theirs"), AssigneeId: jira + "nobody", Status: "DONE", ResolutionDate: at("2026-12-05 00:00:00")},
+		pr("last-second", "1", "user", "https://github.com/org/m/pull/1", "2026-11-30 23:59:59"),
+		pr("first-second", "1", "user", "https://github.com/org/m/pull/2", "2026-12-01 00:00:00"),
+		pr("two-connections", "1", "user", "https://github.com/org/m/pull/3", "2026-12-20 00:00:00"),
+		pr("two-connections", "2", "user", "https://github.com/org/m/pull/3", "2026-12-20 00:00:00"),
+		pr("jan", "1", "user", "https://github.com/org/m/pull/4", "2027-01-19 00:00:00"),
+		pr("before", "1", "user", "https://github.com/org/m/pull/5", "2026-11-10 11:59:59"),
+		pr("at-end", "1", "user", "https://github.com/org/m/pull/6", "2027-01-20 06:00:00"),
+		pr("theirs", "1", "other", "https://github.com/org/m/pull/7", "2026-12-05 00:00:00"),
+	)
+
+	issues := issuesRepo(t, rowsReader(tx), SourceJira)
+	byMonth, err := issues.ResolvedByMonth(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("ResolvedByMonth() error = %v", err)
+	}
+	wantIssues := []IssueMonthRow{
+		{Month: "2026-11", IssuesResolved: 2, StoryPoints: 2, AvgResolutionHours: 36},
+		{Month: "2026-12", IssuesResolved: 1, StoryPoints: 3.5, AvgResolutionHours: 6},
+		{Month: "2027-01", IssuesResolved: 1, StoryPoints: 1},
+	}
+	if !reflect.DeepEqual(byMonth, wantIssues) {
+		t.Errorf("ResolvedByMonth() = %+v, want %+v", byMonth, wantIssues)
+	}
+	assigned, err := issues.Assigned(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("Assigned() error = %v", err)
+	}
+	var resolved int64
+	var sp float64
+	for _, m := range byMonth {
+		resolved, sp = resolved+m.IssuesResolved, sp+m.StoryPoints
+	}
+	if resolved != assigned.IssuesResolved || sp != assigned.StoryPointsResolved {
+		t.Errorf("months sum to %d issues and %v points, want Assigned's %d and %v", resolved, sp, assigned.IssuesResolved, assigned.StoryPointsResolved)
+	}
+
+	prs := codeRepo(t, rowsReader(tx), SourceGitHub)
+	merged, err := prs.MergedByMonth(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("MergedByMonth() error = %v", err)
+	}
+	wantMerged := []PullRequestMonthRow{{Month: "2026-11", PullRequestsMerged: 1}, {Month: "2026-12", PullRequestsMerged: 2}, {Month: "2027-01", PullRequestsMerged: 1}}
+	if !reflect.DeepEqual(merged, wantMerged) {
+		t.Errorf("MergedByMonth() = %+v, want %+v", merged, wantMerged)
+	}
+	authored, err := prs.Authored(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("Authored() error = %v", err)
+	}
+	var total int64
+	for _, m := range merged {
+		total += m.PullRequestsMerged
+	}
+	if total != authored.PullRequestsMerged {
+		t.Errorf("months sum to %d, want Authored's %d", total, authored.PullRequestsMerged)
 	}
 }

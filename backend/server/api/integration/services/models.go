@@ -53,6 +53,17 @@ type JiraStats struct {
 	ByType []JiraTypeStats `json:"byType"`
 	// ByTeam splits the resolved issues by DevLake project, so an engineer on several teams appears in each.
 	ByTeam []JiraTeamStats `json:"byTeam"`
+	// Monthly splits the resolved issues by UTC month, oldest first. Months with none are left out. It is empty,
+	// never null, without data.
+	Monthly []JiraMonthlyStats `json:"monthly"`
+}
+
+// JiraMonthlyStats is the resolved work of one UTC month.
+type JiraMonthlyStats struct {
+	Month              string  `json:"month" example:"2026-11"`
+	IssuesResolved     int64   `json:"issuesResolved"`
+	StoryPoints        float64 `json:"storyPointsResolved"`
+	AvgResolutionHours float64 `json:"avgResolutionHours"`
 }
 
 // JiraTypeStats is the resolved work of one ticket type.
@@ -101,6 +112,15 @@ type GitHubStats struct {
 	ByRepo []GitHubBreakdown `json:"byRepo"`
 	// ByTeam splits them by DevLake project.
 	ByTeam []GitHubBreakdown `json:"byTeam"`
+	// Monthly splits the merged pull requests by UTC month, oldest first. Months with none are left out. It is
+	// empty, never null, without data.
+	Monthly []GitHubMonthlyStats `json:"monthly"`
+}
+
+// GitHubMonthlyStats counts the engineer's pull requests merged in one UTC month.
+type GitHubMonthlyStats struct {
+	Month              string `json:"month" example:"2026-11"`
+	PullRequestsMerged int64  `json:"pullRequestsMerged"`
 }
 
 // GitHubBreakdown is the engineer's GitHub work in one repository or project, next to what everyone did there. It
