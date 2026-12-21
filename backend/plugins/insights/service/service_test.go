@@ -361,7 +361,7 @@ func TestRunQueryServerValues(t *testing.T) {
 		_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
 		require.NoError(t, err)
 		require.Equal(t, 2, runner.calls)
-		require.Equal(t, []string{"prod", "prod|live"}, runner.patterns)
+		require.Equal(t, []string{ProductionPattern([]string{"prod"}), ProductionPattern([]string{"prod", "live"})}, runner.patterns)
 	})
 
 	t.Run("an out-of-scope project gives empty rows and never reads settings", func(t *testing.T) {
