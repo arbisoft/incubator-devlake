@@ -359,6 +359,9 @@ func TestProjectSettings(t *testing.T) {
 			require.Error(t, err, name)
 			require.Equal(t, 403, err.GetType().GetHttpCode(), name)
 			require.Zero(t, svc.settings.(*fakeSettings).putCalls, name)
+			_, err = svc.PutProjectSettings(ctx, caller, "Zeta", good)
+			require.Error(t, err, name)
+			require.Equal(t, 403, err.GetType().GetHttpCode(), name)
 		}
 	})
 

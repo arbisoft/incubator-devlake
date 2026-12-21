@@ -281,3 +281,29 @@ func TestPickupTimeLeavesOutReviewsAfterTheMerge(t *testing.T) {
 	)
 	requireRow(t, wantRow{value: ptr(4), n: 1}, w.runMetric(models.MetricPickupTimeHP50, "p1", 28, fixedNow))
 }
+
+func TestWipPerDevLeavesOutUnassignedIssues(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	rows := []interface{}{
+		flowIssue("u1", "IN_PROGRESS", "In Progress", "acct:1", "2026-11-01 00:00"),
+		flowIssue("u2", "IN_PROGRESS", "In Progress", "", "2026-11-01 00:00"),
+	}
+	rows = append(rows, onBoard("board-1", "u1", "u2")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricWipPerDev, "p1", 0, fixedNow))
+}
+
+func TestNetFlowRatioDoesNotCountWontDoAsResolved(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	rows := []interface{}{
+		flowIssue("d1", "DONE", "Done", "", "2026-11-20 00:00"),
+		flowIssue("d2", "DONE", "Won't Do", "", "2026-11-21 00:00"),
+	}
+	rows[0].(*ticket.Issue).ResolutionDate = ptrTime("2026-12-01 00:00")
+	rows[1].(*ticket.Issue).ResolutionDate = ptrTime("2026-12-01 00:00")
+	rows = append(rows, onBoard("board-1", "d1", "d2")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(2), n: 1, numerator: ptr(2), denominator: ptr(1)}, w.runMetric(models.MetricNetFlowRatio, "p1", 28, fixedNow))
+}

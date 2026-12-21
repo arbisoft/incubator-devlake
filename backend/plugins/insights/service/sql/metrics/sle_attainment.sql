@@ -22,16 +22,16 @@ history AS (
   WHERE r < @from
 ),
 threshold AS (
-  SELECT MAX(CASE WHEN rn = CEIL(c * 0.85) THEN m END) AS v FROM history
+  SELECT MAX(CASE WHEN rn = CEIL(c * 0.85) THEN m END) AS v FROM history WHERE c >= 20
 )
 SELECT
   CASE
     WHEN MAX(t.v) IS NULL THEN NULL
     ELSE CAST(COALESCE(SUM(b.m <= t.v), 0) AS DOUBLE) / NULLIF(COUNT(*), 0)
   END AS value,
-  CAST(COUNT(*) AS SIGNED) AS n,
-  CAST(COALESCE(SUM(b.m <= t.v), 0) AS DOUBLE) AS numerator,
-  CAST(COUNT(*) AS DOUBLE) AS denominator
+  CAST(CASE WHEN MAX(t.v) IS NULL THEN 0 ELSE COUNT(*) END AS SIGNED) AS n,
+  CASE WHEN MAX(t.v) IS NULL THEN NULL ELSE CAST(COALESCE(SUM(b.m <= t.v), 0) AS DOUBLE) END AS numerator,
+  CASE WHEN MAX(t.v) IS NULL THEN NULL ELSE CAST(COUNT(*) AS DOUBLE) END AS denominator
 FROM base b
 CROSS JOIN threshold t
 WHERE b.r >= @from

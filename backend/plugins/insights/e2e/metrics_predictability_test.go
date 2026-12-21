@@ -183,14 +183,14 @@ func TestSleAttainment(t *testing.T) {
 	w := newWorld(t)
 	w.flushCiFlowTables()
 	var rows []interface{}
-	// ten issues resolved before the window with 100 to 1000 minutes make a threshold of 900
-	for i := 1; i <= 10; i++ {
+	// twenty issues resolved before the window with 50 to 1000 minutes make a threshold of 850
+	for i := 1; i <= 20; i++ {
 		id := fmt.Sprintf("h%d", i)
-		rows = append(rows, resolvedIssue(id, "Done", "2026-10-01 00:00", uint(i*100)))
+		rows = append(rows, resolvedIssue(id, "Done", "2026-10-01 00:00", uint(i*50)))
 		rows = append(rows, onBoard("board-1", id)...)
 	}
-	// in the window: 100, 500 and 900 meet it, 1000 does not; one issue has no lead time and one was cancelled
-	for id, lead := range map[string]uint{"w1": 100, "w2": 500, "w3": 900, "w4": 1000, "w5": 0} {
+	// in the window: 100, 500 and 850 meet it, 1000 does not; one issue has no lead time and one was cancelled
+	for id, lead := range map[string]uint{"w1": 100, "w2": 500, "w3": 850, "w4": 1000, "w5": 0} {
 		rows = append(rows, resolvedIssue(id, "Done", "2026-12-01 00:00", lead))
 		rows = append(rows, onBoard("board-1", id)...)
 	}
@@ -198,7 +198,22 @@ func TestSleAttainment(t *testing.T) {
 	rows = append(rows, onBoard("board-1", "w6")...)
 	w.create(rows...)
 	requireRow(t, wantRow{value: ptr(0.75), n: 4, numerator: ptr(3), denominator: ptr(4)}, w.runMetric(models.MetricSleAttainment, "p1", 28, fixedNow))
-	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricSleAttainment, "p3", 28, fixedNow))
+	requireRow(t, wantRow{}, w.runMetric(models.MetricSleAttainment, "p3", 28, fixedNow))
+}
+
+func TestSleAttainmentNeedsTwentyHistoryIssues(t *testing.T) {
+	w := newWorld(t)
+	w.flushCiFlowTables()
+	var rows []interface{}
+	for i := 1; i <= 19; i++ {
+		id := fmt.Sprintf("h%d", i)
+		rows = append(rows, resolvedIssue(id, "Done", "2026-10-01 00:00", uint(i*50)))
+		rows = append(rows, onBoard("board-1", id)...)
+	}
+	rows = append(rows, resolvedIssue("w1", "Done", "2026-12-01 00:00", 100))
+	rows = append(rows, onBoard("board-1", "w1")...)
+	w.create(rows...)
+	requireRow(t, wantRow{}, w.runMetric(models.MetricSleAttainment, "p1", 28, fixedNow))
 }
 
 func TestDueDateHitRateAllowsOneDayOfGrace(t *testing.T) {

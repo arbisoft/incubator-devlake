@@ -8,6 +8,9 @@ excluded_names AS (
   SELECT 'cancelled' AS name
   UNION ALL SELECT 'canceled'
   UNION ALL SELECT 'invalid'
+  UNION ALL SELECT 'won''t do'
+  UNION ALL SELECT 'won''t fix'
+  UNION ALL SELECT 'duplicate'
 ),
 in_progress_names AS (
   SELECT DISTINCT LOWER(TRIM(original_status)) AS name

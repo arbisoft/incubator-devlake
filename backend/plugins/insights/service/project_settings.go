@@ -106,6 +106,10 @@ func (s *ProjectSettingsStore) Put(project string, settings ProjectSettings, upd
 }
 
 func RenameProjectSettingsInTransaction(tx dal.Transaction, oldName, newName string) errors.Error {
+	// core refuses renames onto an existing project, so rows under newName are orphans
+	if err := tx.Delete(&models.ProjectSetting{}, dal.Where("project_name = ?", newName)); err != nil {
+		return errors.Default.Wrap(err, "clear orphan project settings")
+	}
 	err := tx.UpdateColumn(&models.ProjectSetting{}, "project_name", newName, dal.Where("project_name = ?", oldName))
 	if err != nil {
 		return errors.Default.Wrap(err, "rename project settings")

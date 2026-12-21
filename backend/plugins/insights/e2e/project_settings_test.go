@@ -104,3 +104,19 @@ func TestProjectSettingsHooks(t *testing.T) {
 	require.EqualValues(t, 0, w.countDailyValues("alpha"))
 	require.EqualValues(t, 1, w.countDailyValues("beta"))
 }
+
+func TestRenameProjectSettingsOntoALeftoverRow(t *testing.T) {
+	w := newWorld(t)
+	w.tester.FlushTabler(&models.ProjectSetting{})
+	store, err := service.NewProjectSettingsStore(w.tester.Dal)
+	require.NoError(t, err)
+	require.NoError(t, store.Put("alpha", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"alpha"}}, "dev@example.test"))
+	require.NoError(t, store.Put("renamed", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"leftover"}}, "dev@example.test"))
+
+	tx := w.tester.Dal.Begin()
+	require.NoError(t, service.RenameProjectSettingsInTransaction(tx, "alpha", "renamed"))
+	require.NoError(t, tx.Commit())
+	got, err := store.Get("renamed")
+	require.NoError(t, err)
+	require.Equal(t, []string{"alpha"}, got.Settings.ProductionEnvironments)
+}

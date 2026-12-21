@@ -614,7 +614,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricCiQueueP75Min, Axis: models.AxisCIHealth, Label: "CI queue time", Unit: "minutes",
 			Direction: -1, Anchors: [4]float64{1, 5, 15, 45}, Weight: 0.5, WindowDays: 28, MinN: 20, Kind: models.KindWindow,
-			Formula: "The 75th percentile minutes pipeline runs waited in the queue; empty unless at least half of the runs report a queue time.",
+			Formula: "The 75th percentile minutes pipeline runs waited in the queue; runs with a 0-second queue count as not reporting, and the value is empty unless at least half of the runs report a queue time.",
 			Source:  "cicd_pipelines, project_mapping",
 		},
 		{
@@ -669,7 +669,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricWipPerDev, Axis: models.AxisFlow, Label: "Work in progress per developer", Unit: "items",
 			Direction: -1, Anchors: [4]float64{1.5, 3.0, 5.0, 8.0}, Weight: 0.75, MinN: 10, Kind: models.KindRebuilt,
-			Formula: "The issues in progress at the end of the window divided by the people assigned to them.",
+			Formula: "The assigned issues in progress at the end of the window divided by the people assigned to them.",
 			Source:  "issues, issue_changelogs, board_issues, project_mapping",
 		},
 		{
@@ -733,13 +733,13 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricSleAttainment, Axis: models.AxisPredictability, Label: "Service level attainment", Unit: "ratio",
 			Direction: 1, Anchors: [4]float64{0.85, 0.75, 0.60, 0.40}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "The share of issues resolved in the window whose lead time is within the 85th percentile of the issues resolved in the 180 days before it.",
+			Formula: "The share of issues resolved in the window whose lead time is within the 85th percentile of at least 20 issues resolved in the 180 days before it.",
 			Source:  "issues, board_issues, project_mapping",
 		},
 		{
 			Key: models.MetricDueDateHitRate, Axis: models.AxisPredictability, Label: "Due date hit rate", Unit: "ratio",
 			Direction: 1, Anchors: [4]float64{0.90, 0.80, 0.65, 0.45}, Weight: 0.75, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "The share of issues with a due date, resolved in the window, that were resolved by the end of the day after it.",
+			Formula: "The share of issues with a due date, resolved in the window, that were resolved no later than one day after the due date.",
 			Source:  "issues, board_issues, project_mapping",
 		},
 		{

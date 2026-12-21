@@ -199,15 +199,15 @@ func (s *Insights) GetProjectSettings(ctx context.Context, caller Caller, projec
 }
 
 func (s *Insights) PutProjectSettings(ctx context.Context, caller Caller, project string, in ProjectSettings) (models.ProjectSettingsResponse, errors.Error) {
-	if err := s.requireProject(ctx, caller, project); err != nil {
-		return models.ProjectSettingsResponse{}, err
-	}
 	var email string
 	if caller.User != nil {
 		email = strings.ToLower(strings.TrimSpace(caller.User.Email))
 	}
 	if email == "" {
 		return models.ProjectSettingsResponse{}, errors.Forbidden.New("an email is required to change project settings")
+	}
+	if err := s.requireProject(ctx, caller, project); err != nil {
+		return models.ProjectSettingsResponse{}, err
 	}
 	settings, err := ValidateProjectSettings(in)
 	if err != nil {
