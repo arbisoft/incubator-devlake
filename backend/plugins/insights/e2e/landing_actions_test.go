@@ -480,6 +480,18 @@ func TestActionQueueDeployments(t *testing.T) {
 	requireFloatPtr(t, ptr(24), row.Hours, "hours to recover")
 }
 
+func TestActionQueueRecoveredCountsAMultiRepoReleaseOnce(t *testing.T) {
+	w := newWorld(t)
+	svc := w.actionProject("Act")
+	w.addOtherRepo("Act")
+	require.NoError(t, w.settingsStore().Put("Act", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"production"}}, "test"))
+	w.multiRepoRelease("1", "FAILURE", ago(300), ago(295))
+	w.multiRepoRelease("2", "SUCCESS", ago(60), ago(55))
+	row := itemsOf(actionRows(t, svc, "Act", "all", 100, 0), models.ActionTypeRecoveredFailedDeployment)[landingScope+"/production"]
+	require.Equal(t, int64(1), *row.Failed)
+	requireFloatPtr(t, ptr(4), row.Hours, "worst hours to recover")
+}
+
 func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
 	w := newWorld(t)
 	svc := w.actionProject("Act")

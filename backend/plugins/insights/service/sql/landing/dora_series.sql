@@ -43,6 +43,7 @@ reverted_deployments AS (
 ),
 flagged AS (
   SELECT
+    d.deployment_id,
     d.finished,
     d.counted,
     CASE
@@ -62,6 +63,12 @@ flagged AS (
   FROM windowed d
   CROSS JOIN native nt
 ),
+per_deployment AS (
+  SELECT deployment_id, MIN(finished) AS finished, MAX(counted) AS counted, MAX(is_failure) AS is_failure
+  FROM flagged
+  WHERE in_denominator = 1
+  GROUP BY deployment_id
+),
 deploy_stats AS (
   SELECT
     CASE @bucket
@@ -70,9 +77,8 @@ deploy_stats AS (
     END AS period,
     CAST(COALESCE(SUM(counted), 0) AS SIGNED) AS deploys,
     CAST(COALESCE(SUM(is_failure), 0) AS SIGNED) AS failures,
-    CAST(COALESCE(SUM(in_denominator), 0) AS SIGNED) AS denominator
-  FROM flagged
-  WHERE in_denominator = 1
+    CAST(COUNT(*) AS SIGNED) AS denominator
+  FROM per_deployment
   GROUP BY 1
 ),
 pr_stats AS (
@@ -111,7 +117,7 @@ lead_stats AS (
 ),
 events AS (
   SELECT
-    deployment_commit_id, scope_id, env, finished, counted,
+    deployment_commit_id, deployment_id, scope_id, env, finished, counted,
     failure_counted = 1 AND finished >= @from AS is_failure,
     -- successes seen so far, newest first, a failure shares its group with the next success after it
     SUM(counted) OVER (PARTITION BY scope_id, env ORDER BY finished DESC, counted ROWS UNBOUNDED PRECEDING) AS grp
@@ -120,15 +126,22 @@ events AS (
 ),
 next_success AS (
   SELECT
-    deployment_commit_id, finished, is_failure,
+    deployment_commit_id, deployment_id, finished, is_failure,
     MIN(CASE WHEN counted = 1 THEN finished END) OVER (PARTITION BY scope_id, env, grp) AS next_success
   FROM events
 ),
 recovered AS (
-  SELECT deployment_commit_id, finished, MIN(next_success) AS next_success
+  SELECT deployment_commit_id, deployment_id, finished, MIN(next_success) AS next_success
   FROM next_success
   WHERE is_failure = 1 AND next_success IS NOT NULL
-  GROUP BY deployment_commit_id, finished
+  GROUP BY deployment_commit_id, deployment_id, finished
+),
+first_failed AS (
+  SELECT
+    r.*,
+    -- one recovery per release, taken from its earliest failed row
+    ROW_NUMBER() OVER (PARTITION BY r.deployment_id ORDER BY r.finished, r.deployment_commit_id) AS rn
+  FROM recovered r
 ),
 hours AS (
   SELECT
@@ -137,9 +150,9 @@ hours AS (
       ELSE DATE_FORMAT(r.finished - INTERVAL WEEKDAY(r.finished) DAY, '%Y-%m-%d')
     END AS period,
     TIMESTAMPDIFF(MINUTE, r.finished, r.next_success) / 60 AS h
-  FROM recovered r
+  FROM first_failed r
   CROSS JOIN native nt
-  WHERE nt.c = 0
+  WHERE nt.c = 0 AND r.rn = 1
   UNION ALL
   SELECT
     CASE @bucket
