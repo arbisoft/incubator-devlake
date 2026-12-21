@@ -23,7 +23,7 @@ sprint_changes AS (
   WHERE c.field_name = 'Sprint'
 ),
 changes AS (
-  SELECT
+  SELECT DISTINCT
     sp.id AS sprint_id, sp.st, sp.en, c.id AS change_id, c.issue_id, c.created_date,
     FIND_IN_SET(sp.id, REPLACE(c.original_to_value, ' ', '')) > 0 AS in_to,
     FIND_IN_SET(sp.id, REPLACE(c.original_from_value, ' ', '')) > 0 AS in_from
@@ -69,8 +69,8 @@ committed AS (
   SELECT si.sprint_id, si.issue_id
   FROM sprint_issues si
   JOIN sp ON sp.id = si.sprint_id
-  JOIN project_issues pi ON pi.id = si.issue_id
   JOIN issues i ON i.id = si.issue_id
   WHERE i.created_date <= sp.st
+    AND EXISTS (SELECT 1 FROM project_issues pi WHERE pi.id = si.issue_id)
     AND NOT EXISTS (SELECT 1 FROM sprint_changes sc WHERE sc.issue_id = si.issue_id)
 )
