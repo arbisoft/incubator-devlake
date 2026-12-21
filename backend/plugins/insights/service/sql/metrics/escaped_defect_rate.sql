@@ -14,12 +14,12 @@ defects AS (
   JOIN board_issues bi ON bi.issue_id = i.id
   JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'
   WHERE pm.project_name IN (@projects)
-    AND (i.type IN ('BUG', 'INCIDENT') OR LOWER(COALESCE(i.original_type, '')) REGEXP 'bug|defect|incident')
+    AND (i.type IN ('BUG', 'INCIDENT') OR LOWER(COALESCE(i.original_type, '')) REGEXP '(^|[^a-z])(bug|defect|incident)')
     AND i.created_date >= @from
     AND i.created_date < @to
     AND (
       EXISTS (SELECT 1 FROM issue_labels l WHERE l.issue_id = i.id AND LOWER(l.label_name) = 'production-bug')
-      OR i.priority IN ('High', 'Highest')
+      OR i.priority IN ('High', 'Highest', 'Critical', 'Blocker')
     )
     AND EXISTS (
       SELECT 1 FROM prod_deployments d

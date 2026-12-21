@@ -187,6 +187,22 @@ func TestAiAdoptionPctLeavesOutBots(t *testing.T) {
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricAiAdoptionPct, "p3", 28, fixedNow))
 }
 
+func TestAiAdoptionPctTakesAuthorsFromThePullRequestCommits(t *testing.T) {
+	w := newWorld(t)
+	w.flushAiTables()
+	rows := []interface{}{
+		botAccount(),
+		mergedPR("a1", "repo-1", "acct:1", "2026-11-18 00:00", "2026-12-01 10:00", 10),
+		promptRow(promptSpec{id: "pz", session: "s-9", started: "2026-11-20 10:00", email: "bob@example.test", conn: 1, cost: "1.0"}),
+		// bob's commit is only a pull request commit, and the gitlab bot adds no author
+		&code.PullRequestCommit{PullRequestId: "a1", CommitSha: "sha-bob", CommitAuthorEmail: "Bob@Example.test", CommitAuthoredDate: at("2026-11-30 10:00")},
+		&code.PullRequestCommit{PullRequestId: "a1", CommitSha: "sha-bot", CommitAuthorEmail: "project_304_bot_abc@noreply.example.test", CommitAuthoredDate: at("2026-11-30 11:00")},
+	}
+	rows = append(rows, prCommit("a1", "sha-alice", "alice@example.test", "2026-11-30 09:00")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(50), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricAiAdoptionPct, "p1", 28, fixedNow))
+}
+
 func TestAiPromptMetrics(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()

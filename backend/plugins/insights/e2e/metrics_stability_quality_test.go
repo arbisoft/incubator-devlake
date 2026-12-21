@@ -180,6 +180,64 @@ func TestReopenRate(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricReopenRate, "p1", 28, fixedNow))
 }
 
+func TestReopenRateReadsTheStandardStatus(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	change := func(id, issue, from, to, fromStd, toStd, when string) *ticket.IssueChangelogs {
+		row := fieldChange(id, issue, "status", from, to, when)
+		row.FromValue, row.ToValue = fromStd, toStd
+		return row
+	}
+	w.create(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "s1"}, OriginalStatus: "In Progress", ResolutionDate: ptrTime("2026-12-01 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "s2"}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-02 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "s3"}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-03 00:00")},
+		&ticket.BoardIssue{BoardId: "board-7", IssueId: "s1"}, &ticket.BoardIssue{BoardId: "board-7", IssueId: "s2"},
+		&ticket.BoardIssue{BoardId: "board-7", IssueId: "s3"},
+		// the workflow names are custom but the standard statuses say what happened
+		change("g1", "s1", "shipped", "in progress", "DONE", "IN_PROGRESS", "2026-12-05 00:00"),
+		change("g2", "s2", "done", "won't do", "DONE", "DONE", "2026-12-05 00:00"),
+	)
+	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricReopenRate, "p7", 28, fixedNow))
+
+	// a board whose issues have no status history has nothing to measure
+	w.create(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "s4"}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-03 00:00")},
+		&crossdomain.ProjectMapping{ProjectName: "p8", Table: "boards", RowId: "board-8"},
+		&ticket.BoardIssue{BoardId: "board-8", IssueId: "s4"},
+	)
+	requireRow(t, wantRow{n: 0}, w.runMetric(models.MetricReopenRate, "p8", 28, fixedNow))
+}
+
+// escapedDefectWorld is p7 with one production deployment and one merged pull request.
+func (w *world) escapedDefectWorld(issues ...*ticket.Issue) {
+	w.importThroughputFixtures()
+	w.mapProject7()
+	w.create(
+		prodSuccessIn("scope-7", "e1", "sha-e1", "2026-12-01 10:00"),
+		mergedPR("m7", "repo-7", "acct:1", "2026-11-20 00:00", "2026-12-02 00:00", 10),
+	)
+	for _, issue := range issues {
+		w.create(issue, &ticket.BoardIssue{BoardId: "board-7", IssueId: issue.Id})
+	}
+}
+
+func TestEscapedDefectRateMatchesWholeWords(t *testing.T) {
+	w := newWorld(t)
+	w.escapedDefectWorld(&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d1"}, OriginalType: "Debug Task", Priority: "High", CreatedDate: ptrTime("2026-12-02 00:00")})
+	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+}
+
+func TestEscapedDefectRateCountsCriticalAndBlockerBugs(t *testing.T) {
+	w := newWorld(t)
+	w.escapedDefectWorld(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d2"}, Type: "BUG", Priority: "Blocker", CreatedDate: ptrTime("2026-12-02 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d3"}, Type: "BUG", Priority: "Critical", CreatedDate: ptrTime("2026-12-02 00:00")},
+	)
+	requireRow(t, wantRow{value: ptr(200), n: 1, numerator: ptr(2), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+}
+
 func (w *world) mapProject7() {
 	w.create(
 		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "cicd_scopes", RowId: "scope-7"},

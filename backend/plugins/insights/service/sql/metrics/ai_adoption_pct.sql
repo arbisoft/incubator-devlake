@@ -4,13 +4,16 @@ WITH
 -- include: merged_prs
 ,
 authors AS (
-  SELECT DISTINCT LOWER(c.author_email) AS email
+  SELECT DISTINCT LOWER(prc.commit_author_email) AS email
   FROM merged_prs m
   JOIN pull_request_commits prc ON prc.pull_request_id = m.id
-  JOIN commits c ON c.sha = prc.commit_sha
   WHERE m.author_id NOT IN (SELECT id FROM bots)
-    AND c.author_email <> ''
-    AND NOT (COALESCE(c.author_name, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') LIKE '%[bot]%')
+    AND prc.commit_author_email <> ''
+    AND NOT (
+      COALESCE(prc.commit_author_name, '') LIKE '%[bot]%'
+      OR COALESCE(prc.commit_author_email, '') LIKE '%[bot]%'
+      OR COALESCE(prc.commit_author_email, '') REGEXP '^(project|group)_[0-9]+_bot'
+    )
 ),
 adopters AS (
   -- a scalar probe per author uses the user_email index, the column collation is case-insensitive
