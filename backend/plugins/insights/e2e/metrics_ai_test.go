@@ -27,6 +27,7 @@ import (
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
 )
 
 func (w *world) flushAiTables() {
@@ -223,6 +224,7 @@ func TestAiPromptMetrics(t *testing.T) {
 func TestAiDefectRatio(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()
+	w.create(&crossdomain.ProjectMapping{ProjectName: "p1", Table: "repos", RowId: "repo-2"})
 	// AI: m1 shipped in a failed deployment, m2 did not, so 1 in 2
 	// other: m3 is followed by a revert within 7 days and m4 was reverted by title, so 2 in 6
 	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
@@ -238,6 +240,18 @@ func TestAiDefectRatio(t *testing.T) {
 	)
 	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricAiDefectRatio, "p3", 28, fixedNow))
+}
+
+func TestAiDefectRatioMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
+	w := newWorld(t)
+	w.aiFixture()
+	// m2 ships in a deployment that names no repository, the newest one before the revert
+	unknown := successfulDeployment("d-unknown", "dep-unknown", "sha-u", "2026-12-04 10:00")
+	unknown.RepoId, unknown.RepoUrl = "", ""
+	w.create(unknown)
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(metricRow("m2", "2026-11-18 04:00", "2026-11-19 00:00", "d-unknown")))
+	// AI: 2 in 2; other: 2 in 6
+	requireRow(t, wantRow{value: ptr(3), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 }
 
 func TestAiQualityDeltaSplitsTheReworkRate(t *testing.T) {

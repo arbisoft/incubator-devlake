@@ -123,6 +123,10 @@ func TestEscapedDefectRate(t *testing.T) {
 	// p7 merged a pull request but has no production deployment, so there is no rate to report
 	w.mapProject7()
 	w.create(mergedPR("m7", "repo-7", "acct:1", "2026-11-20 00:00", "2026-12-02 00:00", 10))
+	w.create(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "i6"}, Type: "REQUIREMENT", CreatedDate: ptrTime("2026-12-02 00:00")},
+		&ticket.BoardIssue{BoardId: "board-7", IssueId: "i6"},
+	)
 	requireRow(t, wantRow{n: 1}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
 
 	// a production deployment 13 days before the window opens still counts as having a source
@@ -212,6 +216,60 @@ func TestReopenRateReadsTheStandardStatus(t *testing.T) {
 	requireRow(t, wantRow{n: 0}, w.runMetric(models.MetricReopenRate, "p8", 28, fixedNow))
 }
 
+func TestReopenRateCountsOnlyBoardsWithStatusHistory(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	reopen := fieldChange("k1", "t1", "status", "Done", "In Progress", "2026-12-05 00:00")
+	reopen.FromValue, reopen.ToValue = "DONE", "IN_PROGRESS"
+	rows := []interface{}{&crossdomain.ProjectMapping{ProjectName: "p7", Table: "boards", RowId: "board-7b"}, reopen}
+	for _, id := range []string{"t1", "t2", "t3", "t4", "t5"} {
+		rows = append(rows, &ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: id}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-03 00:00")})
+	}
+	rows = append(rows, onBoard("board-7", "t1")...)
+	rows = append(rows, onBoard("board-7b", "t2", "t3", "t4", "t5")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricReopenRate, "p7", 28, fixedNow))
+}
+
+func TestReopenRateHasNoDataBeforeTheFirstStatusChange(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	w.create(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "t1"}, OriginalStatus: "Done", ResolutionDate: ptrTime("2026-12-03 00:00")},
+		&ticket.BoardIssue{BoardId: "board-7", IssueId: "t1"},
+		fieldChange("k1", "t1", "status", "Done", "In Progress", "2026-12-20 00:00"),
+	)
+	requireRow(t, wantRow{n: 0}, w.runMetric(models.MetricReopenRate, "p7", 28, fixedNow))
+}
+
+func TestReopenRateReadsRawStatusNamesWhenTheStandardValueIsNotSet(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	reopen := fieldChange("k1", "t1", "status", "closed", "doing", "2026-12-05 00:00")
+	reopen.FromValue, reopen.ToValue = "closed", "doing"
+	w.create(
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "t1"}, OriginalStatus: "doing", ResolutionDate: ptrTime("2026-12-03 00:00")},
+		&ticket.BoardIssue{BoardId: "board-7", IssueId: "t1"},
+		reopen,
+	)
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricReopenRate, "p7", 28, fixedNow))
+}
+
+func TestEscapedDefectRateHasNoDataWithoutBoards(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p9", Table: "cicd_scopes", RowId: "scope-9"},
+		&crossdomain.ProjectMapping{ProjectName: "p9", Table: "repos", RowId: "repo-9"},
+		prodSuccessIn("scope-9", "e9", "sha-e9", "2026-12-01 10:00"),
+		mergedPR("m9", "repo-9", "acct:1", "2026-11-20 00:00", "2026-12-02 00:00", 10),
+	)
+	requireRow(t, wantRow{n: 1}, w.runMetric(models.MetricEscapedDefectRate, "p9", 28, fixedNow))
+}
+
 // escapedDefectWorld is p7 with one production deployment and one merged pull request.
 func (w *world) escapedDefectWorld(issues ...*ticket.Issue) {
 	w.importThroughputFixtures()
@@ -229,6 +287,15 @@ func TestEscapedDefectRateMatchesWholeWords(t *testing.T) {
 	w := newWorld(t)
 	w.escapedDefectWorld(&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d1"}, OriginalType: "Debug Task", Priority: "High", CreatedDate: ptrTime("2026-12-02 00:00")})
 	requireRow(t, wantRow{value: ptr(0), n: 1, numerator: ptr(0), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+
+	// a plural is the word, a longer word is not
+	for id, kind := range map[string]string{"d4": "Bugfix task", "d5": "Production Bugs"} {
+		w.create(
+			&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: id}, OriginalType: kind, Priority: "High", CreatedDate: ptrTime("2026-12-02 00:00")},
+			&ticket.BoardIssue{BoardId: "board-7", IssueId: id},
+		)
+	}
+	requireRow(t, wantRow{value: ptr(100), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
 }
 
 func TestEscapedDefectRateCountsCriticalAndBlockerBugs(t *testing.T) {
@@ -335,4 +402,28 @@ func TestMultiRepoReleaseCountsOnceForRollbackRate(t *testing.T) {
 	w.importThroughputFixtures()
 	w.seedMultiRepoReleases()
 	requireRow(t, wantRow{value: ptr(0), n: 3, numerator: ptr(0), denominator: ptr(3)}, w.runMetric(models.MetricRollbackRate, "p7", 28, fixedNow))
+}
+
+func TestMultiRepoReleaseIsOneBatch(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	rows := []interface{}{
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "r1"},
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "r2"},
+	}
+	for _, c := range []struct {
+		repo, pr, sha        string
+		additions, deletions int
+	}{{"r1", "mr-1", "sha-mr1", 10, 2}, {"r2", "mr-2", "sha-mr2", 30, 4}} {
+		deploy := prodRunIn(c.repo, "rel-"+c.repo, c.sha, "SUCCESS", "2026-12-01 10:00")
+		deploy.CicdDeploymentId = "rel-batch"
+		pr := mergedPR(c.pr, c.repo, "acct:1", "2026-11-20 00:00", "2026-11-30 00:00", c.additions)
+		pr.Deletions = c.deletions
+		rows = append(rows, deploy, pr, &crossdomain.ProjectPrMetric{
+			DomainEntity: domainlayer.DomainEntity{Id: c.pr}, ProjectName: "p7", DeploymentCommitId: deploy.Id,
+		})
+	}
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(46), n: 1}, w.runMetric(models.MetricDeployBatchLocP50, "p7", 28, fixedNow))
 }

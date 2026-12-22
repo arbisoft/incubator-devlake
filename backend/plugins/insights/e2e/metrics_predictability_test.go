@@ -117,6 +117,35 @@ func TestScopeChurnCountsAddsAndRemovalsDuringTheSprint(t *testing.T) {
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricScopeChurn, "p3", 90, fixedNow))
 }
 
+func TestScopeChurnCountsAnIssueCreatedIntoARunningSprint(t *testing.T) {
+	w := newWorld(t)
+	w.sprintFixture()
+	rows := []interface{}{flowIssue("c10", "TODO", "To Do", "", "2026-11-12 00:00")}
+	rows = append(rows, onBoard("board-1", "c10")...)
+	rows = append(rows, inSprint("s1", "c10")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(0.6), n: 1, numerator: ptr(3), denominator: ptr(5)}, w.runMetric(models.MetricScopeChurn, "p1", 90, fixedNow))
+}
+
+func TestSprintCompletionLeavesOutWorkResolvedBeforeTheStart(t *testing.T) {
+	w := newWorld(t)
+	w.flushSprintTables()
+	rows := sprintRows("k0", "board-1", "2026-10-15 00:00", "2026-10-28 00:00")
+	rows = append(rows, sprintRows("k1", "board-1", "2026-11-10 00:00", "2026-11-24 00:00")...)
+	rows = append(rows,
+		resolvedIssue("e0", "Done", "2026-10-20 00:00", 10),
+		resolvedIssue("e1", "Done", "2026-11-05 00:00", 10),
+		resolvedIssue("e2", "Done", "2026-11-20 00:00", 10),
+	)
+	rows = append(rows, onBoard("board-1", "e0", "e1", "e2")...)
+	rows = append(rows, inSprint("k0", "e0")...)
+	rows = append(rows, inSprint("k1", "e1", "e2")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(200.0 / 3), n: 2, numerator: ptr(2), denominator: ptr(3)}, w.runMetric(models.MetricSprintCompletionPct, "p1", 90, fixedNow))
+	// each sprint completed one issue
+	requireRow(t, wantRow{value: ptr(1), n: 2}, w.runMetric(models.MetricVelocityStability, "p1", 90, fixedNow))
+}
+
 // commitmentWorld is a p1 board with one sprint k1 from 10 to 24 November and the given issues created on the given dates.
 func (w *world) commitmentWorld(created map[string]string, extra ...interface{}) {
 	w.flushSprintTables()

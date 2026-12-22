@@ -15,17 +15,17 @@ authors AS (
       OR COALESCE(prc.commit_author_email, '') REGEXP '^(project|group)_[0-9]+_bot'
     )
 ),
+prompt_users AS (
+  SELECT DISTINCT LOWER(user_email) AS email
+  FROM ai_prompts
+  WHERE started_at >= @from
+    AND started_at < @to
+    AND user_email <> ''
+),
 adopters AS (
-  -- a scalar probe per author uses the user_email index, the column collation is case-insensitive
   SELECT a.email
   FROM authors a
-  WHERE (
-    SELECT 1 FROM ai_prompts ap
-    WHERE ap.user_email = a.email
-      AND ap.started_at >= @from
-      AND ap.started_at < @to
-    LIMIT 1
-  ) IS NOT NULL
+  JOIN prompt_users u ON u.email = a.email
 )
 SELECT
   CAST((SELECT COUNT(*) FROM adopters) AS DOUBLE)

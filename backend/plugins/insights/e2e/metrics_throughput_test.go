@@ -187,6 +187,75 @@ func TestChangeFailureRateRevertFlagsOnlyTheLatestDeploymentOfItsRepo(t *testing
 	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
 }
 
+// unknownRepoDeployment is a successful prod deployment on scope-7 that names no repository.
+func unknownRepoDeployment(id, sha, finished string) *devops.CicdDeploymentCommit {
+	row := prodSuccessIn("scope-7", id, sha, finished)
+	row.RepoId, row.RepoUrl = "", ""
+	return row
+}
+
+func repoSevenRevert(merged string) *code.PullRequest {
+	row := mergedPR("rv30", "repo-7", "acct:1", "2026-12-01 00:00", merged, 1)
+	row.Title = `Revert "x"`
+	return row
+}
+
+func TestChangeFailureRateResolvesTheRepoByUrl(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.tester.FlushTabler(&code.Repo{})
+	w.mapProject7()
+	url := "https://github.com/acme/seven"
+	deploy := prodSuccessIn("scope-7", "u1", "sha-u1", "2026-12-01 10:00")
+	deploy.RepoId, deploy.RepoUrl = url, url
+	w.create(&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: "repo-7"}, Url: url}, deploy, repoSevenRevert("2026-12-02 10:00"))
+	requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
+}
+
+func TestChangeFailureRateMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
+	t.Run("alone", func(t *testing.T) {
+		w := newWorld(t)
+		w.importThroughputFixtures()
+		w.mapProject7()
+		w.create(unknownRepoDeployment("n1", "sha-n1", "2026-12-01 10:00"), repoSevenRevert("2026-12-02 10:00"))
+		requireRow(t, wantRow{value: ptr(1), n: 1, numerator: ptr(1), denominator: ptr(1)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
+	})
+	t.Run("before a deployment of the reverted repo", func(t *testing.T) {
+		w := newWorld(t)
+		w.importThroughputFixtures()
+		w.mapProject7()
+		known := prodSuccessIn("scope-7", "n2", "sha-n2", "2026-12-02 10:00")
+		known.RepoId = "repo-7"
+		w.create(unknownRepoDeployment("n1", "sha-n1", "2026-12-01 10:00"), known, repoSevenRevert("2026-12-03 10:00"))
+		requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
+	})
+}
+
+func TestRedeploysWithNoRepoIdFoldPerRepoUrl(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.tester.FlushTabler(&code.Repo{})
+	w.mapProject7()
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p7", Table: "repos", RowId: "repo-8"},
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: "repo-7"}, Url: "https://github.com/acme/seven.git"},
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: "repo-8"}, Url: "https://github.com/acme/eight"},
+	)
+	deploy := func(id, url, sha, finished string) *devops.CicdDeploymentCommit {
+		row := unknownRepoDeployment(id, sha, finished)
+		row.RepoUrl = url
+		return row
+	}
+	// two repos are redeployed in turn, and the URLs differ from the stored ones only by .git
+	w.create(
+		deploy("g1", "https://github.com/acme/seven", "sha-7", "2026-12-01 10:00"),
+		deploy("g2", "https://github.com/acme/eight.git", "sha-8", "2026-12-01 10:05"),
+		deploy("g3", "https://github.com/acme/seven", "sha-7", "2026-12-01 10:10"),
+		deploy("g4", "https://github.com/acme/eight.git", "sha-8", "2026-12-01 10:15"),
+	)
+	requireRow(t, wantRow{value: ptr(2.0 / 28), n: 2, numerator: ptr(2), denominator: ptr(28)}, w.runMetric(models.MetricDeployFreqPerDay, "p7", 28, fixedNow))
+}
+
 func TestFailedRetriesOfOneShaCountOnce(t *testing.T) {
 	w := newWorld(t)
 	w.flushCiFlowTables()

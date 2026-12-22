@@ -8,6 +8,7 @@ totals AS (
     COUNT(*) AS committed,
     COALESCE(SUM(
       i.resolution_date IS NOT NULL
+      AND i.resolution_date >= sp.st
       AND i.resolution_date <= sp.en
       AND COALESCE(LOWER(TRIM(i.original_status)), '') NOT IN (SELECT name FROM excluded_names)
     ), 0) AS completed

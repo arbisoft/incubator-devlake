@@ -42,6 +42,19 @@ reverted_deployments AS (
   WHERE is_revert = 1
     AND latest_deploy_at >= finished - INTERVAL 7 DAY
 ),
+latest_any AS (
+  SELECT
+    e.*,
+    -- the newest counted deployment of any repo up to this event, for deployments with no known repo
+    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at
+  FROM repo_events e
+),
+reverted_any AS (
+  SELECT DISTINCT latest_deploy_at
+  FROM latest_any
+  WHERE is_revert = 1
+    AND latest_deploy_at >= finished - INTERVAL 7 DAY
+),
 flagged AS (
   SELECT
     d.deployment_id,
@@ -55,8 +68,11 @@ flagged AS (
         WHERE r.project_name IN (@projects) AND r.deployment_id = d.deployment_id
       )
       ELSE d.failure_counted = 1
-        OR (d.counted = 1 AND EXISTS (
+        OR (d.counted = 1 AND d.repo_id <> '' AND EXISTS (
           SELECT 1 FROM reverted_deployments rd WHERE rd.repo_id = d.repo_id AND rd.latest_deploy_at = d.finished
+        ))
+        OR (d.counted = 1 AND d.repo_id = '' AND EXISTS (
+          SELECT 1 FROM reverted_any ra WHERE ra.latest_deploy_at = d.finished
         ))
     END AS is_failure
   FROM windowed d

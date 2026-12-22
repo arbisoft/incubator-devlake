@@ -35,12 +35,28 @@ reverted_deployments AS (
   WHERE is_revert = 1
     AND latest_deploy_at >= finished - INTERVAL 7 DAY
 ),
+fd_latest_any AS (
+  SELECT
+    e.*,
+    -- the newest counted deployment of any repo up to this event, for deployments with no known repo
+    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at
+  FROM fd_events e
+),
+fd_reverted_any AS (
+  SELECT DISTINCT latest_deploy_at
+  FROM fd_latest_any
+  WHERE is_revert = 1
+    AND latest_deploy_at >= finished - INTERVAL 7 DAY
+),
 failed_deployments AS (
   SELECT d.deployment_commit_id
   FROM prod_deployments d
   WHERE d.failure_counted = 1
-    OR (d.counted = 1 AND EXISTS (
+    OR (d.counted = 1 AND d.repo_id <> '' AND EXISTS (
       SELECT 1 FROM reverted_deployments rd WHERE rd.repo_id = d.repo_id AND rd.latest_deploy_at = d.finished
+    ))
+    OR (d.counted = 1 AND d.repo_id = '' AND EXISTS (
+      SELECT 1 FROM fd_reverted_any ra WHERE ra.latest_deploy_at = d.finished
     ))
 ),
 reverted AS (

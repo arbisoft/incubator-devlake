@@ -728,7 +728,7 @@ func windowDefinitions() []Metric {
 			Direction: -1, Anchors: [4]float64{0.05, 0.15, 0.30, 0.50}, Weight: 0.75, WindowDays: 90, MinN: 3, Kind: models.KindWindow,
 			Gates:   []models.Gate{models.GateScrumOnly},
 			Formula: "The issues added to or removed from a sprint after it started, divided by the issues it started with, over the sprints that ended in the window.",
-			Source:  "sprints, board_sprints, sprint_issues, issue_changelogs, project_mapping",
+			Source:  "sprints, board_sprints, sprint_issues, issues, issue_changelogs, project_mapping",
 		},
 		{
 			Key: models.MetricSleAttainment, Axis: models.AxisPredictability, Label: "Service level attainment", Unit: "ratio",
@@ -785,7 +785,7 @@ func windowDefinitions() []Metric {
 			Key: models.MetricAiAdoptionPct, Axis: models.AxisAILeverage, Label: "AI adoption", Unit: "percent",
 			Anchors: [4]float64{}, WindowDays: 28, MinN: 5, Kind: models.KindWindow,
 			Formula: "The share of people who authored commits on pull requests merged in the window, bots left out, who also had an AI prompt in the window.",
-			Source:  "pull_requests, pull_request_commits, commits, ai_prompts, project_mapping",
+			Source:  "pull_requests, pull_request_commits, ai_prompts, project_mapping",
 		},
 		{
 			Key: models.MetricAiEditAcceptRate, Axis: models.AxisAILeverage, Label: "AI edit acceptance", Unit: "ratio",
