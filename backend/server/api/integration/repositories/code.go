@@ -80,6 +80,12 @@ type PullRequestGroupRow struct {
 	EngineerMerged int64
 }
 
+// PullRequestMonthRow is the merged pull requests of one UTC month.
+type PullRequestMonthRow struct {
+	Month              string
+	PullRequestsMerged int64
+}
+
 // notMerge leaves out merge commits. Their lines are the whole merged branch, because gitextractor diffs a merge only
 // against its first parent, so counting them would credit the merger with everyone's work on the branch. A commit
 // with no parents recorded counts.
@@ -94,6 +100,46 @@ const prKey = "COALESCE(NULLIF(p.url, ''), p.id)"
 // toolID is the git tool's own id of a pull request comment. A domain id is "<source>:<Model>:<connection id>:<tool
 // id>", and the tool id is the same under every connection.
 const toolID = "SUBSTRING_INDEX(pc.id, ':', -1)"
+
+// mergedByEngineer picks the source's pull requests an email authored that were merged in the window. Params: idLike, email, from, to.
+const mergedByEngineer = "p.id LIKE ? AND LOWER(a.email) = ? AND p.merged_date >= ? AND p.merged_date < ?"
+
+// reviewedPullRequests joins a review or comment to its account and to the pull request and that one's author.
+const reviewedPullRequests = `pull_request_comments pc
+	JOIN accounts a ON a.id = pc.account_id
+	JOIN pull_requests p ON p.id = pc.pull_request_id
+	LEFT JOIN accounts pa ON pa.id = p.author_id`
+
+// reviewedByEngineer picks the source's reviews and comments an email wrote on pull requests someone else authored,
+// whatever the date. Params: idLike, email, email.
+const reviewedByEngineer = `pc.id LIKE ?
+	AND pc.type IN ('REVIEW', 'NORMAL', 'DIFF')
+	AND LOWER(a.email) = ?
+	AND (pa.email IS NULL OR LOWER(pa.email) <> ?)`
+
+// claudeTrailer is the condition that a commit message, given as the column, has a Claude Co-Authored-By trailer. A
+// squash-merged commit is often only in _tool_github_commits; the rule matches the Claude Co-Authored column in the
+// Merged PR Details dashboard.
+const claudeTrailer = `CONVERT(%[1]s USING utf8mb4) LIKE '%%noreply@anthropic.com%%' AND REGEXP_LIKE(CONVERT(%[1]s USING utf8mb4), 'co-authored-by:[^\\n\\\\]*noreply@anthropic[.]com', 'i')`
+
+// mergedCommits lists each commit, and the merge commit, of the source's pull requests an email authored that were
+// merged in the window. Params: idLike, email, from, to, twice.
+const mergedCommits = `SELECT ` + prKey + ` AS pr, prc.commit_sha
+	FROM pull_requests p
+	JOIN accounts a ON a.id = p.author_id
+	JOIN pull_request_commits prc ON prc.pull_request_id = p.id
+	WHERE ` + mergedByEngineer + `
+	UNION
+	SELECT ` + prKey + `, p.merge_commit_sha
+	FROM pull_requests p
+	JOIN accounts a ON a.id = p.author_id
+	WHERE ` + mergedByEngineer
+
+// authoredPullRequests lists the source's pull requests an email authored, once each. Params: idLike, email.
+const authoredPullRequests = `(SELECT DISTINCT ` + prKey + ` AS pr, p.created_date, p.merged_date
+	FROM pull_requests p
+	JOIN accounts a ON a.id = p.author_id
+	WHERE p.id LIKE ? AND LOWER(a.email) = ?) p`
 
 // Code reads one git tool's work from the domain tables: the commits, pull requests and reviews whose ids start with
 // its source, such as github. The tables are the same for every git tool DevLake collects. It is safe for
@@ -151,14 +197,63 @@ func (r *Code) Authored(email string, from, to time.Time) (AuthoredCounts, error
 				THEN TIMESTAMPDIFF(MINUTE, p.created_date, p.merged_date) END), 0
 				) / 60 AS avg_pr_merge_hours`,
 			from, to, from, to, from, to),
-		dal.From(`(SELECT DISTINCT `+prKey+` AS pr, p.created_date, p.merged_date
-			FROM pull_requests p
-			JOIN accounts a ON a.id = p.author_id
-			WHERE p.id LIKE ? AND LOWER(a.email) = ?) p`, r.idLike, email),
+		dal.From(authoredPullRequests, r.idLike, email),
 	); err != nil {
 		return AuthoredCounts{}, errors.Default.Wrap(err, "read "+r.source+" pull requests authored")
 	}
 	return singleRow(rows), nil
+}
+
+// MergedByMonth splits the pull requests email's account authored that were merged in the window by UTC month, oldest
+// first. Months with none are left out.
+func (r *Code) MergedByMonth(email string, from, to time.Time) ([]PullRequestMonthRow, errors.Error) {
+	var rows []PullRequestMonthRow
+	if err := r.db.All(&rows,
+		dal.Select("DATE_FORMAT(p.merged_date, '%Y-%m') AS month, COUNT(*) AS pull_requests_merged"),
+		dal.From(authoredPullRequests, r.idLike, email),
+		dal.Where("p.merged_date >= ? AND p.merged_date < ?", from, to),
+		dal.Groupby("month"),
+		dal.Orderby("month"),
+	); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" pull requests merged by month")
+	}
+	return rows, nil
+}
+
+// LinkedToIssue counts the pull requests email's account authored that were merged in the window and name an issue.
+// GitHub issue references come from the GitHub plugin and Jira keys from the linker plugin, so without the linker,
+// Jira links count as 0.
+func (r *Code) LinkedToIssue(email string, from, to time.Time) (int64, errors.Error) {
+	var rows []struct{ PullRequestsLinkedToIssue int64 }
+	if err := r.db.All(&rows,
+		dal.Select("COUNT(DISTINCT "+prKey+") AS pull_requests_linked_to_issue"),
+		dal.From(`pull_requests p
+			JOIN accounts a ON a.id = p.author_id
+			JOIN pull_request_issues pri ON pri.pull_request_id = p.id AND pri.issue_key <> ''`),
+		dal.Where(mergedByEngineer, r.idLike, email, from, to),
+	); err != nil {
+		return 0, errors.Default.Wrap(err, "read "+r.source+" pull requests linked to an issue")
+	}
+	return singleRow(rows).PullRequestsLinkedToIssue, nil
+}
+
+// AIAssisted counts the pull requests email's account authored that were merged in the window and hold a commit, or
+// the merge commit, with a Claude Co-Authored-By trailer.
+func (r *Code) AIAssisted(email string, from, to time.Time) (int64, errors.Error) {
+	var rows []struct{ PullRequestsAiAssisted int64 }
+	if err := r.db.All(&rows,
+		dal.Select("COUNT(DISTINCT x.pr) AS pull_requests_ai_assisted"),
+		// One join per commit table: their sha collations differ, so an OR across both can't use the indexes.
+		dal.From(`(SELECT s.pr FROM (`+mergedCommits+`) s JOIN commits c ON c.sha = s.commit_sha
+				WHERE `+fmt.Sprintf(claudeTrailer, "c.message")+`
+				UNION ALL
+				SELECT s.pr FROM (`+mergedCommits+`) s JOIN _tool_github_commits gc ON gc.sha = s.commit_sha
+				WHERE `+fmt.Sprintf(claudeTrailer, "gc.message")+`) x`,
+			r.idLike, email, from, to, r.idLike, email, from, to, r.idLike, email, from, to, r.idLike, email, from, to),
+	); err != nil {
+		return 0, errors.Default.Wrap(err, "read "+r.source+" AI-assisted pull requests")
+	}
+	return singleRow(rows).PullRequestsAiAssisted, nil
 }
 
 // PullRequestsWithCommits counts the pull requests holding a commit email authored in the window.
@@ -186,21 +281,34 @@ func (r *Code) Reviews(email string, from, to time.Time) (ReviewCounts, errors.E
 		dal.Select(`COUNT(DISTINCT CASE WHEN pc.type = 'REVIEW' THEN `+toolID+` END) AS reviews,
 			COUNT(DISTINCT CASE WHEN pc.type IN ('NORMAL', 'DIFF') THEN `+toolID+` END) AS review_comments,
 			COUNT(DISTINCT `+prKey+`) AS pull_requests_reviewed`),
-		dal.From(`pull_request_comments pc
-			JOIN accounts a ON a.id = pc.account_id
-			JOIN pull_requests p ON p.id = pc.pull_request_id
-			LEFT JOIN accounts pa ON pa.id = p.author_id`),
-		dal.Where(`pc.id LIKE ?
-			AND pc.type IN ('REVIEW', 'NORMAL', 'DIFF')
-			AND LOWER(a.email) = ?
+		dal.From(reviewedPullRequests),
+		dal.Where(reviewedByEngineer+`
 			AND pc.created_date >= ?
-			AND pc.created_date < ?
-			AND (pa.email IS NULL OR LOWER(pa.email) <> ?)`,
-			r.idLike, email, from, to, email),
+			AND pc.created_date < ?`, r.idLike, email, email, from, to),
 	); err != nil {
 		return ReviewCounts{}, errors.Default.Wrap(err, "read "+r.source+" reviews")
 	}
 	return singleRow(rows), nil
+}
+
+// ReviewTurnaround averages, in hours, the time from a pull request being opened to email's first review or comment on
+// it, over the pull requests someone else authored that email reviewed or commented on in the window, where that first
+// review or comment came before the pull request merged or closed. It is nil when there are none.
+func (r *Code) ReviewTurnaround(email string, from, to time.Time) (*float64, errors.Error) {
+	var rows []struct{ AvgReviewTurnaroundHours *float64 }
+	if err := r.db.All(&rows,
+		dal.Select("AVG(t.minutes) / 60 AS avg_review_turnaround_hours"),
+		dal.From(`(SELECT GREATEST(TIMESTAMPDIFF(MINUTE, MIN(p.created_date), MIN(pc.created_date)), 0) AS minutes
+			FROM `+reviewedPullRequests+`
+			WHERE `+reviewedByEngineer+`
+			GROUP BY `+prKey+`
+			HAVING SUM(pc.created_date >= ? AND pc.created_date < ?) > 0
+				AND MIN(pc.created_date) <= COALESCE(MIN(p.merged_date), MIN(p.closed_date), MIN(pc.created_date))) t`,
+			r.idLike, email, email, from, to),
+	); err != nil {
+		return nil, errors.Default.Wrap(err, "read "+r.source+" review turnaround")
+	}
+	return singleRow(rows).AvgReviewTurnaroundHours, nil
 }
 
 // CommitsByGroup lists, per group with a commit in the window, email's commits and lines changed next to every

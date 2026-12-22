@@ -18,6 +18,7 @@ limitations under the License.
 package services
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -44,10 +45,19 @@ type fakeRepos struct {
 	created      int64
 	byType       []repositories.IssueTypeRow
 	byTeam       []repositories.IssueTeamRow
+	byMonth      []repositories.IssueMonthRow
+	bySize       []repositories.IssueSizeRow
+	cycleTime    []repositories.CycleTimeRow
+	reopens      repositories.ReopenRow
+	teamReopens  []repositories.ReopenRow
 	commits      repositories.CommitCounts
 	authored     repositories.AuthoredCounts
 	withCommits  int64
 	reviews      repositories.ReviewCounts
+	mergedMonths []repositories.PullRequestMonthRow
+	linked       int64
+	aiAssisted   int64
+	turnaround   *float64
 	commitGroups map[repositories.Group][]repositories.CommitGroupRow
 	prGroups     map[repositories.Group][]repositories.PullRequestGroupRow
 	providers    []repositories.AIProviderRow
@@ -98,6 +108,27 @@ func (f *fakeRepos) ResolvedByTeam(email string, from, to time.Time) ([]reposito
 	return f.byTeam, f.record("ResolvedByTeam", email, from, to)
 }
 
+func (f *fakeRepos) ResolvedByMonth(email string, from, to time.Time) ([]repositories.IssueMonthRow, errors.Error) {
+	return f.byMonth, f.record("ResolvedByMonth", email, from, to)
+}
+
+func (f *fakeRepos) ResolvedBySize(email string, from, to time.Time) ([]repositories.IssueSizeRow, errors.Error) {
+	return f.bySize, f.record("ResolvedBySize", email, from, to)
+}
+
+func (f *fakeRepos) CycleTimeByMonth(email string, from, to time.Time) ([]repositories.CycleTimeRow, errors.Error) {
+	return f.cycleTime, f.record("CycleTimeByMonth", email, from, to)
+}
+
+func (f *fakeRepos) Reopens(email string, from, to time.Time) (repositories.ReopenRow, errors.Error) {
+	return f.reopens, f.record("Reopens", email, from, to)
+}
+
+// TeamReopens records the teams in place of an email, which it doesn't take.
+func (f *fakeRepos) TeamReopens(teams []string, from, to time.Time) ([]repositories.ReopenRow, errors.Error) {
+	return f.teamReopens, f.record("TeamReopens", strings.Join(teams, ","), from, to)
+}
+
 func (f *fakeRepos) Commits(email string, from, to time.Time) (repositories.CommitCounts, errors.Error) {
 	return f.commits, f.record("Commits", email, from, to)
 }
@@ -112,6 +143,22 @@ func (f *fakeRepos) PullRequestsWithCommits(email string, from, to time.Time) (i
 
 func (f *fakeRepos) Reviews(email string, from, to time.Time) (repositories.ReviewCounts, errors.Error) {
 	return f.reviews, f.record("Reviews", email, from, to)
+}
+
+func (f *fakeRepos) MergedByMonth(email string, from, to time.Time) ([]repositories.PullRequestMonthRow, errors.Error) {
+	return f.mergedMonths, f.record("MergedByMonth", email, from, to)
+}
+
+func (f *fakeRepos) LinkedToIssue(email string, from, to time.Time) (int64, errors.Error) {
+	return f.linked, f.record("LinkedToIssue", email, from, to)
+}
+
+func (f *fakeRepos) AIAssisted(email string, from, to time.Time) (int64, errors.Error) {
+	return f.aiAssisted, f.record("AIAssisted", email, from, to)
+}
+
+func (f *fakeRepos) ReviewTurnaround(email string, from, to time.Time) (*float64, errors.Error) {
+	return f.turnaround, f.record("ReviewTurnaround", email, from, to)
 }
 
 func (f *fakeRepos) CommitsByGroup(email string, from, to time.Time, group repositories.Group) ([]repositories.CommitGroupRow, errors.Error) {
@@ -221,7 +268,7 @@ func TestStatsServiceValidatesInputBeforeReading(t *testing.T) {
 }
 
 func TestStatsServicePassesTheLowercasedEmailAndWindow(t *testing.T) {
-	repos := &fakeRepos{}
+	repos := &fakeRepos{byTeam: []repositories.IssueTeamRow{{Team: "Akina"}, {Team: "Beta"}}}
 	from := fixedNow.AddDate(0, 0, -7)
 	for method, run := range statsCalls(newService(t, repos), " ABC@Arbisoft.com ", utils.Period{TimeFrame: "1w"}) {
 		if err := run(); err != nil {
@@ -229,7 +276,11 @@ func TestStatsServicePassesTheLowercasedEmailAndWindow(t *testing.T) {
 		}
 	}
 	for _, c := range repos.calls {
-		if c.email != "abc@arbisoft.com" {
+		if c.method == "TeamReopens" {
+			if c.email != "Akina,Beta" {
+				t.Errorf("TeamReopens got teams %q, want the teams of ByTeam", c.email)
+			}
+		} else if c.email != "abc@arbisoft.com" {
 			t.Errorf("%s got email %q, want abc@arbisoft.com", c.method, c.email)
 		}
 		// AI methods get the half-open range of days that start in the window; the others get the exact window.
@@ -245,9 +296,10 @@ func TestStatsServicePassesTheLowercasedEmailAndWindow(t *testing.T) {
 
 func TestStatsServiceReturnsRepositoryErrorsUnchanged(t *testing.T) {
 	tests := []struct{ stats, failOn string }{
-		{"Jira", "Assigned"}, {"Jira", "Created"}, {"Jira", "ResolvedByType"}, {"Jira", "ResolvedByTeam"},
+		{"Jira", "Assigned"}, {"Jira", "Created"}, {"Jira", "ResolvedByType"}, {"Jira", "ResolvedByTeam"}, {"Jira", "ResolvedByMonth"},
+		{"Jira", "ResolvedBySize"}, {"Jira", "CycleTimeByMonth"}, {"Jira", "Reopens"}, {"Jira", "TeamReopens"},
 		{"Jira", "FirstActivity"},
-		{"GitHub", "Commits"}, {"GitHub", "Authored"}, {"GitHub", "PullRequestsWithCommits"}, {"GitHub", "Reviews"},
+		{"GitHub", "Commits"}, {"GitHub", "Authored"}, {"GitHub", "PullRequestsWithCommits"}, {"GitHub", "Reviews"}, {"GitHub", "MergedByMonth"}, {"GitHub", "LinkedToIssue"}, {"GitHub", "AIAssisted"}, {"GitHub", "ReviewTurnaround"},
 		{"GitHub", "CommitsByGroup"}, {"GitHub", "PullRequestsByGroup"},
 		{"AIUsage", "Providers"}, {"AIUsage", "ToolDecisions"}, {"AIUsage", "Monthly"},
 		{"AICost", "ModelCosts"}, {"AICost", "TotalCost"}, {"AICost", "MonthlyCosts"},
@@ -271,7 +323,16 @@ func TestJiraMapsTheRepositoryRows(t *testing.T) {
 		assigned: repositories.AssignedCounts{IssuesResolved: 4, StoryPointsResolved: 7.5, IssuesInProgress: 2, IssuesTodo: 3, AvgResolutionHours: 36.5},
 		created:  5,
 		byType:   []repositories.IssueTypeRow{{IssueType: "BUG", IssuesResolved: 4, StoryPoints: 7.5}},
-		byTeam:   []repositories.IssueTeamRow{{Team: "Akina", IssuesResolved: 4, StoryPoints: 7.5}},
+		byTeam:   []repositories.IssueTeamRow{{Team: "Akina", IssuesResolved: 4, StoryPoints: 7.5}, {Team: "Beta", IssuesResolved: 1}},
+		bySize:   []repositories.IssueSizeRow{{Size: "M", IssuesResolved: 4, StoryPoints: 7.5}},
+		byMonth: []repositories.IssueMonthRow{
+			{Month: "2026-10", IssuesResolved: 2, StoryPoints: 4, AvgResolutionHours: 30},
+			{Month: "2026-11", IssuesResolved: 1, StoryPoints: 2, AvgResolutionHours: 40},
+			{Month: "2026-12", IssuesResolved: 1, StoryPoints: 1.5, AvgResolutionHours: 50},
+		},
+		cycleTime:   []repositories.CycleTimeRow{{Month: "2026-10", Issues: 2, Minutes: 600}, {Month: "2026-11", Issues: 1, Minutes: 120}},
+		reopens:     repositories.ReopenRow{ReopenedIssues: 1, ReopenDenominator: 3, HasHistory: true},
+		teamReopens: []repositories.ReopenRow{{Team: "Akina", ReopenedIssues: 1, ReopenDenominator: 4, HasHistory: true}, {Team: "Beta", ReopenDenominator: 1}},
 	}
 
 	got, err := newService(t, repos).Jira("abc@arbisoft.com", utils.Period{TimeFrame: "1w"})
@@ -279,16 +340,30 @@ func TestJiraMapsTheRepositoryRows(t *testing.T) {
 		t.Fatalf("Jira() error = %v", err)
 	}
 
+	rate, october, november, total := 33.3, 5.0, 2.0, 4.0
+	akinaRate := 25.0
 	want := &JiraStats{StatsWindow: StatsWindow{Email: "abc@arbisoft.com", TimeFrame: "1w", From: fixedNow.AddDate(0, 0, -7), To: fixedNow},
 		IssuesResolved: 4, StoryPointsResolved: 7.5, IssuesCreated: 5, IssuesInProgress: 2, IssuesTodo: 3, AvgResolutionHours: 36.5,
 		ByType: []JiraTypeStats{{IssueType: "BUG", IssuesResolved: 4, StoryPoints: 7.5}},
-		ByTeam: []JiraTeamStats{{Team: "Akina", IssuesResolved: 4, StoryPoints: 7.5}}}
+		ByTeam: []JiraTeamStats{
+			{Team: "Akina", IssuesResolved: 4, StoryPoints: 7.5, TeamReopenStats: TeamReopenStats{ReopenedIssues: 1, ReopenDenominator: 4, ReopenRate: &akinaRate}},
+			{Team: "Beta", IssuesResolved: 1, TeamReopenStats: TeamReopenStats{ReopenDenominator: 1}},
+		},
+		BySize: []JiraSizeStats{{Size: "M", IssuesResolved: 4, StoryPoints: 7.5}},
+		Monthly: []JiraMonthlyStats{
+			{Month: "2026-10", IssuesResolved: 2, StoryPoints: 4, AvgResolutionHours: 30, AvgCycleTimeHours: &october, IssuesWithCycleTime: 2},
+			{Month: "2026-11", IssuesResolved: 1, StoryPoints: 2, AvgResolutionHours: 40, AvgCycleTimeHours: &november, IssuesWithCycleTime: 1},
+			{Month: "2026-12", IssuesResolved: 1, StoryPoints: 1.5, AvgResolutionHours: 50},
+		},
+		AvgCycleTimeHours: &total, IssuesWithCycleTime: 3,
+		ReopenStats: ReopenStats{ReopenedIssues: 1, ReopenDenominator: 3, ReopenRate: &rate}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Jira() = %+v, want %+v", got, want)
 	}
 }
 
 func TestGitHubMapsTheRepositoryRows(t *testing.T) {
+	turnaround := 1.5
 	repoRows := []repositories.CommitGroupRow{{Name: "org/a", RepoCommits: 4, Contributors: 2, EngineerCommits: 1}}
 	teamRows := []repositories.CommitGroupRow{{Name: "Akina", RepoCommits: 10, Contributors: 5, EngineerCommits: 1}}
 	repos := &fakeRepos{
@@ -296,6 +371,10 @@ func TestGitHubMapsTheRepositoryRows(t *testing.T) {
 		authored:     repositories.AuthoredCounts{PullRequestsOpened: 2, PullRequestsMerged: 1, AvgPrMergeHours: 4.5},
 		withCommits:  3,
 		reviews:      repositories.ReviewCounts{Reviews: 6, ReviewComments: 4, PullRequestsReviewed: 5},
+		mergedMonths: []repositories.PullRequestMonthRow{{Month: "2026-11", PullRequestsMerged: 1}},
+		linked:       2,
+		aiAssisted:   1,
+		turnaround:   &turnaround,
 		commitGroups: map[repositories.Group][]repositories.CommitGroupRow{repositories.GroupByRepo: repoRows, repositories.GroupByTeam: teamRows},
 	}
 
@@ -307,8 +386,10 @@ func TestGitHubMapsTheRepositoryRows(t *testing.T) {
 	want := &GitHubStats{StatsWindow: StatsWindow{Email: "abc@arbisoft.com", TimeFrame: "30d", From: fixedNow.AddDate(0, 0, -30), To: fixedNow},
 		Commits: 9, Additions: 120, Deletions: 30, PullRequestsOpened: 2, PullRequestsMerged: 1, PullRequestsWithCommits: 3,
 		Reviews: 6, ReviewComments: 4, PullRequestsReviewed: 5, AvgPrMergeHours: 4.5,
-		ByRepo: []GitHubBreakdown{{Name: "org/a", Commits: 1, RepoCommits: 4, Contributors: 2, CommitSharePct: 25}},
-		ByTeam: []GitHubBreakdown{{Name: "Akina", Commits: 1, RepoCommits: 10, Contributors: 5, CommitSharePct: 10}}}
+		PullRequestsLinkedToIssue: 2, PullRequestsAiAssisted: 1, AvgReviewTurnaroundHours: &turnaround,
+		ByRepo:  []GitHubBreakdown{{Name: "org/a", Commits: 1, RepoCommits: 4, Contributors: 2, CommitSharePct: 25}},
+		ByTeam:  []GitHubBreakdown{{Name: "Akina", Commits: 1, RepoCommits: 10, Contributors: 5, CommitSharePct: 10}},
+		Monthly: []GitHubMonthlyStats{{Month: "2026-11", PullRequestsMerged: 1}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("GitHub() = %+v, want %+v", got, want)
 	}
@@ -490,12 +571,27 @@ func TestStatsWithNoDataAreZeroAndNeverNull(t *testing.T) {
 	s := newService(t, &fakeRepos{})
 
 	jira, err := s.Jira("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
-	if err != nil || jira.ByType == nil || jira.ByTeam == nil || jira.IssuesResolved != 0 {
+	if err != nil || jira.ByType == nil || jira.ByTeam == nil || jira.BySize == nil || jira.Monthly == nil || jira.IssuesResolved != 0 {
 		t.Errorf("Jira() = %+v, %v; want zeros and empty lists", jira, err)
 	}
+	if out, err := json.Marshal(jira); err != nil || !strings.Contains(string(out), `"avgCycleTimeHours":null`) || !strings.Contains(string(out), `"reopenRate":null`) {
+		t.Errorf("Jira() JSON = %s, %v; want avgCycleTimeHours and reopenRate null", out, err)
+	}
+	rows := &fakeRepos{byTeam: []repositories.IssueTeamRow{{Team: "Akina"}}, byMonth: []repositories.IssueMonthRow{{Month: "2026-11"}}}
+	filled, err := newService(t, rows).Jira("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
+	if err != nil {
+		t.Fatalf("Jira() error = %v", err)
+	}
+	if out, err := json.Marshal(filled); err != nil || !strings.Contains(string(out), `"teamReopenRate":null`) || !strings.Contains(string(out), `"teamReopenedIssues":0`) ||
+		!strings.Contains(string(out), `"month":"2026-11","issuesResolved":0,"storyPoints":0`) || strings.Count(string(out), `"storyPointsResolved"`) != 1 {
+		t.Errorf("Jira() JSON = %s, %v; want team reopen fields, monthly storyPoints and one storyPointsResolved", out, err)
+	}
 	github, err := s.GitHub("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
-	if err != nil || github.ByRepo == nil || github.ByTeam == nil || github.Reviews != 0 {
+	if err != nil || github.ByRepo == nil || github.ByTeam == nil || github.Monthly == nil || github.Reviews != 0 {
 		t.Errorf("GitHub() = %+v, %v; want zeros and empty lists", github, err)
+	}
+	if out, err := json.Marshal(github); err != nil || !strings.Contains(string(out), `"avgReviewTurnaroundHours":null`) {
+		t.Errorf("GitHub() JSON = %s, %v; want avgReviewTurnaroundHours null", out, err)
 	}
 	usage, err := s.AIUsage("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
 	if err != nil || usage.Providers == nil || usage.Monthly == nil || len(usage.Providers)+len(usage.Monthly) != 0 {

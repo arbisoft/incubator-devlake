@@ -18,6 +18,7 @@ limitations under the License.
 package repositories
 
 import (
+	"fmt"
 	"os"
 	"reflect"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"github.com/apache/incubator-devlake/core/config"
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/core/models/domainlayer"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
@@ -44,6 +46,41 @@ const (
 	dbTestUser  = "repo-test-user@example.invalid"
 	dbTestOther = "repo-test-other@example.invalid"
 )
+
+// githubCommit is the table of the GitHub plugin's commits, which server/ must not import.
+type githubCommit struct {
+	Sha            string `gorm:"primaryKey;type:varchar(40)"`
+	AuthorId       int
+	AuthorName     string `gorm:"type:varchar(255)"`
+	AuthorEmail    string `gorm:"type:varchar(255)"`
+	AuthoredDate   time.Time
+	CommitterId    int
+	CommitterName  string `gorm:"type:varchar(255)"`
+	CommitterEmail string `gorm:"type:varchar(255)"`
+	CommittedDate  time.Time
+	Message        string
+	Url            string `gorm:"type:varchar(255)"`
+	Additions      int
+	Deletions      int
+	common.NoPKModel
+}
+
+func (githubCommit) TableName() string { return "_tool_github_commits" }
+
+// issueStatusHistory is the table of the issue trace plugin's status history, which server/ must not import.
+type issueStatusHistory struct {
+	common.NoPKModel
+	IssueId           string     `gorm:"primaryKey;type:varchar(255)"`
+	Status            string     `gorm:"type:varchar(100)"`
+	OriginalStatus    string     `gorm:"primaryKey;type:varchar(255)"`
+	StartDate         time.Time  `gorm:"primaryKey"`
+	EndDate           *time.Time `gorm:"type:timestamp"`
+	IsCurrentStatus   bool       `gorm:"type:boolean"`
+	IsFirstStatus     bool       `gorm:"type:boolean"`
+	StatusTimeMinutes int32      `gorm:"type:integer"`
+}
+
+func (issueStatusHistory) TableName() string { return "issue_status_history" }
 
 // testDB connects to the E2E database, or skips the test.
 func testDB(t *testing.T) dal.Dal {
@@ -66,7 +103,7 @@ func testTx(t *testing.T) dal.Transaction {
 	t.Helper()
 	db := testDB(t)
 	for _, table := range []interface{}{
-		&crossdomain.Account{}, &crossdomain.ProjectMapping{}, &code.PullRequest{}, &code.PullRequestComment{},
+		&crossdomain.Account{}, &crossdomain.ProjectMapping{}, &crossdomain.PullRequestIssue{}, &githubCommit{}, &issueStatusHistory{}, &ticket.IssueChangelogs{}, &code.PullRequest{}, &code.PullRequestComment{},
 		&code.PullRequestCommit{}, &code.Commit{}, &code.CommitParent{}, &code.RepoCommit{}, &code.Repo{}, &ticket.Issue{}, &ticket.BoardIssue{},
 		&ai.AiActivity{}, &ai.AiModelUsage{}, &ai.AiToolDecision{},
 	} {
@@ -107,7 +144,7 @@ func day(s string) time.Time {
 
 func TestEveryRepositoryQueryRunsOnMySQL(t *testing.T) {
 	tx := testTx(t)
-	for _, tc := range repoCalls(t) {
+	for _, tc := range repoCalls(t, SourceJira, SourceGitHub) {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.run(tx); err != nil {
 				t.Errorf("error = %v, want the query to run", err)
@@ -423,5 +460,387 @@ func TestCodeCountsARepoUnderTwoConnectionsOnceOnMySQL(t *testing.T) {
 	}
 	if want := []PullRequestGroupRow{{Name: "org/dup-test", RepoMerged: 1, EngineerOpened: 1, EngineerMerged: 1}}; !reflect.DeepEqual(prs, want) {
 		t.Errorf("PullRequestsByGroup() = %+v, want %+v", prs, want)
+	}
+}
+
+func TestMonthlyArraysOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const jira, github = "jira:IntegrationRepoTest:", "github:IntegrationRepoTest:"
+	at := func(s string) *time.Time {
+		v, err := time.Parse("2006-01-02 15:04:05", s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v
+	}
+	points := func(v float64) *float64 { return &v }
+	issue := func(id, status, created, resolved string, sp *float64) *ticket.Issue {
+		i := &ticket.Issue{DomainEntity: entity(jira + id), AssigneeId: jira + "user", Status: status, StoryPoint: sp, ResolutionDate: at(resolved)}
+		if created != "" {
+			i.CreatedDate = at(created)
+		}
+		return i
+	}
+	pr := func(id, conn, author, url, merged string) *code.PullRequest {
+		p := github + conn + ":"
+		return &code.PullRequest{DomainEntity: entity(p + id), Url: url, AuthorId: p + author, CreatedDate: *at("2026-10-01 00:00:00"), MergedDate: at(merged)}
+	}
+	// The window starts and ends mid-month.
+	from, to := *at("2026-11-10 12:00:00"), *at("2027-01-20 06:00:00")
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(jira + "user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(github + "1:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(github + "2:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(github + "1:other"), Email: dbTestOther},
+		issue("last-second", "DONE", "2026-11-28 23:59:59", "2026-11-30 23:59:59", points(2)),
+		issue("mid-nov", "DONE", "2026-11-14 00:00:00", "2026-11-15 00:00:00", nil),
+		issue("first-second", "DONE", "2026-11-30 18:00:00", "2026-12-01 00:00:00", points(3.5)),
+		issue("no-created", "DONE", "", "2027-01-19 00:00:00", points(1)),
+		issue("before", "DONE", "2026-11-01 00:00:00", "2026-11-10 11:59:59", points(8)),
+		issue("at-end", "DONE", "2026-11-01 00:00:00", "2027-01-20 06:00:00", points(8)),
+		issue("reopened", "IN_PROGRESS", "2026-11-01 00:00:00", "2026-12-05 00:00:00", points(8)),
+		&ticket.Issue{DomainEntity: entity(jira + "theirs"), AssigneeId: jira + "nobody", Status: "DONE", ResolutionDate: at("2026-12-05 00:00:00")},
+		pr("last-second", "1", "user", "https://github.com/org/m/pull/1", "2026-11-30 23:59:59"),
+		pr("first-second", "1", "user", "https://github.com/org/m/pull/2", "2026-12-01 00:00:00"),
+		pr("two-connections", "1", "user", "https://github.com/org/m/pull/3", "2026-12-20 00:00:00"),
+		pr("two-connections", "2", "user", "https://github.com/org/m/pull/3", "2026-12-20 00:00:00"),
+		pr("jan", "1", "user", "https://github.com/org/m/pull/4", "2027-01-19 00:00:00"),
+		pr("before", "1", "user", "https://github.com/org/m/pull/5", "2026-11-10 11:59:59"),
+		pr("at-end", "1", "user", "https://github.com/org/m/pull/6", "2027-01-20 06:00:00"),
+		pr("theirs", "1", "other", "https://github.com/org/m/pull/7", "2026-12-05 00:00:00"),
+	)
+
+	issues := issuesRepo(t, rowsReader(tx), SourceJira)
+	byMonth, err := issues.ResolvedByMonth(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("ResolvedByMonth() error = %v", err)
+	}
+	wantIssues := []IssueMonthRow{
+		{Month: "2026-11", IssuesResolved: 2, StoryPoints: 2, AvgResolutionHours: 36},
+		{Month: "2026-12", IssuesResolved: 1, StoryPoints: 3.5, AvgResolutionHours: 6},
+		{Month: "2027-01", IssuesResolved: 1, StoryPoints: 1},
+	}
+	if !reflect.DeepEqual(byMonth, wantIssues) {
+		t.Errorf("ResolvedByMonth() = %+v, want %+v", byMonth, wantIssues)
+	}
+	assigned, err := issues.Assigned(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("Assigned() error = %v", err)
+	}
+	var resolved int64
+	var sp float64
+	for _, m := range byMonth {
+		resolved, sp = resolved+m.IssuesResolved, sp+m.StoryPoints
+	}
+	if resolved != assigned.IssuesResolved || sp != assigned.StoryPointsResolved {
+		t.Errorf("months sum to %d issues and %v points, want Assigned's %d and %v", resolved, sp, assigned.IssuesResolved, assigned.StoryPointsResolved)
+	}
+
+	prs := codeRepo(t, rowsReader(tx), SourceGitHub)
+	merged, err := prs.MergedByMonth(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("MergedByMonth() error = %v", err)
+	}
+	wantMerged := []PullRequestMonthRow{{Month: "2026-11", PullRequestsMerged: 1}, {Month: "2026-12", PullRequestsMerged: 2}, {Month: "2027-01", PullRequestsMerged: 1}}
+	if !reflect.DeepEqual(merged, wantMerged) {
+		t.Errorf("MergedByMonth() = %+v, want %+v", merged, wantMerged)
+	}
+	authored, err := prs.Authored(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("Authored() error = %v", err)
+	}
+	var total int64
+	for _, m := range merged {
+		total += m.PullRequestsMerged
+	}
+	if total != authored.PullRequestsMerged {
+		t.Errorf("months sum to %d, want Authored's %d", total, authored.PullRequestsMerged)
+	}
+}
+
+func TestMergedPullRequestCountsOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	in, out := day("2026-11-05"), day("2026-10-01")
+	const trailer = "fix\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+	pr := func(conn, id, author, mergeSha string, merged time.Time) *code.PullRequest {
+		p := "github:IntegrationRepoTest:" + conn + ":"
+		return &code.PullRequest{DomainEntity: entity(p + id), Url: "https://github.com/org/counts/pull/" + id, AuthorId: p + author,
+			CreatedDate: out, MergedDate: &merged, MergeCommitSha: mergeSha}
+	}
+	link := func(conn, id, key string) *crossdomain.PullRequestIssue {
+		p := "github:IntegrationRepoTest:" + conn + ":" + id
+		return &crossdomain.PullRequestIssue{PullRequestId: p, IssueId: "jira:IntegrationRepoTest:" + key + id, IssueKey: key}
+	}
+	commit := func(conn, id, sha string) *code.PullRequestCommit {
+		return &code.PullRequestCommit{PullRequestId: "github:IntegrationRepoTest:" + conn + ":" + id, CommitSha: sha, CommitAuthoredDate: in}
+	}
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity("github:IntegrationRepoTest:1:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity("github:IntegrationRepoTest:2:user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity("github:IntegrationRepoTest:1:other"), Email: dbTestOther},
+		pr("1", "linked", "user", "", in), link("1", "linked", "ABC-1"),
+		pr("1", "blank-key", "user", "", in), link("1", "blank-key", ""),
+		pr("1", "linked-old", "user", "", out), link("1", "linked-old", "ABC-2"),
+		pr("1", "linked-theirs", "other", "", in), link("1", "linked-theirs", "ABC-3"),
+		// A pull request stored under two connections counts once.
+		pr("1", "dual", "user", "", in), link("1", "dual", "ABC-4"), commit("1", "dual", "countstest-dual"),
+		pr("2", "dual", "user", "", in), link("2", "dual", "ABC-4"), commit("2", "dual", "countstest-dual"),
+		pr("1", "ai-commit", "user", "", in), commit("1", "ai-commit", "countstest-ai"),
+		pr("1", "ai-squash", "user", "countstest-squash", in),
+		pr("1", "plain-text", "user", "", in), commit("1", "plain-text", "countstest-text"),
+		pr("1", "plain-merge", "user", "countstest-merge", in),
+		pr("1", "ai-old", "user", "", out), commit("1", "ai-old", "countstest-ai"),
+		pr("1", "ai-theirs", "other", "", in), commit("1", "ai-theirs", "countstest-ai"),
+		&code.Commit{Sha: "countstest-dual", Message: trailer, AuthoredDate: in, CommittedDate: in},
+		&code.Commit{Sha: "countstest-ai", Message: trailer, AuthoredDate: in, CommittedDate: in},
+		&code.Commit{Sha: "countstest-text", Message: "mention noreply@anthropic.com only", AuthoredDate: in, CommittedDate: in},
+		&code.Commit{Sha: "countstest-merge", Message: "Merge pull request #1", AuthoredDate: in, CommittedDate: in},
+		&githubCommit{Sha: "countstest-squash", Message: trailer, AuthoredDate: in, CommittedDate: in},
+	)
+	r := codeRepo(t, rowsReader(tx), SourceGitHub)
+	from, to := day("2026-11-01"), day("2026-11-10")
+
+	linked, err := r.LinkedToIssue(dbTestUser, from, to)
+	if err != nil || linked != 2 {
+		t.Errorf("LinkedToIssue() = (%d, %v), want 2: linked and dual", linked, err)
+	}
+	assisted, err := r.AIAssisted(dbTestUser, from, to)
+	if err != nil || assisted != 3 {
+		t.Errorf("AIAssisted() = (%d, %v), want 3: ai-commit, ai-squash and dual", assisted, err)
+	}
+}
+
+func TestReviewTurnaroundOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const p = "github:IntegrationRepoTest:"
+	hour := func(s string) time.Time {
+		v, err := time.Parse("2006-01-02 15:04", s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	pr := func(id, author, created string) *code.PullRequest {
+		return &code.PullRequest{DomainEntity: entity(p + id), Url: "https://github.com/org/turnaround/pull/" + id, AuthorId: p + author, CreatedDate: hour(created)}
+	}
+	n := 0
+	comment := func(prID, at string) *code.PullRequestComment {
+		n++
+		return &code.PullRequestComment{DomainEntity: entity(fmt.Sprintf("github:GithubPrComment:1:%d", n)), PullRequestId: p + prID, AccountId: p + "user", Type: "NORMAL", CreatedDate: hour(at)}
+	}
+	late, merged := pr("late", "other", "2026-11-11 00:00"), hour("2026-11-11 12:00")
+	late.MergedDate = &merged
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(p + "user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(p + "other"), Email: dbTestOther},
+		// First review a day after opening, before the window; a later one inside it.
+		pr("early", "other", "2026-11-01 00:00"), comment("early", "2026-11-02 00:00"), comment("early", "2026-11-12 00:00"),
+		pr("fast", "other", "2026-11-11 00:00"), comment("fast", "2026-11-11 06:00"),
+		pr("outside", "other", "2026-11-01 00:00"), comment("outside", "2026-11-05 00:00"),
+		pr("own", "user", "2026-11-11 00:00"), comment("own", "2026-11-11 01:00"),
+		// First comment after the merge: left out.
+		late, comment("late", "2026-11-12 00:00"),
+		// A comment dated before the pull request opened counts as 0h.
+		pr("negative", "other", "2026-11-11 00:00"), comment("negative", "2026-11-10 23:00"),
+	)
+	r := codeRepo(t, rowsReader(tx), SourceGitHub)
+
+	got, err := r.ReviewTurnaround(dbTestUser, day("2026-11-10"), day("2026-11-20"))
+	if err != nil {
+		t.Fatalf("ReviewTurnaround() error = %v", err)
+	}
+	if got == nil || *got != 10 {
+		t.Errorf("ReviewTurnaround() = %v, want 10: (24h + 6h + 0h) / 3", got)
+	}
+	none, err := r.ReviewTurnaround(dbTestOther, day("2026-11-10"), day("2026-11-20"))
+	if err != nil || none != nil {
+		t.Errorf("ReviewTurnaround() with no reviews = (%v, %v), want nil", none, err)
+	}
+}
+
+func TestResolvedBySizeOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const p = "jira:IntegrationRepoTest:"
+	resolved := day("2026-11-05")
+	size := func(id string, points *float64) *ticket.Issue {
+		return &ticket.Issue{DomainEntity: entity(p + id), AssigneeId: p + "user", Status: "DONE", ResolutionDate: &resolved, StoryPoint: points}
+	}
+	pts := func(v float64) *float64 { return &v }
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(p + "user"), Email: dbTestUser},
+		size("1.9", pts(1.9)), size("2", pts(2)), size("4.5", pts(4.5)), size("5", pts(5)), size("8", pts(8)), size("13", pts(13)),
+		size("0", pts(0)), size("nil", nil), size("xl2", pts(21)),
+	)
+	r := issuesRepo(t, rowsReader(tx), SourceJira)
+	from, to := day("2026-11-01"), day("2026-11-10")
+
+	got, err := r.ResolvedBySize(dbTestUser, from, to)
+
+	if err != nil {
+		t.Fatalf("ResolvedBySize() error = %v", err)
+	}
+	want := []IssueSizeRow{
+		{Size: "XS", IssuesResolved: 1, StoryPoints: 1.9}, {Size: "S", IssuesResolved: 2, StoryPoints: 6.5}, {Size: "M", IssuesResolved: 1, StoryPoints: 5},
+		{Size: "L", IssuesResolved: 1, StoryPoints: 8}, {Size: "XL", IssuesResolved: 2, StoryPoints: 34}, {Size: "UNSIZED", IssuesResolved: 2},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ResolvedBySize() = %+v, want %+v", got, want)
+	}
+	assigned, err := r.Assigned(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("Assigned() error = %v", err)
+	}
+	var count int64
+	for _, row := range got {
+		count += row.IssuesResolved
+	}
+	if count != assigned.IssuesResolved {
+		t.Errorf("bands sum to %d issues, want Assigned's %d", count, assigned.IssuesResolved)
+	}
+}
+
+func TestReopensOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const p = "jira:IntegrationRepoTest:"
+	in, out := day("2026-11-05"), day("2026-10-05")
+	issue := func(id, assignee, original string, resolved *time.Time) *ticket.Issue {
+		status := "DONE"
+		if id == "unresolved" || id == "reopened-cancelled" {
+			status = "IN_PROGRESS"
+		}
+		return &ticket.Issue{DomainEntity: entity(p + id), AssigneeId: p + assignee, Status: status, OriginalStatus: original, ResolutionDate: resolved}
+	}
+	n := 0
+	// change is a status change; from and to are the standard statuses, ofrom and oto the original ones.
+	change := func(id, from, to, ofrom, oto string, at time.Time) *ticket.IssueChangelogs {
+		n++
+		return &ticket.IssueChangelogs{DomainEntity: entity(fmt.Sprintf("%schange%d", p, n)), IssueId: p + id, FieldName: "status",
+			FromValue: from, ToValue: to, OriginalFromValue: ofrom, OriginalToValue: oto, CreatedDate: at}
+	}
+	board := func(id, issueID string) *ticket.BoardIssue {
+		return &ticket.BoardIssue{BoardId: p + id, IssueId: p + issueID}
+	}
+	project := func(name, boardID string) *crossdomain.ProjectMapping {
+		return &crossdomain.ProjectMapping{ProjectName: name, Table: "boards", RowId: p + boardID}
+	}
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(p + "user"), Email: dbTestUser},
+		&crossdomain.Account{DomainEntity: entity(p + "other"), Email: dbTestOther},
+		issue("standard", "user", "Shipped", &in), change("standard", "DONE", "IN_PROGRESS", "Shipped", "Doing", in),
+		issue("names", "user", "Done", &in), change("names", "", "", "Done", "In Progress", in),
+		issue("done-to-done", "user", "Closed", &in), change("done-to-done", "DONE", "DONE", "Done", "Closed", in),
+		issue("cancelled", "user", "Done", &in), change("cancelled", "", "", "Done", "Cancelled", in),
+		issue("twice", "user", "Done", &in), change("twice", "DONE", "TODO", "Done", "To Do", in), change("twice", "DONE", "TODO", "Done", "To Do", in),
+		issue("outside", "user", "Done", &in), change("outside", "DONE", "TODO", "Done", "To Do", out),
+		issue("no-changes", "user", "Done", &in),
+		issue("dropped", "user", "Cancelled", &in), change("dropped", "TODO", "DONE", "To Do", "Cancelled", in),
+		issue("unresolved", "user", "In Progress", &in), change("unresolved", "DONE", "IN_PROGRESS", "Done", "In Progress", in),
+		issue("no-date", "user", "Done", nil),
+		issue("reopened-cancelled", "user", "In Progress", &in), change("reopened-cancelled", "DONE", "IN_PROGRESS", "Cancelled", "In Progress", in),
+		issue("theirs", "other", "Done", &in),
+		&ticket.Issue{DomainEntity: entity("github:IntegrationRepoTest:issue"), AssigneeId: p + "user", Status: "DONE", ResolutionDate: &in},
+		// A board shared by two projects counts in both; an issue on two boards of one project counts once there.
+		board("board", "standard"), board("board", "names"), board("board", "done-to-done"), board("board", "cancelled"), board("board", "twice"),
+		board("board", "outside"), board("board", "no-changes"), board("board", "dropped"), board("board", "unresolved"), board("board", "no-date"), board("board", "reopened-cancelled"),
+		board("board2", "standard"), board("quiet", "theirs"), &ticket.BoardIssue{BoardId: "github:IntegrationRepoTest:board", IssueId: "github:IntegrationRepoTest:issue"},
+		project("Akina", "board"), project("Beta", "board"), project("Akina", "board2"), project("Quiet", "quiet"), &crossdomain.ProjectMapping{ProjectName: "Hub", Table: "boards", RowId: "github:IntegrationRepoTest:board"},
+	)
+	r := issuesRepo(t, rowsReader(tx), SourceJira)
+	from, to := day("2026-11-01"), day("2026-11-10")
+
+	mine, err := r.Reopens(dbTestUser, from, to)
+	if err != nil {
+		t.Fatalf("Reopens() error = %v", err)
+	}
+	if want := (ReopenRow{ReopenedIssues: 4, ReopenDenominator: 9, HasHistory: true}); mine != want {
+		t.Errorf("Reopens() = %+v, want %+v", mine, want)
+	}
+	// Reopened: standard, names, twice and unresolved. Open again or not, they stay resolved; leaving Cancelled is no reopen.
+	// An engineer whose resolved issue has no status history has no rate.
+	theirs, err := r.Reopens(dbTestOther, from, to)
+	if err != nil {
+		t.Fatalf("Reopens() error = %v", err)
+	}
+	if want := (ReopenRow{ReopenDenominator: 1}); theirs != want {
+		t.Errorf("Reopens() for the engineer with no history = %+v, want %+v", theirs, want)
+	}
+	teams, err := r.TeamReopens([]string{"Akina", "Beta", "Quiet", "Hub", "Missing"}, from, to)
+	if err != nil {
+		t.Fatalf("TeamReopens() error = %v", err)
+	}
+	byTeam := map[string]ReopenRow{}
+	for _, row := range teams {
+		byTeam[row.Team] = row
+	}
+	want := map[string]ReopenRow{
+		"Akina": {Team: "Akina", ReopenedIssues: 4, ReopenDenominator: 9, HasHistory: true},
+		"Beta":  {Team: "Beta", ReopenedIssues: 4, ReopenDenominator: 9, HasHistory: true},
+		"Quiet": {Team: "Quiet", ReopenDenominator: 1},
+	}
+	if !reflect.DeepEqual(byTeam, want) {
+		t.Errorf("TeamReopens() = %+v, want %+v", byTeam, want)
+	}
+	none, err := r.TeamReopens(nil, from, to)
+	if err != nil || len(none) != 0 {
+		t.Errorf("TeamReopens(nil) = (%+v, %v), want no rows", none, err)
+	}
+}
+
+func TestCycleTimeByMonthOnMySQL(t *testing.T) {
+	tx := testTx(t)
+	const p = "jira:IntegrationRepoTest:"
+	at := func(s string) time.Time {
+		v, err := time.Parse("2006-01-02 15:04", s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	issue := func(id, resolved string) *ticket.Issue {
+		r := at(resolved)
+		return &ticket.Issue{DomainEntity: entity(p + id), AssigneeId: p + "user", Status: "DONE", ResolutionDate: &r}
+	}
+	// step is one row of an issue's status history: its standard status, its original status and when it started.
+	step := func(id, status, original, start string) *issueStatusHistory {
+		return &issueStatusHistory{IssueId: p + id, Status: status, OriginalStatus: original, StartDate: at(start)}
+	}
+	epic, subtask := issue("epic", "2026-11-04 00:00"), issue("subtask", "2026-11-04 00:00")
+	epic.OriginalType, subtask.IsSubtask = "Epic", true
+	insert(t, tx,
+		&crossdomain.Account{DomainEntity: entity(p + "user"), Email: dbTestUser},
+		// Work starts at In Progress, not at In Review or Blocked before it: 2 days.
+		issue("review-first", "2026-11-04 00:00"),
+		step("review-first", "TODO", "To Do", "2026-11-01 00:00"), step("review-first", "IN_PROGRESS", "In Review", "2026-11-01 06:00"),
+		step("review-first", "IN_PROGRESS", "Blocked", "2026-11-01 12:00"), step("review-first", "IN_PROGRESS", "In Progress", "2026-11-02 00:00"),
+		step("review-first", "DONE", "Done", "2026-11-04 00:00"),
+		// A custom name for an in-progress status counts: 1 day.
+		issue("custom", "2026-11-04 00:00"),
+		step("custom", "TODO", "To Do", "2026-11-01 00:00"), step("custom", "IN_PROGRESS", "Doing", "2026-11-03 00:00"), step("custom", "DONE", "Done", "2026-11-04 00:00"),
+		epic, step("epic", "IN_PROGRESS", "In Progress", "2026-11-01 00:00"), step("epic", "DONE", "Done", "2026-11-04 00:00"),
+		subtask, step("subtask", "IN_PROGRESS", "In Progress", "2026-11-01 00:00"), step("subtask", "DONE", "Done", "2026-11-04 00:00"),
+		issue("straight-to-done", "2026-11-04 00:00"),
+		step("straight-to-done", "TODO", "To Do", "2026-11-01 00:00"), step("straight-to-done", "DONE", "Done", "2026-11-04 00:00"),
+		// Its last status isn't done, whatever the issue says.
+		issue("ends-in-review", "2026-11-04 00:00"),
+		step("ends-in-review", "IN_PROGRESS", "In Progress", "2026-11-01 00:00"), step("ends-in-review", "IN_PROGRESS", "In Review", "2026-11-04 00:00"),
+		// The month comes from the resolution date: this one started in November and counts in December.
+		issue("across", "2026-12-01 12:00"),
+		step("across", "IN_PROGRESS", "In Progress", "2026-11-30 12:00"), step("across", "DONE", "Done", "2026-12-01 12:00"),
+		// A done row and another row share the latest start: the done one is the latest, 2 days.
+		issue("tied", "2026-11-04 00:00"),
+		step("tied", "IN_PROGRESS", "In Progress", "2026-11-02 00:00"), step("tied", "DONE", "Done", "2026-11-04 00:00"),
+		step("tied", "IN_PROGRESS", "Blocked", "2026-11-04 00:00"),
+		issue("december", "2026-12-03 06:00"),
+		step("december", "IN_PROGRESS", "In Progress", "2026-12-01 00:00"), step("december", "DONE", "Done", "2026-12-03 06:00"),
+	)
+
+	got, err := issuesRepo(t, rowsReader(tx), SourceJira).CycleTimeByMonth(dbTestUser, day("2026-11-01"), day("2027-01-01"))
+
+	if err != nil {
+		t.Fatalf("CycleTimeByMonth() error = %v", err)
+	}
+	want := []CycleTimeRow{{Month: "2026-11", Issues: 3, Minutes: 2*1440 + 1440 + 2*1440}, {Month: "2026-12", Issues: 2, Minutes: 1440 + 2*1440 + 360}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CycleTimeByMonth() = %+v, want %+v", got, want)
 	}
 }

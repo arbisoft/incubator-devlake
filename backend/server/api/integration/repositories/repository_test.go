@@ -69,43 +69,76 @@ func codeRepo(t *testing.T, db rowsReader, source string) *Code {
 	return r
 }
 
-func repoCalls(t *testing.T) []repoCall {
+func repoCalls(t *testing.T, issueSource, codeSource string) []repoCall {
 	t.Helper()
 	const email, fromDay, toDay = "abc@arbisoft.com", "2026-11-03", "2026-11-10"
 	activity := func(db rowsReader) *Activity { return mustRepo(t, NewActivity, db) }
-	jira := func(db rowsReader) *Issues { return issuesRepo(t, db, SourceJira) }
-	github := func(db rowsReader) *Code { return codeRepo(t, db, SourceGitHub) }
+	issues := func(db rowsReader) *Issues { return issuesRepo(t, db, issueSource) }
+	codeHost := func(db rowsReader) *Code { return codeRepo(t, db, codeSource) }
 	ai := func(db rowsReader) *AI { return mustRepo(t, NewAI, db) }
 	return []repoCall{
 		{"FirstActivity", func(db rowsReader) errors.Error {
 			_, err := activity(db).FirstActivity(email, "jira:%", "github:%")
 			return err
 		}, "read the engineer's first activity"},
-		{"Assigned", func(db rowsReader) errors.Error { _, err := jira(db).Assigned(email, repoFrom, repoTo); return err }, "read jira issues assigned"},
-		{"Created", func(db rowsReader) errors.Error { _, err := jira(db).Created(email, repoFrom, repoTo); return err }, "read jira issues created"},
+		{"Assigned", func(db rowsReader) errors.Error { _, err := issues(db).Assigned(email, repoFrom, repoTo); return err }, "read " + issueSource + " issues assigned"},
+		{"Created", func(db rowsReader) errors.Error { _, err := issues(db).Created(email, repoFrom, repoTo); return err }, "read " + issueSource + " issues created"},
 		{"ResolvedByType", func(db rowsReader) errors.Error {
-			_, err := jira(db).ResolvedByType(email, repoFrom, repoTo)
+			_, err := issues(db).ResolvedByType(email, repoFrom, repoTo)
 			return err
-		}, "read jira issues resolved by type"},
+		}, "read " + issueSource + " issues resolved by type"},
 		{"ResolvedByTeam", func(db rowsReader) errors.Error {
-			_, err := jira(db).ResolvedByTeam(email, repoFrom, repoTo)
+			_, err := issues(db).ResolvedByTeam(email, repoFrom, repoTo)
 			return err
-		}, "read jira issues resolved by team"},
-		{"Commits", func(db rowsReader) errors.Error { _, err := github(db).Commits(email, repoFrom, repoTo); return err }, "read github commits"},
-		{"Authored", func(db rowsReader) errors.Error { _, err := github(db).Authored(email, repoFrom, repoTo); return err }, "read github pull requests authored"},
+		}, "read " + issueSource + " issues resolved by team"},
+		{"ResolvedByMonth", func(db rowsReader) errors.Error {
+			_, err := issues(db).ResolvedByMonth(email, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " issues resolved by month"},
+		{"ResolvedBySize", func(db rowsReader) errors.Error {
+			_, err := issues(db).ResolvedBySize(email, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " issues resolved by size"},
+		{"CycleTimeByMonth", func(db rowsReader) errors.Error {
+			_, err := issues(db).CycleTimeByMonth(email, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " issue cycle time by month"},
+		{"Reopens", func(db rowsReader) errors.Error { _, err := issues(db).Reopens(email, repoFrom, repoTo); return err }, "read " + issueSource + " reopened issues"},
+		{"TeamReopens", func(db rowsReader) errors.Error {
+			_, err := issues(db).TeamReopens([]string{"Akina"}, repoFrom, repoTo)
+			return err
+		}, "read " + issueSource + " reopened issues"},
+		{"Commits", func(db rowsReader) errors.Error { _, err := codeHost(db).Commits(email, repoFrom, repoTo); return err }, "read " + codeSource + " commits"},
+		{"Authored", func(db rowsReader) errors.Error { _, err := codeHost(db).Authored(email, repoFrom, repoTo); return err }, "read " + codeSource + " pull requests authored"},
+		{"MergedByMonth", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).MergedByMonth(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " pull requests merged by month"},
+		{"LinkedToIssue", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).LinkedToIssue(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " pull requests linked to an issue"},
+		{"AIAssisted", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).AIAssisted(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " AI-assisted pull requests"},
+		{"ReviewTurnaround", func(db rowsReader) errors.Error {
+			_, err := codeHost(db).ReviewTurnaround(email, repoFrom, repoTo)
+			return err
+		}, "read " + codeSource + " review turnaround"},
 		{"PullRequestsWithCommits", func(db rowsReader) errors.Error {
-			_, err := github(db).PullRequestsWithCommits(email, repoFrom, repoTo)
+			_, err := codeHost(db).PullRequestsWithCommits(email, repoFrom, repoTo)
 			return err
-		}, "read github pull requests with the engineer's commits"},
-		{"Reviews", func(db rowsReader) errors.Error { _, err := github(db).Reviews(email, repoFrom, repoTo); return err }, "read github reviews"},
+		}, "read " + codeSource + " pull requests with the engineer's commits"},
+		{"Reviews", func(db rowsReader) errors.Error { _, err := codeHost(db).Reviews(email, repoFrom, repoTo); return err }, "read " + codeSource + " reviews"},
 		{"CommitsByGroup", func(db rowsReader) errors.Error {
-			_, err := github(db).CommitsByGroup(email, repoFrom, repoTo, GroupByTeam)
+			_, err := codeHost(db).CommitsByGroup(email, repoFrom, repoTo, GroupByTeam)
 			return err
-		}, "read github commits by group"},
+		}, "read " + codeSource + " commits by group"},
 		{"PullRequestsByGroup", func(db rowsReader) errors.Error {
-			_, err := github(db).PullRequestsByGroup(email, repoFrom, repoTo, GroupByRepo)
+			_, err := codeHost(db).PullRequestsByGroup(email, repoFrom, repoTo, GroupByRepo)
 			return err
-		}, "read github pull requests by group"},
+		}, "read " + codeSource + " pull requests by group"},
 		{"Providers", func(db rowsReader) errors.Error { _, err := ai(db).Providers(email, fromDay, toDay); return err }, "read ai activities"},
 		{"ToolDecisions", func(db rowsReader) errors.Error { _, err := ai(db).ToolDecisions(email, fromDay, toDay); return err }, "read ai tool decisions"},
 		{"Monthly", func(db rowsReader) errors.Error { _, err := ai(db).Monthly(email, fromDay, toDay); return err }, "read ai monthly activity"},
@@ -143,7 +176,7 @@ func TestRepositoryConstructorsRejectNil(t *testing.T) {
 }
 
 func TestRepositoryErrorsSayWhatWasRead(t *testing.T) {
-	for _, tc := range repoCalls(t) {
+	for _, tc := range repoCalls(t, SourceJira, SourceGitHub) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := dalmocks.NewDal(t)
 			anyAll(db, errors.Default.New("connection refused"))
@@ -158,7 +191,7 @@ func TestRepositoryErrorsSayWhatWasRead(t *testing.T) {
 }
 
 func TestRepositoryWithNoRowsReturnsZeros(t *testing.T) {
-	for _, tc := range repoCalls(t) {
+	for _, tc := range repoCalls(t, SourceJira, SourceGitHub) {
 		t.Run(tc.name, func(t *testing.T) {
 			db := dalmocks.NewDal(t)
 			anyAll(db, nil) // reads no rows
@@ -239,53 +272,15 @@ func sqlAndParams(clauses []interface{}) (string, []interface{}) {
 }
 
 func TestIssuesAndCodeBindTheirSource(t *testing.T) {
-	const email = "abc@arbisoft.com"
-	tests := []struct {
-		name, source string
-		run          func(db rowsReader) errors.Error
-	}{
-		{"Assigned", "plane", func(db rowsReader) errors.Error {
-			_, err := issuesRepo(t, db, "plane").Assigned(email, repoFrom, repoTo)
-			return err
-		}},
-		{"Created", "plane", func(db rowsReader) errors.Error {
-			_, err := issuesRepo(t, db, "plane").Created(email, repoFrom, repoTo)
-			return err
-		}},
-		{"ResolvedByType", "plane", func(db rowsReader) errors.Error {
-			_, err := issuesRepo(t, db, "plane").ResolvedByType(email, repoFrom, repoTo)
-			return err
-		}},
-		{"ResolvedByTeam", "plane", func(db rowsReader) errors.Error {
-			_, err := issuesRepo(t, db, "plane").ResolvedByTeam(email, repoFrom, repoTo)
-			return err
-		}},
-		{"Commits", "gitlab", func(db rowsReader) errors.Error {
-			_, err := codeRepo(t, db, "gitlab").Commits(email, repoFrom, repoTo)
-			return err
-		}},
-		{"Authored", "gitlab", func(db rowsReader) errors.Error {
-			_, err := codeRepo(t, db, "gitlab").Authored(email, repoFrom, repoTo)
-			return err
-		}},
-		{"PullRequestsWithCommits", "gitlab", func(db rowsReader) errors.Error {
-			_, err := codeRepo(t, db, "gitlab").PullRequestsWithCommits(email, repoFrom, repoTo)
-			return err
-		}},
-		{"Reviews", "gitlab", func(db rowsReader) errors.Error {
-			_, err := codeRepo(t, db, "gitlab").Reviews(email, repoFrom, repoTo)
-			return err
-		}},
-		{"CommitsByGroup", "gitlab", func(db rowsReader) errors.Error {
-			_, err := codeRepo(t, db, "gitlab").CommitsByGroup(email, repoFrom, repoTo, GroupByRepo)
-			return err
-		}},
-		{"PullRequestsByGroup", "gitlab", func(db rowsReader) errors.Error {
-			_, err := codeRepo(t, db, "gitlab").PullRequestsByGroup(email, repoFrom, repoTo, GroupByTeam)
-			return err
-		}},
-	}
-	for _, tc := range tests {
+	const issueSource, codeSource = "plane", "gitlab"
+	for _, tc := range repoCalls(t, issueSource, codeSource) {
+		source := issueSource
+		switch {
+		case strings.Contains(tc.wantMsg, "read "+codeSource+" "):
+			source = codeSource
+		case !strings.Contains(tc.wantMsg, "read "+issueSource+" "):
+			continue
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			var sql string
 			var params []interface{}
@@ -304,12 +299,12 @@ func TestIssuesAndCodeBindTheirSource(t *testing.T) {
 
 			found := false
 			for _, p := range params {
-				found = found || reflect.DeepEqual(p, tc.source+":%")
+				found = found || reflect.DeepEqual(p, source+":%")
 			}
 			if !found {
-				t.Errorf("params = %v, want the bound pattern %q", params, tc.source+":%")
+				t.Errorf("params = %v, want the bound pattern %q", params, source+":%")
 			}
-			for _, literal := range []string{"jira:", "github:", tc.source + ":"} {
+			for _, literal := range []string{"jira:", "github:", source + ":"} {
 				if strings.Contains(sql, literal) {
 					t.Errorf("SQL contains %q; the source must be bound, not written: %s", literal, sql)
 				}
