@@ -127,6 +127,20 @@ func TestScopeChurnCountsAnIssueCreatedIntoARunningSprint(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(0.6), n: 1, numerator: ptr(3), denominator: ptr(5)}, w.runMetric(models.MetricScopeChurn, "p1", 90, fixedNow))
 }
 
+func TestScopeChurnCountsACreatedIssueCarriedOverAfterTheSprint(t *testing.T) {
+	w := newWorld(t)
+	w.sprintFixture()
+	rows := []interface{}{
+		flowIssue("c10", "TODO", "To Do", "", "2026-11-12 00:00"),
+		fieldChange("h9", "c10", "Sprint", "s1", "s1, s2", "2026-11-25 00:00"),
+	}
+	rows = append(rows, onBoard("board-1", "c10")...)
+	rows = append(rows, inSprint("s1", "c10")...)
+	w.create(rows...)
+	// c10 joins c3 and c5 as churn against a commitment of five
+	requireRow(t, wantRow{value: ptr(0.6), n: 1, numerator: ptr(3), denominator: ptr(5)}, w.runMetric(models.MetricScopeChurn, "p1", 90, fixedNow))
+}
+
 func TestSprintCompletionLeavesOutWorkResolvedBeforeTheStart(t *testing.T) {
 	w := newWorld(t)
 	w.flushSprintTables()

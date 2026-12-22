@@ -787,10 +787,10 @@ func (h heldRun) fn(ctx context.Context) (int, errors.Error) {
 	return 7, nil
 }
 
-func startShared(ctx context.Context, g *runGroup, fn func(context.Context) (int, errors.Error)) chan sharedOutcome {
+func startShared(ctx context.Context, g *runGroup, detached bool, fn func(context.Context) (int, errors.Error)) chan sharedOutcome {
 	out := make(chan sharedOutcome, 1)
 	go func() {
-		val, err := sharedRun(ctx, g, "k", "test run", fn)
+		val, err := sharedRun(ctx, g, "k", "test run", detached, fn)
 		out <- sharedOutcome{val, err}
 	}()
 	return out
@@ -807,7 +807,7 @@ func waitForWaiters(t *testing.T, g *runGroup, n int) {
 func TestSharedRunCancelsWhenEveryCallerHasLeft(t *testing.T) {
 	g, h := &runGroup{}, newHeldRun()
 	ctx, cancel := context.WithCancel(context.Background())
-	first, second := startShared(ctx, g, h.fn), startShared(ctx, g, h.fn)
+	first, second := startShared(ctx, g, false, h.fn), startShared(ctx, g, false, h.fn)
 	runCtx := <-h.ctxs
 	waitForWaiters(t, g, 2)
 	cancel()
@@ -820,7 +820,7 @@ func TestSharedRunCancelsWhenEveryCallerHasLeft(t *testing.T) {
 func TestSharedRunKeepsRunningWhileACallerWaits(t *testing.T) {
 	g, h := &runGroup{}, newHeldRun()
 	ctx, cancel := context.WithCancel(context.Background())
-	leaving, staying := startShared(ctx, g, h.fn), startShared(context.Background(), g, h.fn)
+	leaving, staying := startShared(ctx, g, false, h.fn), startShared(context.Background(), g, false, h.fn)
 	runCtx := <-h.ctxs
 	waitForWaiters(t, g, 2)
 	cancel()
@@ -835,12 +835,12 @@ func TestSharedRunKeepsRunningWhileACallerWaits(t *testing.T) {
 func TestSharedRunStartsAFreshRunAfterACancelledOne(t *testing.T) {
 	g, h := &runGroup{}, newHeldRun()
 	ctx, cancel := context.WithCancel(context.Background())
-	first := startShared(ctx, g, h.fn)
+	first := startShared(ctx, g, false, h.fn)
 	<-h.ctxs
 	cancel()
 	require.Error(t, (<-first).err)
 
-	second := startShared(context.Background(), g, h.fn)
+	second := startShared(context.Background(), g, false, h.fn)
 	select {
 	case runCtx := <-h.ctxs:
 		require.NoError(t, runCtx.Err())
@@ -849,4 +849,21 @@ func TestSharedRunStartsAFreshRunAfterACancelledOne(t *testing.T) {
 	}
 	close(h.release)
 	require.Equal(t, 7, (<-second).val)
+}
+
+func TestSharedRunKeepsADetachedRunForAReturningCaller(t *testing.T) {
+	g, h := &runGroup{}, newHeldRun()
+	ctx, cancel := context.WithCancel(context.Background())
+	first := startShared(ctx, g, true, h.fn)
+	<-h.ctxs
+	cancel()
+	require.Error(t, (<-first).err)
+
+	second := startShared(context.Background(), g, true, h.fn)
+	waitForWaiters(t, g, 1)
+	close(h.release)
+	got := <-second
+	require.Nil(t, got.err)
+	require.Equal(t, 7, got.val)
+	require.Empty(t, h.ctxs, "the run started twice")
 }

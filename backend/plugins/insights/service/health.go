@@ -219,7 +219,7 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 		}
 	}
 	key := fmt.Sprintf("health|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
-	resp, err := sharedRun(ctx, &s.flights, key, "health scorecard", func(runCtx context.Context) (models.HealthResponse, errors.Error) {
+	resp, err := sharedRun(ctx, &s.flights, key, "health scorecard", false, func(runCtx context.Context) (models.HealthResponse, errors.Error) {
 		// a run outlives one caller and stops when all have left
 		return s.computeHealth(runCtx, project, asOf, models.Axis(axis), end, live, state, stateRead)
 	})
@@ -504,7 +504,7 @@ func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, 
 	}
 	state, stateRead := s.readPipelineState(ctx, project)
 	key := fmt.Sprintf("trend|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
-	resp, err := sharedRun(ctx, &s.flights, key, "health trend", func(runCtx context.Context) (models.TrendResponse, errors.Error) {
+	resp, err := sharedRun(ctx, &s.flights, key, "health trend", false, func(runCtx context.Context) (models.TrendResponse, errors.Error) {
 		// a run outlives one caller and stops when all have left
 		return s.computeTrend(runCtx, project, axis, end, live, state, stateRead)
 	})

@@ -85,7 +85,7 @@ type Insights struct {
 	held           *heldResults
 }
 
-// runGroup shares one run per key and cancels it when every caller waiting on it has left.
+// runGroup shares one run per key and cancels it, unless detached, when every caller waiting on it has left.
 type runGroup struct {
 	mu   sync.Mutex
 	runs map[string]*sharedCall
@@ -97,16 +97,18 @@ type sharedCall struct {
 	err     errors.Error
 	waiters int
 	cancel  context.CancelFunc
+	// detached runs ignore their context, so they keep their key until they finish
+	detached bool
 }
 
 // join adds a waiter to the run of the key, starting the run when there is none.
-func (g *runGroup) join(key string, run func(context.Context) (interface{}, errors.Error)) *sharedCall {
+func (g *runGroup) join(key string, detached bool, run func(context.Context) (interface{}, errors.Error)) *sharedCall {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	call, ok := g.runs[key]
 	if !ok {
 		runCtx, cancel := context.WithCancel(context.Background())
-		call = &sharedCall{done: make(chan struct{}), cancel: cancel}
+		call = &sharedCall{done: make(chan struct{}), cancel: cancel, detached: detached}
 		if g.runs == nil {
 			g.runs = map[string]*sharedCall{}
 		}
@@ -124,12 +126,12 @@ func (g *runGroup) join(key string, run func(context.Context) (interface{}, erro
 	return call
 }
 
-// leave drops a waiter and cancels the run when it was the last one.
+// leave drops a waiter and, unless the run is detached, cancels it when that was the last one.
 func (g *runGroup) leave(key string, call *sharedCall) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	call.waiters--
-	if call.waiters == 0 {
+	if call.waiters == 0 && !call.detached {
 		call.cancel()
 		g.forget(key, call)
 	}
@@ -143,8 +145,8 @@ func (g *runGroup) forget(key string, call *sharedCall) {
 }
 
 // sharedRun runs fn once for concurrent callers with the same key and returns a panic in fn as an error.
-func sharedRun[T any](ctx context.Context, g *runGroup, key, what string, fn func(context.Context) (T, errors.Error)) (T, errors.Error) {
-	call := g.join(key, func(runCtx context.Context) (v interface{}, err errors.Error) {
+func sharedRun[T any](ctx context.Context, g *runGroup, key, what string, detached bool, fn func(context.Context) (T, errors.Error)) (T, errors.Error) {
+	call := g.join(key, detached, func(runCtx context.Context) (v interface{}, err errors.Error) {
 		defer func() {
 			if r := recover(); r != nil {
 				v, err = nil, errors.Default.New(fmt.Sprintf("%s panicked: %v\n%s", what, r, debug.Stack()))
@@ -267,8 +269,8 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 		meta.TookMs = 0
 		return cached.WithMeta(meta), nil
 	}
-	return sharedRun(ctx, &s.flights, args.Key(), "insights query", func(context.Context) (Response, errors.Error) {
-		// a run outlives one caller and stops when all have left; this query does not take that context
+	return sharedRun(ctx, &s.flights, args.Key(), "insights query", true, func(context.Context) (Response, errors.Error) {
+		// the query is detached: it runs to the end and a returning caller joins it
 		return s.runAndCache(context.Background(), runner, spec, args, len(projects))
 	})
 }
