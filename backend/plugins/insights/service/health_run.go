@@ -167,7 +167,7 @@ type taskKey struct {
 
 func keyOf(id models.QueryID, end time.Time) taskKey { return taskKey{ID: id, End: end.UTC().Round(0)} }
 
-// runOptions carries the request deadline, which only bounds the wait for a slot.
+// runOptions carries the request deadline, which bounds when a row may start.
 type runOptions struct {
 	Deadline context.Context
 	NoCache  bool
@@ -180,6 +180,8 @@ type healthRunnerDeps struct {
 	Facts  []Metric
 	Now    func() time.Time
 	Logger log.Logger
+
+	SlotReserve func(Metric) time.Duration // nil means defaultSlotReserve
 }
 
 type HealthRunner struct {
@@ -190,6 +192,8 @@ type HealthRunner struct {
 	cache  *metricRowCache
 	logger log.Logger
 	flying singleflight.Group
+
+	reserve func(Metric) time.Duration
 }
 
 type rowFlight struct {
@@ -202,10 +206,24 @@ func newHealthRunner(deps healthRunnerDeps) *HealthRunner {
 	for _, fact := range deps.Facts {
 		facts[fact.Key] = fact
 	}
+	reserve := deps.SlotReserve
+	if reserve == nil {
+		reserve = defaultSlotReserve
+	}
 	return &HealthRunner{
-		gate: deps.Gate, runner: deps.Runner, stored: deps.Stored, facts: facts, logger: deps.Logger,
+		reserve: reserve,
+		gate:    deps.Gate, runner: deps.Runner, stored: deps.Stored, facts: facts, logger: deps.Logger,
 		cache: newMetricRowCache(deps.Now, rowCacheTTL, rowCacheMaxRows),
 	}
+}
+
+// defaultSlotReserve is the longest a row can run once it holds a slot.
+func defaultSlotReserve(m Metric) time.Duration {
+	timeout := m.Timeout
+	if timeout == 0 {
+		timeout = defaultTimeout
+	}
+	return timeout + defaultAcquireWait + statementSlack
 }
 
 // gateFacts maps each gate to the fact its metrics need.
@@ -309,18 +327,24 @@ func (r *HealthRunner) runTask(project, hash string, task metricTask, opts runOp
 			return cached, false
 		}
 	}
-	led := false
-	v, _, _ := r.flying.Do(key, func() (interface{}, error) {
-		led = true
-		result, queried := r.queryRow(key, project, task, window, opts)
-		return rowFlight{result: result, queried: queried}, nil
-	})
-	out := v.(rowFlight)
-	return out.result, out.queried && led
+	for {
+		led := false
+		v, _, _ := r.flying.Do(key, func() (interface{}, error) {
+			led = true
+			result, queried := r.queryRow(key, project, task, window, opts)
+			return rowFlight{result: result, queried: queried}, nil
+		})
+		out := v.(rowFlight)
+		// a follower whose leader gave up on a slot tries again under its own deadline
+		noSlot := out.result.State == MetricStateTimedOut && out.result.Err == noSlotMessage
+		if led || !noSlot || opts.Deadline.Err() != nil {
+			return out.result, out.queried && led
+		}
+	}
 }
 
 func (r *HealthRunner) queryRow(key, project string, task metricTask, window MetricWindow, opts runOptions) (MetricResult, bool) {
-	if err := r.gate.Acquire(opts.Deadline); err != nil {
+	if err := r.acquireSlot(opts.Deadline, task.Metric); err != nil {
 		return MetricResult{State: MetricStateTimedOut, Err: noSlotMessage}, false
 	}
 	defer r.gate.Release()
@@ -334,6 +358,17 @@ func (r *HealthRunner) queryRow(key, project string, task metricTask, window Met
 		r.cache.set(key, result)
 	}
 	return result, true
+}
+
+// acquireSlot stops waiting once the metric could no longer finish before the deadline.
+func (r *HealthRunner) acquireSlot(deadline context.Context, metric Metric) error {
+	ctx := deadline
+	if d, ok := deadline.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(deadline, d.Add(-r.reserve(metric)))
+		defer cancel()
+	}
+	return r.gate.Acquire(ctx)
 }
 
 func (r *HealthRunner) storedResult(project string, task metricTask) MetricResult {

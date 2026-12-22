@@ -167,6 +167,15 @@ func deadlineCtx(t *testing.T, d time.Duration) context.Context {
 	return ctx
 }
 
+func noReserve(Metric) time.Duration { return 0 }
+
+// useNoReserve rebuilds the runner so a short deadline still lets a row wait for a slot.
+func (f *runnerFixture) useNoReserve() {
+	f.runner = newHealthRunner(healthRunnerDeps{
+		Gate: f.gate, Runner: f.calls, Stored: f.stored, Now: f.clock.Now, Logger: &recordingLogger{}, SlotReserve: noReserve,
+	})
+}
+
 func opts(t *testing.T) runOptions { return runOptions{Deadline: deadlineCtx(t, time.Minute)} }
 
 func TestHealthGate(t *testing.T) {
@@ -377,6 +386,7 @@ func TestRunStoredLookupFailureIsAnError(t *testing.T) {
 
 func TestRunDeadlineCoversOnlyTheWaitForASlot(t *testing.T) {
 	f := newRunnerFixture(t, 1)
+	f.useNoReserve()
 	release := make(chan struct{})
 	f.calls.hold = map[models.QueryID]chan struct{}{}
 	var tasks []metricTask
@@ -587,4 +597,49 @@ func TestRunSharesInFlightRowsWithoutCaching(t *testing.T) {
 	<-done
 	require.Equal(t, 1, f.calls.total())
 	require.Empty(t, f.runner.cache.entries, "NoCache still stores nothing")
+}
+
+func TestRunFollowerRetriesWhenTheLeaderGotNoSlot(t *testing.T) {
+	f := newRunnerFixture(t, 1)
+	f.useNoReserve()
+	release := make(chan struct{})
+	f.calls.hold = map[models.QueryID]chan struct{}{"metric.other": release}
+	other := []metricTask{{Metric: windowMetric("other", 28), End: baseEnd}}
+	tasks := []metricTask{{Metric: windowMetric("a", 28), End: baseEnd}}
+	run := func(tasks []metricTask, o runOptions) chan MetricResult {
+		out := make(chan MetricResult, 1)
+		go func() {
+			results, _ := f.runner.Run("alpha", "h", tasks, o)
+			out <- results[keyOf(tasks[0].Metric.ID(), baseEnd)]
+		}()
+		return out
+	}
+
+	holder := run(other, opts(t))
+	waitForCalls(t, f.calls, 1)
+	leader := run(tasks, runOptions{Deadline: deadlineCtx(t, 50*time.Millisecond)})
+	time.Sleep(10 * time.Millisecond)
+	follower := run(tasks, runOptions{Deadline: deadlineCtx(t, 2*time.Second)})
+	time.Sleep(300 * time.Millisecond)
+	close(release)
+
+	first, second := <-leader, <-follower
+	<-holder
+	require.Equal(t, MetricStateTimedOut, first.State)
+	require.Equal(t, MetricStateOK, second.State)
+	require.Len(t, f.calls.callsOf("metric.a"), 1)
+}
+
+func TestRunDoesNotStartARowThatCannotFinishBeforeTheDeadline(t *testing.T) {
+	f := newRunnerFixture(t, 1)
+	start := time.Now()
+	results, ran := f.runner.Run("alpha", "h", []metricTask{{Metric: windowMetric("a", 28), End: baseEnd}}, runOptions{Deadline: deadlineCtx(t, 100*time.Millisecond)})
+	took := time.Since(start)
+
+	got := results[taskKey{ID: "metric.a", End: baseEnd}]
+	require.Equal(t, 0, f.calls.total())
+	require.False(t, ran)
+	require.Equal(t, MetricStateTimedOut, got.State)
+	require.Equal(t, noSlotMessage, got.Err)
+	require.Less(t, took, 100*time.Millisecond)
 }

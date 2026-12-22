@@ -24,6 +24,13 @@ import (
 	"github.com/apache/incubator-devlake/core/plugin"
 )
 
+// ForgetProjectHealth drops what the health service holds for a renamed or deleted project.
+func ForgetProjectHealth(project string) {
+	if scoreSvc != nil {
+		scoreSvc.ForgetProject(project)
+	}
+}
+
 func GetHealth(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 	resp, err := scoreSvc.Health(requestContext(input), healthCaller(input), input.Params["project"], input.Query.Get("asOf"), input.Query.Get("axis"))
 	if err != nil {

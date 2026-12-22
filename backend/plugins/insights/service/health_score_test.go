@@ -188,7 +188,7 @@ func TestGates(t *testing.T) {
 		{name: "timed out", mutate: func(r *MetricResult) { r.State = MetricStateTimedOut; r.Row.Value = nil }, wantType: GateNoData, wantReason: "timed out", incomplete: true},
 		{name: "error", mutate: func(r *MetricResult) { r.State = MetricStateError; r.Err = "boom"; r.Row.Value = nil }, wantType: GateNoData, wantReason: "query failed", incomplete: true},
 		{name: "dormant", mutate: func(r *MetricResult) { r.Facts.Activity = Activity{Known: true} }, wantType: GateInsufficient, wantReason: "no activity in the window"},
-		{name: "dormant needs known activity", mutate: func(r *MetricResult) { r.Facts.Activity = Activity{} }},
+		{name: "dormant needs known activity", mutate: func(r *MetricResult) { r.Facts.Activity = Activity{} }, incomplete: true},
 		{name: "scrum only without sprints", gates: []models.Gate{models.GateScrumOnly}, mutate: func(r *MetricResult) { r.Facts.SprintsPresent = fp(0) }, wantType: GateNA, wantReason: "no sprints"},
 		{name: "scrum only with sprints", gates: []models.Gate{models.GateScrumOnly}},
 		{name: "aws only off aws", gates: []models.Gate{models.GateAWSOnly}, mutate: func(r *MetricResult) { r.Facts.CiOnAws = fp(0) }, wantType: GateNA, wantReason: "CI is not on AWS"},
@@ -196,7 +196,7 @@ func TestGates(t *testing.T) {
 		{name: "team size at threshold", gates: []models.Gate{models.GateTeamSize}, mutate: func(r *MetricResult) { r.Facts.Contributors = fp(6) }},
 		{name: "batch below", gates: []models.Gate{models.GateBatch}, mutate: func(r *MetricResult) { r.Facts.PrsPerDeploy = fp(1.4) }, wantType: GateNA, wantReason: "fewer than 1.5 PRs per deploy"},
 		{name: "batch at threshold", gates: []models.Gate{models.GateBatch}, mutate: func(r *MetricResult) { r.Facts.PrsPerDeploy = fp(1.5) }},
-		{name: "batch nil counts as zero", gates: []models.Gate{models.GateBatch}, mutate: func(r *MetricResult) { r.Facts.PrsPerDeploy = nil }, wantType: GateNA, wantReason: "fewer than 1.5 PRs per deploy"},
+		{name: "batch nil is unavailable", gates: []models.Gate{models.GateBatch}, mutate: func(r *MetricResult) { r.Facts.PrsPerDeploy = nil }, wantType: GateNoData, wantReason: "gate fact unavailable", incomplete: true},
 		{name: "needs repo url without prompts", gates: []models.Gate{models.GateNeedsRepoURL}, mutate: func(r *MetricResult) { r.Facts.PromptsWithRepoURL = fp(0) }, wantType: GateInsufficient, wantReason: "no prompt carries a repo URL"},
 		{name: "nil value", mutate: func(r *MetricResult) { r.Row.Value = nil }, wantType: GateNoData, wantReason: "no data"},
 		{name: "n below the minimum", minN: 10, mutate: func(r *MetricResult) { r.Row.N = 9 }, wantType: GateInsufficient, wantReason: "fewer than 10 samples"},
@@ -272,16 +272,15 @@ func TestGates(t *testing.T) {
 
 func TestNilGateFactIsUnavailable(t *testing.T) {
 	cases := []struct {
-		name     string
-		gate     models.Gate
-		mutate   func(f *GateFacts)
-		wantType GateType
+		name   string
+		gate   models.Gate
+		mutate func(f *GateFacts)
 	}{
-		{"scrum only", models.GateScrumOnly, func(f *GateFacts) { f.SprintsPresent = nil }, GateNoData},
-		{"aws only", models.GateAWSOnly, func(f *GateFacts) { f.CiOnAws = nil }, GateNoData},
-		{"team size", models.GateTeamSize, func(f *GateFacts) { f.Contributors = nil }, GateNoData},
-		{"needs repo url", models.GateNeedsRepoURL, func(f *GateFacts) { f.PromptsWithRepoURL = nil }, GateNoData},
-		{"batch counts as zero", models.GateBatch, func(f *GateFacts) { f.PrsPerDeploy = nil }, GateNA},
+		{"scrum only", models.GateScrumOnly, func(f *GateFacts) { f.SprintsPresent = nil }},
+		{"aws only", models.GateAWSOnly, func(f *GateFacts) { f.CiOnAws = nil }},
+		{"team size", models.GateTeamSize, func(f *GateFacts) { f.Contributors = nil }},
+		{"needs repo url", models.GateNeedsRepoURL, func(f *GateFacts) { f.PromptsWithRepoURL = nil }},
+		{"batch is unavailable", models.GateBatch, func(f *GateFacts) { f.PrsPerDeploy = nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -291,14 +290,8 @@ func TestNilGateFactIsUnavailable(t *testing.T) {
 			hs := score([]Metric{metric}, DefaultScoringSettings([]Metric{metric}), results{"m": result}, nil)
 			axis := axisOf(t, hs, models.AxisThroughput)
 			gate := metricOf(t, axis, "m").Current.Gate
-			require.NotNil(t, gate)
-			require.Equal(t, tc.wantType, gate.Type)
-			if tc.wantType == GateNoData {
-				require.Equal(t, "gate fact unavailable", gate.Reason)
-				require.True(t, axis.Incomplete)
-			} else {
-				require.False(t, axis.Incomplete)
-			}
+			require.Equal(t, &GateOutcome{Type: GateNoData, Reason: "gate fact unavailable"}, gate)
+			require.True(t, axis.Incomplete)
 		})
 	}
 }
@@ -786,6 +779,28 @@ func TestConceptScenarios(t *testing.T) {
 					require.Equal(t, wantGate, string(m.Current.Gate.Type), msg+" "+string(m.Key))
 				}
 			}
+		})
+	}
+}
+
+func TestUnknownActivityScoresTheMetricButMarksTheAxisIncomplete(t *testing.T) {
+	cases := []struct {
+		name       string
+		known      bool
+		incomplete bool
+	}{
+		{"activity known", true, false},
+		{"activity unknown", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			metric := testMetric("m", models.AxisThroughput, 1, 1)
+			result := okResult(90, 20)
+			result.Facts.Activity.Known = tc.known
+			hs := score([]Metric{metric}, DefaultScoringSettings([]Metric{metric}), results{"m": result}, nil)
+			axis := axisOf(t, hs, models.AxisThroughput)
+			require.NotNil(t, metricOf(t, axis, "m").Current.Score)
+			require.Equal(t, tc.incomplete, axis.Incomplete)
 		})
 	}
 }

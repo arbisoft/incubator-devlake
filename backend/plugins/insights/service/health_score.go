@@ -249,11 +249,10 @@ func unavailableFact() *GateOutcome {
 // checkGate returns the outcome when the fact fails the gate; incomplete is true when the fact is missing.
 func checkGate(gate models.Gate, f GateFacts, th thresholds) (outcome *GateOutcome, incomplete bool) {
 	if gate == models.GateBatch {
-		perDeploy := 0.0
-		if f.PrsPerDeploy != nil {
-			perDeploy = *f.PrsPerDeploy
+		if f.PrsPerDeploy == nil {
+			return unavailableFact(), true
 		}
-		if perDeploy < th.batch {
+		if *f.PrsPerDeploy < th.batch {
 			return &GateOutcome{Type: GateNA, Reason: fmt.Sprintf("fewer than %g PRs per deploy", th.batch)}, false
 		}
 		return nil, false
@@ -296,24 +295,26 @@ func gateFor(metric Metric, set MetricSettings, r MetricResult, th thresholds) (
 	case MetricStateError:
 		return &GateOutcome{Type: GateNoData, Reason: "query failed"}, true
 	}
+	// without the activity fact a dormant window cannot be ruled out
+	unknown := !r.Facts.Activity.Known
 	if liveness(r.Facts.Activity, th) == LivenessDormant {
-		return &GateOutcome{Type: GateInsufficient, Reason: "no activity in the window"}, false
+		return &GateOutcome{Type: GateInsufficient, Reason: "no activity in the window"}, unknown
 	}
 	for _, gate := range gateOrder {
 		if !hasGate(metric, gate) {
 			continue
 		}
 		if outcome, incomplete := checkGate(gate, r.Facts, th); outcome != nil {
-			return outcome, incomplete
+			return outcome, incomplete || unknown
 		}
 	}
 	if r.Row.Value == nil {
-		return &GateOutcome{Type: GateNoData, Reason: "no data"}, false
+		return &GateOutcome{Type: GateNoData, Reason: "no data"}, unknown
 	}
 	if r.Row.N < set.MinN {
-		return &GateOutcome{Type: GateInsufficient, Reason: fmt.Sprintf("fewer than %d samples", set.MinN)}, false
+		return &GateOutcome{Type: GateInsufficient, Reason: fmt.Sprintf("fewer than %d samples", set.MinN)}, unknown
 	}
-	return nil, false
+	return nil, unknown
 }
 
 type axisRow struct {

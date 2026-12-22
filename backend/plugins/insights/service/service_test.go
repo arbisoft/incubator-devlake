@@ -765,3 +765,88 @@ func TestResetHealthSetting(t *testing.T) {
 		})
 	}
 }
+
+type sharedOutcome struct {
+	val int
+	err errors.Error
+}
+
+// heldRun is a shared fn that hands out its context and returns when released.
+type heldRun struct {
+	ctxs    chan context.Context
+	release chan struct{}
+}
+
+func newHeldRun() heldRun {
+	return heldRun{ctxs: make(chan context.Context, 2), release: make(chan struct{})}
+}
+
+func (h heldRun) fn(ctx context.Context) (int, errors.Error) {
+	h.ctxs <- ctx
+	<-h.release
+	return 7, nil
+}
+
+func startShared(ctx context.Context, g *runGroup, fn func(context.Context) (int, errors.Error)) chan sharedOutcome {
+	out := make(chan sharedOutcome, 1)
+	go func() {
+		val, err := sharedRun(ctx, g, "k", "test run", fn)
+		out <- sharedOutcome{val, err}
+	}()
+	return out
+}
+
+func waitForWaiters(t *testing.T, g *runGroup, n int) {
+	require.Eventually(t, func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.runs["k"] != nil && g.runs["k"].waiters == n
+	}, time.Second, time.Millisecond)
+}
+
+func TestSharedRunCancelsWhenEveryCallerHasLeft(t *testing.T) {
+	g, h := &runGroup{}, newHeldRun()
+	ctx, cancel := context.WithCancel(context.Background())
+	first, second := startShared(ctx, g, h.fn), startShared(ctx, g, h.fn)
+	runCtx := <-h.ctxs
+	waitForWaiters(t, g, 2)
+	cancel()
+	require.Error(t, (<-first).err)
+	require.Error(t, (<-second).err)
+	require.ErrorIs(t, runCtx.Err(), context.Canceled)
+	close(h.release)
+}
+
+func TestSharedRunKeepsRunningWhileACallerWaits(t *testing.T) {
+	g, h := &runGroup{}, newHeldRun()
+	ctx, cancel := context.WithCancel(context.Background())
+	leaving, staying := startShared(ctx, g, h.fn), startShared(context.Background(), g, h.fn)
+	runCtx := <-h.ctxs
+	waitForWaiters(t, g, 2)
+	cancel()
+	require.Error(t, (<-leaving).err)
+	require.NoError(t, runCtx.Err())
+	close(h.release)
+	got := <-staying
+	require.Nil(t, got.err)
+	require.Equal(t, 7, got.val)
+}
+
+func TestSharedRunStartsAFreshRunAfterACancelledOne(t *testing.T) {
+	g, h := &runGroup{}, newHeldRun()
+	ctx, cancel := context.WithCancel(context.Background())
+	first := startShared(ctx, g, h.fn)
+	<-h.ctxs
+	cancel()
+	require.Error(t, (<-first).err)
+
+	second := startShared(context.Background(), g, h.fn)
+	select {
+	case runCtx := <-h.ctxs:
+		require.NoError(t, runCtx.Err())
+	case <-time.After(time.Second):
+		require.FailNow(t, "the new caller joined the cancelled run")
+	}
+	close(h.release)
+	require.Equal(t, 7, (<-second).val)
+}

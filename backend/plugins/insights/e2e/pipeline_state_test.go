@@ -23,6 +23,7 @@ import (
 	"time"
 
 	coremodels "github.com/apache/incubator-devlake/core/models"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
 	"github.com/stretchr/testify/require"
 )
@@ -38,6 +39,18 @@ func (w *world) seedPipelines(project string, blueprintID uint64, rows ...pipeli
 	}
 }
 
+// createPipelineTables makes the two pipeline tables and empties them.
+func (w *world) createPipelineTables() {
+	for _, ddl := range []string{
+		"CREATE TABLE IF NOT EXISTS _devlake_blueprints (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), project_name VARCHAR(255), mode VARCHAR(20), created_at DATETIME(3), updated_at DATETIME(3))",
+		"CREATE TABLE IF NOT EXISTS _devlake_pipelines (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), blueprint_id BIGINT UNSIGNED, status VARCHAR(255), finished_at DATETIME(3), created_at DATETIME(3), updated_at DATETIME(3))",
+	} {
+		require.NoError(w.t, w.tester.Dal.Exec(ddl))
+	}
+	require.NoError(w.t, w.tester.Dal.Exec("DELETE FROM _devlake_pipelines"))
+	require.NoError(w.t, w.tester.Dal.Exec("DELETE FROM _devlake_blueprints"))
+}
+
 type pipelineSeed struct {
 	status     string
 	finishedAt *time.Time
@@ -45,14 +58,8 @@ type pipelineSeed struct {
 
 func TestPipelineState(t *testing.T) {
 	w := newWorld(t)
-	for _, ddl := range []string{
-		"CREATE TABLE IF NOT EXISTS _devlake_blueprints (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), project_name VARCHAR(255), mode VARCHAR(20), created_at DATETIME(3), updated_at DATETIME(3))",
-		"CREATE TABLE IF NOT EXISTS _devlake_pipelines (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), blueprint_id BIGINT UNSIGNED, status VARCHAR(255), finished_at DATETIME(3), created_at DATETIME(3), updated_at DATETIME(3))",
-	} {
-		require.NoError(t, w.tester.Dal.Exec(ddl))
-	}
-	require.NoError(t, w.tester.Dal.Exec("DELETE FROM _devlake_pipelines"))
-	require.NoError(t, w.tester.Dal.Exec("DELETE FROM _devlake_blueprints"))
+	w.tester.FlushTabler(&crossdomain.ProjectMapping{})
+	w.createPipelineTables()
 	at := func(h int) *time.Time { v := time.Date(2026, 12, 9, h, 0, 0, 0, time.UTC); return &v }
 
 	w.seedPipelines("alpha", 1,
@@ -97,4 +104,38 @@ func TestPipelineState(t *testing.T) {
 			require.True(t, tc.finishedAt.Equal(*got.LastFinishedAt), "%v vs %v", tc.finishedAt, got.LastFinishedAt)
 		})
 	}
+}
+
+// seedSharedScope resets the pipeline tables and maps one repo to both alpha and beta.
+func (w *world) seedSharedScope() {
+	w.tester.FlushTabler(&crossdomain.ProjectMapping{})
+	w.createPipelineTables()
+	for _, project := range []string{"alpha", "beta"} {
+		require.NoError(w.t, w.tester.Dal.Create(&crossdomain.ProjectMapping{ProjectName: project, Table: "repos", RowId: "repo-1"}))
+	}
+}
+
+func TestPipelineStateSeesAPipelineOfAProjectSharingAScope(t *testing.T) {
+	w := newWorld(t)
+	w.seedSharedScope()
+	w.seedPipelines("alpha", 1)
+	w.seedPipelines("beta", 2, pipelineSeed{coremodels.TASK_RUNNING, nil})
+	w.seedPipelines("gamma", 3)
+
+	reader := service.NewPipelineStateReader(w.reader())
+	for project, running := range map[string]bool{"alpha": true, "beta": true, "gamma": false} {
+		got, err := reader.Get(context.Background(), project)
+		require.NoError(t, err)
+		require.Equal(t, running, got.Running, project)
+	}
+}
+
+func TestPipelineStateIgnoresAQueuedRerun(t *testing.T) {
+	w := newWorld(t)
+	w.seedSharedScope()
+	w.seedPipelines("alpha", 1, pipelineSeed{coremodels.TASK_RERUN, nil})
+
+	got, err := service.NewPipelineStateReader(w.reader()).Get(context.Background(), "alpha")
+	require.NoError(t, err)
+	require.False(t, got.Running)
 }

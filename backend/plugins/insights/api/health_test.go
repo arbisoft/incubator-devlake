@@ -77,6 +77,8 @@ func (f *fakeScoreService) Trend(ctx context.Context, caller service.Caller, pro
 	return f.trend, nil
 }
 
+func (f *fakeScoreService) ForgetProject(string) {}
+
 func useScoreFake(t *testing.T, f *fakeScoreService) {
 	previous := scoreSvc
 	scoreSvc = f

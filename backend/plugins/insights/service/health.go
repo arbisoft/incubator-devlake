@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	defaultHealthDeadline = 60 * time.Second
+	defaultHealthDeadline = 55 * time.Second
 	endGranularity        = 15 * time.Minute
 	defaultPreviousDays   = 28
 	trendPoints           = 8
@@ -106,6 +106,13 @@ func (h *heldResults) put(project string, axis models.Axis, fingerprint string, 
 	slots[axis] = heldSlot{resp: resp, fingerprint: fingerprint}
 }
 
+// forget drops every held result of the project.
+func (h *heldResults) forget(project string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.byProject, project)
+}
+
 // settingsFingerprint changes whenever the scoring settings or the project settings change.
 func settingsFingerprint(scoring ScoringSettings, project ProjectSettings) string {
 	raw, err := json.Marshal(struct {
@@ -117,6 +124,15 @@ func settingsFingerprint(scoring ScoringSettings, project ProjectSettings) strin
 		return ""
 	}
 	return shortHash(string(raw), settingsHash(project))
+}
+
+// runHash changes when the project settings change or a pipeline finishes.
+func runHash(settings ProjectSettings, state PipelineState) string {
+	finished := ""
+	if state.LastFinishedAt != nil {
+		finished = state.LastFinishedAt.UTC().Format(time.RFC3339Nano)
+	}
+	return shortHash(settingsHash(settings), finished)
 }
 
 // resolveEnd gives the window end and whether stored metrics compute live at it.
@@ -169,7 +185,7 @@ func lastRunOf(state PipelineState, read bool) *models.HealthLastRun {
 func (s *Insights) enabled(settings ScoringSettings) []Metric {
 	out := make([]Metric, 0, len(s.metrics))
 	for _, metric := range s.metrics {
-		if settings.Metrics[metric.Key].Enabled {
+		if settings.Metrics[metric.Key].Enabled && axisWeightOf(settings, metric.Axis) > 0 {
 			out = append(out, metric)
 		}
 	}
@@ -203,9 +219,9 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 		}
 	}
 	key := fmt.Sprintf("health|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
-	resp, err := sharedRun(ctx, &s.flights, key, "health scorecard", func() (models.HealthResponse, errors.Error) {
-		// detached: one caller leaving must not cancel the run the others wait on
-		return s.computeHealth(project, asOf, models.Axis(axis), end, live, state, stateRead)
+	resp, err := sharedRun(ctx, &s.flights, key, "health scorecard", func(runCtx context.Context) (models.HealthResponse, errors.Error) {
+		// a run outlives one caller and stops when all have left
+		return s.computeHealth(runCtx, project, asOf, models.Axis(axis), end, live, state, stateRead)
 	})
 	if err != nil {
 		return models.HealthResponse{}, err
@@ -213,7 +229,7 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 	return redactHealth(resp, caller), nil
 }
 
-func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
+func (s *Insights) computeHealth(runCtx context.Context, project, asOf string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
 	start := s.now()
 	settings := s.EffectiveScoringSettings()
 	stored, err := s.settings.Get(project)
@@ -233,9 +249,9 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 			metricTask{Metric: metric, End: previousEnd(metric, end)},
 		)
 	}
-	deadline, cancel := context.WithTimeout(context.Background(), s.deadline)
+	deadline, cancel := context.WithTimeout(runCtx, s.deadline)
 	defer cancel()
-	results, ran := s.healthRunner.Run(project, settingsHash(stored.Settings), tasks, runOptions{Deadline: deadline, NoCache: state.Running})
+	results, ran := s.healthRunner.Run(project, runHash(stored.Settings, state), tasks, runOptions{Deadline: deadline, NoCache: state.Running})
 
 	current := make(map[models.MetricKey]MetricResult, len(enabled))
 	previous := make(map[models.MetricKey]MetricResult, len(enabled))
@@ -248,7 +264,7 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 	resp := models.HealthResponse{
 		Project:    project,
 		ComputedAt: s.now().UTC(),
-		Cached:     !ran,
+		Cached:     !ran && !anyNoSlot(results) && len(tasks) > 0,
 		Refreshing: state.Running,
 		LastRun:    lastRunOf(state, stateRead),
 		Window:     models.HealthWindow{End: end},
@@ -270,6 +286,16 @@ func (s *Insights) computeHealth(project, asOf string, axis models.Axis, end tim
 		s.holdCompleteAxes(project, fingerprint, resp)
 	}
 	return resp, nil
+}
+
+// anyNoSlot is true when any row never got a slot, so the response is not a cached one.
+func anyNoSlot(results map[taskKey]MetricResult) bool {
+	for _, r := range results {
+		if r.State == MetricStateTimedOut && r.Err == noSlotMessage {
+			return true
+		}
+	}
+	return false
 }
 
 func overallOf(o OverallScore) *models.HealthOverall {
@@ -478,9 +504,9 @@ func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, 
 	}
 	state, stateRead := s.readPipelineState(ctx, project)
 	key := fmt.Sprintf("trend|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
-	resp, err := sharedRun(ctx, &s.flights, key, "health trend", func() (models.TrendResponse, errors.Error) {
-		// detached: one caller leaving must not cancel the run the others wait on
-		return s.computeTrend(project, axis, end, live, state, stateRead)
+	resp, err := sharedRun(ctx, &s.flights, key, "health trend", func(runCtx context.Context) (models.TrendResponse, errors.Error) {
+		// a run outlives one caller and stops when all have left
+		return s.computeTrend(runCtx, project, axis, end, live, state, stateRead)
 	})
 	if err != nil {
 		return models.TrendResponse{}, err
@@ -488,7 +514,7 @@ func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, 
 	return redactTrend(resp, caller), nil
 }
 
-func (s *Insights) computeTrend(project string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.TrendResponse, errors.Error) {
+func (s *Insights) computeTrend(runCtx context.Context, project string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.TrendResponse, errors.Error) {
 	start := s.now()
 	settings := s.EffectiveScoringSettings()
 	stored, err := s.settings.Get(project)
@@ -504,9 +530,9 @@ func (s *Insights) computeTrend(project string, axis models.Axis, end time.Time,
 			tasks = append(tasks, metricTask{Metric: metric, End: ends[i], Live: live && i == 0})
 		}
 	}
-	deadline, cancel := context.WithTimeout(context.Background(), s.deadline)
+	deadline, cancel := context.WithTimeout(runCtx, s.deadline)
 	defer cancel()
-	results, _ := s.healthRunner.Run(project, settingsHash(stored.Settings), tasks, runOptions{Deadline: deadline, NoCache: state.Running})
+	results, _ := s.healthRunner.Run(project, runHash(stored.Settings, state), tasks, runOptions{Deadline: deadline, NoCache: state.Running})
 
 	resp := models.TrendResponse{
 		Project: project, Axis: axis, ComputedAt: s.now().UTC(), Refreshing: state.Running,
@@ -559,3 +585,6 @@ func redactTrend(resp models.TrendResponse, caller Caller) models.TrendResponse 
 	resp.Points = points
 	return resp
 }
+
+// ForgetProject drops the held results of a project that was renamed or deleted.
+func (s *Insights) ForgetProject(project string) { s.held.forget(project) }

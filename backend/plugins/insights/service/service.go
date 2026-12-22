@@ -22,12 +22,12 @@ import (
 	"fmt"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
-	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -61,6 +61,8 @@ type Deps struct {
 	Gate           *HealthGate
 	PipelineState  PipelineStateReader
 	HealthDeadline time.Duration // 0 means defaultHealthDeadline
+
+	SlotReserve func(Metric) time.Duration // nil means each metric's statement limit plus the acquire wait and slack
 }
 
 type Insights struct {
@@ -71,7 +73,7 @@ type Insights struct {
 	now      func() time.Time
 	settings SettingsStore
 	logger   log.Logger
-	flights  singleflight.Group
+	flights  runGroup
 
 	healthSettings HealthSettingsBackend
 	metrics        []Metric
@@ -81,29 +83,81 @@ type Insights struct {
 	held           *heldResults
 }
 
-type flight[T any] struct {
-	val T
-	err errors.Error
+// runGroup shares one run per key and cancels it when every caller waiting on it has left.
+type runGroup struct {
+	mu   sync.Mutex
+	runs map[string]*sharedCall
+}
+
+type sharedCall struct {
+	done    chan struct{}
+	val     interface{}
+	err     errors.Error
+	waiters int
+	cancel  context.CancelFunc
+}
+
+// join adds a waiter to the run of the key, starting the run when there is none.
+func (g *runGroup) join(key string, run func(context.Context) (interface{}, errors.Error)) *sharedCall {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	call, ok := g.runs[key]
+	if !ok {
+		runCtx, cancel := context.WithCancel(context.Background())
+		call = &sharedCall{done: make(chan struct{}), cancel: cancel}
+		if g.runs == nil {
+			g.runs = map[string]*sharedCall{}
+		}
+		g.runs[key] = call
+		go func() {
+			call.val, call.err = run(runCtx)
+			g.mu.Lock()
+			g.forget(key, call)
+			g.mu.Unlock()
+			cancel()
+			close(call.done)
+		}()
+	}
+	call.waiters++
+	return call
+}
+
+// leave drops a waiter and cancels the run when it was the last one.
+func (g *runGroup) leave(key string, call *sharedCall) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	call.waiters--
+	if call.waiters == 0 {
+		call.cancel()
+		g.forget(key, call)
+	}
+}
+
+// forget removes the key only while it still holds this call; the caller holds the lock.
+func (g *runGroup) forget(key string, call *sharedCall) {
+	if g.runs[key] == call {
+		delete(g.runs, key)
+	}
 }
 
 // sharedRun runs fn once for concurrent callers with the same key and returns a panic in fn as an error.
-func sharedRun[T any](ctx context.Context, g *singleflight.Group, key, what string, fn func() (T, errors.Error)) (T, errors.Error) {
-	ch := g.DoChan(key, func() (v interface{}, _ error) {
+func sharedRun[T any](ctx context.Context, g *runGroup, key, what string, fn func(context.Context) (T, errors.Error)) (T, errors.Error) {
+	call := g.join(key, func(runCtx context.Context) (v interface{}, err errors.Error) {
 		defer func() {
 			if r := recover(); r != nil {
-				v = flight[T]{err: errors.Default.New(fmt.Sprintf("%s panicked: %v\n%s", what, r, debug.Stack()))}
+				v, err = nil, errors.Default.New(fmt.Sprintf("%s panicked: %v\n%s", what, r, debug.Stack()))
 			}
 		}()
-		val, err := fn()
-		return flight[T]{val: val, err: err}, nil
+		return fn(runCtx)
 	})
 	select {
 	case <-ctx.Done():
+		g.leave(key, call)
 		var zero T
 		return zero, errors.Default.Wrap(ctx.Err(), "wait for the "+what)
-	case res := <-ch:
-		out := res.Val.(flight[T])
-		return out.val, out.err
+	case <-call.done:
+		val, _ := call.val.(T)
+		return val, call.err
 	}
 }
 
@@ -167,6 +221,7 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 		metrics:        deps.Metrics,
 		healthRunner: newHealthRunner(healthRunnerDeps{
 			Gate: deps.Gate, Runner: deps.MetricRunner, Stored: deps.StoredValues, Facts: deps.Facts, Now: deps.Now, Logger: deps.Logger,
+			SlotReserve: deps.SlotReserve,
 		}),
 		pipeline: deps.PipelineState,
 		deadline: deadline,
@@ -210,8 +265,8 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 		meta.TookMs = 0
 		return cached.WithMeta(meta), nil
 	}
-	return sharedRun(ctx, &s.flights, args.Key(), "insights query", func() (Response, errors.Error) {
-		// detached: one caller leaving must not cancel the run the others wait on
+	return sharedRun(ctx, &s.flights, args.Key(), "insights query", func(context.Context) (Response, errors.Error) {
+		// a run outlives one caller and stops when all have left; this query does not take that context
 		return s.runAndCache(context.Background(), runner, spec, args, len(projects))
 	})
 }

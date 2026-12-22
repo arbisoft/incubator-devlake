@@ -49,6 +49,7 @@ type healthSettingsService interface {
 type healthScoreService interface {
 	Health(ctx context.Context, caller service.Caller, project, asOf, axis string) (models.HealthResponse, errors.Error)
 	Trend(ctx context.Context, caller service.Caller, project, axis, asOf string) (models.TrendResponse, errors.Error)
+	ForgetProject(project string)
 }
 
 var (

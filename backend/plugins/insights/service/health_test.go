@@ -183,6 +183,7 @@ func TestHealthDeadlineOnlyCoversTheWaitForASlot(t *testing.T) {
 	f := newHealthFixture(t, func(d *Deps) {
 		d.Gate = NewHealthGate(1)
 		d.HealthDeadline = 50 * time.Millisecond
+		d.SlotReserve = noReserve
 	})
 	f.calls.hold = map[models.QueryID]chan struct{}{}
 	for _, id := range []models.QueryID{"metric.tp", "metric.team", "metric.qs", "metric.flow", "fact.activity", "fact.contributors"} {
@@ -759,7 +760,7 @@ func TestHealthAxisRequestWhileRefreshingWithNothingHeldComputesLive(t *testing.
 func TestHealthWhileRefreshingAScoringSettingsChangeIsNotServedFromTheHeldAxes(t *testing.T) {
 	f, _ := refreshingAfterAxisRequests(t)
 	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
-		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0.5},
 	})
 	require.NoError(t, err)
 	f.store.rows = append(f.store.rows, f.store.applied[0]...)
@@ -769,13 +770,13 @@ func TestHealthWhileRefreshingAScoringSettingsChangeIsNotServedFromTheHeldAxes(t
 	require.Greater(t, f.calls.total(), before, "the held axis was scored with the old settings")
 	require.False(t, axis.Cached)
 	require.True(t, axis.Refreshing)
-	require.Equal(t, 0.0, axis.Axes[0].Weight)
+	require.Equal(t, 0.5, axis.Axes[0].Weight)
 
 	before = f.calls.total()
 	full := f.health(t, "")
 	require.Greater(t, f.calls.total(), before)
 	require.False(t, full.Cached)
-	require.Equal(t, 0.0, respAxis(t, full, models.AxisThroughput).Weight)
+	require.Equal(t, 0.5, respAxis(t, full, models.AxisThroughput).Weight)
 	require.Len(t, f.heldAxes(), len(models.Axes()), "the old slots stay until a complete run replaces them")
 }
 
@@ -824,4 +825,84 @@ func TestHealthAndTrendReturnAPanicAsAnError(t *testing.T) {
 	_, err = f.svc.Trend(context.Background(), Caller{Admin: true}, "alpha", "throughput", "")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "panicked")
+}
+
+func TestHealthDropsQueuedRowsWhenEveryCallerHasLeft(t *testing.T) {
+	gate := NewHealthGate(1)
+	require.NoError(t, gate.Acquire(context.Background()))
+	f := newHealthFixture(t, func(d *Deps) { d.Gate = gate })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err := f.svc.Health(ctx, Caller{Admin: true}, "alpha", "", "")
+	require.Error(t, err)
+
+	time.Sleep(50 * time.Millisecond)
+	gate.Release()
+	time.Sleep(200 * time.Millisecond)
+	require.Zero(t, f.calls.total())
+}
+
+func TestHealthAxisWithWeightZeroRunsNoQueries(t *testing.T) {
+	f := newHealthFixture(t)
+	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
+		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+	})
+	require.NoError(t, err)
+	f.store.rows = append(f.store.rows, f.store.applied[0]...)
+
+	resp := f.health(t, "")
+	require.True(t, respAxis(t, resp, models.AxisThroughput).Disabled)
+	require.Empty(t, f.calls.callsOf("metric.tp"))
+	require.NotEmpty(t, f.calls.callsOf("metric.flow"), "weighted axes still run")
+}
+
+func TestForgetProjectDropsItsHeldResults(t *testing.T) {
+	f := newHealthFixture(t)
+	f.health(t, "")
+	require.NotEmpty(t, f.heldAxes())
+
+	f.svc.ForgetProject("other")
+	require.NotEmpty(t, f.heldAxes(), "another project keeps these")
+	f.svc.ForgetProject("alpha")
+	require.Empty(t, f.heldAxes())
+}
+
+func TestHealthRowCacheMissesAfterAPipelineFinishes(t *testing.T) {
+	f := newHealthFixture(t)
+	f.health(t, "")
+	calls := f.calls.total()
+
+	finished := f.clock.Now()
+	f.pipeline.set(PipelineState{LastFinishedAt: &finished, LastStatus: "TASK_COMPLETED"})
+	resp := f.health(t, "")
+	require.False(t, resp.Cached)
+	require.Greater(t, f.calls.total(), calls)
+}
+
+func TestHealthIsNotCachedWhenRowsTimedOutOnASlot(t *testing.T) {
+	gate := NewHealthGate(1)
+	require.NoError(t, gate.Acquire(context.Background()))
+	f := newHealthFixture(t, func(d *Deps) {
+		d.Gate = gate
+		d.HealthDeadline = 50 * time.Millisecond
+	})
+
+	resp := f.health(t, "")
+	require.Zero(t, f.calls.total())
+	require.False(t, resp.Cached)
+}
+
+func TestHealthAxisRequestForAWeightZeroAxisRunsNothingAndIsNotCached(t *testing.T) {
+	f := newHealthFixture(t)
+	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
+		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+	})
+	require.NoError(t, err)
+	f.store.rows = append(f.store.rows, f.store.applied[0]...)
+
+	resp := f.healthAxis(t, models.AxisThroughput)
+	require.True(t, resp.Axes[0].Disabled)
+	require.False(t, resp.Cached)
+	require.Zero(t, f.calls.total())
 }
