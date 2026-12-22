@@ -44,36 +44,73 @@ reworked AS (
     AND COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
     AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
 ),
+deploy_repos AS (
+  SELECT pm.row_id AS id, r.url
+  FROM project_mapping pm
+  LEFT JOIN repos r ON r.id = pm.row_id
+  WHERE pm.project_name IN (@projects) AND pm.`table` = 'repos'
+),
 pr_deploy AS (
   SELECT
     m.id,
     cdc.result,
     LOWER(COALESCE(cdc.original_result, '')) IN ('cancelled', 'canceled', 'aborted', 'stopped') AS cancelled,
     cdc.finished_date,
-    cdc.repo_id,
+    -- the project repo this row belongs to, by id or else by URL, or '' when neither says
+    COALESCE(
+      (SELECT dr.id FROM deploy_repos dr WHERE dr.id = cdc.repo_id LIMIT 1),
+      (SELECT MIN(dr.id) FROM deploy_repos dr
+        WHERE COALESCE(cdc.repo_url, '') <> ''
+          AND dr.url IN (cdc.repo_url, CONCAT(cdc.repo_url, '.git'), TRIM(TRAILING '.git' FROM cdc.repo_url))),
+      ''
+    ) AS repo_id,
     cdc.cicd_deployment_id AS deployment_id
   FROM merged_prs m
   JOIN project_pr_metrics pmx ON pmx.id = m.id AND pmx.project_name IN (@projects)
   JOIN cicd_deployment_commits cdc ON cdc.id = pmx.deployment_commit_id
   WHERE LOWER(cdc.environment) REGEXP @prod_pattern
 ),
+project_prod AS (
+  SELECT
+    cdc.finished_date,
+    COALESCE(
+      (SELECT dr.id FROM deploy_repos dr WHERE dr.id = cdc.repo_id LIMIT 1),
+      (SELECT MIN(dr.id) FROM deploy_repos dr
+        WHERE COALESCE(cdc.repo_url, '') <> ''
+          AND dr.url IN (cdc.repo_url, CONCAT(cdc.repo_url, '.git'), TRIM(TRAILING '.git' FROM cdc.repo_url))),
+      ''
+    ) AS repo_id
+  FROM cicd_deployment_commits cdc
+  JOIN project_mapping pm ON pm.row_id = cdc.cicd_scope_id AND pm.`table` = 'cicd_scopes'
+  WHERE pm.project_name IN (@projects)
+    AND cdc.result = 'SUCCESS'
+    AND LOWER(cdc.environment) REGEXP @prod_pattern
+),
 deploy_reverted AS (
+  -- only the latest production deployment of the repo before the revert is flagged
   SELECT DISTINCT d.id
   FROM pr_deploy d
   CROSS JOIN native nt
   JOIN revert_prs x ON x.repo_id = d.repo_id AND x.merged_date > d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
   WHERE nt.c = 0
     AND d.result = 'SUCCESS'
-    -- only the latest production deployment of the repo before the revert is flagged
+    AND d.repo_id <> ''
     AND NOT EXISTS (
-      SELECT 1
-      FROM cicd_deployment_commits n
-      JOIN project_mapping npm ON npm.row_id = n.cicd_scope_id AND npm.`table` = 'cicd_scopes' AND npm.project_name IN (@projects)
-      WHERE n.repo_id = d.repo_id
-        AND n.result = 'SUCCESS'
-        AND LOWER(n.environment) REGEXP @prod_pattern
-        AND n.finished_date > d.finished_date
-        AND n.finished_date < x.merged_date
+      SELECT 1 FROM project_prod n
+      WHERE n.repo_id = d.repo_id AND n.finished_date > d.finished_date AND n.finished_date < x.merged_date
+    )
+  UNION
+  -- a deployment with no known repo is flagged when it is the latest of any repo before a revert in any project repo
+  SELECT d.id
+  FROM pr_deploy d
+  CROSS JOIN native nt
+  JOIN revert_prs x ON x.merged_date > d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
+  WHERE nt.c = 0
+    AND d.result = 'SUCCESS'
+    AND d.repo_id = ''
+    AND NOT EXISTS (
+      SELECT 1 FROM project_prod n
+      WHERE n.finished_date > d.finished_date AND n.finished_date < x.merged_date
     )
 ),
 pr_models AS (
