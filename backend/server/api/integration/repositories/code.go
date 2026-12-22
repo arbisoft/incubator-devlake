@@ -290,17 +290,18 @@ func (r *Code) Reviews(email string, from, to time.Time) (ReviewCounts, errors.E
 }
 
 // ReviewTurnaround averages, in hours, the time from a pull request being opened to email's first review or comment on
-// it, over the pull requests someone else authored that email reviewed or commented on in the window. It is nil when
-// there are none.
+// it, over the pull requests someone else authored that email reviewed or commented on in the window, where that first
+// review or comment came before the pull request merged or closed. It is nil when there are none.
 func (r *Code) ReviewTurnaround(email string, from, to time.Time) (*float64, errors.Error) {
 	var rows []struct{ AvgReviewTurnaroundHours *float64 }
 	if err := r.db.All(&rows,
 		dal.Select("AVG(t.minutes) / 60 AS avg_review_turnaround_hours"),
-		dal.From(`(SELECT TIMESTAMPDIFF(MINUTE, MIN(p.created_date), MIN(pc.created_date)) AS minutes
+		dal.From(`(SELECT GREATEST(TIMESTAMPDIFF(MINUTE, MIN(p.created_date), MIN(pc.created_date)), 0) AS minutes
 			FROM `+reviewedPullRequests+`
 			WHERE `+reviewedByEngineer+`
 			GROUP BY `+prKey+`
-			HAVING SUM(pc.created_date >= ? AND pc.created_date < ?) > 0) t`,
+			HAVING SUM(pc.created_date >= ? AND pc.created_date < ?) > 0
+				AND MIN(pc.created_date) <= COALESCE(MIN(p.merged_date), MIN(p.closed_date), MIN(pc.created_date))) t`,
 			r.idLike, email, email, from, to),
 	); err != nil {
 		return nil, errors.Default.Wrap(err, "read "+r.source+" review turnaround")

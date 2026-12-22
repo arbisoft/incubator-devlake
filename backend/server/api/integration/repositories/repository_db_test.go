@@ -628,6 +628,8 @@ func TestReviewTurnaroundOnMySQL(t *testing.T) {
 		n++
 		return &code.PullRequestComment{DomainEntity: entity(fmt.Sprintf("github:GithubPrComment:1:%d", n)), PullRequestId: p + prID, AccountId: p + "user", Type: "NORMAL", CreatedDate: hour(at)}
 	}
+	late, merged := pr("late", "other", "2026-11-11 00:00"), hour("2026-11-11 12:00")
+	late.MergedDate = &merged
 	insert(t, tx,
 		&crossdomain.Account{DomainEntity: entity(p + "user"), Email: dbTestUser},
 		&crossdomain.Account{DomainEntity: entity(p + "other"), Email: dbTestOther},
@@ -636,6 +638,10 @@ func TestReviewTurnaroundOnMySQL(t *testing.T) {
 		pr("fast", "other", "2026-11-11 00:00"), comment("fast", "2026-11-11 06:00"),
 		pr("outside", "other", "2026-11-01 00:00"), comment("outside", "2026-11-05 00:00"),
 		pr("own", "user", "2026-11-11 00:00"), comment("own", "2026-11-11 01:00"),
+		// First comment after the merge: left out.
+		late, comment("late", "2026-11-12 00:00"),
+		// A comment dated before the pull request opened counts as 0h.
+		pr("negative", "other", "2026-11-11 00:00"), comment("negative", "2026-11-10 23:00"),
 	)
 	r := codeRepo(t, rowsReader(tx), SourceGitHub)
 
@@ -643,8 +649,8 @@ func TestReviewTurnaroundOnMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReviewTurnaround() error = %v", err)
 	}
-	if got == nil || *got != 15 {
-		t.Errorf("ReviewTurnaround() = %v, want 15: (24h + 6h) / 2", got)
+	if got == nil || *got != 10 {
+		t.Errorf("ReviewTurnaround() = %v, want 10: (24h + 6h + 0h) / 3", got)
 	}
 	none, err := r.ReviewTurnaround(dbTestOther, day("2026-11-10"), day("2026-11-20"))
 	if err != nil || none != nil {

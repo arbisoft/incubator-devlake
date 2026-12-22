@@ -149,8 +149,8 @@ type GitHubStats struct {
 	// hold a commit, or the merge commit, with a Claude Co-Authored-By trailer.
 	PullRequestsAiAssisted int64 `json:"pullRequestsAiAssisted"`
 	// AvgReviewTurnaroundHours averages, over the pull requests someone else authored that the engineer reviewed or
-	// commented on in the window, the time from the pull request being opened to the engineer's first review or
-	// comment on it. It is null when the engineer reviewed none.
+	// commented on in the window, where the engineer's first review or comment came before it merged or closed, the
+	// time from the pull request being opened to that first review or comment. It is null when there are none.
 	AvgReviewTurnaroundHours *float64 `json:"avgReviewTurnaroundHours"`
 	// ByRepo splits commits and pull requests by repository. It is empty, never null, without data.
 	ByRepo []GitHubBreakdown `json:"byRepo"`
