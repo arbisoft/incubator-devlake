@@ -198,6 +198,8 @@ func TestReopenRateReadsTheStandardStatus(t *testing.T) {
 		// the workflow names are custom but the standard statuses say what happened
 		change("g1", "s1", "shipped", "in progress", "DONE", "IN_PROGRESS", "2026-12-05 00:00"),
 		change("g2", "s2", "done", "won't do", "DONE", "DONE", "2026-12-05 00:00"),
+		// cancelled is filed under done, so picking it up again is not a reopen
+		change("g3", "s3", "cancelled", "in progress", "DONE", "IN_PROGRESS", "2026-12-05 00:00"),
 	)
 	requireRow(t, wantRow{value: ptr(1.0 / 3), n: 3, numerator: ptr(1), denominator: ptr(3)}, w.runMetric(models.MetricReopenRate, "p7", 28, fixedNow))
 

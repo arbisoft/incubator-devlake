@@ -25,6 +25,7 @@ reopened AS (
   FROM status_changes
   WHERE CASE
     WHEN COALESCE(from_value, '') <> '' AND COALESCE(to_value, '') <> '' THEN from_value = 'DONE' AND to_value <> 'DONE'
+      AND COALESCE(from_name, '') NOT IN (SELECT name FROM excluded_names)
     ELSE from_name IN (SELECT name FROM done_names)
       AND to_name NOT IN (SELECT name FROM done_names)
       AND to_name NOT IN (SELECT name FROM excluded_names)
