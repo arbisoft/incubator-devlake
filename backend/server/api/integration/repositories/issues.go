@@ -92,6 +92,7 @@ const assignedIssues = "issues i JOIN accounts a ON a.id = i.assignee_id"
 const resolvedByEngineer = "i.id LIKE ? AND LOWER(a.email) = ? AND " + resolvedIn
 
 // doneNames and cancelledNames are the original statuses, lowercased, that end an issue's work and that drop it.
+// Same lists as the insights plugin's metrics/fragments/status_lists.sql; change them together.
 const (
 	doneNames      = "'done', 'closed', 'resolved', 'done - in prod'"
 	cancelledNames = "'cancelled', 'canceled', 'invalid', 'won''t do', 'won''t fix', 'duplicate'"
@@ -257,9 +258,12 @@ func (r *Issues) ResolvedBySize(email string, from, to time.Time) ([]IssueSizeRo
 	return rows, nil
 }
 
-// CycleTimeByMonth adds up, per UTC month of resolution, the time from the first active status to the last done status
-// of the issues assigned to email and resolved in the window. Epics and subtasks are left out, and so are issues with
-// no active status before done. Months with none are left out.
+// CycleTimeByMonth adds up, per UTC month of resolution, the cycle time of the issues assigned to email and resolved
+// in the window. It starts at the first in-progress status, where In Review, Ready for QA and Blocked don't count, and
+// ends at the start of the latest status, when that status is done. Epics, subtasks, issues without status history,
+// issues whose latest status isn't done and issues with no start before the end are left out, as are months with none.
+// Window and months go by resolution date, like the other ticket figures; the Jira High Level Summary panel uses the
+// time the done status was entered.
 func (r *Issues) CycleTimeByMonth(email string, from, to time.Time) ([]CycleTimeRow, errors.Error) {
 	var rows []CycleTimeRow
 	if err := r.db.All(&rows,

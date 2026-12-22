@@ -242,7 +242,7 @@ func (s *StatsService) Jira(email string, p utils.Period) (*JiraStats, errors.Er
 		AvgResolutionHours:  assigned.AvgResolutionHours,
 		ByType:              convert(byType, func(r repositories.IssueTypeRow) JiraTypeStats { return JiraTypeStats(r) }),
 		ByTeam: convert(byTeam, func(r repositories.IssueTeamRow) JiraTeamStats {
-			return JiraTeamStats{Team: r.Team, IssuesResolved: r.IssuesResolved, StoryPoints: r.StoryPoints, ReopenStats: reopenStats(reopensByTeam[r.Team])}
+			return JiraTeamStats{Team: r.Team, IssuesResolved: r.IssuesResolved, StoryPoints: r.StoryPoints, TeamReopenStats: TeamReopenStats(reopenStats(reopensByTeam[r.Team]))}
 		}),
 		BySize: convert(bySize, func(r repositories.IssueSizeRow) JiraSizeStats { return JiraSizeStats(r) }),
 		Monthly: convert(byMonth, func(r repositories.IssueMonthRow) JiraMonthlyStats {

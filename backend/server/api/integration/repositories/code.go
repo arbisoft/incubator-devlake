@@ -221,6 +221,8 @@ func (r *Code) MergedByMonth(email string, from, to time.Time) ([]PullRequestMon
 }
 
 // LinkedToIssue counts the pull requests email's account authored that were merged in the window and name an issue.
+// GitHub issue references come from the GitHub plugin and Jira keys from the linker plugin, so without the linker,
+// Jira links count as 0.
 func (r *Code) LinkedToIssue(email string, from, to time.Time) (int64, errors.Error) {
 	var rows []struct{ PullRequestsLinkedToIssue int64 }
 	if err := r.db.All(&rows,

@@ -346,8 +346,8 @@ func TestJiraMapsTheRepositoryRows(t *testing.T) {
 		IssuesResolved: 4, StoryPointsResolved: 7.5, IssuesCreated: 5, IssuesInProgress: 2, IssuesTodo: 3, AvgResolutionHours: 36.5,
 		ByType: []JiraTypeStats{{IssueType: "BUG", IssuesResolved: 4, StoryPoints: 7.5}},
 		ByTeam: []JiraTeamStats{
-			{Team: "Akina", IssuesResolved: 4, StoryPoints: 7.5, ReopenStats: ReopenStats{ReopenedIssues: 1, ReopenDenominator: 4, ReopenRate: &akinaRate}},
-			{Team: "Beta", IssuesResolved: 1, ReopenStats: ReopenStats{ReopenDenominator: 1}},
+			{Team: "Akina", IssuesResolved: 4, StoryPoints: 7.5, TeamReopenStats: TeamReopenStats{ReopenedIssues: 1, ReopenDenominator: 4, ReopenRate: &akinaRate}},
+			{Team: "Beta", IssuesResolved: 1, TeamReopenStats: TeamReopenStats{ReopenDenominator: 1}},
 		},
 		BySize: []JiraSizeStats{{Size: "M", IssuesResolved: 4, StoryPoints: 7.5}},
 		Monthly: []JiraMonthlyStats{
@@ -576,6 +576,15 @@ func TestStatsWithNoDataAreZeroAndNeverNull(t *testing.T) {
 	}
 	if out, err := json.Marshal(jira); err != nil || !strings.Contains(string(out), `"avgCycleTimeHours":null`) || !strings.Contains(string(out), `"reopenRate":null`) {
 		t.Errorf("Jira() JSON = %s, %v; want avgCycleTimeHours and reopenRate null", out, err)
+	}
+	rows := &fakeRepos{byTeam: []repositories.IssueTeamRow{{Team: "Akina"}}, byMonth: []repositories.IssueMonthRow{{Month: "2026-11"}}}
+	filled, err := newService(t, rows).Jira("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
+	if err != nil {
+		t.Fatalf("Jira() error = %v", err)
+	}
+	if out, err := json.Marshal(filled); err != nil || !strings.Contains(string(out), `"teamReopenRate":null`) || !strings.Contains(string(out), `"teamReopenedIssues":0`) ||
+		!strings.Contains(string(out), `"month":"2026-11","issuesResolved":0,"storyPoints":0`) || strings.Count(string(out), `"storyPointsResolved"`) != 1 {
+		t.Errorf("Jira() JSON = %s, %v; want team reopen fields, monthly storyPoints and one storyPointsResolved", out, err)
 	}
 	github, err := s.GitHub("abc@arbisoft.com", utils.Period{TimeFrame: "24h"})
 	if err != nil || github.ByRepo == nil || github.ByTeam == nil || github.Monthly == nil || github.Reviews != 0 {

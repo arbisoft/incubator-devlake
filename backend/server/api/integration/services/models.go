@@ -59,25 +59,38 @@ type JiraStats struct {
 	// Monthly splits the resolved issues by UTC month, oldest first. Months with none are left out. It is empty,
 	// never null, without data.
 	Monthly []JiraMonthlyStats `json:"monthly"`
-	// AvgCycleTimeHours averages, over the resolved issues IssuesWithCycleTime counts, the time from the first
-	// in-progress status to the last done status. It is null when there are none.
+	// AvgCycleTimeHours averages, over the issues IssuesWithCycleTime counts, the time from the first in-progress status
+	// (In Review, Ready for QA and Blocked don't count) to the start of the latest status, which is done. It is null
+	// when there are none. Issues are placed in the window and months by resolution date, like the other ticket
+	// figures, while the Jira High Level Summary panel uses the time the done status was entered.
 	AvgCycleTimeHours *float64 `json:"avgCycleTimeHours"`
-	// IssuesWithCycleTime counts the resolved issues that have a cycle time. Epics, subtasks and issues that never
-	// went through an in-progress status are left out.
+	// IssuesWithCycleTime counts the resolved issues that have a cycle time. Epics, subtasks, issues without status
+	// history, issues whose latest status isn't done and issues with no in-progress status before it are left out.
 	IssuesWithCycleTime int64 `json:"issuesWithCycleTime"`
 	ReopenStats
 }
 
-// ReopenStats is how many issues were reopened against how many were resolved.
+// ReopenStats is how many of the issues currently assigned to the engineer were reopened against how many were
+// resolved.
 type ReopenStats struct {
 	// ReopenedIssues counts issues moved out of done in the window.
 	ReopenedIssues int64 `json:"reopenedIssues"`
-	// ReopenDenominator counts issues resolved in the window and not cancelled.
+	// ReopenDenominator counts issues resolved in the window and not cancelled, whatever their status now.
 	ReopenDenominator int64 `json:"reopenDenominator"`
 	// ReopenRate is ReopenedIssues as a percentage of ReopenDenominator with one decimal. It can pass 100, because a
-	// reopened issue may have been resolved outside the window. It is null when nothing was resolved or no resolved
-	// issue has status history.
+	// reopened issue may have been resolved outside the window. It is null when nothing was resolved, or when no
+	// resolved issue has status history, so it can be null while ReopenedIssues is above 0.
 	ReopenRate *float64 `json:"reopenRate"`
+}
+
+// TeamReopenStats is ReopenStats for every issue on the team's boards, whoever it's assigned to.
+type TeamReopenStats struct {
+	// ReopenedIssues counts the team's issues moved out of done in the window.
+	ReopenedIssues int64 `json:"teamReopenedIssues"`
+	// ReopenDenominator counts the team's issues resolved in the window and not cancelled.
+	ReopenDenominator int64 `json:"teamReopenDenominator"`
+	// ReopenRate is the team's rate, with the same range and null cases as ReopenStats.ReopenRate.
+	ReopenRate *float64 `json:"teamReopenRate"`
 }
 
 // JiraSizeStats is the resolved work of one story point band.
@@ -91,7 +104,7 @@ type JiraSizeStats struct {
 type JiraMonthlyStats struct {
 	Month              string  `json:"month" example:"2026-11"`
 	IssuesResolved     int64   `json:"issuesResolved"`
-	StoryPoints        float64 `json:"storyPointsResolved"`
+	StoryPoints        float64 `json:"storyPoints"`
 	AvgResolutionHours float64 `json:"avgResolutionHours"`
 	// AvgCycleTimeHours is null when no issue resolved in the month has a cycle time.
 	AvgCycleTimeHours   *float64 `json:"avgCycleTimeHours"`
@@ -110,8 +123,7 @@ type JiraTeamStats struct {
 	Team           string  `json:"team" example:"Akina"`
 	IssuesResolved int64   `json:"issuesResolved"`
 	StoryPoints    float64 `json:"storyPoints"`
-	// ReopenStats covers every issue on the team's boards, whoever it is assigned to.
-	ReopenStats
+	TeamReopenStats
 }
 
 // GitHubStats summarizes GitHub work. Commit counts use the commit author email, which is reliable. Pull request
@@ -143,7 +155,8 @@ type GitHubStats struct {
 	// AvgPrMergeHours averages created-to-merged time of the engineer's pull requests merged in the window.
 	AvgPrMergeHours float64 `json:"avgPrMergeHours"`
 	// PullRequestsLinkedToIssue counts pull requests the engineer's account authored that were merged in the window
-	// and name an issue.
+	// and name an issue. GitHub issue references come from the GitHub plugin and Jira keys from the linker plugin, so
+	// without the linker, Jira links count as 0.
 	PullRequestsLinkedToIssue int64 `json:"pullRequestsLinkedToIssue"`
 	// PullRequestsAiAssisted counts pull requests the engineer's account authored that were merged in the window and
 	// hold a commit, or the merge commit, with a Claude Co-Authored-By trailer.
