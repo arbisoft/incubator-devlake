@@ -101,6 +101,7 @@ const (
 // by those, so custom status names don't matter; the others go by the original status names.
 const reopenRule = `CASE WHEN COALESCE(c.from_value, '') <> '' AND COALESCE(c.to_value, '') <> ''
 	THEN c.from_value = 'DONE' AND c.to_value <> 'DONE'
+		AND COALESCE(LOWER(TRIM(c.original_from_value)), '') NOT IN (` + cancelledNames + `)
 	ELSE LOWER(TRIM(c.original_from_value)) IN (` + doneNames + `)
 		AND LOWER(TRIM(c.original_to_value)) NOT IN (` + doneNames + `, ` + cancelledNames + `) END`
 
@@ -268,7 +269,7 @@ func (r *Issues) CycleTimeByMonth(email string, from, to time.Time) ([]CycleTime
 				MIN(CASE WHEN h.active THEN h.start_date END) AS started,
 				MAX(CASE WHEN h.latest = 1 AND h.done THEN h.start_date END) AS finished
 			FROM (SELECT i.id, i.resolution_date, sh.start_date, (`+activeStatus+`) AS active, (`+doneStatus+`) AS done,
-					ROW_NUMBER() OVER (PARTITION BY i.id ORDER BY sh.start_date DESC) AS latest
+					ROW_NUMBER() OVER (PARTITION BY i.id ORDER BY sh.start_date DESC, (`+doneStatus+`) DESC) AS latest
 				FROM `+assignedIssues+` JOIN issue_status_history sh ON sh.issue_id = i.id
 				WHERE `+resolvedByEngineer+` AND COALESCE(i.original_type, '') <> 'Epic' AND COALESCE(i.is_subtask, 0) = 0) h
 			GROUP BY h.id, h.resolution_date) t`, r.idLike, email, from, to),
@@ -281,8 +282,8 @@ func (r *Issues) CycleTimeByMonth(email string, from, to time.Time) ([]CycleTime
 	return rows, nil
 }
 
-// Reopens counts the issues assigned to email that were reopened in the window against those resolved in it. Cancelled
-// issues don't count as resolved.
+// Reopens counts the issues assigned to email that were reopened in the window against those resolved in it, whatever
+// their status now. Cancelled issues don't count as resolved.
 func (r *Issues) Reopens(email string, from, to time.Time) (ReopenRow, errors.Error) {
 	rows, err := r.reopens("SELECT '' AS team, i.id AS issue_id FROM "+assignedIssues+" WHERE i.id LIKE ? AND LOWER(a.email) = ?",
 		[]interface{}{r.idLike, email}, from, to)
@@ -313,7 +314,8 @@ func (r *Issues) reopens(scope string, scopeParams []interface{}, from, to time.
 			COALESCE(MAX(s.resolved AND EXISTS (SELECT 1 FROM issue_changelogs c
 				WHERE c.issue_id = s.issue_id AND c.field_name = 'status')), 0) AS has_history`),
 		dal.From(`(SELECT scope.team, i.id AS issue_id, r.issue_id IS NOT NULL AS reopened,
-				(`+resolvedIn+` AND COALESCE(LOWER(TRIM(i.original_status)), '') NOT IN (`+cancelledNames+`)) AS resolved
+				(i.resolution_date >= ? AND i.resolution_date < ?
+					AND COALESCE(LOWER(TRIM(i.original_status)), '') NOT IN (`+cancelledNames+`)) AS resolved
 			FROM (`+scope+`) scope JOIN issues i ON i.id = scope.issue_id
 			LEFT JOIN (SELECT DISTINCT c.issue_id FROM issue_changelogs c
 				WHERE c.field_name = 'status' AND c.created_date >= ? AND c.created_date < ? AND `+reopenRule+`) r

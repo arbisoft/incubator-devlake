@@ -699,7 +699,7 @@ func TestReopensOnMySQL(t *testing.T) {
 	in, out := day("2026-11-05"), day("2026-10-05")
 	issue := func(id, assignee, original string, resolved *time.Time) *ticket.Issue {
 		status := "DONE"
-		if id == "unresolved" {
+		if id == "unresolved" || id == "reopened-cancelled" {
 			status = "IN_PROGRESS"
 		}
 		return &ticket.Issue{DomainEntity: entity(p + id), AssigneeId: p + assignee, Status: status, OriginalStatus: original, ResolutionDate: resolved}
@@ -730,11 +730,12 @@ func TestReopensOnMySQL(t *testing.T) {
 		issue("dropped", "user", "Cancelled", &in), change("dropped", "TODO", "DONE", "To Do", "Cancelled", in),
 		issue("unresolved", "user", "In Progress", &in), change("unresolved", "DONE", "IN_PROGRESS", "Done", "In Progress", in),
 		issue("no-date", "user", "Done", nil),
+		issue("reopened-cancelled", "user", "In Progress", &in), change("reopened-cancelled", "DONE", "IN_PROGRESS", "Cancelled", "In Progress", in),
 		issue("theirs", "other", "Done", &in),
 		&ticket.Issue{DomainEntity: entity("github:IntegrationRepoTest:issue"), AssigneeId: p + "user", Status: "DONE", ResolutionDate: &in},
 		// A board shared by two projects counts in both; an issue on two boards of one project counts once there.
 		board("board", "standard"), board("board", "names"), board("board", "done-to-done"), board("board", "cancelled"), board("board", "twice"),
-		board("board", "outside"), board("board", "no-changes"), board("board", "dropped"), board("board", "unresolved"), board("board", "no-date"),
+		board("board", "outside"), board("board", "no-changes"), board("board", "dropped"), board("board", "unresolved"), board("board", "no-date"), board("board", "reopened-cancelled"),
 		board("board2", "standard"), board("quiet", "theirs"), &ticket.BoardIssue{BoardId: "github:IntegrationRepoTest:board", IssueId: "github:IntegrationRepoTest:issue"},
 		project("Akina", "board"), project("Beta", "board"), project("Akina", "board2"), project("Quiet", "quiet"), &crossdomain.ProjectMapping{ProjectName: "Hub", Table: "boards", RowId: "github:IntegrationRepoTest:board"},
 	)
@@ -745,10 +746,10 @@ func TestReopensOnMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reopens() error = %v", err)
 	}
-	if want := (ReopenRow{ReopenedIssues: 4, ReopenDenominator: 7, HasHistory: true}); mine != want {
+	if want := (ReopenRow{ReopenedIssues: 4, ReopenDenominator: 9, HasHistory: true}); mine != want {
 		t.Errorf("Reopens() = %+v, want %+v", mine, want)
 	}
-	// Reopened: standard, names, twice and unresolved, which is no longer resolved but was reopened.
+	// Reopened: standard, names, twice and unresolved. Open again or not, they stay resolved; leaving Cancelled is no reopen.
 	// An engineer whose resolved issue has no status history has no rate.
 	theirs, err := r.Reopens(dbTestOther, from, to)
 	if err != nil {
@@ -766,8 +767,8 @@ func TestReopensOnMySQL(t *testing.T) {
 		byTeam[row.Team] = row
 	}
 	want := map[string]ReopenRow{
-		"Akina": {Team: "Akina", ReopenedIssues: 4, ReopenDenominator: 7, HasHistory: true},
-		"Beta":  {Team: "Beta", ReopenedIssues: 4, ReopenDenominator: 7, HasHistory: true},
+		"Akina": {Team: "Akina", ReopenedIssues: 4, ReopenDenominator: 9, HasHistory: true},
+		"Beta":  {Team: "Beta", ReopenedIssues: 4, ReopenDenominator: 9, HasHistory: true},
 		"Quiet": {Team: "Quiet", ReopenDenominator: 1},
 	}
 	if !reflect.DeepEqual(byTeam, want) {
@@ -819,6 +820,10 @@ func TestCycleTimeByMonthOnMySQL(t *testing.T) {
 		// The month comes from the resolution date: this one started in November and counts in December.
 		issue("across", "2026-12-01 12:00"),
 		step("across", "IN_PROGRESS", "In Progress", "2026-11-30 12:00"), step("across", "DONE", "Done", "2026-12-01 12:00"),
+		// A done row and another row share the latest start: the done one is the latest, 2 days.
+		issue("tied", "2026-11-04 00:00"),
+		step("tied", "IN_PROGRESS", "In Progress", "2026-11-02 00:00"), step("tied", "DONE", "Done", "2026-11-04 00:00"),
+		step("tied", "IN_PROGRESS", "Blocked", "2026-11-04 00:00"),
 		issue("december", "2026-12-03 06:00"),
 		step("december", "IN_PROGRESS", "In Progress", "2026-12-01 00:00"), step("december", "DONE", "Done", "2026-12-03 06:00"),
 	)
@@ -828,7 +833,7 @@ func TestCycleTimeByMonthOnMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CycleTimeByMonth() error = %v", err)
 	}
-	want := []CycleTimeRow{{Month: "2026-11", Issues: 2, Minutes: 2*1440 + 1440}, {Month: "2026-12", Issues: 2, Minutes: 1440 + 2*1440 + 360}}
+	want := []CycleTimeRow{{Month: "2026-11", Issues: 3, Minutes: 2*1440 + 1440 + 2*1440}, {Month: "2026-12", Issues: 2, Minutes: 1440 + 2*1440 + 360}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("CycleTimeByMonth() = %+v, want %+v", got, want)
 	}
