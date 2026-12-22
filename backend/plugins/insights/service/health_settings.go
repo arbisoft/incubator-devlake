@@ -28,11 +28,13 @@ import (
 
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
+	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 )
 
 const (
 	maxHealthWeight = 5.0
+	maxMinN         = 10000
 	anchorCount     = 4
 	adminActor      = "customer-admin"
 )
@@ -271,12 +273,12 @@ func ValidateScoringSettings(s ScoringSettings, metrics []Metric) errors.Error {
 		if !(w >= 0 && w <= maxHealthWeight) {
 			problems = append(problems, fmt.Sprintf("axis %s weight %v must be between 0 and %v", axis, w, maxHealthWeight))
 		}
-		if w > 0 {
+		if w > 0 && hasScoringMetric(s, metrics, axis) {
 			weighted++
 		}
 	}
 	if weighted < MinAxesForOverall {
-		problems = append(problems, fmt.Sprintf("at least %d axes need a weight above 0, got %d", MinAxesForOverall, weighted))
+		problems = append(problems, fmt.Sprintf("at least %d axes need a weight above 0 and an enabled, weighted metric, got %d", MinAxesForOverall, weighted))
 	}
 	for _, metric := range metrics {
 		problems = append(problems, validateMetricSettings(metric, s)...)
@@ -293,6 +295,17 @@ func ValidateScoringSettings(s ScoringSettings, metrics []Metric) errors.Error {
 	return errors.BadInput.New(strings.Join(problems, "; "))
 }
 
+// hasScoringMetric reports whether any metric of the axis can give it a score.
+func hasScoringMetric(s ScoringSettings, metrics []Metric, axis models.Axis) bool {
+	for _, metric := range metrics {
+		m := s.Metrics[metric.Key]
+		if metric.Axis == axis && metric.Direction != 0 && m.Enabled && m.Weight > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func validateMetricSettings(metric Metric, s ScoringSettings) []string {
 	m, flags := s.Metrics[metric.Key], s.Overridden.Metrics[metric.Key]
 	var problems []string
@@ -301,6 +314,9 @@ func validateMetricSettings(metric Metric, s ScoringSettings) []string {
 	}
 	if m.MinN < 0 {
 		problems = append(problems, fmt.Sprintf("metric %s min n %d must not be negative", metric.Key, m.MinN))
+	}
+	if m.MinN > maxMinN {
+		problems = append(problems, fmt.Sprintf("metric %s minN %v must be between 0 and %d", metric.Key, m.MinN, maxMinN))
 	}
 	if metric.Direction == 0 {
 		if flags.Anchors || flags.Weight {
@@ -382,11 +398,16 @@ func (s *Insights) GetHealthSettings(_ context.Context, _ Caller) (models.Health
 // PutHealthSettings stores the overrides in the request, or stores nothing when any of them is invalid.
 func (s *Insights) PutHealthSettings(_ context.Context, caller Caller, req models.HealthSettingsRequest) (models.HealthSettingsResponse, errors.Error) {
 	if !caller.Admin {
-		return models.HealthSettingsResponse{}, errors.Forbidden.New("only a customer admin can change scoring settings")
+		return models.HealthSettingsResponse{}, errors.Forbidden.New(plugin.CustomerAdminRequiredMessage)
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	rows, err := requestRows(req)
 	if err != nil {
 		return models.HealthSettingsResponse{}, err
+	}
+	if len(rows) == 0 {
+		return models.HealthSettingsResponse{}, errors.BadInput.New("the request changes no scoring setting")
 	}
 	merged, err := s.mergedSettings(func(stored []models.HealthSetting) []models.HealthSetting {
 		return append(stored, rows...)
@@ -406,8 +427,10 @@ func (s *Insights) PutHealthSettings(_ context.Context, caller Caller, req model
 // ResetHealthSetting removes one override, unless the settings without it would be invalid.
 func (s *Insights) ResetHealthSetting(_ context.Context, caller Caller, kind, key string) (models.HealthSettingsResponse, errors.Error) {
 	if !caller.Admin {
-		return models.HealthSettingsResponse{}, errors.Forbidden.New("only a customer admin can change scoring settings")
+		return models.HealthSettingsResponse{}, errors.Forbidden.New(plugin.CustomerAdminRequiredMessage)
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	defaults, err := DefaultHealthRows(s.metrics)
 	if err != nil {
 		return models.HealthSettingsResponse{}, err
@@ -508,8 +531,14 @@ func requestRows(req models.HealthSettingsRequest) ([]models.HealthSetting, erro
 		rows = append(rows, models.HealthSetting{Kind: kind, Key: key, Value: raw})
 		return nil
 	}
+	addNumber := func(kind, key string, value *float64) errors.Error {
+		if value == nil {
+			return nullNumber(kind, key)
+		}
+		return add(kind, key, *value)
+	}
 	for _, axis := range sortedKeys(req.AxisWeights) {
-		if err := add(models.HealthKindAxisWeight, string(axis), req.AxisWeights[axis]); err != nil {
+		if err := addNumber(models.HealthKindAxisWeight, string(axis), req.AxisWeights[axis]); err != nil {
 			return nil, err
 		}
 	}
@@ -529,7 +558,14 @@ func requestRows(req models.HealthSettingsRequest) ([]models.HealthSetting, erro
 			if len(*patch.Anchors) != anchorCount {
 				return nil, errors.BadInput.New(fmt.Sprintf("anchors of %s must be an array of four numbers", key))
 			}
-			if err := add(models.HealthKindMetricAnchors, string(key), *patch.Anchors); err != nil {
+			anchors := make([]float64, 0, anchorCount)
+			for _, anchor := range *patch.Anchors {
+				if anchor == nil {
+					return nil, nullNumber(models.HealthKindMetricAnchors, string(key))
+				}
+				anchors = append(anchors, *anchor)
+			}
+			if err := add(models.HealthKindMetricAnchors, string(key), anchors); err != nil {
 				return nil, err
 			}
 		}
@@ -543,11 +579,15 @@ func requestRows(req models.HealthSettingsRequest) ([]models.HealthSetting, erro
 		}
 	}
 	for _, key := range sortedKeys(req.GateThresholds) {
-		if err := add(models.HealthKindGateThreshold, key, req.GateThresholds[key]); err != nil {
+		if err := addNumber(models.HealthKindGateThreshold, key, req.GateThresholds[key]); err != nil {
 			return nil, err
 		}
 	}
 	return rows, nil
+}
+
+func nullNumber(kind, key string) errors.Error {
+	return errors.BadInput.New(fmt.Sprintf("%s/%s must be a number, not null", kind, key))
 }
 
 func sortedKeys[K ~string, V any](m map[K]V) []K {

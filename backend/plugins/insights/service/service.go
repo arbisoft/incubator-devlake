@@ -75,6 +75,8 @@ type Insights struct {
 	logger   log.Logger
 	flights  runGroup
 
+	// settingsMu serializes the read, validate and write of scoring settings
+	settingsMu     sync.Mutex
 	healthSettings HealthSettingsBackend
 	metrics        []Metric
 	healthRunner   *HealthRunner

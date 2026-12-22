@@ -22,9 +22,9 @@ import (
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
-	helper "github.com/apache/incubator-devlake/helpers/pluginhelper/api"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/apache/incubator-devlake/plugins/insights/service"
+	"github.com/mitchellh/mapstructure"
 )
 
 func healthCaller(input *plugin.ApiResourceInput) service.Caller {
@@ -39,9 +39,21 @@ func GetHealthSettings(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutpu
 	return &plugin.ApiResourceOutput{Body: resp, Status: http.StatusOK}, nil
 }
 
+// decodeSettingsBody rejects fields the request type does not have.
+func decodeSettingsBody(body map[string]interface{}, into *models.HealthSettingsRequest) error {
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{ErrorUnused: true, Result: into})
+	if err != nil {
+		return err
+	}
+	return decoder.Decode(body)
+}
+
 func PutHealthSettings(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	if !input.IsCustomerAdmin {
+		return nil, errors.Forbidden.New(plugin.CustomerAdminRequiredMessage)
+	}
 	var body models.HealthSettingsRequest
-	if err := helper.Decode(input.Body, &body, nil); err != nil {
+	if err := decodeSettingsBody(input.Body, &body); err != nil {
 		return nil, errors.BadInput.New("the request body is not valid scoring settings JSON")
 	}
 	resp, err := healthSvc.PutHealthSettings(requestContext(input), healthCaller(input), body)

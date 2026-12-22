@@ -443,7 +443,7 @@ func scoreAxis(axis models.Axis, metrics []Metric, settings ScoringSettings, th 
 	out.SuppressedReason = curAgg.reason
 	out.Incomplete = curIncomplete || prevIncomplete
 	if out.Score != nil {
-		out.Band = bandFor(*out.Score)
+		out.Band = bandFor(math.Round(*out.Score*10) / 10)
 		out.Change, out.ComparableMetrics = comparableChange(rows, cur, prev)
 	}
 	out.Metrics = make([]MetricScore, len(rows))

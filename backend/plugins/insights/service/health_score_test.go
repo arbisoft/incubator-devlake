@@ -139,6 +139,14 @@ func TestBandFor(t *testing.T) {
 	}
 }
 
+func TestAxisBandUsesTheShownScore(t *testing.T) {
+	metrics := []Metric{testMetric("m", models.AxisThroughput, 1, 1)}
+	hs := score(metrics, DefaultScoringSettings(metrics), results{"m": okResult(79.976, 20)}, nil)
+	axis := axisOf(t, hs, models.AxisThroughput)
+	require.InDelta(t, 79.97, *axis.Score, 0.001)
+	require.Equal(t, BandHigh, axis.Band)
+}
+
 func TestLiveness(t *testing.T) {
 	cases := []struct {
 		name     string

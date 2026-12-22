@@ -75,6 +75,13 @@ func healthMetrics() []Metric {
 	}
 }
 
+// withOtherAxes adds stored metrics, which run no queries, on the axes healthMetrics leaves empty.
+func withOtherAxes(d *Deps) {
+	for _, axis := range []models.Axis{models.AxisCIHealth, models.AxisPredictability, models.AxisSustainability, models.AxisAILeverage} {
+		d.Metrics = append(d.Metrics, hmetric(models.MetricKey("other_"+string(axis)), axis, models.KindStored, 0))
+	}
+}
+
 func healthFacts() []Metric {
 	return []Metric{
 		factMetric(models.FactActivity, 28, "commits", "prs", "ci", "deploys", "issues", "prompts"),
@@ -331,7 +338,7 @@ func TestHealthCancelledRunKeepsTheHeldResult(t *testing.T) {
 }
 
 func TestHealthPipelineStateFailureIsNotRefreshingAndNotHeld(t *testing.T) {
-	f := newHealthFixture(t)
+	f := newHealthFixture(t, withOtherAxes)
 	f.pipeline.err = errors.Default.New("db down")
 	f.pipeline.state = PipelineState{Running: true, LastStatus: "TASK_FAILED"}
 	resp := f.health(t, "")
@@ -484,13 +491,13 @@ func TestHealthRedactsErrorsForNonAdmins(t *testing.T) {
 }
 
 func TestHealthSettingsChangeScoresWithoutRerunning(t *testing.T) {
-	f := newHealthFixture(t)
+	f := newHealthFixture(t, withOtherAxes)
 	before := f.health(t, "")
 	calls := f.calls.total()
 	tp := respMetric(t, before, models.AxisThroughput, "tp")
 	require.NotNil(t, tp.Current.Score)
 
-	anchors := []float64{1, 0.8, 0.6, 0.4}
+	anchors := []*float64{fp(1), fp(0.8), fp(0.6), fp(0.4)}
 	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
 		Metrics: map[models.MetricKey]models.HealthMetricPatch{"tp": {Anchors: &anchors}},
 	})
@@ -687,7 +694,7 @@ func TestHealthWhileRefreshingOverallFollowsTheCurrentAxisWeights(t *testing.T) 
 	require.NotNil(t, held.Overall)
 
 	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
-		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+		AxisWeights: map[models.Axis]*float64{models.AxisThroughput: fp(0)},
 	})
 	require.NoError(t, err)
 	f.store.rows = append(f.store.rows, f.store.applied[0]...)
@@ -760,7 +767,7 @@ func TestHealthAxisRequestWhileRefreshingWithNothingHeldComputesLive(t *testing.
 func TestHealthWhileRefreshingAScoringSettingsChangeIsNotServedFromTheHeldAxes(t *testing.T) {
 	f, _ := refreshingAfterAxisRequests(t)
 	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
-		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0.5},
+		AxisWeights: map[models.Axis]*float64{models.AxisThroughput: fp(0.5)},
 	})
 	require.NoError(t, err)
 	f.store.rows = append(f.store.rows, f.store.applied[0]...)
@@ -844,9 +851,9 @@ func TestHealthDropsQueuedRowsWhenEveryCallerHasLeft(t *testing.T) {
 }
 
 func TestHealthAxisWithWeightZeroRunsNoQueries(t *testing.T) {
-	f := newHealthFixture(t)
+	f := newHealthFixture(t, withOtherAxes)
 	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
-		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+		AxisWeights: map[models.Axis]*float64{models.AxisThroughput: fp(0)},
 	})
 	require.NoError(t, err)
 	f.store.rows = append(f.store.rows, f.store.applied[0]...)
@@ -894,9 +901,9 @@ func TestHealthIsNotCachedWhenRowsTimedOutOnASlot(t *testing.T) {
 }
 
 func TestHealthAxisRequestForAWeightZeroAxisRunsNothingAndIsNotCached(t *testing.T) {
-	f := newHealthFixture(t)
+	f := newHealthFixture(t, withOtherAxes)
 	_, err := f.svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{
-		AxisWeights: map[models.Axis]float64{models.AxisThroughput: 0},
+		AxisWeights: map[models.Axis]*float64{models.AxisThroughput: fp(0)},
 	})
 	require.NoError(t, err)
 	f.store.rows = append(f.store.rows, f.store.applied[0]...)

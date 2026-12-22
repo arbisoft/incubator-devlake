@@ -19,7 +19,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +32,112 @@ import (
 
 func hrow(kind, key, value string) models.HealthSetting {
 	return models.HealthSetting{Kind: kind, Key: key, Value: []byte(value)}
+}
+
+// sharedHealthStore keeps real rows, so one save sees what another stored.
+type sharedHealthStore struct {
+	mu   sync.Mutex
+	rows map[[2]string]models.HealthSetting
+}
+
+func (s *sharedHealthStore) List() ([]models.HealthSetting, errors.Error) {
+	s.mu.Lock()
+	rows := make([]models.HealthSetting, 0, len(s.rows))
+	for _, row := range s.rows {
+		rows = append(rows, row)
+	}
+	s.mu.Unlock()
+	// stands in for the database round trip between a read and the write that follows it
+	time.Sleep(time.Millisecond)
+	return rows, nil
+}
+
+func (s *sharedHealthStore) Apply(overrides []models.HealthSetting, _ string) errors.Error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, row := range overrides {
+		s.rows[[2]string{row.Kind, row.Key}] = row
+	}
+	return nil
+}
+
+func (s *sharedHealthStore) Delete(kind, key string) errors.Error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.rows, [2]string{kind, key})
+	return nil
+}
+
+func settingsRequest(t *testing.T, body string) models.HealthSettingsRequest {
+	var req models.HealthSettingsRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &req))
+	return req
+}
+
+func TestPutHealthSettingsConcurrentSavesStayValid(t *testing.T) {
+	const rounds = 50
+	svc, _, _ := newServiceWithClock(t, nil, time.Now)
+	requests := []models.HealthSettingsRequest{
+		settingsRequest(t, `{"axisWeights":{"throughput":0,"stability":0,"quality":0}}`),
+		settingsRequest(t, `{"axisWeights":{"ci_health":0,"flow":0,"predictability":0}}`),
+	}
+	defaults, err := DefaultHealthRows(svc.metrics)
+	require.NoError(t, err)
+	broken := 0
+	for round := 0; round < rounds; round++ {
+		store := &sharedHealthStore{rows: map[[2]string]models.HealthSetting{}}
+		svc.healthSettings = store
+		results := make([]errors.Error, len(requests))
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := range requests {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				<-start
+				_, results[i] = svc.PutHealthSettings(context.Background(), Caller{Admin: true}, requests[i])
+			}(i)
+		}
+		close(start)
+		wg.Wait()
+
+		stored, err := store.List()
+		require.NoError(t, err)
+		merged, err := Merge(defaults, stored)
+		require.NoError(t, err)
+		rejected := 0
+		for _, err := range results {
+			if err != nil {
+				require.Equal(t, 400, err.GetType().GetHttpCode())
+				rejected++
+			}
+		}
+		if ValidateScoringSettings(merged, svc.metrics) != nil || rejected != 1 {
+			broken++
+		}
+	}
+	require.Zero(t, broken, "rounds out of %d that stored invalid settings or did not reject exactly one save", rounds)
+}
+
+func TestPutHealthSettingsRejectsNullAndEmpty(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"a null axis weight", `{"axisWeights":{"flow":null}}`},
+		{"a null anchor", `{"metrics":{"lead_time_h_p50":{"anchors":[null,1,2,3]}}}`},
+		{"a null gate threshold", `{"gateThresholds":{"low_activity_commits":null}}`},
+		{"an empty request", `{}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _ := newServiceWithClock(t, nil, time.Now)
+			_, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, settingsRequest(t, tc.body))
+			require.Error(t, err)
+			require.Equal(t, 400, err.GetType().GetHttpCode())
+			require.Empty(t, svc.healthSettings.(*fakeHealthStore).applied)
+		})
+	}
 }
 
 func TestDefaultScoringSettings(t *testing.T) {
@@ -204,6 +312,12 @@ func TestValidateScoringSettings(t *testing.T) {
 		{"min n below 0", func(s *ScoringSettings) {
 			setMetric(s, models.MetricLeadTimeHP50, func(m *MetricSettings) { m.MinN = -1 })
 		}, "lead_time_h_p50"},
+		{"min n above 10000", func(s *ScoringSettings) {
+			setMetric(s, models.MetricLeadTimeHP50, func(m *MetricSettings) { m.MinN = 10001 })
+		}, "lead_time_h_p50 minN 10001"},
+		{"min n of 10000 is fine", func(s *ScoringSettings) {
+			setMetric(s, models.MetricLeadTimeHP50, func(m *MetricSettings) { m.MinN = 10000 })
+		}, ""},
 		{"min n of 0 is fine", func(s *ScoringSettings) {
 			setMetric(s, models.MetricLeadTimeHP50, func(m *MetricSettings) { m.MinN = 0 })
 		}, ""},
@@ -261,6 +375,32 @@ func TestValidateScoringSettingsNeedsFiveWeightedAxes(t *testing.T) {
 			require.Contains(t, err.Error(), "at least 5 axes")
 		})
 	}
+
+	emptied := []struct {
+		name  string
+		empty func(m *MetricSettings)
+	}{
+		{"every metric disabled on four axes", func(m *MetricSettings) { m.Enabled = false }},
+		{"every metric at weight 0 on four axes", func(m *MetricSettings) { m.Weight = 0 }},
+	}
+	for _, tc := range emptied {
+		t.Run(tc.name, func(t *testing.T) {
+			s := DefaultScoringSettings(metrics)
+			for _, metric := range metrics {
+				for _, axis := range axes[:4] {
+					if metric.Axis == axis {
+						m := s.Metrics[metric.Key]
+						tc.empty(&m)
+						s.Metrics[metric.Key] = m
+					}
+				}
+			}
+			err := ValidateScoringSettings(s, metrics)
+			require.Error(t, err)
+			require.Equal(t, 400, err.GetType().GetHttpCode())
+			require.Contains(t, err.Error(), "at least 5 axes need a weight above 0 and an enabled, weighted metric, got 4")
+		})
+	}
 }
 
 func TestValidateScoringSettingsReportsEveryProblemTogether(t *testing.T) {
@@ -305,7 +445,7 @@ func TestStoredRowsForRemovedKeysAreDropped(t *testing.T) {
 	t.Run("put and delete work", func(t *testing.T) {
 		svc, _, _ := newServiceWithClock(t, nil, time.Now)
 		svc.healthSettings.(*fakeHealthStore).rows = stale
-		_, err := svc.PutHealthSettings(ctx, Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{models.AxisStability: 1}})
+		_, err := svc.PutHealthSettings(ctx, Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{models.AxisStability: fp(1)}})
 		require.NoError(t, err)
 		_, err = svc.ResetHealthSetting(ctx, Caller{Admin: true}, models.HealthKindAxisWeight, "flow")
 		require.NoError(t, err)

@@ -598,20 +598,20 @@ func TestPutHealthSettings(t *testing.T) {
 		{
 			name:       "not an admin",
 			caller:     Caller{User: &common.User{Email: "dev@example.test"}},
-			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}},
+			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"flow": fp(1.2)}},
 			wantStatus: 403,
 		},
 		{
 			name:     "an admin applies the rows",
 			caller:   admin("  Boss@Example.test "),
-			req:      models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}, GateThresholds: map[string]float64{"team_size": 4}},
+			req:      models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"flow": fp(1.2)}, GateThresholds: map[string]*float64{"team_size": fp(4)}},
 			wantRows: 2,
 			wantBy:   "boss@example.test",
 		},
 		{
 			name:     "no email falls back to customer-admin",
 			caller:   Caller{Admin: true},
-			req:      models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}},
+			req:      models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"flow": fp(1.2)}},
 			wantRows: 1,
 			wantBy:   "customer-admin",
 		},
@@ -619,7 +619,7 @@ func TestPutHealthSettings(t *testing.T) {
 			name:   "a metric patch writes only the fields it carries",
 			caller: admin("boss@example.test"),
 			req: models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{
-				"lead_time_h_p50": {Weight: fp(1), Anchors: &[]float64{1, 2, 3, 4}},
+				"lead_time_h_p50": {Weight: fp(1), Anchors: &[]*float64{fp(1), fp(2), fp(3), fp(4)}},
 			}},
 			wantRows: 2,
 			wantBy:   "boss@example.test",
@@ -627,13 +627,13 @@ func TestPutHealthSettings(t *testing.T) {
 		{
 			name:       "part of the request is invalid",
 			caller:     admin("boss@example.test"),
-			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}, GateThresholds: map[string]float64{"team_size": 99}},
+			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"flow": fp(1.2)}, GateThresholds: map[string]*float64{"team_size": fp(99)}},
 			wantStatus: 400,
 		},
 		{
 			name:       "an unknown axis",
 			caller:     admin("boss@example.test"),
-			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"bogus": 1}},
+			req:        models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"bogus": fp(1)}},
 			wantStatus: 400,
 		},
 		{
@@ -645,13 +645,13 @@ func TestPutHealthSettings(t *testing.T) {
 		{
 			name:       "an unknown threshold",
 			caller:     admin("boss@example.test"),
-			req:        models.HealthSettingsRequest{GateThresholds: map[string]float64{"bogus": 1}},
+			req:        models.HealthSettingsRequest{GateThresholds: map[string]*float64{"bogus": fp(1)}},
 			wantStatus: 400,
 		},
 		{
 			name:       "anchors of the wrong length",
 			caller:     admin("boss@example.test"),
-			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {Anchors: &[]float64{1, 2, 3}}}},
+			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {Anchors: &[]*float64{fp(1), fp(2), fp(3)}}}},
 			wantStatus: 400,
 		},
 		{
@@ -663,7 +663,7 @@ func TestPutHealthSettings(t *testing.T) {
 		{
 			name:       "anchors out of order",
 			caller:     admin("boss@example.test"),
-			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {Anchors: &[]float64{4, 3, 2, 1}}}},
+			req:        models.HealthSettingsRequest{Metrics: map[models.MetricKey]models.HealthMetricPatch{"lead_time_h_p50": {Anchors: &[]*float64{fp(4), fp(3), fp(2), fp(1)}}}},
 			wantStatus: 400,
 		},
 	}
@@ -690,7 +690,7 @@ func TestPutHealthSettings(t *testing.T) {
 func TestPutHealthSettingsReturnsTheMergedSettings(t *testing.T) {
 	store := &fakeHealthStore{rows: []models.HealthSetting{hrow(models.HealthKindGateThreshold, "team_size", "4")}}
 	svc := newHealthService(t, store)
-	resp, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 1.2}})
+	resp, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"flow": fp(1.2)}})
 	require.NoError(t, err)
 	require.Equal(t, 1.2, axisEntry(t, resp, models.AxisFlow).Weight)
 	require.Equal(t, 4.0, resp.GateThresholds[0].Value)
@@ -704,7 +704,7 @@ func TestPutHealthSettingsChecksTheMergeWithStoredRows(t *testing.T) {
 		hrow(models.HealthKindAxisWeight, "quality", "0"),
 	}}
 	svc := newHealthService(t, store)
-	_, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]float64{"flow": 0}})
+	_, err := svc.PutHealthSettings(context.Background(), Caller{Admin: true}, models.HealthSettingsRequest{AxisWeights: map[models.Axis]*float64{"flow": fp(0)}})
 	require.Error(t, err)
 	require.Equal(t, 400, err.GetType().GetHttpCode())
 	require.Empty(t, store.applied)

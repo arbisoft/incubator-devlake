@@ -75,6 +75,8 @@ func (f *fakeHealthService) ResetHealthSetting(ctx context.Context, caller servi
 	return f.resp, nil
 }
 
+func fp(v float64) *float64 { return &v }
+
 func useHealthFake(t *testing.T, f *fakeHealthService) {
 	previous := healthSvc
 	healthSvc = f
@@ -93,6 +95,8 @@ func TestPutHealthSettingsRejectsBadBodies(t *testing.T) {
 		{"metric enabled not a bool", map[string]interface{}{"metrics": map[string]interface{}{"lead_time_h_p50": map[string]interface{}{"enabled": []interface{}{true}}}}},
 		{"metric anchors not an array", map[string]interface{}{"metrics": map[string]interface{}{"lead_time_h_p50": map[string]interface{}{"anchors": "1,2,3,4"}}}},
 		{"threshold not a number", map[string]interface{}{"gateThresholds": map[string]interface{}{"team_size": "four"}}},
+		{"unknown top-level field", map[string]interface{}{"axisWeight": map[string]interface{}{"flow": 1.0}}},
+		{"unknown field in a metric patch", map[string]interface{}{"metrics": map[string]interface{}{"lead_time_h_p50": map[string]interface{}{"wieght": 1.0}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,6 +109,17 @@ func TestPutHealthSettingsRejectsBadBodies(t *testing.T) {
 			require.Zero(t, fake.calls)
 		})
 	}
+}
+
+func TestPutHealthSettingsNonAdminGets403BeforeTheBodyIsRead(t *testing.T) {
+	fake := &fakeHealthService{}
+	useHealthFake(t, fake)
+	out, err := PutHealthSettings(&plugin.ApiResourceInput{Body: map[string]interface{}{"axisWeights": "flow"}})
+	require.Nil(t, out)
+	require.Error(t, err)
+	require.Equal(t, 403, err.GetType().GetHttpCode())
+	require.Contains(t, err.Error(), plugin.CustomerAdminRequiredMessage)
+	require.Zero(t, fake.calls)
 }
 
 func TestPutHealthSettingsPassesTheDecodedBody(t *testing.T) {
@@ -120,14 +135,14 @@ func TestPutHealthSettingsPassesTheDecodedBody(t *testing.T) {
 	}
 	_, err := PutHealthSettings(&plugin.ApiResourceInput{Body: body, IsCustomerAdmin: true})
 	require.NoError(t, err)
-	yes, no, five, anchors, weight := true, false, 5.0, []float64{1, 2, 3, 4}, 1.0
+	yes, no, five, anchors, weight := true, false, 5.0, []*float64{fp(1), fp(2), fp(3), fp(4)}, 1.0
 	require.Equal(t, models.HealthSettingsRequest{
-		AxisWeights: map[models.Axis]float64{"flow": 1.2},
+		AxisWeights: map[models.Axis]*float64{"flow": fp(1.2)},
 		Metrics: map[models.MetricKey]models.HealthMetricPatch{
 			"lead_time_h_p50": {Weight: &weight, Enabled: &yes, Anchors: &anchors, MinN: &five},
 			"rework_rate":     {Enabled: &no},
 		},
-		GateThresholds: map[string]float64{"team_size": 4},
+		GateThresholds: map[string]*float64{"team_size": fp(4)},
 	}, fake.gotReq)
 }
 

@@ -70,17 +70,17 @@ type HealthSettingsResponse struct {
 
 // HealthMetricPatch carries any subset of a metric's four values; nil means leave as is.
 type HealthMetricPatch struct {
-	Weight  *float64   `json:"weight" mapstructure:"weight"`
-	Enabled *bool      `json:"enabled" mapstructure:"enabled"`
-	Anchors *[]float64 `json:"anchors" mapstructure:"anchors"`
-	MinN    *float64   `json:"minN" mapstructure:"minN"`
+	Weight  *float64    `json:"weight" mapstructure:"weight"`
+	Enabled *bool       `json:"enabled" mapstructure:"enabled"`
+	Anchors *[]*float64 `json:"anchors" mapstructure:"anchors"`
+	MinN    *float64    `json:"minN" mapstructure:"minN"`
 }
 
 // HealthSettingsRequest is the PUT body; every part is optional.
 type HealthSettingsRequest struct {
-	AxisWeights    map[Axis]float64                `json:"axisWeights" mapstructure:"axisWeights"`
+	AxisWeights    map[Axis]*float64               `json:"axisWeights" mapstructure:"axisWeights"`
 	Metrics        map[MetricKey]HealthMetricPatch `json:"metrics" mapstructure:"metrics"`
-	GateThresholds map[string]float64              `json:"gateThresholds" mapstructure:"gateThresholds"`
+	GateThresholds map[string]*float64             `json:"gateThresholds" mapstructure:"gateThresholds"`
 }
 
 // HealthGateOutcome says why a metric is not scored.
