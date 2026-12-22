@@ -844,3 +844,92 @@ func TestLandingAiVsOther(t *testing.T) {
 		}
 	})
 }
+
+// noRepo strips the repo id and url from a deployment.
+func noRepo(d *devops.CicdDeploymentCommit) *devops.CicdDeploymentCommit {
+	d.RepoId, d.RepoUrl = "", ""
+	return d
+}
+
+func TestLandingDoraSeriesMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
+	run := func(t *testing.T, seed ...interface{}) models.DoraSeriesRow {
+		w := newWorld(t)
+		svc := w.landingProject("DoraNoRepo")
+		w.create(seed...)
+		w.create(landingPR("github:GithubPullRequest:1:411", 411, "Revert something", "2026-11-05 10:00"))
+		rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraNoRepo", weekParams("2026-11-02", "2026-11-09"))
+		require.Len(t, rows, 1)
+		return rows[0]
+	}
+
+	t.Run("alone", func(t *testing.T) {
+		row := run(t, noRepo(landingDeployment("jenkins:Deploy:4:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00")))
+		require.Equal(t, int64(1), row.Deploys)
+		require.Equal(t, int64(1), row.Failures)
+	})
+
+	t.Run("a later deployment with a known repo takes the mark", func(t *testing.T) {
+		row := run(t,
+			noRepo(landingDeployment("jenkins:Deploy:4:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00")),
+			landingDeployment("jenkins:Deploy:4:2", "sha-b", "production", "SUCCESS", "2026-11-04 10:00"),
+		)
+		require.Equal(t, int64(2), row.Deploys)
+		require.Equal(t, int64(1), row.Failures)
+	})
+}
+
+func TestLandingDoraSeriesMatchesDefectTypesByWholeWord(t *testing.T) {
+	w := newWorld(t)
+	svc := w.landingProject("DoraDefectWords")
+	w.create(landingDeployment("jenkins:Deploy:4:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00"))
+	for id, original := range map[string]string{"jira:JiraIssue:7:1": "Bugfix task", "jira:JiraIssue:7:2": "Production Bugs"} {
+		w.create(
+			&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: id}, Type: "REQUIREMENT", OriginalType: original, CreatedDate: ptrTime("2026-11-04 09:00")},
+			&ticket.BoardIssue{BoardId: landingBoard, IssueId: id},
+		)
+	}
+	rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraDefectWords", weekParams("2026-11-02", "2026-11-09"))
+	require.Len(t, rows, 1)
+	require.Equal(t, int64(1), rows[0].DefectsProd)
+}
+
+// deployedPrOutcome seeds deployments, a pull request shipped by the first one and a later revert, and returns its outcome.
+func deployedPrOutcome(t *testing.T, deployments ...*devops.CicdDeploymentCommit) models.PrOutcome {
+	w := newWorld(t)
+	svc := w.landingProject("PrRepo")
+	for _, d := range deployments {
+		w.create(d)
+	}
+	const id = "github:GithubPullRequest:1:701"
+	w.create(
+		landingPR(id, 701, "Add cart", "2026-11-03 09:00"),
+		prMetric(id, "PrRepo", func(m *crossdomain.ProjectPrMetric) {
+			m.PrMergedDate, m.DeploymentCommitId = ptrTime("2026-11-03 09:00"), deployments[0].Id
+		}),
+		landingPR("github:GithubPullRequest:1:910", 910, "Revert something", "2026-11-08 10:00"),
+	)
+	params := rangeOnly("2026-11-02", "2026-11-08")
+	params["limit"], params["offset"] = "50", "0"
+	rows := runLanding[models.PeriodPrRow](t, svc, models.QueryPeriodPrs, "PrRepo", params)
+	require.Len(t, rows, 1)
+	return rows[0].Outcome
+}
+
+func TestLandingPeriodPrsResolvesTheDeploymentRepoByUrl(t *testing.T) {
+	deploy := landingDeployment("jenkins:Deploy:7:1", "sha-a", "production", "SUCCESS", "2026-11-04 10:00")
+	deploy.RepoId = deploy.RepoUrl
+	require.Equal(t, models.PrOutcomeFailedDeployment, deployedPrOutcome(t, deploy))
+}
+
+func TestLandingPeriodPrsMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
+	unknown := func() *devops.CicdDeploymentCommit {
+		return noRepo(landingDeployment("jenkins:Deploy:7:1", "sha-a", "production", "SUCCESS", "2026-11-04 10:00"))
+	}
+	t.Run("alone", func(t *testing.T) {
+		require.Equal(t, models.PrOutcomeFailedDeployment, deployedPrOutcome(t, unknown()))
+	})
+	t.Run("a later deployment with a known repo takes the mark", func(t *testing.T) {
+		later := landingDeployment("jenkins:Deploy:7:2", "sha-b", "production", "SUCCESS", "2026-11-06 10:00")
+		require.Equal(t, models.PrOutcomeClean, deployedPrOutcome(t, unknown(), later))
+	})
+}
