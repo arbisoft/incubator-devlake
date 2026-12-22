@@ -97,7 +97,7 @@ func (s *Insights) DataTrust(ctx context.Context, caller Caller, project string)
 	wg.Add(4)
 	go func() {
 		defer wg.Done()
-		liveSection = s.trustLiveness(deadline, project, settingsHash(stored.Settings), now, state.Running)
+		liveSection = s.trustLiveness(deadline, project, runHash(stored.Settings, state), now, state.Running)
 	}()
 	go func() {
 		defer wg.Done()
