@@ -115,7 +115,7 @@ func newHealthFixture(t *testing.T, edit ...func(*Deps)) *healthFixture {
 		Scope: fakeScope{allowed: []string{"alpha"}}, Reader: &gorm.DB{}, Registry: registry, Cache: NewCache(f.clock.Now, 10),
 		Now: f.clock.Now, Settings: f.project, Logger: f.logger,
 		HealthSettings: f.store, Metrics: healthMetrics(),
-		MetricRunner: f.calls, StoredValues: f.stored, Gate: NewHealthGate(8), QueryGate: NewHealthGate(4), PipelineState: f.pipeline, Facts: healthFacts(),
+		MetricRunner: f.calls, StoredValues: f.stored, Gate: NewHealthGate(8), QueryGate: NewQueryGate(4), PipelineState: f.pipeline, Facts: healthFacts(),
 	}
 	for _, e := range edit {
 		e(&deps)

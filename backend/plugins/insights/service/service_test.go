@@ -222,7 +222,7 @@ func newServiceWithRunner(t *testing.T, allowed []string, now func() time.Time, 
 		MetricRunner:   &fakeMetricRunner{},
 		StoredValues:   &fakeStoredValues{},
 		Gate:           NewHealthGate(1),
-		QueryGate:      NewHealthGate(4),
+		QueryGate:      NewQueryGate(4),
 		PipelineState:  &fakePipeline{},
 	}
 	for _, e := range edit {
@@ -379,7 +379,7 @@ func TestRunQueryServerValues(t *testing.T) {
 func TestNewInsightsRequiresDeps(t *testing.T) {
 	svc, _ := newService(t, nil)
 	full := Deps{Scope: svc.scope, Reader: svc.reader, Registry: svc.registry, Cache: svc.cache, Now: svc.now, Settings: svc.settings, Logger: svc.logger, HealthSettings: svc.healthSettings, Metrics: svc.metrics,
-		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), QueryGate: NewHealthGate(1), PipelineState: &fakePipeline{}}
+		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), QueryGate: NewQueryGate(1), PipelineState: &fakePipeline{}}
 	cases := []struct {
 		name   string
 		mutate func(d *Deps)
@@ -1014,7 +1014,7 @@ func TestRunQueryFullQueryGateReturnsUnavailableWithoutReadingTheDatabase(t *tes
 
 func TestRunQueryReleasesTheQueryGateSlot(t *testing.T) {
 	runner := serverRunner("SELECT 1 AS n WHERE 1 IN @projects AND @now IS NOT NULL")
-	svc, _ := newServiceWithRunner(t, []string{"Alpha", "Beta"}, time.Now, runner, &fakeSettings{}, func(d *Deps) { d.QueryGate = NewHealthGate(1); d.QueryGateWait = 50 * time.Millisecond })
+	svc, _ := newServiceWithRunner(t, []string{"Alpha", "Beta"}, time.Now, runner, &fakeSettings{}, func(d *Deps) { d.QueryGate = NewQueryGate(1); d.QueryGateWait = 50 * time.Millisecond })
 	for _, project := range []string{"Alpha", "Beta"} {
 		_, err := svc.RunQuery(context.Background(), Caller{}, serverRequest(project))
 		require.NoError(t, err)
