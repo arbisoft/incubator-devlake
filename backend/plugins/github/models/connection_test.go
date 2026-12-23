@@ -20,6 +20,9 @@ package models
 import (
 	"github.com/apache/incubator-devlake/core/models/common"
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
+	"io"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-playground/validator/v10"
@@ -61,6 +64,11 @@ func TestAppKeyFail(t *testing.T) {
 		println()
 	}
 }
+
+var (
+	longAppToken       = "ghs_1234567_" + strings.Repeat("h", 80) + "." + strings.Repeat("p", 84) + "." + strings.Repeat("s", 342)
+	maskedLongAppToken = "ghs_1234567_" + strings.Repeat("*", 500) + "ssssssss"
+)
 
 func TestGithubConnection_Sanitize(t *testing.T) {
 	type fields struct {
@@ -218,6 +226,204 @@ func TestGithubConnection_Sanitize(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "classic-prefix-only",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "ghp_",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "g**_",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "classic-too-short",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "ghp_short",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "gh*****rt",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "classic-one-below-masked-length",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "ghp_wFxrXqjCiAf9PQg8DL7tCQX8uom",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "gh***************************om",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "classic-exact-masked-length",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "ghp_wFxrXqjCiAf9PQg8DL7tCQX8uomb",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "ghp_wFxrXqjC********************",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "fine-grained-too-short",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "github_pat_11ABCDEFG0123456789",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "gi**************************89",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "fine-grained-one-below-masked-length",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "github_pat_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijk",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "gi********************************************************************************jk",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "fine-grained-exact-masked-length",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "github_pat_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijkl",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "github_pat_abcdefgh******************************************************************",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "valid-and-too-short",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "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,ghp_short",
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: "ghp_wFxrXqjC********************bL2WGpTP,gh*****rt",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "app-installation-token",
+			fields: fields{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: longAppToken,
+						},
+					},
+				},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{
+					GithubAccessToken: GithubAccessToken{
+						AccessToken: api.AccessToken{
+							Token: maskedLongAppToken,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "refresh-token",
+			fields: fields{
+				GithubConn: GithubConn{RefreshToken: "ghr_aaaaaaaa" + strings.Repeat("b", 60) + "cccccccc"},
+			},
+			want: GithubConnection{
+				GithubConn: GithubConn{RefreshToken: "ghr_aaaaaaaa" + strings.Repeat("*", 60) + "cccccccc"},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -279,4 +485,86 @@ func TestGithubConnection_GetHash(t *testing.T) {
 			assert.Equalf(t, tt.want, tt.connection.GetHash(), "GetHash()")
 		})
 	}
+}
+
+func TestGithubConn_SanitizeSecret(t *testing.T) {
+	tests := []struct {
+		name      string
+		secretKey string
+		want      string
+	}{
+		{
+			name:      "too-short",
+			secretKey: "short",
+			want:      "s***t",
+		},
+		{
+			name:      "one-below-masked-length",
+			secretKey: "ab" + strings.Repeat("c", 95) + "yz",
+			want:      "ab" + strings.Repeat("*", 95) + "yz",
+		},
+		{
+			name:      "exact-masked-length",
+			secretKey: "ab" + strings.Repeat("c", 96) + "yz",
+			want:      "ab" + strings.Repeat("*", 96) + "yz",
+		},
+		{
+			name:      "one-above-masked-length",
+			secretKey: strings.Repeat("a", 50) + "c" + strings.Repeat("b", 50),
+			want:      strings.Repeat("a", 50) + "*" + strings.Repeat("b", 50),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conn := &GithubConn{}
+			conn.SecretKey = tt.secretKey
+			assert.Equalf(t, tt.want, conn.SanitizeSecret().SecretKey, "SanitizeSecret()")
+		})
+	}
+}
+
+func TestGithubConnection_Merge(t *testing.T) {
+	newToken := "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"
+	tests := []struct {
+		name     string
+		modified string
+		want     []string
+	}{
+		{
+			name:     "masked long token keeps the stored one",
+			modified: maskedLongAppToken,
+			want:     []string{longAppToken},
+		},
+		{
+			name:     "new token is added without being printed",
+			modified: maskedLongAppToken + "," + newToken,
+			want:     []string{longAppToken, newToken},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			existed, modified := &GithubConnection{}, &GithubConnection{}
+			existed.Token, modified.Token = longAppToken, tt.modified
+
+			printed := captureStdout(t, func() {
+				assert.NoError(t, existed.Merge(existed, modified, map[string]interface{}{}))
+			})
+
+			assert.ElementsMatch(t, tt.want, strings.Split(existed.Token, ","))
+			assert.Empty(t, printed)
+		})
+	}
+}
+
+func captureStdout(t *testing.T, run func()) string {
+	reader, writer, err := os.Pipe()
+	assert.NoError(t, err)
+	stdout := os.Stdout
+	os.Stdout = writer
+	defer func() { os.Stdout = stdout }()
+	run()
+	assert.NoError(t, writer.Close())
+	printed, err := io.ReadAll(reader)
+	assert.NoError(t, err)
+	return string(printed)
 }
