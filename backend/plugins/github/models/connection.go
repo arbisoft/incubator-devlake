@@ -128,6 +128,7 @@ const (
 	GithubTokenTypeFineGrainedShowPrefixLen = 8
 	GithubTokenTypeFineGrainedHiddenLen     = 66
 	GithubTokenTypeUnknown                  = "unknown"
+	GithubTokenShowSuffixLen                = 8
 )
 
 func (connection GithubConnection) TableName() string {
@@ -239,9 +240,6 @@ func (connection *GithubConnection) Merge(existed, modified *GithubConnection, b
 				mergedToken = append(mergedToken, v)
 				mergedTokenMap[v] = struct{}{}
 			}
-		} else {
-			// unexpected
-			fmt.Printf("unexpected token: %+v will be ignored\n", token)
 		}
 		// check sanitized token
 		if v, ok := existedSanitizedTokenMap[sanitizeToken]; ok {
@@ -299,6 +297,7 @@ func (connection GithubConnection) Sanitize() GithubConnection {
 func (conn *GithubConn) Sanitize() GithubConn {
 	conn.SanitizeTokens()
 	conn.SanitizeSecret()
+	conn.RefreshToken = conn.SanitizeToken(conn.RefreshToken)
 	return *conn
 }
 
@@ -337,6 +336,10 @@ func (conn *GithubConn) SanitizeToken(token string) string {
 	// Mask it as a generic string, so that reading it does not panic.
 	if len(token) < prefixLen+showPrefixLen+hiddenLen {
 		return utils.SanitizeString(token)
+	}
+	// GitHub App tokens have no fixed length, so mask all but a short suffix
+	if longer := len(token) - prefixLen - showPrefixLen - GithubTokenShowSuffixLen; longer > hiddenLen {
+		hiddenLen = longer
 	}
 	secret := strings.Repeat("*", hiddenLen)
 	return strings.Replace(token, token[prefixLen+showPrefixLen:prefixLen+showPrefixLen+hiddenLen], secret, -1)
