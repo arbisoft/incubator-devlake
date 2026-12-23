@@ -27,7 +27,7 @@ defects AS (
     AND i.created_date < @to
     AND (
       EXISTS (SELECT 1 FROM issue_labels l WHERE l.issue_id = i.id AND LOWER(l.label_name) = 'production-bug')
-      OR i.priority IN ('High', 'Highest', 'Critical', 'Blocker')
+      OR LOWER(i.priority) IN ('high', 'highest', 'critical', 'blocker')
     )
     AND EXISTS (
       SELECT 1 FROM prod_deployments d

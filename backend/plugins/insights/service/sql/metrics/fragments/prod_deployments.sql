@@ -7,12 +7,13 @@ deploy_repos AS (
 prod_raw AS (
   SELECT
     cdc.cicd_scope_id AS scope_id,
-    -- the project repo this row belongs to, by id or else by URL, or '' when neither says
+    -- the project repo by id or else by URL, else the row's own repo when it is a known repo, else ''
     COALESCE(
       (SELECT dr.id FROM deploy_repos dr WHERE dr.id = cdc.repo_id LIMIT 1),
       (SELECT MIN(dr.id) FROM deploy_repos dr
         WHERE COALESCE(cdc.repo_url, '') <> ''
           AND dr.url IN (cdc.repo_url, CONCAT(cdc.repo_url, '.git'), TRIM(TRAILING '.git' FROM cdc.repo_url))),
+      (SELECT r.id FROM repos r WHERE r.id = cdc.repo_id),
       ''
     ) AS repo_id,
     LOWER(cdc.environment) AS env,

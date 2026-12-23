@@ -249,9 +249,25 @@ func TestAiDefectRatioMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
 	unknown := successfulDeployment("d-unknown", "dep-unknown", "sha-u", "2026-12-04 10:00")
 	unknown.RepoId, unknown.RepoUrl = "", ""
 	w.create(unknown)
+	// d-rev fails, so the revert finds no deployment of its own repo within a week
+	failed := successfulDeployment("d-rev", "dep-rev", "sha-r", "2026-12-03 12:00")
+	failed.Result, failed.OriginalResult = "FAILURE", "FAILURE"
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(failed))
 	require.NoError(t, w.tester.Dal.CreateOrUpdate(metricRow("m2", "2026-11-18 04:00", "2026-11-19 00:00", "d-unknown")))
 	// AI: 2 in 2; other: 2 in 6
 	requireRow(t, wantRow{value: ptr(3), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+}
+
+func TestAiDefectRatioDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRepo(t *testing.T) {
+	w := newWorld(t)
+	w.aiFixture()
+	// the revert matches d-rev of its own repo, so the later deployment that names no repository is left alone
+	unknown := successfulDeployment("d-unknown", "dep-unknown", "sha-u", "2026-12-04 10:00")
+	unknown.RepoId, unknown.RepoUrl = "", ""
+	w.create(unknown)
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(metricRow("m2", "2026-11-18 04:00", "2026-11-19 00:00", "d-unknown")))
+	// AI: 1 in 2; other: 2 in 6
+	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 }
 
 func TestAiQualityDeltaSplitsTheReworkRate(t *testing.T) {

@@ -231,6 +231,16 @@ func TestChangeFailureRateMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) 
 	})
 }
 
+func TestChangeFailureRateDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRepo(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.mapProject7()
+	known := prodSuccessIn("scope-7", "o1", "sha-o1", "2026-12-01 10:00")
+	known.RepoId = "repo-7"
+	w.create(known, unknownRepoDeployment("o2", "sha-o2", "2026-12-01 11:00"), repoSevenRevert("2026-12-01 12:00"))
+	requireRow(t, wantRow{value: ptr(0.5), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricChangeFailureRate, "p7", 28, fixedNow))
+}
+
 func TestRedeploysWithNoRepoIdFoldPerRepoUrl(t *testing.T) {
 	w := newWorld(t)
 	w.importThroughputFixtures()

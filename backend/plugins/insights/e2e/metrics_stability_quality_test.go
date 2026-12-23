@@ -303,8 +303,9 @@ func TestEscapedDefectRateCountsCriticalAndBlockerBugs(t *testing.T) {
 	w.escapedDefectWorld(
 		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d2"}, Type: "BUG", Priority: "Blocker", CreatedDate: ptrTime("2026-12-02 00:00")},
 		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d3"}, Type: "BUG", Priority: "Critical", CreatedDate: ptrTime("2026-12-02 00:00")},
+		&ticket.Issue{DomainEntity: domainlayer.DomainEntity{Id: "d6"}, Type: "BUG", Priority: "high", CreatedDate: ptrTime("2026-12-02 00:00")},
 	)
-	requireRow(t, wantRow{value: ptr(200), n: 1, numerator: ptr(2), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
+	requireRow(t, wantRow{value: ptr(300), n: 1, numerator: ptr(3), denominator: ptr(1)}, w.runMetric(models.MetricEscapedDefectRate, "p7", 28, fixedNow))
 }
 
 func (w *world) mapProject7() {
@@ -402,6 +403,29 @@ func TestMultiRepoReleaseCountsOnceForRollbackRate(t *testing.T) {
 	w.importThroughputFixtures()
 	w.seedMultiRepoReleases()
 	requireRow(t, wantRow{value: ptr(0), n: 3, numerator: ptr(0), denominator: ptr(3)}, w.runMetric(models.MetricRollbackRate, "p7", 28, fixedNow))
+}
+
+func TestRollbackRateKeepsReposNotMappedToTheProjectApart(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.tester.FlushTabler(&code.Repo{})
+	w.create(
+		&crossdomain.ProjectMapping{ProjectName: "p-unmapped", Table: "cicd_scopes", RowId: "scope-um"},
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: "repo-um-a"}, Url: "https://github.com/acme/um-a"},
+		&code.Repo{DomainEntity: domainlayer.DomainEntity{Id: "repo-um-b"}, Url: "https://github.com/acme/um-b"},
+	)
+	deploy := func(id, repo, sha, finished string) *devops.CicdDeploymentCommit {
+		row := prodSuccessIn("scope-um", id, sha, finished)
+		row.RepoId = repo
+		return row
+	}
+	// repo A redeploys its own commit after repo B ships, which is no rollback for either
+	w.create(
+		deploy("um1", "repo-um-a", "sha-um1", "2026-12-01 10:00"),
+		deploy("um2", "repo-um-b", "sha-um2", "2026-12-01 13:00"),
+		deploy("um3", "repo-um-a", "sha-um1", "2026-12-01 16:00"),
+	)
+	requireRow(t, wantRow{value: ptr(0), n: 3, numerator: ptr(0), denominator: ptr(3)}, w.runMetric(models.MetricRollbackRate, "p-unmapped", 28, fixedNow))
 }
 
 func TestMultiRepoReleaseIsOneBatch(t *testing.T) {
