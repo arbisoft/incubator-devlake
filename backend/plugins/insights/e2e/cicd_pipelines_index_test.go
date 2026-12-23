@@ -21,7 +21,9 @@ import (
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/dal"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/ticket"
 	"github.com/apache/incubator-devlake/core/plugin"
 	"github.com/apache/incubator-devlake/helpers/e2ehelper"
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
@@ -33,6 +35,7 @@ import (
 const (
 	cicdPipelinesIndexVersion = 20261210110000
 	modelScopeIndex           = "idx_cicd_pipelines_cicd_scope_id"
+	queryIndexesVersion       = 20261211110000
 )
 
 func indexColumns(t *testing.T, tester *e2ehelper.DataFlowTester, table, index string) []string {
@@ -90,4 +93,53 @@ func runCicdPipelinesIndexMigration(t *testing.T, columnType string) {
 
 	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
 	require.Equal(t, []string{"cicd_scope_id", "finished_date"}, indexColumns(t, tester, "cicd_pipelines", index))
+}
+
+func TestInsightsQueryIndexesMigration(t *testing.T) {
+	tester := e2ehelper.NewDataFlowTester(t, "insights", impl.Insights{})
+	t.Cleanup(func() { closePool(tester.Db) })
+	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
+	for _, model := range []dal.Tabler{&code.PullRequestComment{}, &devops.CicdDeploymentCommit{}, &ticket.Issue{}} {
+		require.NoError(t, tester.Dal.AutoMigrate(model))
+	}
+	cases := []struct {
+		table, index string
+		columns      []string
+	}{
+		{"pull_request_comments", migrationscripts.PullRequestCommentsReviewIndex, []string{"pull_request_id", "type", "created_date", "account_id"}},
+		{"cicd_deployment_commits", migrationscripts.DeploymentCommitsScopeFinishedIndex, []string{"cicd_scope_id", "finished_date"}},
+		{"issues", migrationscripts.IssuesStatusIndex, []string{"status", "original_status"}},
+	}
+	drop := func(table, index string) {
+		if len(indexColumns(t, tester, table, index)) > 0 {
+			require.NoError(t, tester.Dal.Exec("DROP INDEX "+index+" ON "+table))
+		}
+	}
+	for _, c := range cases {
+		drop(c.table, c.index)
+		t.Cleanup(func() { drop(c.table, c.index) })
+	}
+
+	var script plugin.MigrationScript
+	for _, candidate := range migrationscripts.All() {
+		if candidate.Version() == queryIndexesVersion {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "migration %d is not registered", queryIndexesVersion)
+
+	checkAll := func() {
+		for _, c := range cases {
+			require.Equal(t, c.columns, indexColumns(t, tester, c.table, c.index), c.index)
+		}
+	}
+	require.NoError(t, script.Up(basicRes))
+	checkAll()
+
+	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	checkAll()
+
+	drop(cases[1].table, cases[1].index)
+	require.NoError(t, script.Up(basicRes), "a partial database must succeed")
+	checkAll()
 }

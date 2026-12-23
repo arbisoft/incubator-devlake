@@ -22,12 +22,12 @@ import (
 	"fmt"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/log"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
-	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -35,6 +35,13 @@ import (
 type SettingsStore interface {
 	Get(project string) (StoredSettings, errors.Error)
 	Put(project string, settings ProjectSettings, updatedBy string) errors.Error
+}
+
+// HealthSettingsBackend is the part of the health settings store the service uses.
+type HealthSettingsBackend interface {
+	List() ([]models.HealthSetting, errors.Error)
+	Apply(overrides []models.HealthSetting, updatedBy string) errors.Error
+	Delete(kind, key string) errors.Error
 }
 
 type Deps struct {
@@ -45,6 +52,17 @@ type Deps struct {
 	Now      func() time.Time
 	Settings SettingsStore
 	Logger   log.Logger
+
+	HealthSettings HealthSettingsBackend
+	Metrics        []Metric
+	Facts          []Metric
+	MetricRunner   MetricRunner
+	StoredValues   StoredValues
+	Gate           *HealthGate
+	PipelineState  PipelineStateReader
+	HealthDeadline time.Duration // 0 means defaultHealthDeadline
+
+	SlotReserve func(Metric) time.Duration // nil means each metric's statement limit plus the acquire wait and slack
 }
 
 type Insights struct {
@@ -55,32 +73,96 @@ type Insights struct {
 	now      func() time.Time
 	settings SettingsStore
 	logger   log.Logger
-	flights  singleflight.Group
+	flights  runGroup
+
+	// settingsMu serializes the read, validate and write of scoring settings
+	settingsMu     sync.Mutex
+	healthSettings HealthSettingsBackend
+	warnedSettings sync.Map // stored settings already warned about
+	metrics        []Metric
+	healthRunner   *HealthRunner
+	pipeline       PipelineStateReader
+	deadline       time.Duration
+	held           *heldResults
 }
 
-type flight[T any] struct {
-	val T
-	err errors.Error
+// runGroup shares one run per key and cancels it, unless detached, when every caller waiting on it has left.
+type runGroup struct {
+	mu   sync.Mutex
+	runs map[string]*sharedCall
+}
+
+type sharedCall struct {
+	done    chan struct{}
+	val     interface{}
+	err     errors.Error
+	waiters int
+	cancel  context.CancelFunc
+	// detached runs ignore their context, so they keep their key until they finish
+	detached bool
+}
+
+// join adds a waiter to the run of the key, starting the run when there is none.
+func (g *runGroup) join(key string, detached bool, run func(context.Context) (interface{}, errors.Error)) *sharedCall {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	call, ok := g.runs[key]
+	if !ok {
+		runCtx, cancel := context.WithCancel(context.Background())
+		call = &sharedCall{done: make(chan struct{}), cancel: cancel, detached: detached}
+		if g.runs == nil {
+			g.runs = map[string]*sharedCall{}
+		}
+		g.runs[key] = call
+		go func() {
+			call.val, call.err = run(runCtx)
+			g.mu.Lock()
+			g.forget(key, call)
+			g.mu.Unlock()
+			cancel()
+			close(call.done)
+		}()
+	}
+	call.waiters++
+	return call
+}
+
+// leave drops a waiter and, unless the run is detached, cancels it when that was the last one.
+func (g *runGroup) leave(key string, call *sharedCall) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	call.waiters--
+	if call.waiters == 0 && !call.detached {
+		call.cancel()
+		g.forget(key, call)
+	}
+}
+
+// forget removes the key only while it still holds this call; the caller holds the lock.
+func (g *runGroup) forget(key string, call *sharedCall) {
+	if g.runs[key] == call {
+		delete(g.runs, key)
+	}
 }
 
 // sharedRun runs fn once for concurrent callers with the same key and returns a panic in fn as an error.
-func sharedRun[T any](ctx context.Context, g *singleflight.Group, key, what string, fn func() (T, errors.Error)) (T, errors.Error) {
-	ch := g.DoChan(key, func() (v interface{}, _ error) {
+func sharedRun[T any](ctx context.Context, g *runGroup, key, what string, detached bool, fn func(context.Context) (T, errors.Error)) (T, errors.Error) {
+	call := g.join(key, detached, func(runCtx context.Context) (v interface{}, err errors.Error) {
 		defer func() {
 			if r := recover(); r != nil {
-				v = flight[T]{err: errors.Default.New(fmt.Sprintf("%s panicked: %v\n%s", what, r, debug.Stack()))}
+				v, err = nil, errors.Default.New(fmt.Sprintf("%s panicked: %v\n%s", what, r, debug.Stack()))
 			}
 		}()
-		val, err := fn()
-		return flight[T]{val: val, err: err}, nil
+		return fn(runCtx)
 	})
 	select {
 	case <-ctx.Done():
+		g.leave(key, call)
 		var zero T
 		return zero, errors.Default.Wrap(ctx.Err(), "wait for the "+what)
-	case res := <-ch:
-		out := res.Val.(flight[T])
-		return out.val, out.err
+	case <-call.done:
+		val, _ := call.val.(T)
+		return val, call.err
 	}
 }
 
@@ -106,6 +188,31 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 	if deps.Logger == nil {
 		return nil, errors.Default.New("insights logger is required")
 	}
+	if deps.HealthSettings == nil {
+		return nil, errors.Default.New("insights health settings store is required")
+	}
+	if len(deps.Metrics) == 0 {
+		return nil, errors.Default.New("insights metrics are required")
+	}
+	if len(deps.Facts) == 0 {
+		return nil, errors.Default.New("insights gate facts are required")
+	}
+	if deps.MetricRunner == nil {
+		return nil, errors.Default.New("insights metric runner is required")
+	}
+	if deps.StoredValues == nil {
+		return nil, errors.Default.New("insights stored values are required")
+	}
+	if deps.Gate == nil {
+		return nil, errors.Default.New("insights health gate is required")
+	}
+	if deps.PipelineState == nil {
+		return nil, errors.Default.New("insights pipeline state reader is required")
+	}
+	deadline := deps.HealthDeadline
+	if deadline == 0 {
+		deadline = defaultHealthDeadline
+	}
 	return &Insights{
 		scope:    deps.Scope,
 		reader:   deps.Reader,
@@ -114,6 +221,16 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 		now:      deps.Now,
 		settings: deps.Settings,
 		logger:   deps.Logger,
+
+		healthSettings: deps.HealthSettings,
+		metrics:        deps.Metrics,
+		healthRunner: newHealthRunner(healthRunnerDeps{
+			Gate: deps.Gate, Runner: deps.MetricRunner, Stored: deps.StoredValues, Facts: deps.Facts, Now: deps.Now, Logger: deps.Logger,
+			SlotReserve: deps.SlotReserve,
+		}),
+		pipeline: deps.PipelineState,
+		deadline: deadline,
+		held:     newHeldResults(),
 	}, nil
 }
 
@@ -153,8 +270,8 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 		meta.TookMs = 0
 		return cached.WithMeta(meta), nil
 	}
-	return sharedRun(ctx, &s.flights, args.Key(), "insights query", func() (Response, errors.Error) {
-		// detached: one caller leaving must not cancel the run the others wait on
+	return sharedRun(ctx, &s.flights, args.Key(), "insights query", true, func(context.Context) (Response, errors.Error) {
+		// the query is detached: it runs to the end and a returning caller joins it
 		return s.runAndCache(context.Background(), runner, spec, args, len(projects))
 	})
 }
