@@ -343,11 +343,16 @@ func (r *HealthRunner) withFacts(tasks []metricTask) []metricTask {
 func (r *HealthRunner) safeRunTask(project, hash string, task metricTask, opts runOptions) (result MetricResult, queried bool) {
 	defer func() {
 		if p := recover(); p != nil {
-			r.logger.Error(nil, "insights metric %s for project %s panicked: %v\n%s", task.Metric.ID(), project, p, debug.Stack())
-			result, queried = MetricResult{State: MetricStateError, Err: metricPanicMessage}, true
+			result, queried = r.panicked(project, task, p), true
 		}
 	}()
 	return r.runTask(project, hash, task, opts)
+}
+
+// panicked logs a panic in a metric task and gives the failed result it stands for.
+func (r *HealthRunner) panicked(project string, task metricTask, p interface{}) MetricResult {
+	r.logger.Error(nil, "insights metric %s for project %s panicked: %v\n%s", task.Metric.ID(), project, p, debug.Stack())
+	return MetricResult{State: MetricStateError, Err: metricPanicMessage}
 }
 
 func (r *HealthRunner) runTask(project, hash string, task metricTask, opts runOptions) (MetricResult, bool) {
@@ -368,8 +373,7 @@ func (r *HealthRunner) runTask(project, hash string, task metricTask, opts runOp
 			// DoChan re-panics on its own goroutine, out of reach of the caller's recover
 			defer func() {
 				if p := recover(); p != nil {
-					r.logger.Error(nil, "insights metric %s for project %s panicked: %v\n%s", task.Metric.ID(), project, p, debug.Stack())
-					v = rowFlight{result: MetricResult{State: MetricStateError, Err: metricPanicMessage}, queried: true}
+					v = rowFlight{result: r.panicked(project, task, p), queried: true}
 				}
 			}()
 			result, queried := r.queryRow(key, project, task, window, opts)
