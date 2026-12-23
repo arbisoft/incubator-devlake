@@ -31,6 +31,7 @@ import { operator } from '@/utils';
 
 import { COPY, DEFAULT_PR_ISSUE_REGEXP, SAVE_ERROR_MAP } from './constants';
 import { DeleteProjectModal } from './delete-project-modal';
+import { InsightsSettingsCard } from './insights-settings-card';
 import { ReadinessCard } from './readiness-card';
 import { RegexHelp } from './regex-help';
 import { FieldBox, Fields, Footer, Stack } from './styled';
@@ -180,6 +181,7 @@ export const SettingsPanel = ({ project, onRefresh }: ProjectPanelProps) => {
           </Footer>
         </Fields>
       </SectionCard>
+      <InsightsSettingsCard project={project.name} />
       <ReadinessCard projectName={project.name} />
       <DeleteProjectModal
         open={deleting}

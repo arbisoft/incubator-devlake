@@ -20,7 +20,7 @@ import { CheckCircleOutlined, DeleteOutlined, StopOutlined } from '@ant-design/i
 import { Button, Select, Space, Tooltip, type TableColumnType } from 'antd';
 
 import { ACCESS_STATUS, type AccessRole, type AccessStatus } from '@/api/access';
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import { ICON_BUTTON_TONE, IconButton, StatusBadge } from '@/ui';
 
 import type { ActionsColumnOptions, RoleColumnOptions, RoleOption, StatusColumnOptions } from './columns.types';

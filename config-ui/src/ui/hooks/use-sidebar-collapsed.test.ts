@@ -19,7 +19,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import { STORAGE_KEYS } from '@/ui/constants';
 
 import { useSidebarCollapsed } from './use-sidebar-collapsed';

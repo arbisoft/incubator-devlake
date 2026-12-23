@@ -46,9 +46,10 @@ const activeKey = (pathname: string, access: AccessCurrent | null = ADMIN) =>
   findActiveKey(visibleItems(getNavItems({ access, copyrightHide: false })), pathname);
 
 describe('getNavItems', () => {
-  it('orders the sidebar as Projects, Connections, Advanced, API Keys, Email History, Settings, Resources, divider, Dashboards', () => {
+  it('orders the sidebar as Overview, Projects, Connections, Advanced, API Keys, Email History, Settings, Resources, divider, Dashboards', () => {
     const top = visibleItems(getNavItems({ access: ADMIN, copyrightHide: false })).map((item) => item.key);
     expect(top).toEqual([
+      NAV.OVERVIEW.key,
       NAV.PROJECTS.key,
       NAV.CONNECTIONS.key,
       NAV.ADVANCED.key,
@@ -152,6 +153,7 @@ describe('getNavItems', () => {
 
 describe('active item', () => {
   it.each([
+    [PATHS.OVERVIEW(), NAV.OVERVIEW.key],
     [PATHS.PROJECTS(), NAV.PROJECTS.key],
     [PATHS.PROJECT_TAB('my project', 'webhooks'), NAV.PROJECTS.key],
     [PATHS.PROJECT_BLUEPRINT_CONNECTION('x', 'github-1'), NAV.PROJECTS.key],

@@ -81,7 +81,7 @@ const blueprintViewRoutes: RouteObject[] = [BLUEPRINT_VIEW.CONFIGURATION].map((v
 export const routes: RouteObject[] = [
   {
     path: ROUTE_SEGMENTS.ROOT,
-    element: <Navigate to={PATH_PREFIX ? PATH_PREFIX : PATHS.CONNECTIONS()} />,
+    element: <Navigate to={PATH_PREFIX ? PATH_PREFIX : PATHS.OVERVIEW()} />,
   },
   {
     path: `${PATH_PREFIX}/${ROUTE_SEGMENTS.DB_MIGRATE}`,
@@ -108,7 +108,13 @@ export const routes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: <Navigate to={ROUTE_SEGMENTS.PROJECTS} />,
+        element: <Navigate to={ROUTE_SEGMENTS.OVERVIEW} />,
+      },
+      {
+        path: ROUTE_SEGMENTS.OVERVIEW,
+        hydrateFallbackElement: <PageLoading />,
+        lazy: async () => ({ Component: (await import('@/routes/insights')).OverviewPage }),
+        children: [{ index: true }, { path: ROUTE_SEGMENTS.OVERVIEW_DELIVERY }],
       },
       {
         path: ROUTE_SEGMENTS.PROJECTS,

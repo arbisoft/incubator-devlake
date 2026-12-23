@@ -4,7 +4,7 @@ WITH
 -- include: merged_prs
 ,
 deploys AS (
-  SELECT COUNT(*) AS c
+  SELECT COUNT(DISTINCT deployment_id) AS c
   FROM prod_deployments
   WHERE counted = 1
     AND finished >= @from

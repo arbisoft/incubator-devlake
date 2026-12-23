@@ -16,19 +16,31 @@
  *
  */
 
-import styled from 'styled-components';
+import styled, { css } from 'styled-components';
 
 import { textStyle } from '@/ui/style-helpers';
 
-export const Root = styled.section`
+const fillColumn = css`
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+`;
+
+export const Root = styled.section<{ $fill: boolean }>`
+  ${({ $fill }) =>
+    $fill &&
+    css`
+      ${fillColumn}
+      height: 100%;
+    `}
   background: ${({ theme }) => theme.colors.bgContainer};
   border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.lg}px;
 `;
 
-export const Head = styled.div`
+export const Head = styled.div<{ $single: boolean }>`
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: ${({ $single }) => ($single ? 'nowrap' : 'wrap')};
   align-items: center;
   justify-content: space-between;
   gap: ${({ theme }) => theme.space.md}px;
@@ -36,9 +48,10 @@ export const Head = styled.div`
   border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
 `;
 
-export const HeadCopy = styled.div`
+export const HeadCopy = styled.div<{ $single: boolean }>`
   display: flex;
   flex-direction: column;
+  flex: ${({ $single }) => ($single ? '1 1 0' : '0 1 auto')};
   min-width: 0;
 `;
 
@@ -48,11 +61,20 @@ export const TitleRow = styled.div`
   gap: ${({ theme }) => theme.space.xs}px;
 `;
 
-export const Title = styled.h2`
+export const Title = styled.h2<{ $single: boolean }>`
   ${textStyle('h3')}
   margin: 0;
   color: ${({ theme }) => theme.colors.text};
-  overflow-wrap: anywhere;
+  ${({ $single }) =>
+    $single
+      ? css`
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        `
+      : css`
+          overflow-wrap: anywhere;
+        `}
 `;
 
 export const Count = styled.span`
@@ -64,18 +86,39 @@ export const Count = styled.span`
   border-radius: ${({ theme }) => theme.radius.pill}px;
 `;
 
-export const Description = styled.p`
+export const Adornment = styled.span`
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+`;
+
+export const Description = styled.p<{ $single: boolean }>`
   ${textStyle('body')}
   margin: 0;
+  ${({ $single }) =>
+    $single &&
+    css`
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    `}
   color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
-export const Actions = styled.div`
+export const Actions = styled.div<{ $single: boolean }>`
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: ${({ $single }) => ($single ? 'nowrap' : 'wrap')};
+  flex: ${({ $single }) => ($single ? 'none' : '0 1 auto')};
+  align-items: ${({ $single }) => ($single ? 'center' : 'stretch')};
   gap: ${({ theme }) => theme.space.xs}px;
 `;
 
-export const Body = styled.div`
+export const Body = styled.div<{ $fill: boolean }>`
+  ${({ $fill }) =>
+    $fill &&
+    css`
+      ${fillColumn}
+      flex: 1 1 auto;
+    `}
   padding: ${({ theme }) => theme.space.md}px ${({ theme }) => theme.space.lg}px;
 `;

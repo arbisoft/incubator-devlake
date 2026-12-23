@@ -18,6 +18,8 @@ limitations under the License.
 package service
 
 import (
+	"time"
+
 	"github.com/apache/incubator-devlake/core/dal"
 	"github.com/apache/incubator-devlake/core/errors"
 	coremodels "github.com/apache/incubator-devlake/core/models"
@@ -74,4 +76,22 @@ func DeleteDailyValuesInTransaction(tx dal.Transaction, projectName string) erro
 		return errors.Default.Wrap(err, "delete daily values")
 	}
 	return nil
+}
+
+// LatestAtOrBefore returns the newest row on or before end's UTC date and within maxAge of it, or nil.
+func (s *DailyValueStore) LatestAtOrBefore(project string, key models.MetricKey, end time.Time, maxAge time.Duration) (*models.DailyValue, errors.Error) {
+	latest := models.NewDay(end)
+	oldest := models.NewDay(end.Add(-maxAge))
+	var row models.DailyValue
+	err := s.db.First(&row,
+		dal.Where("project_name = ? AND metric_key = ? AND day <= ? AND day >= ?", project, key, latest, oldest),
+		dal.Orderby("day DESC"),
+	)
+	if err != nil {
+		if s.db.IsErrorNotFound(err) {
+			return nil, nil
+		}
+		return nil, errors.Default.Wrap(err, "load the latest daily value")
+	}
+	return &row, nil
 }

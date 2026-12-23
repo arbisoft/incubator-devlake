@@ -24,5 +24,7 @@ export type DetailDrawerProps = {
   status?: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
+  extra?: ReactNode;
+  size?: number;
   children: ReactNode;
 };
