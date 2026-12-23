@@ -1,0 +1,797 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "datasource",
+          "uid": "grafana"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "graphTooltip": 0,
+  "preload": false,
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "claude",
+    "anthropic",
+    "devlake",
+    "ai"
+  ],
+  "time": {
+    "from": "now-28d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "utc",
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "uid": "claude_ai_usage_developer_mysql",
+  "title": "Claude AI Usage by Developer",
+  "id": null,
+  "description": "One developer's tickets and pull requests, split by Claude model.",
+  "links": [
+    {
+      "title": "All developers",
+      "type": "link",
+      "icon": "dashboard",
+      "tooltip": "Who is using Claude on what",
+      "url": "/d/claude_ai_usage_mysql",
+      "tags": [],
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Project",
+        "multi": true,
+        "name": "project",
+        "options": [],
+        "query": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Repositories with Claude Code prompts in the time range, under the Project filter and your access.\nSELECT IF(r.url = '__none__', r.url, IF(r.url = 'Unknown', 'Unknown', SUBSTRING_INDEX(r.url, '/', -1))) AS __text, r.url AS __value\nFROM (\n  SELECT DISTINCT COALESCE(p.repository_url, 'Unknown') AS url\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n  UNION ALL SELECT '__none__'\n) r\nORDER BY 1;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Repo",
+        "multi": true,
+        "name": "repository",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Repositories with Claude Code prompts in the time range, under the Project filter and your access.\nSELECT IF(r.url = '__none__', r.url, IF(r.url = 'Unknown', 'Unknown', SUBSTRING_INDEX(r.url, '/', -1))) AS __text, r.url AS __value\nFROM (\n  SELECT DISTINCT COALESCE(p.repository_url, 'Unknown') AS url\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n  UNION ALL SELECT '__none__'\n) r\nORDER BY 1;",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "allowCustomValue": true,
+        "current": {},
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code prompts in the time range, under the Project filter and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "hide": 0,
+        "includeAll": false,
+        "label": "User",
+        "multi": false,
+        "name": "user",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code prompts in the time range, under the Project filter and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Tokens used<br><span style=\"font-size:34px;font-weight:600\">', CASE WHEN t.tokens >= 1e9 THEN CONCAT(FORMAT(t.tokens / 1e9, 2), 'B') WHEN t.tokens >= 1e7 THEN CONCAT(ROUND(t.tokens / 1e6), 'M') WHEN t.tokens >= 1e6 THEN CONCAT(FORMAT(t.tokens / 1e6, 1), 'M') WHEN t.tokens >= 1e3 THEN CONCAT(ROUND(t.tokens / 1e3), 'K') ELSE ROUND(COALESCE(t.tokens, 0)) END, '</span><br>', CONCAT(CONCAT(ROUND(100 * COALESCE((t.r) / NULLIF(t.tokens, 0), 0)), '%'), ' from cache'), '</div>') AS v,\n  CONCAT('<div><b>Tokens by type</b><table style=\"width:100%\">', CONCAT('<tr><td>', 'Cache read', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.r >= 1e9 THEN CONCAT(FORMAT(t.r / 1e9, 2), 'B') WHEN t.r >= 1e7 THEN CONCAT(ROUND(t.r / 1e6), 'M') WHEN t.r >= 1e6 THEN CONCAT(FORMAT(t.r / 1e6, 1), 'M') WHEN t.r >= 1e3 THEN CONCAT(ROUND(t.r / 1e3), 'K') ELSE ROUND(COALESCE(t.r, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.r) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>', '<tr><td>', 'Cache write', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.c >= 1e9 THEN CONCAT(FORMAT(t.c / 1e9, 2), 'B') WHEN t.c >= 1e7 THEN CONCAT(ROUND(t.c / 1e6), 'M') WHEN t.c >= 1e6 THEN CONCAT(FORMAT(t.c / 1e6, 1), 'M') WHEN t.c >= 1e3 THEN CONCAT(ROUND(t.c / 1e3), 'K') ELSE ROUND(COALESCE(t.c, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.c) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>', '<tr><td>', 'Input', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.i >= 1e9 THEN CONCAT(FORMAT(t.i / 1e9, 2), 'B') WHEN t.i >= 1e7 THEN CONCAT(ROUND(t.i / 1e6), 'M') WHEN t.i >= 1e6 THEN CONCAT(FORMAT(t.i / 1e6, 1), 'M') WHEN t.i >= 1e3 THEN CONCAT(ROUND(t.i / 1e3), 'K') ELSE ROUND(COALESCE(t.i, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.i) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>', '<tr><td>', 'Output', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.o >= 1e9 THEN CONCAT(FORMAT(t.o / 1e9, 2), 'B') WHEN t.o >= 1e7 THEN CONCAT(ROUND(t.o / 1e6), 'M') WHEN t.o >= 1e6 THEN CONCAT(FORMAT(t.o / 1e6, 1), 'M') WHEN t.o >= 1e3 THEN CONCAT(ROUND(t.o / 1e3), 'K') ELSE ROUND(COALESCE(t.o, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.o) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>'), '</table></div>') AS tip\nFROM (\n  SELECT SUM(p.tokens) AS tokens, SUM(p.cache_read_tokens) AS r, SUM(p.cache_creation_tokens) AS c, SUM(p.input_tokens) AS i, SUM(p.output_tokens) AS o\n  FROM prompts p\n) t",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- DevLake has one cost per request, not per token type. The split uses the price of each type relative to input tokens\n-- at list prices: output 5, cache write 1.25, cache read 0.025 to 0.1 by model.\nWITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n), model_usage AS (\n  -- Tokens and cost per session and model. A prompt that used one model is read from the prompt itself; one that used\n  -- several is read from its model requests.\n  SELECT workspace_key, session_id, model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n    SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_creation_tokens) AS cache_creation_tokens,\n    SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) AS tokens, SUM(cost) AS cost\n  FROM (\n    SELECT workspace_key, session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(models_used, '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost\n    FROM prompts\n    WHERE models_used <> '' AND LOCATE(',', models_used) = 0\n    UNION ALL\n    SELECT p.workspace_key, p.session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(ev.model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable '), ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_creation_tokens, COALESCE(ev.cost_usd, 0)\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n    WHERE LOCATE(',', p.models_used) > 0\n  ) u\n  GROUP BY workspace_key, session_id, model\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Estimated cost<br><span style=\"font-size:34px;font-weight:600\">', CONCAT('$', IF(t.cost >= 100, FORMAT(t.cost, 0), FORMAT(COALESCE(t.cost, 0), 2))), '</span><br>', CONCAT(CONCAT('$', IF(t.kr + t.kc >= 100, FORMAT(t.kr + t.kc, 0), FORMAT(COALESCE(t.kr + t.kc, 0), 2))), ' on cache'), '</div>') AS v,\n  CONCAT('<div><b>Cost by token type</b><table style=\"width:100%\">', CONCAT('<tr><td>', 'Cache read', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.r >= 1e9 THEN CONCAT(FORMAT(t.r / 1e9, 2), 'B') WHEN t.r >= 1e7 THEN CONCAT(ROUND(t.r / 1e6), 'M') WHEN t.r >= 1e6 THEN CONCAT(FORMAT(t.r / 1e6, 1), 'M') WHEN t.r >= 1e3 THEN CONCAT(ROUND(t.r / 1e3), 'K') ELSE ROUND(COALESCE(t.r, 0)) END, ', ', CONCAT('$', IF(t.kr >= 100, FORMAT(t.kr, 0), FORMAT(COALESCE(t.kr, 0), 2)))), '</td></tr>', '<tr><td>', 'Cache write', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.c >= 1e9 THEN CONCAT(FORMAT(t.c / 1e9, 2), 'B') WHEN t.c >= 1e7 THEN CONCAT(ROUND(t.c / 1e6), 'M') WHEN t.c >= 1e6 THEN CONCAT(FORMAT(t.c / 1e6, 1), 'M') WHEN t.c >= 1e3 THEN CONCAT(ROUND(t.c / 1e3), 'K') ELSE ROUND(COALESCE(t.c, 0)) END, ', ', CONCAT('$', IF(t.kc >= 100, FORMAT(t.kc, 0), FORMAT(COALESCE(t.kc, 0), 2)))), '</td></tr>', '<tr><td>', 'Input', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.i >= 1e9 THEN CONCAT(FORMAT(t.i / 1e9, 2), 'B') WHEN t.i >= 1e7 THEN CONCAT(ROUND(t.i / 1e6), 'M') WHEN t.i >= 1e6 THEN CONCAT(FORMAT(t.i / 1e6, 1), 'M') WHEN t.i >= 1e3 THEN CONCAT(ROUND(t.i / 1e3), 'K') ELSE ROUND(COALESCE(t.i, 0)) END, ', ', CONCAT('$', IF(t.ki >= 100, FORMAT(t.ki, 0), FORMAT(COALESCE(t.ki, 0), 2)))), '</td></tr>', '<tr><td>', 'Output', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.o >= 1e9 THEN CONCAT(FORMAT(t.o / 1e9, 2), 'B') WHEN t.o >= 1e7 THEN CONCAT(ROUND(t.o / 1e6), 'M') WHEN t.o >= 1e6 THEN CONCAT(FORMAT(t.o / 1e6, 1), 'M') WHEN t.o >= 1e3 THEN CONCAT(ROUND(t.o / 1e3), 'K') ELSE ROUND(COALESCE(t.o, 0)) END, ', ', CONCAT('$', IF(t.ko >= 100, FORMAT(t.ko, 0), FORMAT(COALESCE(t.ko, 0), 2)))), '</td></tr>', '<tr><td colspan=\"2\">Claude Code reports the total at API list prices. It is not a bill. The split is an estimate.</td></tr>'), '</table></div>') AS tip\nFROM (\n  SELECT SUM(x.cost) AS cost, SUM(x.r) AS r, SUM(x.c) AS c, SUM(x.i) AS i, SUM(x.o) AS o, SUM(x.cost * x.r * x.rp / x.w) AS kr,\n    SUM(x.cost * x.c * 1.25 / x.w) AS kc, SUM(x.cost * x.i / x.w) AS ki, SUM(x.cost * x.o * 5 / x.w) AS ko\n  FROM (\n    SELECT u.*, NULLIF(u.i + u.o * 5 + u.c * 1.25 + u.r * u.rp, 0) AS w\n    FROM (\n      SELECT m.model, CASE WHEN m.model IN ('Fable 5.1', 'Fable 5.2') THEN 0.025 WHEN m.model IN ('Opus 5.5', 'Opus 5.6', 'Sonnet 5.5', 'Sonnet 5.6') THEN 0.05 ELSE 0.1 END AS rp, SUM(m.cost) AS cost, SUM(m.input_tokens) AS i, SUM(m.output_tokens) AS o,\n        SUM(m.cache_creation_tokens) AS c, SUM(m.cache_read_tokens) AS r\n      FROM model_usage m\n      GROUP BY m.model\n    ) u\n  ) x\n) t",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n), model_usage AS (\n  -- Tokens and cost per session and model. A prompt that used one model is read from the prompt itself; one that used\n  -- several is read from its model requests.\n  SELECT workspace_key, session_id, model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n    SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_creation_tokens) AS cache_creation_tokens,\n    SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) AS tokens, SUM(cost) AS cost\n  FROM (\n    SELECT workspace_key, session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(models_used, '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost\n    FROM prompts\n    WHERE models_used <> '' AND LOCATE(',', models_used) = 0\n    UNION ALL\n    SELECT p.workspace_key, p.session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(ev.model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable '), ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_creation_tokens, COALESCE(ev.cost_usd, 0)\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n    WHERE LOCATE(',', p.models_used) > 0\n  ) u\n  GROUP BY workspace_key, session_id, model\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Favourite model<br><span style=\"font-size:24px;font-weight:600\">', COALESCE(MAX(IF(rn = 1, model, NULL)), 'None'), '</span><br>', CONCAT(CONCAT(ROUND(100 * COALESCE((MAX(tokens)) / NULLIF(SUM(tokens), 0), 0)), '%'), ' of tokens'), '</div>') AS v\nFROM (SELECT model, SUM(tokens) AS tokens, ROW_NUMBER() OVER (ORDER BY SUM(tokens) DESC, model) AS rn FROM model_usage GROUP BY model) m",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- Pull requests merged in the range. One counts as made with AI when it holds a commit Claude made, or Claude committed\n-- to its branch before it merged. Without one, no AI use was tracked, which isn't proof that none was used.\nWITH visible_repos AS (\n  -- Repositories of the selected projects you can see.\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), merged AS (\n  SELECT pr.id, pr.pull_request_key, pr.title, pr.head_ref, pr.author_id, pr.merged_date, vr.url AS repo_url, COALESCE(NULLIF(au.full_name, ''), pr.author_name) AS author\n  FROM pull_requests pr\n  JOIN visible_repos vr ON vr.id = pr.base_repo_id\n  LEFT JOIN accounts au ON au.id = pr.author_id\n  WHERE pr.merged_date >= $__timeFrom() AND pr.merged_date < $__timeTo() AND pr.status = 'MERGED'\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(vr.url, 'Unknown') IN (${repository:sqlstring}))\n), ai AS (\n  SELECT x.id, MAX(x.selected) AS selected\n  FROM (\n    SELECT m.id, COALESCE(NULLIF(c.user_email, ''), c.user_key) = ${user:sqlstring} AS selected\n    FROM merged m\n    JOIN pull_request_commits prc ON prc.pull_request_id = m.id\n    JOIN ai_commits c ON c.commit_sha = prc.commit_sha\n    WHERE c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    UNION ALL\n    SELECT m.id, COALESCE(NULLIF(c.user_email, ''), c.user_key) = ${user:sqlstring}\n    FROM merged m\n    JOIN ai_commits c ON c.repository_url = m.repo_url AND c.branch_name = m.head_ref AND c.first_seen_at <= m.merged_date\n    WHERE m.head_ref <> '' AND c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n  ) x\n  GROUP BY x.id\n), shown AS (\n  -- With AI: the selected developers used Claude on it. No AI tracked: they wrote it and nobody did.\n  SELECT m.*, ai.id IS NOT NULL AS with_ai\n  FROM merged m\n  LEFT JOIN ai ON ai.id = m.id\n  WHERE ai.selected OR (ai.id IS NULL AND (EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.author_id AND a.email = ${user:sqlstring}) OR EXISTS (SELECT 1 FROM user_accounts ua JOIN users us ON us.id = ua.user_id WHERE ua.account_id = m.author_id AND us.email = ${user:sqlstring})))\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>PRs merged<br><span style=\"font-size:34px;font-weight:600\">', COUNT(*), '</span><br>', CONCAT(COALESCE(SUM(m.with_ai), 0), ' with AI<br>', COALESCE(SUM(NOT m.with_ai), 0), ' no AI tracked'), '</div>') AS v,\n  CONCAT('<div><b>With AI</b><table style=\"width:100%\">', COALESCE(SUBSTRING_INDEX(GROUP_CONCAT(IF(m.with_ai, CONCAT('<tr><td>', '#', m.pull_request_key, ' ', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LEFT(m.title, 60), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td><td style=\"text-align:right;padding-left:16px\">', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(m.author, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td></tr>'), NULL) ORDER BY m.merged_date DESC SEPARATOR ''), '</tr>', 12), ''), '</table><b>No AI tracked</b><table style=\"width:100%\">', COALESCE(SUBSTRING_INDEX(GROUP_CONCAT(IF(NOT m.with_ai, CONCAT('<tr><td>', '#', m.pull_request_key, ' ', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LEFT(m.title, 60), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td><td style=\"text-align:right;padding-left:16px\">', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(m.author, ''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td></tr>'), NULL) ORDER BY m.merged_date DESC SEPARATOR ''), '</tr>', 12), ''), '</table>With AI means Claude made a commit in it or on its branch.</div>') AS tip\nFROM shown m",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- Repositories with usage that are in no DevLake project. Their usage is in the totals and shows as not linked.\nWITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM prompts)\n  GROUP BY a.email\n), mapped AS (\n  SELECT DISTINCT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n), unmapped AS (\n  SELECT p.repository_url, SUM(p.tokens) AS tokens, GROUP_CONCAT(DISTINCT COALESCE(n.full_name, p.user) SEPARATOR ', ') AS people\n  FROM prompts p\n  LEFT JOIN names n ON n.email = p.user\n  WHERE p.repository_url IS NOT NULL AND p.repository_url NOT IN (SELECT url FROM mapped)\n  GROUP BY p.repository_url\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Unmapped repos<br><span style=\"font-size:24px;font-weight:600\">', CONCAT(COUNT(*), IF(COUNT(*) = 1, ' repo', ' repos')), '</span><br>', CONCAT(CASE WHEN COALESCE(SUM(tokens), 0) >= 1e9 THEN CONCAT(FORMAT(COALESCE(SUM(tokens), 0) / 1e9, 2), 'B') WHEN COALESCE(SUM(tokens), 0) >= 1e7 THEN CONCAT(ROUND(COALESCE(SUM(tokens), 0) / 1e6), 'M') WHEN COALESCE(SUM(tokens), 0) >= 1e6 THEN CONCAT(FORMAT(COALESCE(SUM(tokens), 0) / 1e6, 1), 'M') WHEN COALESCE(SUM(tokens), 0) >= 1e3 THEN CONCAT(ROUND(COALESCE(SUM(tokens), 0) / 1e3), 'K') ELSE ROUND(COALESCE(COALESCE(SUM(tokens), 0), 0)) END, ' tokens'), '</div>') AS v,\n  CONCAT('<div><b>Not mapped to a project</b><table style=\"width:100%\">', COALESCE(SUBSTRING_INDEX(GROUP_CONCAT(CONCAT('<tr><td>', CONCAT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING_INDEX(repository_url, '/', -1), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '<br>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(people, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ')), '</td><td style=\"text-align:right;padding-left:16px\">', CASE WHEN tokens >= 1e9 THEN CONCAT(FORMAT(tokens / 1e9, 2), 'B') WHEN tokens >= 1e7 THEN CONCAT(ROUND(tokens / 1e6), 'M') WHEN tokens >= 1e6 THEN CONCAT(FORMAT(tokens / 1e6, 1), 'M') WHEN tokens >= 1e3 THEN CONCAT(ROUND(tokens / 1e3), 'K') ELSE ROUND(COALESCE(tokens, 0)) END, '</td></tr>') ORDER BY tokens DESC SEPARATOR ''), '</tr>', 12), ''), '<tr><td colspan=\"2\">In no DevLake project. Their tokens are in the totals.</td></tr>', '</table></div>') AS tip\nFROM unmapped",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Favourite repo<br><span style=\"font-size:', IF(MAX(IF(rn = 1, CHAR_LENGTH(SUBSTRING_INDEX(repository_url, '/', -1)), 0)) > 12, 16, 22), 'px;font-weight:600\">', COALESCE(MAX(IF(rn = 1, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING_INDEX(repository_url, '/', -1), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), NULL)), 'None'), '</span><br>',\n    CONCAT(ROUND(100 * COALESCE((MAX(IF(rn = 1, tokens, 0))) / NULLIF((SELECT SUM(tokens) FROM prompts), 0), 0)), '%'), ' of tokens</div>') AS v,\n  CONCAT('<div><b>Tokens by repo</b><table style=\"width:100%\">', COALESCE(GROUP_CONCAT(IF(rn <= 12, CONCAT('<tr><td>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING_INDEX(repository_url, '/', -1), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td><td style=\"text-align:right;padding-left:16px\">', CASE WHEN tokens >= 1e9 THEN CONCAT(FORMAT(tokens / 1e9, 2), 'B') WHEN tokens >= 1e7 THEN CONCAT(ROUND(tokens / 1e6), 'M') WHEN tokens >= 1e6 THEN CONCAT(FORMAT(tokens / 1e6, 1), 'M') WHEN tokens >= 1e3 THEN CONCAT(ROUND(tokens / 1e3), 'K') ELSE ROUND(COALESCE(tokens, 0)) END, '</td></tr>'), NULL) ORDER BY rn SEPARATOR ''), ''), '</table></div>') AS tip\nFROM (SELECT repository_url, SUM(tokens) AS tokens, ROW_NUMBER() OVER (ORDER BY SUM(tokens) DESC, repository_url) AS rn FROM prompts WHERE repository_url IS NOT NULL GROUP BY repository_url) r",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Tickets by type",
+      "description": "Tickets worked on with Claude in the time range, and tickets finished in it with no AI tracked. Asana types come from the tags set in the scope config.",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n), session_commits AS (\n  -- Every commit Claude made, not only those of the sessions in the range, so earlier AI work on a ticket counts too.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  WHERE c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), visible_repos AS (\n  -- Repositories of the selected projects you can see.\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), session_prs AS (\n  -- Pull requests that hold one of the session's commits, or whose head branch the session committed to before the\n  -- pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Tickets on the boards of those projects, with the project, so a branch only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, an Asana task ID\n  -- (13 or more digits), and an issue number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    COALESCE(REGEXP_SUBSTR(c.branch_name, '[0-9]{13,}'), UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+'))) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, Asana's task ID, or Plane's key at the end of the issue URL) among tickets of the\n  -- session's projects, and issue numbers among the issues of the branch's repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), tickets AS (\n  -- Tickets the sessions in the range worked on, and tickets finished in the range that Claude never committed to.\n  SELECT i.id, i.type, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(i.title, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ') AS name, st.issue_id IS NOT NULL AS with_ai\n  FROM issues i\n  LEFT JOIN (SELECT DISTINCT st.issue_id FROM session_tickets st JOIN prompts p ON p.workspace_key = st.workspace_key AND p.session_id = st.session_id) st ON st.issue_id = i.id\n  WHERE i.id IN (SELECT issue_id FROM visible_issues)\n    AND (st.issue_id IS NOT NULL\n      OR (i.status = 'DONE' AND i.resolution_date >= $__timeFrom() AND i.resolution_date < $__timeTo()\n        AND i.id NOT IN (SELECT issue_id FROM session_tickets)\n        AND (EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.assignee_id AND a.email = ${user:sqlstring}) OR EXISTS (SELECT 1 FROM user_accounts ua JOIN users us ON us.id = ua.user_id WHERE ua.account_id = i.assignee_id AND us.email = ${user:sqlstring}))\n        AND ('__all__' IN (${repository:sqlstring}) OR i.id IN (\n          SELECT pri.issue_id FROM pull_request_issues pri JOIN pull_requests pr ON pr.id = pri.pull_request_id JOIN visible_repos vr ON vr.id = pr.base_repo_id\n          WHERE vr.url IN (${repository:sqlstring})))))\n), src AS (\n  SELECT t.kind AS n, COUNT(*) AS v, CASE t.kind WHEN 'Feature' THEN '#c93d80' WHEN 'Bug' THEN '#eb8fb8' WHEN 'Task' THEN '#f8d3e3' WHEN 'Incident' THEN '#8f2a5a' ELSE '#b56bd6' END AS c,\n    COUNT(*) AS s, CONCAT('<b>', t.kind, '</b><br>', COALESCE(CONCAT('With AI:<br>', SUBSTRING_INDEX(GROUP_CONCAT(IF(t.with_ai, t.name, NULL) ORDER BY t.name SEPARATOR '<br>'), '<br>', 10), '<br>'), ''), COALESCE(CONCAT('No AI tracked:<br>', SUBSTRING_INDEX(GROUP_CONCAT(IF(NOT t.with_ai, t.name, NULL) ORDER BY t.name SEPARATOR '<br>'), '<br>', 10), '<br>'), '')) AS more\n  FROM (SELECT i.*, CASE i.type WHEN 'REQUIREMENT' THEN 'Feature' WHEN 'BUG' THEN 'Bug' WHEN 'INCIDENT' THEN 'Incident' WHEN 'EPIC' THEN 'Epic' ELSE 'Task' END AS kind FROM tickets i) t\n  GROUP BY t.kind\n), slices AS (\n  SELECT s.*, 100 * SUM(v) OVER (ORDER BY v DESC, n) / SUM(v) OVER () AS upto, 100 * v / SUM(v) OVER () AS part\n  FROM src s\n  WHERE v > 0\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ IF(COUNT(*) = 0, '<div>No data</div>', CONCAT('<div style=\"display:flex;flex-wrap:wrap\"><div style=\"width:104px;min-width:104px;height:104px;margin-right:12px;margin-bottom:8px;border-radius:50%;background:conic-gradient(',\n    GROUP_CONCAT(CONCAT(c, ' ', ROUND(upto - part, 2), '% ', ROUND(upto, 2), '%') ORDER BY upto SEPARATOR ', '), ')\"></div><div>', CONCAT('<b>', SUM(v), IF(SUM(v) = 1, ' ticket', ' tickets'), '</b>'), '<table>',\n    GROUP_CONCAT(CONCAT('<tr><td><span style=\"display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:2px;background:', c, '\"></span></td><td>', REPLACE(n, ' ', '&nbsp;'), '</td><td style=\"text-align:right;padding-left:8px\"><b>', s, '</b></td></tr>') ORDER BY upto SEPARATOR ''),\n    '</table>', CONCAT((SELECT COALESCE(SUM(with_ai), 0) FROM tickets), ' with AI<br>', (SELECT COALESCE(SUM(NOT with_ai), 0) FROM tickets), '&nbsp;no&nbsp;AI&nbsp;tracked'), '</div></div>')) AS v,\n  CONCAT('<div>', COALESCE(GROUP_CONCAT(more ORDER BY upto SEPARATOR ''), ''), '</div>') AS tip\nFROM slices",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Tokens by model",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n), model_usage AS (\n  -- Tokens and cost per session and model. A prompt that used one model is read from the prompt itself; one that used\n  -- several is read from its model requests.\n  SELECT workspace_key, session_id, model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n    SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_creation_tokens) AS cache_creation_tokens,\n    SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) AS tokens, SUM(cost) AS cost\n  FROM (\n    SELECT workspace_key, session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(models_used, '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost\n    FROM prompts\n    WHERE models_used <> '' AND LOCATE(',', models_used) = 0\n    UNION ALL\n    SELECT p.workspace_key, p.session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(ev.model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable '), ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_creation_tokens, COALESCE(ev.cost_usd, 0)\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n    WHERE LOCATE(',', p.models_used) > 0\n  ) u\n  GROUP BY workspace_key, session_id, model\n), src AS (\n  SELECT m.model AS n, SUM(m.tokens) AS v, CASE WHEN m.model = 'Opus 5.6' THEN '#6a4ce2' WHEN m.model LIKE 'Opus%' THEN '#4a36a8' WHEN m.model = 'Sonnet 5.6' THEN '#9887ef' WHEN m.model LIKE 'Sonnet%' THEN '#7f8fe0' WHEN m.model LIKE 'Haiku%' THEN '#cbc1fa' WHEN m.model LIKE 'Fable%' THEN '#c86fd0' ELSE '#9aa0aa' END AS c, CONCAT(ROUND(100 * SUM(m.tokens) / SUM(SUM(m.tokens)) OVER ()), '%') AS s,\n    CONCAT('<b>', m.model, '</b><table style=\"width:100%\">', '<tr><td>', 'Tokens', '</td><td style=\"text-align:right;padding-left:16px\">', CASE WHEN SUM(m.tokens) >= 1e9 THEN CONCAT(FORMAT(SUM(m.tokens) / 1e9, 2), 'B') WHEN SUM(m.tokens) >= 1e7 THEN CONCAT(ROUND(SUM(m.tokens) / 1e6), 'M') WHEN SUM(m.tokens) >= 1e6 THEN CONCAT(FORMAT(SUM(m.tokens) / 1e6, 1), 'M') WHEN SUM(m.tokens) >= 1e3 THEN CONCAT(ROUND(SUM(m.tokens) / 1e3), 'K') ELSE ROUND(COALESCE(SUM(m.tokens), 0)) END, '</td></tr>', '<tr><td>', 'Estimated cost', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT('$', IF(SUM(m.cost) >= 100, FORMAT(SUM(m.cost), 0), FORMAT(COALESCE(SUM(m.cost), 0), 2))), '</td></tr>', '</table>') AS more\n  FROM model_usage m\n  WHERE m.model <> ''\n  GROUP BY m.model\n), slices AS (\n  SELECT s.*, 100 * SUM(v) OVER (ORDER BY v DESC, n) / SUM(v) OVER () AS upto, 100 * v / SUM(v) OVER () AS part\n  FROM src s\n  WHERE v > 0\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ IF(COUNT(*) = 0, '<div>No data</div>', CONCAT('<div style=\"display:flex;flex-wrap:wrap\"><div style=\"width:104px;min-width:104px;height:104px;margin-right:12px;margin-bottom:8px;border-radius:50%;background:conic-gradient(',\n    GROUP_CONCAT(CONCAT(c, ' ', ROUND(upto - part, 2), '% ', ROUND(upto, 2), '%') ORDER BY upto SEPARATOR ', '), ')\"></div><div>', '', '<table>',\n    GROUP_CONCAT(CONCAT('<tr><td><span style=\"display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:2px;background:', c, '\"></span></td><td>', REPLACE(n, ' ', '&nbsp;'), '</td><td style=\"text-align:right;padding-left:8px\"><b>', s, '</b></td></tr>') ORDER BY upto SEPARATOR ''),\n    '</table>', '', '</div></div>')) AS v,\n  CONCAT('<div>', COALESCE(GROUP_CONCAT(more ORDER BY upto SEPARATOR ''), ''), '</div>') AS tip\nFROM slices",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "What ${user:text} is using AI on",
+      "description": "A session belongs to a ticket when Claude committed to a branch or pull request that names it. A session on several tickets is split evenly among them. Select a ticket to see its sessions. Hover over the corner of a cell for details.",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 16,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- One bar per ticket the developer used Claude on, split by model. The 30 largest.\nWITH other_repos AS (\n  -- Repositories that belong only to projects outside the Project filter. Usage in them is left out.\n  SELECT LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  WHERE LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) <> ''\n  GROUP BY 1\n  HAVING SUM('__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})) = 0\n), prompts AS (\n  -- Prompts that started in the range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n    AND ('__all__' IN (${repository:sqlstring}) OR COALESCE(p.repository_url, 'Unknown') IN (${repository:sqlstring}))\n    AND (p.repository_url IS NULL OR p.repository_url NOT IN (SELECT url FROM other_repos))\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), model_usage AS (\n  -- Tokens and cost per session and model. A prompt that used one model is read from the prompt itself; one that used\n  -- several is read from its model requests.\n  SELECT workspace_key, session_id, model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n    SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_creation_tokens) AS cache_creation_tokens,\n    SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) AS tokens, SUM(cost) AS cost\n  FROM (\n    SELECT workspace_key, session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(models_used, '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost\n    FROM prompts\n    WHERE models_used <> '' AND LOCATE(',', models_used) = 0\n    UNION ALL\n    SELECT p.workspace_key, p.session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(ev.model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable '), ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_creation_tokens, COALESCE(ev.cost_usd, 0)\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n    WHERE LOCATE(',', p.models_used) > 0\n  ) u\n  GROUP BY workspace_key, session_id, model\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same work whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  -- Repositories of the selected projects you can see.\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), session_prs AS (\n  -- Pull requests that hold one of the session's commits, or whose head branch the session committed to before the\n  -- pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Tickets on the boards of those projects, with the project, so a branch only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, an Asana task ID\n  -- (13 or more digits), and an issue number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    COALESCE(REGEXP_SUBSTR(c.branch_name, '[0-9]{13,}'), UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+'))) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, Asana's task ID, or Plane's key at the end of the issue URL) among tickets of the\n  -- session's projects, and issue numbers among the issues of the branch's repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), items AS (\n  -- What each session worked on: its tickets, or its pull requests when none has a ticket. A session's tokens are split\n  -- evenly among them.\n  SELECT workspace_key, session_id, issue_id AS item, 1 / COUNT(*) OVER (PARTITION BY workspace_key, session_id) AS share\n  FROM session_tickets\n  UNION ALL\n  SELECT sp.workspace_key, sp.session_id, sp.pull_request_id, 1 / COUNT(*) OVER (PARTITION BY sp.workspace_key, sp.session_id)\n  FROM session_prs sp\n  WHERE NOT EXISTS (SELECT 1 FROM session_tickets st WHERE st.workspace_key = sp.workspace_key AND st.session_id = sp.session_id)\n), item_names AS (\n  -- Title and details of each ticket or pull request, escaped for HTML.\n  SELECT i.id AS item, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(i.title, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ') AS name, i.title AS raw_name, i.url, CASE i.type WHEN 'REQUIREMENT' THEN 'Feature' WHEN 'BUG' THEN 'Bug' WHEN 'INCIDENT' THEN 'Incident' WHEN 'EPIC' THEN 'Epic' ELSE 'Task' END AS kind, COALESCE(NULLIF(i.original_status, ''), i.status) AS status,\n    CASE SUBSTRING_INDEX(i.id, ':', 1) WHEN 'asana' THEN 'Asana' WHEN 'jira' THEN 'Jira' WHEN 'github' THEN 'GitHub' WHEN 'gitlab' THEN 'GitLab' WHEN 'azuredevops_go' THEN 'Azure DevOps' WHEN 'plane' THEN 'Plane' WHEN 'linear' THEN 'Linear' ELSE SUBSTRING_INDEX(i.id, ':', 1) END AS tool, i.issue_key AS ticket_key,\n    (SELECT GROUP_CONCAT(DISTINCT CONCAT('#', pr.pull_request_key, ' ', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END) ORDER BY pr.created_date SEPARATOR ', ')\n     FROM ticket_prs tp JOIN pull_requests pr ON pr.id = tp.pull_request_id WHERE tp.issue_id = i.id) AS prs\n  FROM issues i\n  WHERE i.id IN (SELECT item FROM items)\n  UNION ALL\n  SELECT pr.id, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CONCAT('PR #', pr.pull_request_key, ' ', pr.title), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), CONCAT('PR #', pr.pull_request_key, ' ', pr.title), pr.url, 'Pull request', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END, '', '',\n    CONCAT('#', pr.pull_request_key, ' ', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END)\n  FROM pull_requests pr\n  WHERE pr.id IN (SELECT item FROM items)\n), work AS (\n  SELECT COALESCE(i.item, '-') AS item, m.model, SUM(m.tokens * COALESCE(i.share, 1)) AS tokens, SUM(m.cost * COALESCE(i.share, 1)) AS cost\n  FROM model_usage m\n  LEFT JOIN items i ON i.workspace_key = m.workspace_key AND i.session_id = m.session_id\n  WHERE m.model <> ''\n  GROUP BY COALESCE(i.item, '-'), m.model\n), repos_used AS (\n  SELECT COALESCE(i.item, '-') AS item, GROUP_CONCAT(DISTINCT SUBSTRING_INDEX(s.repository_url, '/', -1) SEPARATOR ', ') AS repos, COUNT(*) AS sessions,\n    SUM(s.cache_read * COALESCE(i.share, 1)) AS cache_read\n  FROM sessions s\n  LEFT JOIN items i ON i.workspace_key = s.workspace_key AND i.session_id = s.session_id\n  GROUP BY COALESCE(i.item, '-')\n), totals AS (\n  SELECT w.*, SUM(tokens) OVER (PARTITION BY item) AS item_tokens, SUM(cost) OVER (PARTITION BY item) AS item_cost FROM work w\n), blocks AS (\n  SELECT t.*, ROUND(100 * t.tokens / NULLIF(MAX(t.item_tokens) OVER (), 0), 2) AS width, COALESCE(n.raw_name, 'Not linked') AS raw_name, n.kind, n.status, n.tool, n.ticket_key, n.prs,\n    r.repos, r.sessions, r.cache_read\n  FROM totals t\n  LEFT JOIN item_names n ON n.item = t.item\n  LEFT JOIN repos_used r ON r.item = t.item\n), nav AS (\n  -- The time range and filters, passed on by the links.\n  SELECT CONCAT('&amp;from=', $__from, '&amp;to=', $__to,\n    COALESCE((SELECT GROUP_CONCAT(CONCAT('&amp;var-project=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(p.name, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22')) SEPARATOR '') FROM projects p WHERE p.name IN (${project:sqlstring})), ''),\n    COALESCE((SELECT GROUP_CONCAT(DISTINCT CONCAT('&amp;var-repository=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(p.repository_url, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22')) SEPARATOR '') FROM prompts p WHERE p.repository_url IN (${repository:sqlstring})), '')) AS q\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div><a href=\"', CONCAT('/d/claude_ai_usage_ticket_mysql?var-user=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${user:sqlstring}, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22'), '&amp;var-work=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(MAX(b.item), '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22'), MAX(nav.q)), '\"><b>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LEFT(MAX(b.raw_name), 60), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</b></a><br><small>', CASE WHEN MAX(b.item_tokens) >= 1e9 THEN CONCAT(FORMAT(MAX(b.item_tokens) / 1e9, 2), 'B') WHEN MAX(b.item_tokens) >= 1e7 THEN CONCAT(ROUND(MAX(b.item_tokens) / 1e6), 'M') WHEN MAX(b.item_tokens) >= 1e6 THEN CONCAT(FORMAT(MAX(b.item_tokens) / 1e6, 1), 'M') WHEN MAX(b.item_tokens) >= 1e3 THEN CONCAT(ROUND(MAX(b.item_tokens) / 1e3), 'K') ELSE ROUND(COALESCE(MAX(b.item_tokens), 0)) END, ' tokens, ', CONCAT('$', IF(MAX(b.item_cost) >= 100, FORMAT(MAX(b.item_cost), 0), FORMAT(COALESCE(MAX(b.item_cost), 0), 2))), '<br>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CONCAT_WS(' ', MAX(b.repos), COALESCE(MAX(b.prs), IF(MAX(b.item) = '-', NULL, '(no PR yet)'))), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</small></div>') AS Ticket,\n  CONCAT('<div style=\"display:flex;height:58px\">', GROUP_CONCAT(CONCAT('<a href=\"', CONCAT('/d/claude_ai_usage_ticket_mysql?var-user=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${user:sqlstring}, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22'), '&amp;var-work=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(b.item, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22'), nav.q), '\" title=\"', CONCAT_WS(' · ', b.model, CONCAT(CASE WHEN b.tokens >= 1e9 THEN CONCAT(FORMAT(b.tokens / 1e9, 2), 'B') WHEN b.tokens >= 1e7 THEN CONCAT(ROUND(b.tokens / 1e6), 'M') WHEN b.tokens >= 1e6 THEN CONCAT(FORMAT(b.tokens / 1e6, 1), 'M') WHEN b.tokens >= 1e3 THEN CONCAT(ROUND(b.tokens / 1e3), 'K') ELSE ROUND(COALESCE(b.tokens, 0)) END, ' tokens'), CONCAT('$', IF(b.cost >= 100, FORMAT(b.cost, 0), FORMAT(COALESCE(b.cost, 0), 2))), CONCAT(CONCAT(ROUND(100 * COALESCE((b.tokens) / NULLIF(b.item_tokens, 0), 0)), '%'), ' of this ticket')), '\" style=\"display:block;box-sizing:border-box;height:58px;margin-right:2px;padding:9px;border-radius:3px;font-size:13px;width:', b.width, '%;color:', IF(b.model LIKE 'Opus%', '#ffffff', '#0b0b0b'), ';background:', CASE WHEN b.model = 'Opus 5.6' THEN '#6a4ce2' WHEN b.model LIKE 'Opus%' THEN '#4a36a8' WHEN b.model = 'Sonnet 5.6' THEN '#9887ef' WHEN b.model LIKE 'Sonnet%' THEN '#7f8fe0' WHEN b.model LIKE 'Haiku%' THEN '#cbc1fa' WHEN b.model LIKE 'Fable%' THEN '#c86fd0' ELSE '#9aa0aa' END, '\"><b>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CASE WHEN b.width < 6 THEN '' WHEN CHAR_LENGTH(b.model) <= FLOOR(b.width * 1.05 - 2) THEN b.model ELSE CONCAT(TRIM(LEFT(b.model, GREATEST(FLOOR(b.width * 1.05 - 3), 1))), '…') END, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), ' ', '&nbsp;'), '</b><br>', IF(b.width < 5.5, '', CASE WHEN b.tokens >= 1e9 THEN CONCAT(FORMAT(b.tokens / 1e9, 2), 'B') WHEN b.tokens >= 1e7 THEN CONCAT(ROUND(b.tokens / 1e6), 'M') WHEN b.tokens >= 1e6 THEN CONCAT(FORMAT(b.tokens / 1e6, 1), 'M') WHEN b.tokens >= 1e3 THEN CONCAT(ROUND(b.tokens / 1e3), 'K') ELSE ROUND(COALESCE(b.tokens, 0)) END), '</a>') ORDER BY CASE WHEN b.model LIKE 'Fable%' THEN 0 WHEN b.model LIKE 'Opus%' THEN 1 WHEN b.model LIKE 'Sonnet%' THEN 2 WHEN b.model LIKE 'Haiku%' THEN 3 ELSE 4 END, b.model DESC SEPARATOR ''), '</div>') AS Models,\n  CONCAT('<div><b>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(MAX(b.raw_name), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</b><table style=\"width:100%\">', IF(MAX(b.kind) IS NULL, '', CONCAT('<tr><td>', 'Type', '</td><td style=\"text-align:right;padding-left:16px\">', MAX(b.kind), '</td></tr>', '<tr><td>', 'Status', '</td><td style=\"text-align:right;padding-left:16px\">', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(MAX(b.status), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td></tr>', IF(MAX(b.tool) = '', '', CONCAT('<tr><td>', 'PM tool', '</td><td style=\"text-align:right;padding-left:16px\">', MAX(b.tool), '</td></tr>', '<tr><td>', 'Ticket ID', '</td><td style=\"text-align:right;padding-left:16px\">', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(MAX(b.ticket_key), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td></tr>')), '<tr><td>', 'Pull requests', '</td><td style=\"text-align:right;padding-left:16px\">', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(MAX(b.prs), 'None yet'), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td></tr>')),\n    '<tr><td>', 'Repo', '</td><td style=\"text-align:right;padding-left:16px\">', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(MAX(b.repos), 'Unknown'), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td></tr>', '<tr><td>', 'Sessions', '</td><td style=\"text-align:right;padding-left:16px\">', MAX(b.sessions), '</td></tr>', '<tr><td>', 'Read from cache', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(ROUND(100 * COALESCE((MAX(b.cache_read)) / NULLIF(MAX(b.item_tokens), 0), 0)), '%'), '</td></tr>',\n    GROUP_CONCAT(CONCAT('<tr><td>', b.model, '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN b.tokens >= 1e9 THEN CONCAT(FORMAT(b.tokens / 1e9, 2), 'B') WHEN b.tokens >= 1e7 THEN CONCAT(ROUND(b.tokens / 1e6), 'M') WHEN b.tokens >= 1e6 THEN CONCAT(FORMAT(b.tokens / 1e6, 1), 'M') WHEN b.tokens >= 1e3 THEN CONCAT(ROUND(b.tokens / 1e3), 'K') ELSE ROUND(COALESCE(b.tokens, 0)) END, ', ', CONCAT('$', IF(b.cost >= 100, FORMAT(b.cost, 0), FORMAT(COALESCE(b.cost, 0), 2)))), '</td></tr>') ORDER BY CASE WHEN b.model LIKE 'Fable%' THEN 0 WHEN b.model LIKE 'Opus%' THEN 1 WHEN b.model LIKE 'Sonnet%' THEN 2 WHEN b.model LIKE 'Haiku%' THEN 3 ELSE 4 END, b.model DESC SEPARATOR ''), '</table></div>') AS tip\nFROM blocks b\nCROSS JOIN nav\nGROUP BY b.item\nORDER BY b.item = '-', MAX(b.item_tokens) DESC, b.item\nLIMIT 30",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 420
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ticket"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    }
+  ]
+}
