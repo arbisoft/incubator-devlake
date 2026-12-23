@@ -215,6 +215,22 @@ func TestDataTrustNoFreeSlotBeforeTheDeadlineTimesEveryPartOut(t *testing.T) {
 	require.Zero(t, f.checks.callCount()+f.attribution.callCount()+f.protection.callCount())
 }
 
+func TestDataTrustDeadlineCountsTheReadsBeforeTheRun(t *testing.T) {
+	gate := NewHealthGate(1)
+	require.NoError(t, gate.Acquire(context.Background()))
+	t.Cleanup(gate.Release)
+	f := newTrustFixture(t, func(d *Deps) {
+		d.Gate = gate
+		d.HealthDeadline = 400 * time.Millisecond
+		d.SlotReserve = noReserve
+	})
+	f.pipeline.advance = func() { f.clock.Advance(300 * time.Millisecond) }
+
+	start := time.Now()
+	f.dataTrust(t, Caller{Admin: true})
+	require.Less(t, time.Since(start), 250*time.Millisecond)
+}
+
 func TestDataTrustDoesNotUseTheQueryGate(t *testing.T) {
 	gate := NewHealthGate(1)
 	f := newTrustFixture(t, func(d *Deps) { d.QueryGate = gate; d.QueryGateWait = 50 * time.Millisecond })

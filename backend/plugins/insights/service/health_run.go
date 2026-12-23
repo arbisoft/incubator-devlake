@@ -56,6 +56,11 @@ func NewHealthGate(slots int) *HealthGate {
 	return &HealthGate{slots: make(chan struct{}, slots), metrics: make(chan struct{}, metrics)}
 }
 
+// NewQueryGate caps registered queries at slots, with no slot kept for facts.
+func NewQueryGate(slots int) *HealthGate {
+	return &HealthGate{slots: make(chan struct{}, slots), metrics: make(chan struct{}, slots)}
+}
+
 // Acquire waits for a metric slot, or returns the context's error when it ends first.
 func (g *HealthGate) Acquire(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {

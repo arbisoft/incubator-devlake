@@ -56,12 +56,13 @@ pr_deploy AS (
     cdc.result,
     LOWER(COALESCE(cdc.original_result, '')) IN ('cancelled', 'canceled', 'aborted', 'stopped') AS cancelled,
     cdc.finished_date,
-    -- the project repo this row belongs to, by id or else by URL, or '' when neither says
+    -- the project repo by id or else by URL, else the row's own repo when it is a known repo, else ''
     COALESCE(
       (SELECT dr.id FROM deploy_repos dr WHERE dr.id = cdc.repo_id LIMIT 1),
       (SELECT MIN(dr.id) FROM deploy_repos dr
         WHERE COALESCE(cdc.repo_url, '') <> ''
           AND dr.url IN (cdc.repo_url, CONCAT(cdc.repo_url, '.git'), TRIM(TRAILING '.git' FROM cdc.repo_url))),
+      (SELECT r.id FROM repos r WHERE r.id = cdc.repo_id),
       ''
     ) AS repo_id,
     cdc.cicd_deployment_id AS deployment_id
@@ -78,6 +79,7 @@ project_prod AS (
       (SELECT MIN(dr.id) FROM deploy_repos dr
         WHERE COALESCE(cdc.repo_url, '') <> ''
           AND dr.url IN (cdc.repo_url, CONCAT(cdc.repo_url, '.git'), TRIM(TRAILING '.git' FROM cdc.repo_url))),
+      (SELECT r.id FROM repos r WHERE r.id = cdc.repo_id),
       ''
     ) AS repo_id
   FROM cicd_deployment_commits cdc
@@ -108,6 +110,11 @@ deploy_reverted AS (
   WHERE nt.c = 0
     AND d.result = 'SUCCESS'
     AND d.repo_id = ''
+    -- only a revert that matched no deployment of its own repo falls back to the latest deployment of any repo
+    AND NOT EXISTS (
+      SELECT 1 FROM project_prod o
+      WHERE o.repo_id = x.repo_id AND o.finished_date < x.merged_date AND o.finished_date >= x.merged_date - INTERVAL 7 DAY
+    )
     AND NOT EXISTS (
       SELECT 1 FROM project_prod n
       WHERE n.finished_date > d.finished_date AND n.finished_date < x.merged_date

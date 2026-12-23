@@ -73,6 +73,7 @@ func trustRows[Row any](ctx context.Context, s *Insights, caller Caller, id mode
 
 // DataTrust reports whether the project's data can be trusted: activity, thirteen checks, AI attribution and branch protection.
 func (s *Insights) DataTrust(ctx context.Context, caller Caller, project string) (models.DataTrustResponse, errors.Error) {
+	begin := s.now()
 	if err := s.requireProject(ctx, caller, project); err != nil {
 		return models.DataTrustResponse{}, err
 	}
@@ -83,7 +84,8 @@ func (s *Insights) DataTrust(ctx context.Context, caller Caller, project string)
 	start := s.now()
 	state, _ := s.readPipelineState(ctx, project)
 	now := s.now().UTC().Truncate(endGranularity)
-	deadline, cancel := context.WithTimeout(ctx, s.deadline)
+	// the deadline counts from the request, so the reads before the run share it
+	deadline, cancel := context.WithTimeout(ctx, s.deadline-s.now().Sub(begin))
 	defer cancel()
 
 	var (

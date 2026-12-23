@@ -204,6 +204,13 @@ func TestHealthGateKeepsASlotForFacts(t *testing.T) {
 	gate.Release()
 }
 
+func TestQueryGateLetsEverySlotRunAQuery(t *testing.T) {
+	gate := NewQueryGate(3)
+	for i := 0; i < 3; i++ {
+		require.NoError(t, gate.Acquire(deadlineCtx(t, 50*time.Millisecond)))
+	}
+}
+
 func TestHealthGateEndedContextWinsOverAFreeSlot(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
