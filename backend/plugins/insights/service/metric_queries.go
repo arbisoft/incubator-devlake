@@ -37,6 +37,7 @@ const (
 	toParam          = "to"
 	utcOffsetParam   = "utc_offset_s"
 	prodPatternParam = "prod_pattern"
+	nowParam         = "now"
 
 	includePrefix     = "-- include:"
 	fragmentDirectory = "sql/metrics/fragments/"
@@ -399,40 +400,57 @@ func (r *MetricReader) run(ctx context.Context, metric Metric, project string, w
 // bindArgs binds the named parameters the SQL uses; settings are read only when it needs them.
 func (r *MetricReader) bindArgs(metric Metric, project string, window MetricWindow) ([]interface{}, errors.Error) {
 	args := []interface{}{sql.Named(projectsParam, []string{project})}
-	used := make(map[string]struct{})
-	for _, match := range namedParamPattern.FindAllStringSubmatch(metric.SQL, -1) {
-		used[match[1]] = struct{}{}
-	}
+	used := usedParams(metric.SQL)
 	if _, ok := used[fromParam]; ok {
 		args = append(args, sql.Named(fromParam, window.From.UTC()))
 	}
 	if _, ok := used[toParam]; ok {
 		args = append(args, sql.Named(toParam, window.To.UTC()))
 	}
-	_, needsOffset := used[utcOffsetParam]
-	_, needsPattern := used[prodPatternParam]
-	if !needsOffset && !needsPattern {
+	if !usesSettings(used) {
 		return args, nil
 	}
 	stored, err := r.settings.Get(project)
 	if err != nil {
 		return nil, err
 	}
-	if needsOffset {
-		args = append(args, sql.Named(utcOffsetParam, r.utcOffset(project, stored.Settings.Timezone, window.To)))
-	}
-	if needsPattern {
-		args = append(args, sql.Named(prodPatternParam, ProductionPattern(stored.Settings.ProductionEnvironments)))
-	}
-	return args, nil
+	return append(args, settingArgs(r.logger, project, stored.Settings, window.To, used)...), nil
 }
 
-func (r *MetricReader) utcOffset(project, zone string, at time.Time) int {
+// usedParams returns the named parameters the SQL uses.
+func usedParams(sqlText string) map[string]struct{} {
+	used := make(map[string]struct{})
+	for _, match := range namedParamPattern.FindAllStringSubmatch(sqlText, -1) {
+		used[match[1]] = struct{}{}
+	}
+	return used
+}
+
+// usesSettings reports whether the SQL reads project settings.
+func usesSettings(used map[string]struct{}) bool {
+	_, needsOffset := used[utcOffsetParam]
+	_, needsPattern := used[prodPatternParam]
+	return needsOffset || needsPattern
+}
+
+// settingArgs binds @utc_offset_s and @prod_pattern when used; offsets fall back to DefaultTimezone with a warning.
+func settingArgs(logger log.Logger, project string, settings ProjectSettings, at time.Time, used map[string]struct{}) []interface{} {
+	args := make([]interface{}, 0, 2)
+	if _, ok := used[utcOffsetParam]; ok {
+		args = append(args, sql.Named(utcOffsetParam, utcOffset(logger, project, settings.Timezone, at)))
+	}
+	if _, ok := used[prodPatternParam]; ok {
+		args = append(args, sql.Named(prodPatternParam, ProductionPattern(settings.ProductionEnvironments)))
+	}
+	return args
+}
+
+func utcOffset(logger log.Logger, project, zone string, at time.Time) int {
 	offset, err := UTCOffsetSeconds(zone, at)
 	if err == nil {
 		return offset
 	}
-	r.logger.Warn(err, "insights project=%s has an unusable timezone %q; using %s", project, zone, DefaultTimezone)
+	logger.Warn(err, "insights project=%s has an unusable timezone %q; using %s", project, zone, DefaultTimezone)
 	fallback, fallbackErr := UTCOffsetSeconds(DefaultTimezone, at)
 	if fallbackErr != nil {
 		return 0
@@ -554,7 +572,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricChangeFailureRate, Axis: models.AxisStability, Label: "Change failure rate", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.05, 0.10, 0.15, 0.40}, Weight: 1.0, WindowDays: 90, MinN: 5, Kind: models.KindWindow,
-			Formula: "Every failed production run that was not cancelled counts as a failure, and a failed or successful re-run of the same commit and environment within an hour of the previous one is merged into the first. A success followed within 7 days by a revert or hotfix pull request also counts, divided by all production runs; projects with linked incidents count the successes that have one instead.",
+			Formula: "Every failed production run that was not cancelled counts as a failure, and a failed or successful re-run of the same commit and environment within an hour of the previous one is merged into the first. A revert or hotfix pull request also marks the latest production deployment of the same repository in the 7 days before it as a failure, divided by all production runs; projects with linked incidents count the successes that have one instead.",
 			Source:  "cicd_deployment_commits, pull_requests, project_incident_deployment_relationships, project_mapping",
 		},
 		{
@@ -572,7 +590,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricEscapedDefectRate, Axis: models.AxisQuality, Label: "Escaped defect rate", Unit: "per 100 PRs",
 			Direction: -1, Anchors: [4]float64{5, 15, 30, 50}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "Production bugs created within 14 days of a production deployment, per 100 pull requests merged in the window.",
+			Formula: "Production bugs created within 14 days of a production deployment, per 100 pull requests merged in the window. Empty when the project has no production deployments in the window or the 14 days before it, or no boards with issues created before the window end.",
 			Source:  "issues, issue_labels, board_issues, cicd_deployment_commits, pull_requests, project_mapping",
 		},
 		{
@@ -728,7 +746,7 @@ func windowDefinitions() []Metric {
 			Direction: -1, Anchors: [4]float64{0.05, 0.15, 0.30, 0.50}, Weight: 0.75, WindowDays: 90, MinN: 3, Kind: models.KindWindow,
 			Gates:   []models.Gate{models.GateScrumOnly},
 			Formula: "The issues added to or removed from a sprint after it started, divided by the issues it started with, over the sprints that ended in the window.",
-			Source:  "sprints, board_sprints, sprint_issues, issue_changelogs, project_mapping",
+			Source:  "sprints, board_sprints, sprint_issues, issues, issue_changelogs, project_mapping",
 		},
 		{
 			Key: models.MetricSleAttainment, Axis: models.AxisPredictability, Label: "Service level attainment", Unit: "ratio",
@@ -785,7 +803,7 @@ func windowDefinitions() []Metric {
 			Key: models.MetricAiAdoptionPct, Axis: models.AxisAILeverage, Label: "AI adoption", Unit: "percent",
 			Anchors: [4]float64{}, WindowDays: 28, MinN: 5, Kind: models.KindWindow,
 			Formula: "The share of people who authored commits on pull requests merged in the window, bots left out, who also had an AI prompt in the window.",
-			Source:  "pull_requests, pull_request_commits, commits, ai_prompts, project_mapping",
+			Source:  "pull_requests, pull_request_commits, ai_prompts, project_mapping",
 		},
 		{
 			Key: models.MetricAiEditAcceptRate, Axis: models.AxisAILeverage, Label: "AI edit acceptance", Unit: "ratio",
@@ -827,7 +845,7 @@ func windowDefinitions() []Metric {
 		{
 			Key: models.MetricAiDefectRatio, Axis: models.AxisAILeverage, Label: "AI defect ratio", Unit: "ratio",
 			Direction: -1, Anchors: [4]float64{0.80, 1.00, 1.25, 1.60}, Weight: 1.0, WindowDays: 28, MinN: 10, Kind: models.KindWindow,
-			Formula: "How often AI pull requests merged in the window shipped in a failed production deployment or were later reverted, divided by the same rate for the other pull requests.",
+			Formula: "How often AI pull requests merged in the window shipped in a failed production deployment or were later reverted, where a revert or hotfix pull request marks the latest production deployment of the same repository in the 7 days before it, divided by the same rate for the other pull requests.",
 			Source:  "pull_requests, pull_request_commits, ai_commits, project_pr_metrics, cicd_deployment_commits, project_mapping",
 		},
 		{
@@ -858,6 +876,8 @@ func factDefinitions() []Metric {
 		},
 		{
 			Key: models.FactActivity, Label: "Activity", Unit: "events", WindowDays: 28, Kind: models.KindFact,
+			// runs at every window end, and its commit count can take over 10 s on a cold cache
+			Timeout: 30 * time.Second,
 			Extras:  []string{"commits", "prs", "ci", "deploys", "issues", "prompts"},
 			Formula: "The commits, pull requests created, pipeline runs, production deployments, issues updated and AI prompts in the window, and their sum.",
 			Source:  "commits, pull_requests, cicd_pipelines, cicd_deployment_commits, issues, ai_prompts, project_mapping",

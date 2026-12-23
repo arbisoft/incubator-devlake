@@ -143,14 +143,23 @@ func (p Insights) BeforeRenameProject(tx dal.Transaction, oldName string, newNam
 	if err := service.RenameDailyValuesInTransaction(tx, oldName, newName); err != nil {
 		return err
 	}
-	return service.RenameProjectSettingsInTransaction(tx, oldName, newName)
+	if err := service.RenameProjectSettingsInTransaction(tx, oldName, newName); err != nil {
+		return err
+	}
+	api.ForgetProjectHealth(oldName)
+	api.ForgetProjectHealth(newName)
+	return nil
 }
 
 func (p Insights) BeforeDeleteProject(tx dal.Transaction, projectName string) errors.Error {
 	if err := service.DeleteDailyValuesInTransaction(tx, projectName); err != nil {
 		return err
 	}
-	return service.DeleteProjectSettingsInTransaction(tx, projectName)
+	if err := service.DeleteProjectSettingsInTransaction(tx, projectName); err != nil {
+		return err
+	}
+	api.ForgetProjectHealth(projectName)
+	return nil
 }
 
 func (p Insights) GetTablesInfo() []dal.Tabler { return models.GetTablesInfo() }
@@ -166,6 +175,22 @@ func (p Insights) ApiResources() map[string]map[string]plugin.ApiResourceHandler
 		"projects/:project/settings": {
 			"GET": api.GetProjectSettings,
 			"PUT": api.PutProjectSettings,
+		},
+		"health/projects/:project": {
+			"GET": api.GetHealth,
+		},
+		"health/projects/:project/axes/:axis/trend": {
+			"GET": api.GetAxisTrend,
+		},
+		"data-trust/projects/:project": {
+			"GET": api.GetDataTrust,
+		},
+		"health/settings": {
+			"GET": api.GetHealthSettings,
+			"PUT": api.PutHealthSettings,
+		},
+		"health/settings/:kind/:key": {
+			"DELETE": api.DeleteHealthSetting,
 		},
 	}
 }

@@ -5,29 +5,15 @@ WITH
 ,
 -- include: ai_prs
 ,
-revert_prs AS (
-  SELECT p.title, p.merged_date, p.title LIKE 'Revert %' AS by_title
-  FROM pull_requests p
-  JOIN project_mapping pm ON pm.row_id = p.base_repo_id AND pm.`table` = 'repos'
-  WHERE pm.project_name IN (@projects)
-    AND p.merged_date >= @from
-    AND p.merged_date < @to
-    AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
-),
-failed_deployments AS (
-  SELECT d.deployment_commit_id
-  FROM prod_deployments d
-  WHERE d.failure_counted = 1
-    OR (d.counted = 1 AND EXISTS (
-      SELECT 1 FROM revert_prs rv
-      WHERE rv.merged_date > d.finished AND rv.merged_date <= d.finished + INTERVAL 7 DAY
-    ))
-),
+-- include: incident_links
+,
+-- include: failed_deployments
+,
 reverted AS (
   SELECT m.id
   FROM merged_prs m
   JOIN pull_requests p ON p.id = m.id
-  JOIN revert_prs rv ON rv.by_title = 1 AND INSTR(rv.title, p.title) > 0
+  JOIN revert_prs rv ON rv.by_title = 1 AND rv.repo_id = p.base_repo_id AND rv.title = CONCAT('Revert "', p.title, '"')
   WHERE p.title <> ''
   GROUP BY m.id
   HAVING MAX(rv.merged_date > m.merged_date) = 1

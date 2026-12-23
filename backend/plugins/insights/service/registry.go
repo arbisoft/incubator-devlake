@@ -21,6 +21,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -65,9 +66,12 @@ const (
 // paramTerminators are the characters gorm accepts after a named parameter.
 const paramTerminators = " ,)\"'`\r\n;"
 
+// serverParamNames are bound by the server, so landing SQL may use them without declaring them.
+var serverParamNames = []string{nowParam, prodPatternParam, utcOffsetParam}
+
 var namedParamPattern = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*)`)
 
-// RangeRule snaps a time range to whole buckets and caps its span.
+// RangeRule snaps a time range to whole buckets and caps its span; an empty Bucket skips the snapping.
 type RangeRule struct {
 	From, To, Bucket string
 	MaxSpan          time.Duration
@@ -81,6 +85,10 @@ type Spec struct {
 	MaxRows  int
 	Timeout  time.Duration // 0 = defaultTimeout
 	Range    *RangeRule
+	Related  []models.MetricKey
+
+	// PresentWindow, when above 0, binds @from and @to to the window ending at the server clock.
+	PresentWindow time.Duration
 }
 
 type Response interface {
@@ -120,7 +128,9 @@ func (q queryRunner[Row]) Columns() []string {
 	}
 	columns := make([]string, 0, len(parsed.Fields))
 	for _, field := range parsed.Fields {
-		columns = append(columns, field.DBName)
+		if field.DBName != "" {
+			columns = append(columns, field.DBName)
+		}
 	}
 	return columns
 }
@@ -192,6 +202,27 @@ func NewRegistry(runners ...Runner) (*Registry, errors.Error) {
 	return registry, nil
 }
 
+// CheckRelated rejects the first related metric that is not in known, checking queries in id order.
+func (r *Registry) CheckRelated(known []models.MetricKey) errors.Error {
+	have := make(map[models.MetricKey]struct{}, len(known))
+	for _, key := range known {
+		have[key] = struct{}{}
+	}
+	ids := make([]string, 0, len(r.runners))
+	for id := range r.runners {
+		ids = append(ids, string(id))
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, key := range r.runners[models.QueryID(id)].Spec().Related {
+			if _, ok := have[key]; !ok {
+				return errors.Default.New(fmt.Sprintf("query %s: unknown related metric %s", id, key))
+			}
+		}
+	}
+	return nil
+}
+
 func (r *Registry) Get(id models.QueryID) (Runner, bool) {
 	runner, ok := r.runners[id]
 	return runner, ok
@@ -215,7 +246,22 @@ func validateSpec(spec Spec) string {
 			return reason
 		}
 	}
-	return validateSQL(spec.SQL, spec.Params, nil)
+	optional := serverParamNames
+	if spec.PresentWindow < 0 {
+		return "present window must not be negative"
+	}
+	if spec.PresentWindow > 0 {
+		if spec.Range != nil {
+			return "a present window and a range cannot be combined"
+		}
+		for _, param := range spec.Params {
+			if param.Name == fromParam || param.Name == toParam {
+				return fmt.Sprintf("parameter name %s is reserved", param.Name)
+			}
+		}
+		optional = append(append([]string{}, serverParamNames...), fromParam, toParam)
+	}
+	return validateSQL(spec.SQL, spec.Params, optional)
 }
 
 func validateRange(rule *RangeRule, params []Param) string {
@@ -228,13 +274,15 @@ func validateRange(rule *RangeRule, params []Param) string {
 			return fmt.Sprintf("range parameter %s must be a declared time parameter", name)
 		}
 	}
-	bucket, ok := byName[rule.Bucket]
-	if !ok || bucket.Kind != ParamEnum {
-		return fmt.Sprintf("range bucket %s must be a declared enum parameter", rule.Bucket)
-	}
-	for _, value := range bucket.Allowed {
-		if value != string(models.BucketWeek) && value != string(models.BucketMonth) {
-			return fmt.Sprintf("range bucket %s allows %q; only week and month are supported", rule.Bucket, value)
+	if rule.Bucket != "" {
+		bucket, ok := byName[rule.Bucket]
+		if !ok || bucket.Kind != ParamEnum {
+			return fmt.Sprintf("range bucket %s must be a declared enum parameter", rule.Bucket)
+		}
+		for _, value := range bucket.Allowed {
+			if value != string(models.BucketWeek) && value != string(models.BucketMonth) {
+				return fmt.Sprintf("range bucket %s allows %q; only week and month are supported", rule.Bucket, value)
+			}
 		}
 	}
 	if rule.MaxSpan <= 0 {
@@ -261,10 +309,7 @@ func validateSQL(sqlText string, params []Param, optional []string) string {
 	if reason != "" {
 		return reason
 	}
-	used := make(map[string]struct{})
-	for _, match := range namedParamPattern.FindAllStringSubmatch(sqlText, -1) {
-		used[match[1]] = struct{}{}
-	}
+	used := usedParams(sqlText)
 	declared[projectsParam] = struct{}{}
 	allowed := make(map[string]struct{}, len(optional))
 	for _, name := range optional {
@@ -291,10 +336,19 @@ func validateSQL(sqlText string, params []Param, optional []string) string {
 	return ""
 }
 
+func isServerParam(name string) bool {
+	for _, server := range serverParamNames {
+		if name == server {
+			return true
+		}
+	}
+	return false
+}
+
 func declaredNames(params []Param) (map[string]struct{}, string) {
 	names := make(map[string]struct{}, len(params)+1)
 	for _, param := range params {
-		if param.Name == projectsParam || param.Name == queryParam {
+		if param.Name == projectsParam || param.Name == queryParam || isServerParam(param.Name) {
 			return nil, fmt.Sprintf("parameter name %s is reserved", param.Name)
 		}
 		if _, dup := names[param.Name]; dup {
