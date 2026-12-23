@@ -34,12 +34,17 @@ type fakePipeline struct {
 	state PipelineState
 	err   errors.Error
 	calls int
+
+	advance func() // runs inside Get, to spend request time before the run
 }
 
 func (f *fakePipeline) Get(_ context.Context, _ string) (PipelineState, errors.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
+	if f.advance != nil {
+		f.advance()
+	}
 	return f.state, f.err
 }
 
@@ -875,13 +880,13 @@ func TestForgetProjectDropsItsHeldResults(t *testing.T) {
 	require.Empty(t, f.heldAxes())
 }
 
-func TestHealthRowCacheMissesAfterAPipelineFinishes(t *testing.T) {
+func TestHealthRowCacheMissesAfterAPipelineOfTheProjectOrOneSharingAScopeFinishes(t *testing.T) {
 	f := newHealthFixture(t)
 	f.health(t, "")
 	calls := f.calls.total()
 
 	finished := f.clock.Now()
-	f.pipeline.set(PipelineState{LastFinishedAt: &finished, LastStatus: "TASK_COMPLETED"})
+	f.pipeline.set(PipelineState{DataFinishedAt: &finished})
 	resp := f.health(t, "")
 	require.False(t, resp.Cached)
 	require.Greater(t, f.calls.total(), calls)
@@ -898,6 +903,21 @@ func TestHealthIsNotCachedWhenRowsTimedOutOnASlot(t *testing.T) {
 	resp := f.health(t, "")
 	require.Zero(t, f.calls.total())
 	require.False(t, resp.Cached)
+}
+
+func TestHealthDeadlineCountsTheReadsBeforeTheRun(t *testing.T) {
+	gate := NewHealthGate(1)
+	require.NoError(t, gate.Acquire(context.Background()))
+	f := newHealthFixture(t, func(d *Deps) {
+		d.Gate = gate
+		d.HealthDeadline = 400 * time.Millisecond
+		d.SlotReserve = noReserve
+	})
+	f.pipeline.advance = func() { f.clock.Advance(300 * time.Millisecond) }
+
+	start := time.Now()
+	f.health(t, "")
+	require.Less(t, time.Since(start), 250*time.Millisecond)
 }
 
 func TestHealthAxisRequestForAWeightZeroAxisRunsNothingAndIsNotCached(t *testing.T) {

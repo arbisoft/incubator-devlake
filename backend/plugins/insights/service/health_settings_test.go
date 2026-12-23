@@ -140,6 +140,32 @@ func TestPutHealthSettingsRejectsNullAndEmpty(t *testing.T) {
 	}
 }
 
+func TestHealthSettingsDropOnlyTheOverridesTheCatalogNoLongerAccepts(t *testing.T) {
+	svc, _, _ := newServiceWithClock(t, nil, time.Now)
+	svc.healthSettings.(*fakeHealthStore).rows = []models.HealthSetting{
+		// lead time is lower-is-better, so ascending from worst to best is rejected
+		hrow(models.HealthKindMetricAnchors, "lead_time_h_p50", "[4320,720,168,24]"),
+		hrow(models.HealthKindMetricWeight, "deploy_freq_per_day", "0.4"),
+	}
+	defaults := DefaultScoringSettings(svc.metrics)
+
+	effective := svc.EffectiveScoringSettings()
+	require.Equal(t, 0.4, effective.Metrics[models.MetricDeployFreqPerDay].Weight)
+	require.Equal(t, defaults.Metrics[models.MetricLeadTimeHP50].Anchors, effective.Metrics[models.MetricLeadTimeHP50].Anchors)
+
+	resp, err := svc.GetHealthSettings(context.Background(), Caller{})
+	require.NoError(t, err)
+	overridden := map[models.MetricKey]models.HealthMetricOverridden{}
+	for _, m := range resp.Metrics {
+		overridden[m.Key] = m.Overridden
+	}
+	require.True(t, overridden[models.MetricDeployFreqPerDay].Weight)
+	require.False(t, overridden[models.MetricLeadTimeHP50].Anchors)
+
+	_, err = svc.PutHealthSettings(context.Background(), Caller{Admin: true}, settingsRequest(t, `{"axisWeights":{"flow":2}}`))
+	require.NoError(t, err)
+}
+
 func TestDefaultScoringSettings(t *testing.T) {
 	metrics := DefaultMetrics()
 	settings := DefaultScoringSettings(metrics)

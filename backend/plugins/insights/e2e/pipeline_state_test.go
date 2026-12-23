@@ -130,6 +130,25 @@ func TestPipelineStateSeesAPipelineOfAProjectSharingAScope(t *testing.T) {
 	}
 }
 
+func TestPipelineStateDataFinishedAtCoversAProjectSharingAScope(t *testing.T) {
+	w := newWorld(t)
+	w.seedSharedScope()
+	at := func(h int) *time.Time { v := time.Date(2026, 12, 9, h, 0, 0, 0, time.UTC); return &v }
+	w.seedPipelines("alpha", 1, pipelineSeed{coremodels.TASK_COMPLETED, at(8)})
+	w.seedPipelines("beta", 2, pipelineSeed{coremodels.TASK_COMPLETED, at(12)})
+	w.seedPipelines("gamma", 3, pipelineSeed{coremodels.TASK_COMPLETED, at(9)})
+
+	reader := service.NewPipelineStateReader(w.reader())
+	for project, want := range map[string]struct{ last, data *time.Time }{"alpha": {at(8), at(12)}, "gamma": {at(9), at(9)}} {
+		got, err := reader.Get(context.Background(), project)
+		require.NoError(t, err)
+		require.NotNil(t, got.LastFinishedAt, project)
+		require.True(t, want.last.Equal(*got.LastFinishedAt), "%s last: %v vs %v", project, want.last, got.LastFinishedAt)
+		require.NotNil(t, got.DataFinishedAt, project)
+		require.True(t, want.data.Equal(*got.DataFinishedAt), "%s data: %v vs %v", project, want.data, got.DataFinishedAt)
+	}
+}
+
 func TestPipelineStateIgnoresAQueuedRerun(t *testing.T) {
 	w := newWorld(t)
 	w.seedSharedScope()

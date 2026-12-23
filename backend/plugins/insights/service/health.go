@@ -126,11 +126,11 @@ func settingsFingerprint(scoring ScoringSettings, project ProjectSettings) strin
 	return shortHash(string(raw), settingsHash(project))
 }
 
-// runHash changes when the project settings change or a pipeline finishes.
+// runHash changes when the project settings change or a pipeline of the project or of one sharing a scope finishes.
 func runHash(settings ProjectSettings, state PipelineState) string {
 	finished := ""
-	if state.LastFinishedAt != nil {
-		finished = state.LastFinishedAt.UTC().Format(time.RFC3339Nano)
+	if state.DataFinishedAt != nil {
+		finished = state.DataFinishedAt.UTC().Format(time.RFC3339Nano)
 	}
 	return shortHash(settingsHash(settings), finished)
 }
@@ -202,6 +202,7 @@ func previousEnd(metric Metric, end time.Time) time.Time {
 
 // Health scores the project at the end of the window, with the previous period beside it; a non-empty axis scores only that axis.
 func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axis string) (models.HealthResponse, errors.Error) {
+	begin := s.now()
 	if axis != "" && !containsAxis(models.Axis(axis)) {
 		return models.HealthResponse{}, errors.BadInput.New(fmt.Sprintf("unknown axis %q", axis))
 	}
@@ -221,7 +222,7 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 	key := fmt.Sprintf("health|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
 	resp, err := sharedRun(ctx, &s.flights, key, "health scorecard", false, func(runCtx context.Context) (models.HealthResponse, errors.Error) {
 		// a run outlives one caller and stops when all have left
-		return s.computeHealth(runCtx, project, asOf, models.Axis(axis), end, live, state, stateRead)
+		return s.computeHealth(runCtx, begin, project, asOf, models.Axis(axis), end, live, state, stateRead)
 	})
 	if err != nil {
 		return models.HealthResponse{}, err
@@ -229,7 +230,7 @@ func (s *Insights) Health(ctx context.Context, caller Caller, project, asOf, axi
 	return redactHealth(resp, caller), nil
 }
 
-func (s *Insights) computeHealth(runCtx context.Context, project, asOf string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
+func (s *Insights) computeHealth(runCtx context.Context, begin time.Time, project, asOf string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.HealthResponse, errors.Error) {
 	start := s.now()
 	settings := s.EffectiveScoringSettings()
 	stored, err := s.settings.Get(project)
@@ -249,7 +250,8 @@ func (s *Insights) computeHealth(runCtx context.Context, project, asOf string, a
 			metricTask{Metric: metric, End: previousEnd(metric, end)},
 		)
 	}
-	deadline, cancel := context.WithTimeout(runCtx, s.deadline)
+	// the deadline counts from the request, so the reads before the run share it
+	deadline, cancel := context.WithTimeout(runCtx, s.deadline-s.now().Sub(begin))
 	defer cancel()
 	results, ran := s.healthRunner.Run(project, runHash(stored.Settings, state), tasks, runOptions{Deadline: deadline, NoCache: state.Running})
 
@@ -491,6 +493,7 @@ func redactHealth(resp models.HealthResponse, caller Caller) models.HealthRespon
 
 // Trend scores one axis at eight ends, a week apart, newest first.
 func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, asOf string) (models.TrendResponse, errors.Error) {
+	begin := s.now()
 	axis := models.Axis(axisName)
 	if !containsAxis(axis) {
 		return models.TrendResponse{}, errors.BadInput.New(fmt.Sprintf("unknown axis %q", axisName))
@@ -506,7 +509,7 @@ func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, 
 	key := fmt.Sprintf("trend|%s|%s|%d|%t", project, axis, end.Unix(), asOf != "")
 	resp, err := sharedRun(ctx, &s.flights, key, "health trend", false, func(runCtx context.Context) (models.TrendResponse, errors.Error) {
 		// a run outlives one caller and stops when all have left
-		return s.computeTrend(runCtx, project, axis, end, live, state, stateRead)
+		return s.computeTrend(runCtx, begin, project, axis, end, live, state, stateRead)
 	})
 	if err != nil {
 		return models.TrendResponse{}, err
@@ -514,7 +517,7 @@ func (s *Insights) Trend(ctx context.Context, caller Caller, project, axisName, 
 	return redactTrend(resp, caller), nil
 }
 
-func (s *Insights) computeTrend(runCtx context.Context, project string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.TrendResponse, errors.Error) {
+func (s *Insights) computeTrend(runCtx context.Context, begin time.Time, project string, axis models.Axis, end time.Time, live bool, state PipelineState, stateRead bool) (models.TrendResponse, errors.Error) {
 	start := s.now()
 	settings := s.EffectiveScoringSettings()
 	stored, err := s.settings.Get(project)
@@ -530,7 +533,8 @@ func (s *Insights) computeTrend(runCtx context.Context, project string, axis mod
 			tasks = append(tasks, metricTask{Metric: metric, End: ends[i], Live: live && i == 0})
 		}
 	}
-	deadline, cancel := context.WithTimeout(runCtx, s.deadline)
+	// the deadline counts from the request, so the reads before the run share it
+	deadline, cancel := context.WithTimeout(runCtx, s.deadline-s.now().Sub(begin))
 	defer cancel()
 	results, _ := s.healthRunner.Run(project, runHash(stored.Settings, state), tasks, runOptions{Deadline: deadline, NoCache: state.Running})
 

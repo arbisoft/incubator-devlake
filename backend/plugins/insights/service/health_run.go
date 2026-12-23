@@ -24,6 +24,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -41,13 +42,46 @@ const (
 	settingsHashChars  = 16
 )
 
-// HealthGate caps how many health queries hold a database connection at once.
-type HealthGate struct{ slots chan struct{} }
+// HealthGate caps how many health queries hold a database connection at once; one slot is kept for facts.
+type HealthGate struct {
+	slots   chan struct{} // every holder
+	metrics chan struct{} // metric holders, one fewer than slots so a fact never waits behind them
+}
 
-func NewHealthGate(slots int) *HealthGate { return &HealthGate{slots: make(chan struct{}, slots)} }
+func NewHealthGate(slots int) *HealthGate {
+	metrics := slots - 1
+	if metrics < 1 {
+		metrics = 1
+	}
+	return &HealthGate{slots: make(chan struct{}, slots), metrics: make(chan struct{}, metrics)}
+}
 
-// Acquire waits for a slot, or returns the context's error when it ends first.
+// Acquire waits for a metric slot, or returns the context's error when it ends first.
 func (g *HealthGate) Acquire(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case g.metrics <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case g.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		<-g.metrics
+		return ctx.Err()
+	}
+}
+
+func (g *HealthGate) Release() {
+	<-g.slots
+	<-g.metrics
+}
+
+// AcquireFact waits for any slot, including the one metrics can't take.
+func (g *HealthGate) AcquireFact(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -59,7 +93,7 @@ func (g *HealthGate) Acquire(ctx context.Context) error {
 	}
 }
 
-func (g *HealthGate) Release() { <-g.slots }
+func (g *HealthGate) ReleaseFact() { <-g.slots }
 
 type rowCacheEntry struct {
 	result  MetricResult
@@ -328,17 +362,34 @@ func (r *HealthRunner) runTask(project, hash string, task metricTask, opts runOp
 		}
 	}
 	for {
-		led := false
-		v, _, _ := r.flying.Do(key, func() (interface{}, error) {
-			led = true
+		var led atomic.Bool
+		ch := r.flying.DoChan(key, func() (v interface{}, _ error) {
+			led.Store(true)
+			// DoChan re-panics on its own goroutine, out of reach of the caller's recover
+			defer func() {
+				if p := recover(); p != nil {
+					r.logger.Error(nil, "insights metric %s for project %s panicked: %v\n%s", task.Metric.ID(), project, p, debug.Stack())
+					v = rowFlight{result: MetricResult{State: MetricStateError, Err: metricPanicMessage}, queried: true}
+				}
+			}()
 			result, queried := r.queryRow(key, project, task, window, opts)
 			return rowFlight{result: result, queried: queried}, nil
 		})
-		out := v.(rowFlight)
+		var out rowFlight
+		select {
+		case res := <-ch:
+			out = res.Val.(rowFlight)
+		case <-opts.Deadline.Done():
+			if !led.Load() {
+				// a follower stops at its own deadline; the leader's row still finishes and is cached
+				return MetricResult{State: MetricStateTimedOut, Err: noSlotMessage}, false
+			}
+			out = (<-ch).Val.(rowFlight)
+		}
 		// a follower whose leader gave up on a slot tries again under its own deadline
 		noSlot := out.result.State == MetricStateTimedOut && out.result.Err == noSlotMessage
-		if led || !noSlot || opts.Deadline.Err() != nil {
-			return out.result, out.queried && led
+		if led.Load() || !noSlot || opts.Deadline.Err() != nil {
+			return out.result, out.queried && led.Load()
 		}
 	}
 }
@@ -347,7 +398,11 @@ func (r *HealthRunner) queryRow(key, project string, task metricTask, window Met
 	if err := r.acquireSlot(opts.Deadline, task.Metric); err != nil {
 		return MetricResult{State: MetricStateTimedOut, Err: noSlotMessage}, false
 	}
-	defer r.gate.Release()
+	if task.Metric.Kind == models.KindFact {
+		defer r.gate.ReleaseFact()
+	} else {
+		defer r.gate.Release()
+	}
 	// a query that holds a slot is not cancelled by the request deadline; its own statement limit applies
 	row, err := r.runner.Run(context.Background(), task.Metric, project, window)
 	if err != nil {
@@ -367,6 +422,9 @@ func (r *HealthRunner) acquireSlot(deadline context.Context, metric Metric) erro
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(deadline, d.Add(-r.reserve(metric)))
 		defer cancel()
+	}
+	if metric.Kind == models.KindFact {
+		return r.gate.AcquireFact(ctx)
 	}
 	return r.gate.Acquire(ctx)
 }

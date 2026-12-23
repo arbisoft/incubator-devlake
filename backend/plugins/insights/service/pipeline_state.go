@@ -35,6 +35,7 @@ type PipelineState struct {
 	Running        bool
 	LastFinishedAt *time.Time
 	LastStatus     string
+	DataFinishedAt *time.Time // the newest finish of the project or of a project sharing a scope
 }
 
 type PipelineStateReader interface {
@@ -52,6 +53,7 @@ type pipelineStateRow struct {
 	Running        int64      `gorm:"column:running"`
 	LastFinishedAt *time.Time `gorm:"column:last_finished_at"`
 	LastStatus     *string    `gorm:"column:last_status"`
+	DataFinishedAt *time.Time `gorm:"column:data_finished_at"`
 }
 
 func (r *DBPipelineState) Get(ctx context.Context, project string) (PipelineState, errors.Error) {
@@ -63,7 +65,7 @@ func (r *DBPipelineState) Get(ctx context.Context, project string) (PipelineStat
 	if err != nil {
 		return PipelineState{}, err
 	}
-	state := PipelineState{Running: row.Running > 0, LastFinishedAt: row.LastFinishedAt}
+	state := PipelineState{Running: row.Running > 0, LastFinishedAt: row.LastFinishedAt, DataFinishedAt: row.DataFinishedAt}
 	if row.LastStatus != nil {
 		state.LastStatus = *row.LastStatus
 	}

@@ -181,7 +181,7 @@ func opts(t *testing.T) runOptions { return runOptions{Deadline: deadlineCtx(t, 
 func TestHealthGate(t *testing.T) {
 	gate := NewHealthGate(2)
 	require.NoError(t, gate.Acquire(context.Background()))
-	require.NoError(t, gate.Acquire(context.Background()))
+	require.NoError(t, gate.AcquireFact(context.Background()))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
@@ -189,6 +189,19 @@ func TestHealthGate(t *testing.T) {
 
 	gate.Release()
 	require.NoError(t, gate.Acquire(context.Background()))
+}
+
+func TestHealthGateKeepsASlotForFacts(t *testing.T) {
+	gate := NewHealthGate(3)
+	require.NoError(t, gate.Acquire(context.Background()))
+	require.NoError(t, gate.Acquire(context.Background()))
+
+	require.ErrorIs(t, gate.Acquire(deadlineCtx(t, 50*time.Millisecond)), context.DeadlineExceeded)
+	require.NoError(t, gate.AcquireFact(deadlineCtx(t, 50*time.Millisecond)))
+
+	gate.ReleaseFact()
+	gate.Release()
+	gate.Release()
 }
 
 func TestHealthGateEndedContextWinsOverAFreeSlot(t *testing.T) {
@@ -628,6 +641,38 @@ func TestRunFollowerRetriesWhenTheLeaderGotNoSlot(t *testing.T) {
 	require.Equal(t, MetricStateTimedOut, first.State)
 	require.Equal(t, MetricStateOK, second.State)
 	require.Len(t, f.calls.callsOf("metric.a"), 1)
+}
+
+func TestRunFollowerStopsAtItsOwnDeadline(t *testing.T) {
+	f := newRunnerFixture(t, 4)
+	f.useNoReserve()
+	release := make(chan struct{})
+	f.calls.hold = map[models.QueryID]chan struct{}{"metric.a": release}
+	tasks := []metricTask{{Metric: windowMetric("a", 28), End: baseEnd}}
+	run := func(o runOptions) chan MetricResult {
+		out := make(chan MetricResult, 1)
+		go func() {
+			results, _ := f.runner.Run("alpha", "h", tasks, o)
+			out <- results[keyOf(tasks[0].Metric.ID(), baseEnd)]
+		}()
+		return out
+	}
+
+	leader := run(runOptions{Deadline: deadlineCtx(t, 5*time.Second)})
+	waitForCalls(t, f.calls, 1)
+	start := time.Now()
+	follower := run(runOptions{Deadline: deadlineCtx(t, 300*time.Millisecond)})
+	unblock := time.AfterFunc(2*time.Second, func() { close(release) })
+	got := <-follower
+	took := time.Since(start)
+	if unblock.Stop() {
+		close(release)
+	}
+
+	require.Less(t, took, 600*time.Millisecond)
+	require.Equal(t, MetricStateTimedOut, got.State)
+	require.Equal(t, noSlotMessage, got.Err)
+	require.Equal(t, MetricStateOK, (<-leader).State)
 }
 
 func TestRunDoesNotStartARowThatCannotFinishBeforeTheDeadline(t *testing.T) {

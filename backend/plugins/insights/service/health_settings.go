@@ -470,6 +470,7 @@ func (s *Insights) mergedSettings(change func(stored []models.HealthSetting) []m
 		return ScoringSettings{}, err
 	}
 	stored = s.dropUnknownRows(defaults, stored)
+	stored = s.dropInvalidMetricRows(defaults, stored)
 	if change != nil {
 		stored = change(stored)
 	}
@@ -487,6 +488,39 @@ func (s *Insights) dropUnknownRows(defaults, stored []models.HealthSetting) []mo
 		kept = append(kept, row)
 	}
 	return kept
+}
+
+// dropInvalidMetricRows leaves out the stored overrides of any metric the current catalog rejects, logging each once.
+func (s *Insights) dropInvalidMetricRows(defaults, stored []models.HealthSetting) []models.HealthSetting {
+	merged, err := Merge(defaults, stored)
+	if err != nil {
+		return stored
+	}
+	rejected := map[string]string{}
+	for _, metric := range s.metrics {
+		if problems := validateMetricSettings(metric, merged); len(problems) > 0 {
+			rejected[string(metric.Key)] = strings.Join(problems, "; ")
+		}
+	}
+	kept := make([]models.HealthSetting, 0, len(stored))
+	for _, row := range stored {
+		if problems, ok := rejected[row.Key]; ok && isMetricKind(row.Kind) {
+			if _, warned := s.warnedSettings.LoadOrStore(row.Kind+"/"+row.Key, true); !warned {
+				s.logger.Warn(nil, "insights ignores the stored scoring setting %s/%s: the metric no longer accepts it (%s)", row.Kind, row.Key, problems)
+			}
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept
+}
+
+func isMetricKind(kind string) bool {
+	switch kind {
+	case models.HealthKindMetricWeight, models.HealthKindMetricEnabled, models.HealthKindMetricAnchors, models.HealthKindMetricMinN:
+		return true
+	}
+	return false
 }
 
 // EffectiveScoringSettings are the settings scoring uses; it falls back to the defaults and never fails.

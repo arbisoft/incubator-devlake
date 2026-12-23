@@ -78,6 +78,7 @@ type Insights struct {
 	// settingsMu serializes the read, validate and write of scoring settings
 	settingsMu     sync.Mutex
 	healthSettings HealthSettingsBackend
+	warnedSettings sync.Map // stored settings already warned about
 	metrics        []Metric
 	healthRunner   *HealthRunner
 	pipeline       PipelineStateReader
