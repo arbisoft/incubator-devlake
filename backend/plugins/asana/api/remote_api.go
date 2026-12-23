@@ -781,6 +781,94 @@ func RemoteScopes(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, er
 	return raScopeList.Get(input)
 }
 
+// searchAsanaRemoteScopes searches projects by name across all workspaces
+func searchAsanaRemoteScopes(
+	apiClient plugin.ApiClient,
+	params *dsmodels.DsRemoteApiScopeSearchParams,
+) (
+	[]dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject],
+	errors.Error,
+) {
+	var projects []dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject]
+	workspacePage := &AsanaRemotePagination{Limit: 100}
+	for workspacePage != nil {
+		workspaces, next, err := fetchAsanaWorkspaces(apiClient, *workspacePage)
+		if err != nil {
+			return nil, err
+		}
+		for _, workspace := range workspaces {
+			found, err := searchAsanaWorkspaceProjects(apiClient, workspace.Gid, params.Search)
+			if err != nil {
+				return nil, err
+			}
+			projects = append(projects, found...)
+		}
+		workspacePage = next
+	}
+
+	// typeahead has no paging, so page over the merged list
+	page, pageSize := params.Page, params.PageSize
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 50
+	}
+	if page-1 > len(projects)/pageSize {
+		return []dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject]{}, nil
+	}
+	projects = projects[(page-1)*pageSize:]
+	if len(projects) > pageSize {
+		projects = projects[:pageSize]
+	}
+	return projects, nil
+}
+
+func searchAsanaWorkspaceProjects(
+	apiClient plugin.ApiClient,
+	workspaceGid string,
+	search string,
+) (
+	[]dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject],
+	errors.Error,
+) {
+	query := url.Values{}
+	query.Set("resource_type", "project")
+	query.Set("query", search)
+	query.Set("count", "100")
+	query.Set("opt_fields", asanaProjectFields)
+
+	res, err := apiClient.Get(fmt.Sprintf("workspaces/%s/typeahead", workspaceGid), query, nil)
+	if err != nil {
+		return nil, errors.Default.Wrap(err, "failed to search projects with Asana API")
+	}
+
+	var response asanaProjectsListResponse
+	err = decodeAsanaResponse(res, &response, "failed to unmarshal Asana typeahead response")
+	if err != nil {
+		return nil, err
+	}
+
+	return convertProjectsToScopes(response.Data, workspaceGid, nil), nil
+}
+
+// SearchRemoteScopes searches projects by name for this connection
+// @Summary search scopes (projects) for this connection
+// @Description search scopes (projects) for this connection
+// @Tags plugins/asana
+// @Accept application/json
+// @Param connectionId path int false "connection ID"
+// @Param search query string true "search keyword"
+// @Param page query int false "page number"
+// @Param pageSize query int false "page size"
+// @Success 200  {object} dsmodels.DsRemoteApiScopeList[models.AsanaProject] "the parentIds are always null"
+// @Failure 400  {object} shared.ApiBody "Bad Request"
+// @Failure 500  {object} shared.ApiBody "Internal Error"
+// @Router /plugins/asana/connections/{connectionId}/search-remote-scopes [GET]
+func SearchRemoteScopes(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
+	return raScopeSearch.Get(input)
+}
+
 func Proxy(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
 	return raProxy.Proxy(input)
 }

@@ -223,3 +223,50 @@ func TestAsanaErrorsAreReturned(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchFindsProjectsAcrossWorkspaces(t *testing.T) {
+	apiClient := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/workspaces":
+			if r.URL.Query().Get("offset") == "" {
+				_, _ = w.Write([]byte(pageJSON("w2", `{"gid":"100","name":"One","resource_type":"workspace"}`)))
+				return
+			}
+			_, _ = w.Write([]byte(pageJSON("", `{"gid":"101","name":"Two","resource_type":"workspace"}`)))
+		case "/workspaces/100/typeahead", "/workspaces/101/typeahead":
+			query := r.URL.Query()
+			assert.Equal(t, "project", query.Get("resource_type"))
+			assert.Equal(t, "road", query.Get("query"))
+			assert.Equal(t, "100", query.Get("count"))
+			assert.Equal(t, asanaProjectFields, query.Get("opt_fields"))
+			if r.URL.Path == "/workspaces/100/typeahead" {
+				_, _ = w.Write([]byte(`{"data":[` + projectJSON("301", "Roadmap", "200") + `,` + projectJSON("302", "Roadwork", "") + `]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[` + projectJSON("303", "Roadshow", "") + `]}`))
+		default:
+			unexpected(t, w, r)
+		}
+	})
+
+	cases := []struct {
+		name string
+		page int
+		want []string
+	}{
+		{"first page", 1, []string{"301", "302"}},
+		{"second page", 2, []string{"303"}},
+		{"past the end", 3, []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			found, err := searchAsanaRemoteScopes(apiClient, &dsmodels.DsRemoteApiScopeSearchParams{Search: "road", Page: tc.page, PageSize: 2})
+			require.NoError(t, err)
+			ids := []string{}
+			for _, entry := range found {
+				ids = append(ids, entry.Id)
+			}
+			require.Equal(t, tc.want, ids)
+		})
+	}
+}
