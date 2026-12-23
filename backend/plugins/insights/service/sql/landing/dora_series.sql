@@ -32,7 +32,9 @@ latest_before_revert AS (
   SELECT
     e.*,
     -- the newest counted deployment of the same repo up to this event, a revert sorts before a deployment at the same time
-    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (PARTITION BY repo_id ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at
+    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (PARTITION BY repo_id ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at,
+    -- the same over every repo, for deployments with no known repo
+    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_any_at
   FROM repo_events e
 ),
 reverted_deployments AS (
@@ -41,18 +43,13 @@ reverted_deployments AS (
   WHERE is_revert = 1
     AND latest_deploy_at >= finished - INTERVAL 7 DAY
 ),
-latest_any AS (
-  SELECT
-    e.*,
-    -- the newest counted deployment of any repo up to this event, for deployments with no known repo
-    MAX(CASE WHEN is_revert = 0 THEN finished END) OVER (ORDER BY finished, is_revert DESC ROWS UNBOUNDED PRECEDING) AS latest_deploy_at
-  FROM repo_events e
-),
 reverted_any AS (
-  SELECT DISTINCT latest_deploy_at
-  FROM latest_any
+  -- only a revert that matched no deployment of its own repo falls back to the latest deployment of any repo
+  SELECT DISTINCT latest_any_at AS latest_deploy_at
+  FROM latest_before_revert
   WHERE is_revert = 1
-    AND latest_deploy_at >= finished - INTERVAL 7 DAY
+    AND latest_any_at >= finished - INTERVAL 7 DAY
+    AND (latest_deploy_at IS NULL OR latest_deploy_at < finished - INTERVAL 7 DAY)
 ),
 ruled AS (
   SELECT

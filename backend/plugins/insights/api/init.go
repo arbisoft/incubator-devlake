@@ -103,7 +103,7 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
 		Gate:           service.NewHealthGate(healthGateSlots),
-		QueryGate:      service.NewHealthGate(queryGateSlots),
+		QueryGate:      service.NewQueryGate(queryGateSlots),
 		PipelineState:  service.NewPipelineStateReader(reader),
 	})
 	if err != nil {

@@ -401,6 +401,20 @@ func TestLandingDoraSeriesRevertFailures(t *testing.T) {
 	})
 }
 
+func TestLandingDoraSeriesDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRepo(t *testing.T) {
+	w := newWorld(t)
+	svc := w.landingProject("DoraRevertOwn")
+	w.create(
+		landingDeployment("jenkins:Deploy:4:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00"),
+		noRepo(landingDeployment("jenkins:Deploy:4:2", "sha-b", "production", "SUCCESS", "2026-11-03 11:00")),
+		landingPR("github:GithubPullRequest:1:405", 405, "Revert own", "2026-11-03 12:00"),
+	)
+	rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraRevertOwn", weekParams("2026-11-02", "2026-11-09"))
+	require.Len(t, rows, 1)
+	require.Equal(t, int64(2), rows[0].Deploys)
+	require.Equal(t, int64(1), rows[0].Failures)
+}
+
 func TestLandingDoraStages(t *testing.T) {
 	w := newWorld(t)
 	svc := w.landingProject("Stages")
@@ -895,8 +909,14 @@ func TestLandingDoraSeriesMatchesDefectTypesByWholeWord(t *testing.T) {
 
 // deployedPrOutcome seeds deployments, a pull request shipped by the first one and a later revert, and returns its outcome.
 func deployedPrOutcome(t *testing.T, deployments ...*devops.CicdDeploymentCommit) models.PrOutcome {
+	return deployedPrOutcomeWith(t, nil, deployments...)
+}
+
+// deployedPrOutcomeWith is deployedPrOutcome with extra rows seeded.
+func deployedPrOutcomeWith(t *testing.T, extra []interface{}, deployments ...*devops.CicdDeploymentCommit) models.PrOutcome {
 	w := newWorld(t)
 	svc := w.landingProject("PrRepo")
+	w.create(extra...)
 	for _, d := range deployments {
 		w.create(d)
 	}
@@ -932,4 +952,18 @@ func TestLandingPeriodPrsMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
 		later := landingDeployment("jenkins:Deploy:7:2", "sha-b", "production", "SUCCESS", "2026-11-06 10:00")
 		require.Equal(t, models.PrOutcomeClean, deployedPrOutcome(t, unknown(), later))
 	})
+}
+
+func TestLandingPeriodPrsDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRepo(t *testing.T) {
+	unknown := noRepo(landingDeployment("jenkins:Deploy:7:2", "sha-b", "production", "SUCCESS", "2026-11-08 09:00"))
+	known := landingDeployment("jenkins:Deploy:7:1", "sha-a", "production", "SUCCESS", "2026-11-08 08:00")
+	require.Equal(t, models.PrOutcomeClean, deployedPrOutcome(t, unknown, known))
+}
+
+func TestLandingPeriodPrsKeepsAnUnmappedRepoApart(t *testing.T) {
+	const unmapped = "github:GithubRepo:1:300"
+	deploy := landingDeployment("jenkins:Deploy:7:1", "sha-a", "production", "SUCCESS", "2026-11-04 10:00")
+	deploy.RepoId, deploy.RepoUrl = unmapped, "https://github.com/acme/other"
+	repo := &code.Repo{DomainEntity: domainlayer.DomainEntity{Id: unmapped}, Name: "acme/other", Url: deploy.RepoUrl}
+	require.Equal(t, models.PrOutcomeClean, deployedPrOutcomeWith(t, []interface{}{repo}, deploy))
 }
