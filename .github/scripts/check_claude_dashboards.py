@@ -24,8 +24,15 @@ resource format), reference the MySQL datasource by name, and link only to dashb
 panels and variables that exist. Link targets are looked up across the whole root.
 Every repos.url in a query must be lowercased and stripped of a trailing / and .git, as the
 repository_url columns it is compared with are.
+
+The steps that link a prompt to its pull request and ticket are copied between queries, so
+every query that defines candidates must give each shared step it defines the same text as
+the others, comments and whitespace aside, and one that defines prompt_work must define all
+of them (links is optional). In the Claude folder a query must not have an optimizer hint:
+Grafana strips SQL comments, so the hint never reaches MySQL.
 """
 
+import collections
 import json
 import pathlib
 import re
@@ -38,6 +45,9 @@ QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
 SQL_COMMENT = re.compile(r"--[^\n]*")
 REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
 NOT_ALIASES = {"where", "join", "on", "left", "right", "inner", "cross", "group", "order", "limit", "using", "as", "set", "from", "select", "and", "or"}
+SQL_TOKEN = re.compile(r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.)*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|\s+|\w+|.", re.DOTALL)
+REQUIRED_STEPS = ("visible_repos", "visible_boards", "session_commits", "candidates", "commit_prs", "work_refs", "work_items", "timeline", "prompt_work")
+SHARED_STEPS = REQUIRED_STEPS + ("links",)
 
 
 def panels(items):
@@ -89,6 +99,36 @@ def unnormalized_repos_urls(sql):
             yield alias
 
 
+def shared_steps(sql):
+    """Returns the text of each shared WITH step the query defines, without comments and whitespace."""
+    tokens = [t for t in SQL_TOKEN.findall(sql) if not (t.isspace() or t.startswith(("--", "/*")))]
+    steps = {}
+    for start, name in enumerate(tokens[:-2]):
+        if name not in SHARED_STEPS or tokens[start + 1].upper() != "AS" or tokens[start + 2] != "(":
+            continue
+        depth = 0
+        for end in range(start + 2, len(tokens)):
+            depth += (tokens[end] == "(") - (tokens[end] == ")")
+            if not depth:
+                break
+        steps[name] = " ".join(tokens[start + 2 : end + 1])
+    return steps
+
+
+def step_differences(found):
+    """Yields an error for each shared step a query lacks or words differently from most other queries."""
+    for step in SHARED_STEPS:
+        versions = collections.Counter(steps[step] for _, steps in found if step in steps)
+        for name, steps in found:
+            if step in steps and steps[step] != versions.most_common(1)[0][0]:
+                yield f"{name} defines step {step} differently from the other queries"
+    for name, steps in found:
+        if "prompt_work" in steps:
+            for step in REQUIRED_STEPS:
+                if step not in steps:
+                    yield f"{name} defines prompt_work without step {step}"
+
+
 def datasources(node):
     """Yields every datasource reference in the dashboard."""
     if isinstance(node, dict):
@@ -104,6 +144,8 @@ def datasources(node):
 def main(root, checked):
     errors = []
     by_uid = {}
+    linking = []
+    hint_free = pathlib.Path(root) / "Claude"
     for path in sorted(pathlib.Path(root).rglob("*.json")):
         try:
             dashboard = json.loads(path.read_text(encoding="utf-8"))
@@ -146,12 +188,18 @@ def main(root, checked):
                         errors.append(f"{path}: {where} sets variable {name!r} that {uid!r} does not define")
 
         for where, sql in queries(dashboard):
+            steps = shared_steps(sql)
+            if "candidates" in steps or "prompt_work" in steps:
+                linking.append((f"{path}: {where}", steps))
+            if path.is_relative_to(hint_free) and "/*+" in SQL_COMMENT.sub("", sql):
+                errors.append(f"{path}: {where} has a hint; Grafana strips SQL comments, so this hint never reaches MySQL")
             for alias in unnormalized_repos_urls(sql):
                 errors.append(
                     f"{path}: {where} compares repos.url without normalizing it; use "
                     f"LOWER(REGEXP_REPLACE(REGEXP_REPLACE({alias}.url, '/$', ''), '[.]git$', ''))"
                 )
 
+    errors.extend(step_differences(linking))
     for error in errors:
         print(error)
     print(f"checked {checked}: {len(errors)} problem(s)")
