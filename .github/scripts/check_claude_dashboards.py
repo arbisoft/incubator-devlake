@@ -28,8 +28,14 @@ repository_url columns it is compared with are.
 The steps that link a prompt to its pull request and ticket are copied between queries, so
 every query that defines candidates must give each shared step it defines the same text as
 the others, comments and whitespace aside, and one that defines prompt_work must define all
-of them (links is optional). In the Claude folder a query must not have an optimizer hint:
-Grafana strips SQL comments, so the hint never reaches MySQL.
+of them (links is optional). works is compared among the queries with prompt_work and, apart,
+among those without it, which build it from commit_prs. In the Claude folder a query must not
+have an optimizer hint: Grafana strips SQL comments, so the hint never reaches MySQL.
+
+There, every query of a dashboard that defines candidates or works must also read each stored
+WITH step (DISTINCT, GROUP BY, an aggregate, a window, UNION, HAVING or LIMIT) at most once,
+counted through the steps MySQL merges. When MySQL's temporary memory is full it moves a step
+to disk, and reading that step again fails with error 1146.
 """
 
 import collections
@@ -44,9 +50,11 @@ VAR_PARAM = re.compile(r"[?&]var-([A-Za-z0-9_]+)=")
 QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
 SQL_COMMENT = re.compile(r"--[^\n]*")
 REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
+STORING_WORDS = {"DISTINCT", "GROUP", "OVER", "UNION", "HAVING", "LIMIT", "WINDOW"}
+AGGREGATES = {"SUM", "MAX", "MIN", "COUNT", "AVG", "GROUP_CONCAT", "JSON_ARRAYAGG", "JSON_OBJECTAGG"}
 NOT_ALIASES = {"where", "join", "on", "left", "right", "inner", "cross", "group", "order", "limit", "using", "as", "set", "from", "select", "and", "or"}
 SQL_TOKEN = re.compile(r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.)*\"|`[^`]*`|--[^\n]*|/\*.*?\*/|\s+|\w+|.", re.DOTALL)
-REQUIRED_STEPS = ("visible_repos", "visible_boards", "session_commits", "candidates", "commit_prs", "work_refs", "work_items", "timeline", "prompt_work")
+REQUIRED_STEPS = ("visible_repos", "visible_boards", "session_commits", "candidates", "commit_prs", "work_refs", "work_items", "timeline", "prompt_work", "works")
 SHARED_STEPS = REQUIRED_STEPS + ("links",)
 
 
@@ -99,29 +107,90 @@ def unnormalized_repos_urls(sql):
             yield alias
 
 
+def sql_tokens(sql):
+    """Returns the query's tokens, without comments and whitespace."""
+    return [t for t in SQL_TOKEN.findall(sql) if not (t.isspace() or t.startswith(("--", "/*")))]
+
+
+def closing(tokens, start):
+    """Returns the index of the parenthesis that closes the one at start."""
+    depth = 0
+    for end in range(start, len(tokens)):
+        depth += (tokens[end] == "(") - (tokens[end] == ")")
+        if not depth:
+            break
+    return end
+
+
 def shared_steps(sql):
     """Returns the text of each shared WITH step the query defines, without comments and whitespace."""
-    tokens = [t for t in SQL_TOKEN.findall(sql) if not (t.isspace() or t.startswith(("--", "/*")))]
+    tokens = sql_tokens(sql)
     steps = {}
     for start, name in enumerate(tokens[:-2]):
-        if name not in SHARED_STEPS or tokens[start + 1].upper() != "AS" or tokens[start + 2] != "(":
-            continue
-        depth = 0
-        for end in range(start + 2, len(tokens)):
-            depth += (tokens[end] == "(") - (tokens[end] == ")")
-            if not depth:
-                break
-        steps[name] = " ".join(tokens[start + 2 : end + 1])
+        if name in SHARED_STEPS and tokens[start + 1].upper() == "AS" and tokens[start + 2] == "(":
+            steps[name] = " ".join(tokens[start + 2 : closing(tokens, start + 2) + 1])
     return steps
+
+
+def is_stored(tokens, start, end):
+    """Tells whether MySQL stores the step between the parentheses at start and end, rather than merging it."""
+    i = start + 1
+    while i < end:
+        word, after = tokens[i].upper(), tokens[i + 1]
+        if word == "(" and after.upper() in ("SELECT", "WITH"):
+            i = closing(tokens, i)
+        elif word in STORING_WORDS or (word in AGGREGATES and after == "("):
+            return True
+        i += 1
+    return False
+
+
+def steps_read_twice(sql):
+    """Yields each stored WITH step that the query reads more than once."""
+    tokens = sql_tokens(sql)
+    steps = [
+        (tokens[i], i + 2, closing(tokens, i + 2))
+        for i in range(1, len(tokens) - 2)
+        if tokens[i - 1].upper() in ("WITH", ",") and tokens[i + 1].upper() == "AS" and tokens[i + 2] == "("
+    ]
+    reads = collections.defaultdict(list)  # step index -> where it is read
+    for i, word in enumerate(tokens):
+        if word.upper() not in ("FROM", "JOIN"):
+            continue
+        at = i + 1
+        while at < len(tokens):
+            # A name means the latest step so called that was defined before it.
+            found = [n for n, (name, _, end) in enumerate(steps) if name == tokens[at] and end < at]
+            if not found:
+                break
+            reads[found[-1]].append(at)
+            # Go on to the next table of a comma join, with or without an alias before the comma.
+            at += 1 if tokens[at + 1 : at + 2] == [","] else 2
+            if tokens[at : at + 1] != [","]:
+                break
+            at += 1
+    times = {}  # how often each step's body runs
+    for n in reversed(range(len(steps))):
+        name, start, end = steps[n]
+        total = 0
+        for at in reads[n]:
+            inside = [m for m, (_, s, e) in enumerate(steps) if s < at < e]
+            total += times[inside[-1]] if inside else 1
+        stored = is_stored(tokens, start, end)
+        times[n] = min(total, 1) if stored else total
+        if stored and total > 1:
+            yield name
 
 
 def step_differences(found):
     """Yields an error for each shared step a query lacks or words differently from most other queries."""
     for step in SHARED_STEPS:
-        versions = collections.Counter(steps[step] for _, steps in found if step in steps)
-        for name, steps in found:
-            if step in steps and steps[step] != versions.most_common(1)[0][0]:
-                yield f"{name} defines step {step} differently from the other queries"
+        for from_prompts in (True, False) if step == "works" else (None,):
+            having = [(name, steps) for name, steps in found if step in steps and from_prompts in (None, "prompt_work" in steps)]
+            versions = collections.Counter(steps[step] for _, steps in having)
+            for name, steps in having:
+                if steps[step] != versions.most_common(1)[0][0]:
+                    yield f"{name} defines step {step} differently from the other queries"
     for name, steps in found:
         if "prompt_work" in steps:
             for step in REQUIRED_STEPS:
@@ -187,7 +256,13 @@ def main(root, checked):
                     if name not in names:
                         errors.append(f"{path}: {where} sets variable {name!r} that {uid!r} does not define")
 
+        read_once = path.is_relative_to(hint_free) and any(
+            shared_steps(sql).keys() & {"candidates", "works"} for _, sql in queries(dashboard)
+        )
         for where, sql in queries(dashboard):
+            if read_once:
+                for step in steps_read_twice(sql):
+                    errors.append(f"{path}: {where} reads stored step {step} more than once; it can fail with error 1146")
             steps = shared_steps(sql)
             if "candidates" in steps or "prompt_work" in steps:
                 linking.append((f"{path}: {where}", steps))
