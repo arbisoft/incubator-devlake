@@ -36,6 +36,9 @@ There, every query of a dashboard that defines candidates or works must also rea
 WITH step (DISTINCT, GROUP BY, an aggregate, a window, UNION, HAVING or LIMIT) at most once,
 counted through the steps MySQL merges. When MySQL's temporary memory is full it moves a step
 to disk, and reading that step again fails with error 1146.
+
+They must also name the index of every read of the Claude Code events table: it is far too
+large for the other indexes MySQL may pick.
 """
 
 import collections
@@ -48,6 +51,7 @@ DASHBOARD_LINK = re.compile(r"/d/([A-Za-z0-9_-]+)([^\s\"']*)")
 VIEW_PANEL = re.compile(r"[?&]viewPanel=(?:panel-)?(\d+)")
 VAR_PARAM = re.compile(r"[?&]var-([A-Za-z0-9_]+)=")
 QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
+EVENTS_WITHOUT_INDEX = re.compile(r"\b_tool_claude_code_otel_events\b(?!\s+\w+\s+FORCE INDEX \()")
 SQL_COMMENT = re.compile(r"--[^\n]*")
 REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
 STORING_WORDS = {"DISTINCT", "GROUP", "OVER", "UNION", "HAVING", "LIMIT", "WINDOW"}
@@ -263,6 +267,8 @@ def main(root, checked):
             if read_once:
                 for step in steps_read_twice(sql):
                     errors.append(f"{path}: {where} reads stored step {step} more than once; it can fail with error 1146")
+                if EVENTS_WITHOUT_INDEX.search(SQL_COMMENT.sub("", sql)):
+                    errors.append(f"{path}: {where} reads _tool_claude_code_otel_events without FORCE INDEX")
             steps = shared_steps(sql)
             if "candidates" in steps or "prompt_work" in steps:
                 linking.append((f"{path}: {where}", steps))
