@@ -30,6 +30,7 @@ import (
 	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
 	dsmodels "github.com/apache/incubator-devlake/helpers/pluginhelper/api/models"
 	"github.com/apache/incubator-devlake/plugins/asana/models"
+	"github.com/apache/incubator-devlake/server/api/shared"
 )
 
 type asanaProjectSource string
@@ -160,7 +161,48 @@ func decodeAsanaResponse(res *http.Response, out interface{}, decodeFailure stri
 	if code == http.StatusUnauthorized || code == http.StatusForbidden {
 		code = http.StatusBadRequest
 	}
-	return errors.HttpStatus(code).New(fmt.Sprintf("Asana API returned %d: %s", res.StatusCode, message))
+	return errors.HttpStatus(code).New(
+		fmt.Sprintf("Asana API returned %d: %s", res.StatusCode, message),
+		errors.WithData(&shared.ApiBody{Code: res.StatusCode}),
+	)
+}
+
+// withAsanaErrorCode puts Asana's own status in the body, where the config-ui picks its message from
+func withAsanaErrorCode(output *plugin.ApiResourceOutput, err errors.Error) (*plugin.ApiResourceOutput, errors.Error) {
+	if err != nil {
+		if body, ok := err.GetData().(*shared.ApiBody); ok {
+			return &plugin.ApiResourceOutput{Body: body}, err
+		}
+	}
+	return output, err
+}
+
+type asanaScopeEntry = dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject]
+
+// collectAsanaPages reads on until it has a full page, because the picker asks for more only once its column can scroll
+func collectAsanaPages(
+	page AsanaRemotePagination,
+	list func(page AsanaRemotePagination) ([]asanaScopeEntry, *AsanaRemotePagination, errors.Error),
+) (
+	children []asanaScopeEntry,
+	nextPage *AsanaRemotePagination,
+	err errors.Error,
+) {
+	for {
+		rows, next, err := list(page)
+		if err != nil {
+			if len(children) == 0 {
+				return nil, nil, err
+			}
+			basicRes.GetLogger().Warn(err, "listed %d Asana projects, but a later page failed", len(children))
+			return children, &page, nil
+		}
+		children = append(children, rows...)
+		if next == nil || len(children) >= page.Limit {
+			return children, next, nil
+		}
+		page = *next
+	}
 }
 
 // Scope type constants
@@ -313,7 +355,7 @@ func fetchAsanaWorkspaces(
 	return response.Data, nextPage, nil
 }
 
-// Level 2: Show scope categories (Teams, Portfolios, Goals)
+// Level 2: Show scope categories (Teams, Portfolios, Goals, All projects)
 func listAsanaScopeCategories(
 	apiClient plugin.ApiClient,
 	workspaceGid string,
@@ -535,26 +577,16 @@ func listAsanaTeamProjects(
 	// Parent is the specific team
 	parentId := fmt.Sprintf("workspace/%s/%s/%s", workspaceGid, ScopeTypeTeam, teamGid)
 
-	for {
-		var next *AsanaRemotePagination
+	return collectAsanaPages(page, func(page AsanaRemotePagination) ([]asanaScopeEntry, *AsanaRemotePagination, errors.Error) {
 		if page.Source == asanaProjectSourceShared {
-			children, next, err = listAsanaSharedProjects(apiClient, workspaceGid, teamGid, &parentId, page)
-		} else {
-			apiPath := fmt.Sprintf("teams/%s/projects", teamGid)
-			children, next, err = listAsanaProjectsAt(apiClient, apiPath, workspaceGid, &parentId, page)
+			return listAsanaSharedProjects(apiClient, workspaceGid, teamGid, &parentId, page)
 		}
-		if err != nil {
-			return nil, nil, err
-		}
-		if next == nil && page.Source == asanaProjectSourceOwned {
+		rows, next, err := listAsanaProjectsAt(apiClient, fmt.Sprintf("teams/%s/projects", teamGid), workspaceGid, &parentId, page)
+		if err == nil && next == nil {
 			next = &AsanaRemotePagination{Limit: page.Limit, Source: asanaProjectSourceShared}
 		}
-		// the config-ui picker treats an empty page as the end of the list, so never return one with a next page
-		if len(children) > 0 || next == nil {
-			return children, next, nil
-		}
-		page = *next
-	}
+		return rows, next, err
+	})
 }
 
 // Projects shared with a team that the team does not own
@@ -625,7 +657,9 @@ func listAsanaPortfolioProjects(
 	parentId := fmt.Sprintf("workspace/%s/%s/%s", workspaceGid, ScopeTypePortfolio, portfolioGid)
 
 	apiPath := fmt.Sprintf("portfolios/%s/items", portfolioGid)
-	return listAsanaProjectsAt(apiClient, apiPath, workspaceGid, &parentId, page)
+	return collectAsanaPages(page, func(page AsanaRemotePagination) ([]asanaScopeEntry, *AsanaRemotePagination, errors.Error) {
+		return listAsanaProjectsAt(apiClient, apiPath, workspaceGid, &parentId, page)
+	})
 }
 
 // Level 3: List all projects in a workspace
@@ -698,38 +732,11 @@ func listAsanaGoalProjects(
 	// Parent is the specific goal
 	parentId := fmt.Sprintf("workspace/%s/%s/%s", workspaceGid, ScopeTypeGoal, goalGid)
 
-	query := url.Values{}
-	query.Set("limit", fmt.Sprintf("%d", page.Limit))
-	query.Set("opt_fields", asanaProjectFields)
-	if page.Offset != "" {
-		query.Set("offset", page.Offset)
-	}
-
-	// Goals API: GET /goals/{goal_gid}/parentGoals for related projects
-	// Note: Asana's goal-to-project relationship is through supporting work
+	// supportingWork is not in Asana's public API reference
 	apiPath := fmt.Sprintf("goals/%s/supportingWork", goalGid)
-	res, err := apiClient.Get(apiPath, query, nil)
-	if err != nil {
-		// If supporting work API fails, return empty list
-		return children, nil, nil
-	}
-
-	var response asanaProjectsListResponse
-	err = decodeAsanaResponse(res, &response, "failed to unmarshal Asana goal supporting work response")
-	if err != nil {
-		return nil, nil, err
-	}
-
-	children = convertProjectsToScopes(response.Data, workspaceGid, &parentId)
-
-	if response.NextPage != nil && response.NextPage.Offset != "" {
-		nextPage = &AsanaRemotePagination{
-			Offset: response.NextPage.Offset,
-			Limit:  page.Limit,
-		}
-	}
-
-	return children, nextPage, nil
+	return collectAsanaPages(page, func(page AsanaRemotePagination) ([]asanaScopeEntry, *AsanaRemotePagination, errors.Error) {
+		return listAsanaProjectsAt(apiClient, apiPath, workspaceGid, &parentId, page)
+	})
 }
 
 // Helper function to convert Asana projects to scope entries
@@ -741,6 +748,10 @@ func convertProjectsToScopes(
 	var children []dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject]
 
 	for _, project := range projects {
+		// portfolios can hold other portfolios
+		if project.ResourceType != ScopeTypeProject {
+			continue
+		}
 		workspaceGidVal := workspaceGid
 		if project.Workspace != nil {
 			workspaceGidVal = project.Workspace.Gid
@@ -778,7 +789,7 @@ func convertProjectsToScopes(
 // @Failure 500  {object} shared.ApiBody "Internal Error"
 // @Router /plugins/asana/connections/{connectionId}/remote-scopes [GET]
 func RemoteScopes(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	return raScopeList.Get(input)
+	return withAsanaErrorCode(raScopeList.Get(input))
 }
 
 // searchAsanaRemoteScopes searches projects by name across all workspaces
@@ -790,6 +801,8 @@ func searchAsanaRemoteScopes(
 	errors.Error,
 ) {
 	var projects []dsmodels.DsRemoteApiScopeListEntry[models.AsanaProject]
+	var searchErr errors.Error
+	searched := 0
 	workspacePage := &AsanaRemotePagination{Limit: 100}
 	for workspacePage != nil {
 		workspaces, next, err := fetchAsanaWorkspaces(apiClient, *workspacePage)
@@ -799,11 +812,17 @@ func searchAsanaRemoteScopes(
 		for _, workspace := range workspaces {
 			found, err := searchAsanaWorkspaceProjects(apiClient, workspace.Gid, params.Search)
 			if err != nil {
-				return nil, err
+				basicRes.GetLogger().Warn(err, "Asana project search skipped workspace %s", workspace.Gid)
+				searchErr = err
+				continue
 			}
+			searched++
 			projects = append(projects, found...)
 		}
 		workspacePage = next
+	}
+	if searched == 0 && searchErr != nil {
+		return nil, searchErr
 	}
 
 	// typeahead has no paging, so page over the merged list
@@ -866,7 +885,7 @@ func searchAsanaWorkspaceProjects(
 // @Failure 500  {object} shared.ApiBody "Internal Error"
 // @Router /plugins/asana/connections/{connectionId}/search-remote-scopes [GET]
 func SearchRemoteScopes(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {
-	return raScopeSearch.Get(input)
+	return withAsanaErrorCode(raScopeSearch.Get(input))
 }
 
 func Proxy(input *plugin.ApiResourceInput) (*plugin.ApiResourceOutput, errors.Error) {

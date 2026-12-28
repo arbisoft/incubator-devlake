@@ -32,6 +32,7 @@ import (
 	contextimpl "github.com/apache/incubator-devlake/impls/context"
 	"github.com/apache/incubator-devlake/impls/logruslog"
 	"github.com/apache/incubator-devlake/plugins/asana/models"
+	"github.com/apache/incubator-devlake/server/api/shared"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,6 +44,7 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) plugin.ApiClient {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	br := contextimpl.NewDefaultBasicRes(viper.New(), logruslog.Global, nil)
+	basicRes = br
 	connection := &models.AsanaConnection{AsanaConn: models.AsanaConn{
 		RestConnection: helper.RestConnection{Endpoint: server.URL},
 		Token:          "test-token",
@@ -82,11 +84,10 @@ func listTeam(apiClient plugin.ApiClient, page AsanaRemotePagination) ([]project
 }
 
 // walkTeam follows every page and fails on an empty page that has a next page
-func walkTeam(t *testing.T, apiClient plugin.ApiClient) []string {
-	var ids []string
-	page := &AsanaRemotePagination{}
-	for i := 0; page != nil; i++ {
-		require.Less(t, i, 10)
+func walkTeam(t *testing.T, apiClient plugin.ApiClient, limit int) (ids []string, responses int) {
+	page := &AsanaRemotePagination{Limit: limit}
+	for ; page != nil; responses++ {
+		require.Less(t, responses, 10)
 		children, next, err := listTeam(apiClient, *page)
 		require.NoError(t, err)
 		if next != nil {
@@ -97,7 +98,7 @@ func walkTeam(t *testing.T, apiClient plugin.ApiClient) []string {
 		}
 		page = next
 	}
-	return ids
+	return ids, responses
 }
 
 func TestTeamListsSharedProject(t *testing.T) {
@@ -140,7 +141,9 @@ func TestTeamListsOwnedAndSharedOnce(t *testing.T) {
 		}
 	})
 
-	require.Equal(t, []string{"301", "302"}, walkTeam(t, apiClient))
+	ids, responses := walkTeam(t, apiClient, 100)
+	require.Equal(t, []string{"301", "302"}, ids)
+	require.Equal(t, 1, responses)
 }
 
 func TestTeamPagingNeverReturnsEmptyPageWithNext(t *testing.T) {
@@ -160,7 +163,58 @@ func TestTeamPagingNeverReturnsEmptyPageWithNext(t *testing.T) {
 		}
 	})
 
-	require.Equal(t, []string{"301", "302", "303"}, walkTeam(t, apiClient))
+	for limit, wantResponses := range map[int]int{1: 3, 100: 1} {
+		ids, responses := walkTeam(t, apiClient, limit)
+		require.Equal(t, []string{"301", "302", "303"}, ids)
+		require.Equal(t, wantResponses, responses)
+	}
+}
+
+func TestTeamKeepsOwnedProjectsWhenMembershipsFail(t *testing.T) {
+	membershipCalls := 0
+	apiClient := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/memberships" {
+			membershipCalls++
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(pageJSON("", projectJSON("301", "A", "200"))))
+	})
+
+	children, next, err := listTeam(apiClient, AsanaRemotePagination{})
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+	require.Equal(t, 1, membershipCalls)
+	require.NotNil(t, next)
+
+	_, _, err = listTeam(apiClient, *next)
+	require.Error(t, err)
+	require.Equal(t, 2, membershipCalls)
+}
+
+func TestPortfolioSkipsNestedPortfolios(t *testing.T) {
+	apiClient := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("offset") == "" {
+			_, _ = w.Write([]byte(pageJSON("p2", `{"gid":"400","name":"Nested","resource_type":"portfolio"}`)))
+			return
+		}
+		_, _ = w.Write([]byte(pageJSON("", projectJSON("301", "A", ""))))
+	})
+
+	children, next, err := listAsanaRemoteScopes(nil, apiClient, "workspace/100/portfolio/400", AsanaRemotePagination{})
+	require.NoError(t, err)
+	require.Nil(t, next)
+	require.Len(t, children, 1)
+	require.Equal(t, "301", children[0].Id)
+}
+
+func TestGoalReturnsTransportError(t *testing.T) {
+	apiClient := newTestClient(t, func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	})
+
+	_, _, err := listAsanaRemoteScopes(nil, apiClient, "workspace/100/goal/500", AsanaRemotePagination{})
+	require.Error(t, err)
 }
 
 func TestAllProjectsListsProjectsWithoutTeam(t *testing.T) {
@@ -205,6 +259,7 @@ func TestAsanaErrorsAreReturned(t *testing.T) {
 		message      string
 	}{
 		{http.StatusNotFound, http.StatusNotFound, jsonBody, "project: Not a recognized ID"},
+		{http.StatusUnauthorized, http.StatusBadRequest, jsonBody, "project: Not a recognized ID"},
 		{http.StatusForbidden, http.StatusBadRequest, jsonBody, "project: Not a recognized ID"},
 		{http.StatusPaymentRequired, http.StatusPaymentRequired, jsonBody, "project: Not a recognized ID"},
 		{http.StatusInternalServerError, http.StatusInternalServerError, "<html>oops</html>", "Internal Server Error"},
@@ -220,6 +275,10 @@ func TestAsanaErrorsAreReturned(t *testing.T) {
 			require.Error(t, err)
 			require.Equal(t, tc.want, err.GetType().GetHttpCode())
 			require.Contains(t, err.Messages().Get(), fmt.Sprintf("Asana API returned %d: %s", tc.status, tc.message))
+
+			output, err := withAsanaErrorCode(nil, err)
+			require.Error(t, err)
+			require.Equal(t, tc.status, output.Body.(*shared.ApiBody).Code)
 		})
 	}
 }
@@ -267,6 +326,36 @@ func TestSearchFindsProjectsAcrossWorkspaces(t *testing.T) {
 				ids = append(ids, entry.Id)
 			}
 			require.Equal(t, tc.want, ids)
+		})
+	}
+}
+
+func TestSearchSkipsFailingWorkspace(t *testing.T) {
+	cases := []struct {
+		name    string
+		failing map[string]bool
+		want    int
+		wantErr bool
+	}{
+		{"one of two fails", map[string]bool{"/workspaces/100/typeahead": true}, 1, false},
+		{"both fail", map[string]bool{"/workspaces/100/typeahead": true, "/workspaces/101/typeahead": true}, 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			apiClient := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/workspaces":
+					_, _ = w.Write([]byte(pageJSON("", `{"gid":"100","name":"One"}`, `{"gid":"101","name":"Two"}`)))
+				case tc.failing[r.URL.Path]:
+					w.WriteHeader(http.StatusForbidden)
+				default:
+					_, _ = w.Write([]byte(`{"data":[` + projectJSON("301", "Roadmap", "") + `]}`))
+				}
+			})
+
+			found, err := searchAsanaRemoteScopes(apiClient, &dsmodels.DsRemoteApiScopeSearchParams{Search: "road", Page: 1, PageSize: 50})
+			require.Equal(t, tc.wantErr, err != nil)
+			require.Len(t, found, tc.want)
 		})
 	}
 }
