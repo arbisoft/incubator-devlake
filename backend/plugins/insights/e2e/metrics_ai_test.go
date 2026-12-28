@@ -25,7 +25,9 @@ import (
 	"github.com/apache/incubator-devlake/core/models/domainlayer/ai"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/code"
 	"github.com/apache/incubator-devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/incubator-devlake/core/models/domainlayer/devops"
 	"github.com/apache/incubator-devlake/plugins/insights/models"
+	"github.com/stretchr/testify/require"
 )
 
 func (w *world) flushAiTables() {
@@ -159,6 +161,11 @@ func (w *world) aiFixture() {
 		successfulDeployment("d-ok2", "dep-ok2", "sha-o2", "2026-11-21 10:00"),
 		successfulDeployment("d-rev", "dep-rev", "sha-r", "2026-12-03 12:00"),
 	)
+	for _, row := range rows {
+		if d, ok := row.(*devops.CicdDeploymentCommit); ok {
+			d.RepoId = "repo-1"
+		}
+	}
 	w.create(rows...)
 }
 
@@ -181,6 +188,22 @@ func TestAiAdoptionPctLeavesOutBots(t *testing.T) {
 	requireRow(t, wantRow{numerator: ptr(0), denominator: ptr(0)}, w.runMetric(models.MetricAiAdoptionPct, "p3", 28, fixedNow))
 }
 
+func TestAiAdoptionPctTakesAuthorsFromThePullRequestCommits(t *testing.T) {
+	w := newWorld(t)
+	w.flushAiTables()
+	rows := []interface{}{
+		botAccount(),
+		mergedPR("a1", "repo-1", "acct:1", "2026-11-18 00:00", "2026-12-01 10:00", 10),
+		promptRow(promptSpec{id: "pz", session: "s-9", started: "2026-11-20 10:00", email: "bob@example.test", conn: 1, cost: "1.0"}),
+		// bob's commit is only a pull request commit, and the gitlab bot adds no author
+		&code.PullRequestCommit{PullRequestId: "a1", CommitSha: "sha-bob", CommitAuthorEmail: "Bob@Example.test", CommitAuthoredDate: at("2026-11-30 10:00")},
+		&code.PullRequestCommit{PullRequestId: "a1", CommitSha: "sha-bot", CommitAuthorEmail: "project_304_bot_abc@noreply.example.test", CommitAuthoredDate: at("2026-11-30 11:00")},
+	}
+	rows = append(rows, prCommit("a1", "sha-alice", "alice@example.test", "2026-11-30 09:00")...)
+	w.create(rows...)
+	requireRow(t, wantRow{value: ptr(50), n: 2, numerator: ptr(1), denominator: ptr(2)}, w.runMetric(models.MetricAiAdoptionPct, "p1", 28, fixedNow))
+}
+
 func TestAiPromptMetrics(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()
@@ -201,10 +224,50 @@ func TestAiPromptMetrics(t *testing.T) {
 func TestAiDefectRatio(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()
+	w.create(&crossdomain.ProjectMapping{ProjectName: "p1", Table: "repos", RowId: "repo-2"})
 	// AI: m1 shipped in a failed deployment, m2 did not, so 1 in 2
 	// other: m3 is followed by a revert within 7 days and m4 was reverted by title, so 2 in 6
 	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+
+	// a revert marks only the latest deployment of its own repository: m7 shipped in an older repo-1 deployment and m8 in a repo-2 one
+	older := successfulDeployment("d-mid", "dep-mid", "sha-m", "2026-12-02 10:00")
+	older.RepoId = "repo-1"
+	other := successfulDeployment("d-other", "dep-other", "sha-x", "2026-12-04 10:00")
+	other.RepoId = "repo-2"
+	w.create(older, other,
+		metricRow("m7", "2026-12-06 00:00", "2026-12-06 10:00", "d-mid"),
+		metricRow("m8", "2026-12-07 00:00", "2026-12-07 10:00", "d-other"),
+	)
+	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 	requireRow(t, wantRow{}, w.runMetric(models.MetricAiDefectRatio, "p3", 28, fixedNow))
+}
+
+func TestAiDefectRatioMarksTheLatestDeploymentWithNoKnownRepo(t *testing.T) {
+	w := newWorld(t)
+	w.aiFixture()
+	// m2 ships in a deployment that names no repository, the newest one before the revert
+	unknown := successfulDeployment("d-unknown", "dep-unknown", "sha-u", "2026-12-04 10:00")
+	unknown.RepoId, unknown.RepoUrl = "", ""
+	w.create(unknown)
+	// d-rev fails, so the revert finds no deployment of its own repo within a week
+	failed := successfulDeployment("d-rev", "dep-rev", "sha-r", "2026-12-03 12:00")
+	failed.Result, failed.OriginalResult = "FAILURE", "FAILURE"
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(failed))
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(metricRow("m2", "2026-11-18 04:00", "2026-11-19 00:00", "d-unknown")))
+	// AI: 2 in 2; other: 2 in 6
+	requireRow(t, wantRow{value: ptr(3), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+}
+
+func TestAiDefectRatioDoesNotMarkANoRepoDeploymentForARevertThatMatchedItsOwnRepo(t *testing.T) {
+	w := newWorld(t)
+	w.aiFixture()
+	// the revert matches d-rev of its own repo, so the later deployment that names no repository is left alone
+	unknown := successfulDeployment("d-unknown", "dep-unknown", "sha-u", "2026-12-04 10:00")
+	unknown.RepoId, unknown.RepoUrl = "", ""
+	w.create(unknown)
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(metricRow("m2", "2026-11-18 04:00", "2026-11-19 00:00", "d-unknown")))
+	// AI: 1 in 2; other: 2 in 6
+	requireRow(t, wantRow{value: ptr(1.5), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 }
 
 func TestAiQualityDeltaSplitsTheReworkRate(t *testing.T) {

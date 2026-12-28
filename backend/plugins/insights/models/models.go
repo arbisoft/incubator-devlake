@@ -19,7 +19,7 @@ package models
 
 import "github.com/apache/incubator-devlake/core/dal"
 
-// GetTablesInfo returns the daily values and per-project settings tables.
+// GetTablesInfo returns the daily values, per-project settings and health settings tables.
 func GetTablesInfo() []dal.Tabler {
-	return []dal.Tabler{&DailyValue{}, &ProjectSetting{}}
+	return []dal.Tabler{&DailyValue{}, &ProjectSetting{}, &HealthSetting{}}
 }

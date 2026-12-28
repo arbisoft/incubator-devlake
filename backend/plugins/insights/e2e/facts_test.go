@@ -102,6 +102,25 @@ func TestPrsPerDeploy(t *testing.T) {
 	requireRow(t, wantRow{value: ptr(1.5), n: 2, numerator: ptr(3), denominator: ptr(2)}, w.runFact(models.FactPrsPerDeploy, "p1", 28, fixedNow))
 }
 
+func TestPrsPerDeployCountsAMultiRepoReleaseOnce(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.seedMultiRepoReleases()
+	w.create(mergedPR("mr1", "r1", "acct:1", "2026-12-01 00:00", "2026-12-02 00:00", 10))
+	// three releases of two repos each are three deployments, not six
+	got := w.runFact(models.FactPrsPerDeploy, "p7", 28, fixedNow)
+	requireFloat(t, ptr(3), got.Denominator, "denominator")
+	require.EqualValues(t, 3, got.N)
+}
+
+func TestActivityCountsAMultiRepoReleaseOnce(t *testing.T) {
+	w := newWorld(t)
+	w.importThroughputFixtures()
+	w.seedMultiRepoReleases()
+	got := w.runFact(models.FactActivity, "p7", 28, fixedNow)
+	requireFloat(t, ptr(3), got.Extras["deploys"], "deploys")
+}
+
 func TestActivityReturnsItsSixCounts(t *testing.T) {
 	w := newWorld(t)
 	w.flushAiTables()

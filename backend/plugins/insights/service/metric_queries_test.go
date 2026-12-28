@@ -662,6 +662,11 @@ func TestDefaultFactsDefinitions(t *testing.T) {
 		require.Zero(t, fact.MinN, fact.Key)
 		require.NotEmpty(t, fact.Label, fact.Key)
 		require.NotEmpty(t, fact.Formula, fact.Key)
+		if fact.Key == models.FactActivity {
+			require.Equal(t, 30*time.Second, fact.Timeout, "activity runs at every window end and needs more than the default")
+		} else {
+			require.Zero(t, fact.Timeout, fact.Key)
+		}
 		require.NotEmpty(t, fact.Source, fact.Key)
 		delete(want, fact.Key)
 	}

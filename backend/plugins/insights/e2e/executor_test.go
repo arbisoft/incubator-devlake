@@ -185,3 +185,30 @@ func TestRunUsesPassedSQLAndCap(t *testing.T) {
 	require.Equal(t, []nameRow{{Name: "Alpha"}, {Name: "Beta"}}, result.Rows)
 	require.True(t, result.Meta.Truncated)
 }
+
+func TestReadOnlyTxAfterACancelledQueryOnTheOnlyConnection(t *testing.T) {
+	w := newWorld(t)
+	db := w.reader()
+	pool, dbErr := db.DB()
+	require.NoError(t, dbErr)
+	pool.SetMaxOpenConns(1)
+	limits := service.TxLimits{Acquire: 5 * time.Second, Statement: time.Second}
+
+	// the server limit is lifted so only the Go context, at the limit plus the slack, ends the statement
+	slow := service.ReadOnlyTx(context.Background(), db, limits, func(tx *gorm.DB) error {
+		if err := tx.Exec("SET SESSION max_execution_time = 0").Error; err != nil {
+			return err
+		}
+		return tx.Exec("SELECT SLEEP(5)").Error
+	})
+	require.Error(t, slow)
+	t.Logf("slow query: %v", slow)
+
+	quick := service.ReadOnlyTx(context.Background(), db, limits, func(tx *gorm.DB) error {
+		return tx.Exec("SELECT 1").Error
+	})
+	if quick != nil {
+		t.Logf("quick query after it: %v", quick)
+	}
+	require.NoError(t, quick)
+}
