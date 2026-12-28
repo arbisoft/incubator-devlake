@@ -66,7 +66,7 @@ func TestPipelineState(t *testing.T) {
 		pipelineSeed{coremodels.TASK_COMPLETED, at(8)},
 		pipelineSeed{coremodels.TASK_FAILED, at(10)},
 		pipelineSeed{coremodels.TASK_CANCELLED, at(9)},
-		pipelineSeed{coremodels.TASK_RUNNING, nil},
+		pipelineSeed{coremodels.TASK_RUNNING, at(12)}, // a running rerun keeps its old finish time
 		pipelineSeed{coremodels.TASK_RERUN, nil},
 		pipelineSeed{coremodels.TASK_CREATED, nil},
 	)

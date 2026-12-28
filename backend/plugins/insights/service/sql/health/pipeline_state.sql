@@ -1,47 +1,32 @@
+WITH sharing AS (
+  -- this project and every project sharing a scope with it, whose pipelines rewrite the same rows
+  SELECT @project AS project_name
+  UNION ALL
+  SELECT other.project_name
+  -- start from this project's scopes, the optimizer may start from every project's
+  FROM project_mapping mine
+  STRAIGHT_JOIN project_mapping other ON other.`table` = mine.`table` AND other.row_id = mine.row_id
+  WHERE mine.project_name = @project
+),
+runs AS (
+  -- one scan for all columns: status has no index, and a running rerun keeps its old finished_at
+  SELECT b.project_name = @project AS own, p.status, MAX(p.finished_at) AS finished_at
+  FROM _devlake_blueprints b
+  STRAIGHT_JOIN _devlake_pipelines p ON p.blueprint_id = b.id
+  WHERE b.project_name IN (SELECT project_name FROM sharing)
+    AND p.status IN ('TASK_RUNNING', 'TASK_COMPLETED', 'TASK_PARTIAL', 'TASK_FAILED', 'TASK_CANCELLED')
+  GROUP BY own, p.status
+)
 SELECT
-  (
-    SELECT COUNT(*)
-    FROM _devlake_pipelines p
-    JOIN _devlake_blueprints b ON b.id = p.blueprint_id
-    WHERE p.status = 'TASK_RUNNING'
-      AND (
-        b.project_name = @project
-        -- a pipeline of a project sharing a scope rewrites that scope's rows too
-        OR b.project_name IN (
-          SELECT other.project_name
-          FROM project_mapping mine
-          JOIN project_mapping other ON other.`table` = mine.`table` AND other.row_id = mine.row_id
-          WHERE mine.project_name = @project
-        )
-      )
-  ) AS running,
-  (
-    SELECT MAX(p.finished_at)
-    FROM _devlake_pipelines p
-    JOIN _devlake_blueprints b ON b.id = p.blueprint_id
-    WHERE p.status IN ('TASK_COMPLETED', 'TASK_PARTIAL', 'TASK_FAILED', 'TASK_CANCELLED')
-      AND p.finished_at IS NOT NULL
-      AND (
-        b.project_name = @project
-        -- a finish of a project sharing a scope changes this project's rows too
-        OR b.project_name IN (
-          SELECT other.project_name
-          FROM project_mapping mine
-          JOIN project_mapping other ON other.`table` = mine.`table` AND other.row_id = mine.row_id
-          WHERE mine.project_name = @project
-        )
-      )
-  ) AS data_finished_at,
+  EXISTS (SELECT 1 FROM runs WHERE status = 'TASK_RUNNING') AS running,
+  (SELECT MAX(finished_at) FROM runs WHERE status <> 'TASK_RUNNING') AS data_finished_at,
   lf.finished_at AS last_finished_at,
   lf.status AS last_status
 FROM (SELECT 1 AS one) base
 LEFT JOIN (
-  SELECT p.finished_at, p.status
-  FROM _devlake_pipelines p
-  JOIN _devlake_blueprints b ON b.id = p.blueprint_id
-  WHERE b.project_name = @project
-    AND p.status IN ('TASK_COMPLETED', 'TASK_PARTIAL', 'TASK_FAILED', 'TASK_CANCELLED')
-    AND p.finished_at IS NOT NULL
-  ORDER BY p.finished_at DESC
+  SELECT finished_at, status
+  FROM runs
+  WHERE own AND status <> 'TASK_RUNNING' AND finished_at IS NOT NULL
+  ORDER BY finished_at DESC
   LIMIT 1
 ) lf ON TRUE
