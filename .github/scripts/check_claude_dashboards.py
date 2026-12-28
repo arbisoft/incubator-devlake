@@ -38,7 +38,8 @@ counted through the steps MySQL merges. When MySQL's temporary memory is full it
 to disk, and reading that step again fails with error 1146.
 
 They must also name the index of every read of the Claude Code events table: it is far too
-large for the other indexes MySQL may pick.
+large for the other indexes MySQL may pick. They must not start at the prompt's started_at: a
+message sent while Claude works moves it, and the prompt's earlier events would be left out.
 """
 
 import collections
@@ -52,6 +53,7 @@ VIEW_PANEL = re.compile(r"[?&]viewPanel=(?:panel-)?(\d+)")
 VAR_PARAM = re.compile(r"[?&]var-([A-Za-z0-9_]+)=")
 QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
 EVENTS_WITHOUT_INDEX = re.compile(r"\b_tool_claude_code_otel_events\b(?!\s+\w+\s+FORCE INDEX \()")
+EVENTS_FROM_START = re.compile(r"\bevent_timestamp\s*(?:BETWEEN|>=?)\s*\w+\.started_at\b", re.IGNORECASE)
 SQL_COMMENT = re.compile(r"--[^\n]*")
 REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
 STORING_WORDS = {"DISTINCT", "GROUP", "OVER", "UNION", "HAVING", "LIMIT", "WINDOW"}
@@ -269,6 +271,8 @@ def main(root, checked):
                     errors.append(f"{path}: {where} reads stored step {step} more than once; it can fail with error 1146")
                 if EVENTS_WITHOUT_INDEX.search(SQL_COMMENT.sub("", sql)):
                     errors.append(f"{path}: {where} reads _tool_claude_code_otel_events without FORCE INDEX")
+                if EVENTS_FROM_START.search(SQL_COMMENT.sub("", sql)):
+                    errors.append(f"{path}: {where} reads events from started_at on; it misses the ones before a message sent mid-prompt")
             steps = shared_steps(sql)
             if "candidates" in steps or "prompt_work" in steps:
                 linking.append((f"{path}: {where}", steps))
