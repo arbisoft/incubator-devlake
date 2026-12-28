@@ -22,7 +22,7 @@ import type { ScopeDuplicateGroup } from '@/api/scope';
 
 import { COPY } from './constants';
 import type { ScopeItem } from './types';
-import { buildDuplicateWarning, getScopeDuplicateId, getScopeLabel } from './utils';
+import { buildDuplicateWarning, getScopeDuplicateId, getScopeLabel, toBrowseProps } from './utils';
 
 const scope = (id: ID, data: ScopeItem['data'] = {}): Pick<ScopeItem, 'id' | 'data'> => ({ id, data });
 
@@ -79,5 +79,17 @@ describe('getScopeLabel', () => {
     expect(getScopeLabel('', item)).toBe('owner/name');
     expect(getScopeLabel('', { ...item, fullName: '' })).toBe('name');
     expect(getScopeLabel('', { id: 'id-1', name: '', fullName: '' })).toBe('id-1');
+  });
+});
+
+describe('toBrowseProps', () => {
+  it.each<{ name: string; errorId: ID | null; parentId: ID | null; hasError: boolean }>([
+    { name: 'a failed column with no rows', errorId: 'team', parentId: 'other', hasError: true },
+    { name: 'a failed column with rows', errorId: 'team', parentId: 'team', hasError: false },
+    { name: 'a failed root column with no rows', errorId: null, parentId: 'other', hasError: true },
+    { name: 'a failed root column with rows', errorId: null, parentId: null, hasError: false },
+  ])('error row for $name: $hasError', ({ errorId, parentId, hasError }) => {
+    const { getHasError } = toBrowseProps({ items: [{ parentId }], loadedIds: [], errorId }, { title: 'Projects' });
+    expect(getHasError(errorId)).toBe(hasError);
   });
 });

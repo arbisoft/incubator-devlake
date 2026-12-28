@@ -51,12 +51,15 @@ export const buildDuplicateWarning = (duplicates: ScopeDuplicateGroup[]): string
 export const getScopeLabel = (name: string, scope: Pick<ScopeItem, 'id' | 'name' | 'fullName'>): string =>
   name || scope.fullName || scope.name || String(scope.id);
 
-export const toBrowseProps = (miller: { loadedIds: ID[]; errorId?: ID | null }, config: DataScopeConfig) => ({
+type BrowseState = { items: { parentId: ID | null }[]; loadedIds: ID[]; errorId?: ID | null };
+
+export const toBrowseProps = (miller: BrowseState, config: DataScopeConfig) => ({
   columnCount: config.millerColumn?.columnCount ?? 1,
   firstColumnTitle: config.millerColumn?.firstColumnTitle,
   getCanExpand: (it: Pick<ResItem, 'type'>) => it.type === SCOPE_ITEM_TYPE.GROUP,
   getHasMore: (id: ID | null) => !miller.loadedIds.includes(id ?? ROOT_COLUMN_ID),
-  getHasError: (id: ID | null) => id === miller.errorId,
+  // the error row replaces the column, so show it only when nothing has loaded
+  getHasError: (id: ID | null) => id === miller.errorId && !miller.items.some((it) => it.parentId === id),
 });
 
 export const toSelectionProps = (
