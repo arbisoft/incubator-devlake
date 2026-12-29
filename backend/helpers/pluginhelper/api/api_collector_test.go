@@ -110,6 +110,52 @@ func TestFetchPageUndetermined(t *testing.T) {
 	mockDal.AssertExpectations(t)
 }
 
+func TestFetchPagesSequentiallySubmitsFirstPageDirectly(t *testing.T) {
+	mockDal := new(mockdal.Dal)
+	mockDal.On("AutoMigrate", mock.Anything, mock.Anything).Return(nil)
+	mockDal.On("Delete", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	mockDal.On("Create", mock.Anything, mock.Anything).Return(nil)
+	mockInput := new(mockapi.Iterator)
+	mockInput.On("HasNext").Return(true).Twice()
+	mockInput.On("HasNext").Return(false)
+	mockInput.On("Fetch").Return(nil, nil)
+	mockInput.On("Close").Return(nil)
+
+	bodies := []string{"[1,2]", "[3]", "[4]"}
+	var calls []string
+	mockApi := new(mockapi.RateLimitedApiClient)
+	mockApi.On("DoGetAsync", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		calls = append(calls, "request")
+		body := bodies[0]
+		bodies = bodies[1:]
+		handler := args.Get(3).(plugin.ApiAsyncCallback)
+		assert.Nil(t, handler(&http.Response{Request: &http.Request{URL: &url.URL{}}, Body: io.NopCloser(bytes.NewBufferString(body))}))
+	})
+	mockApi.On("NextTick", mock.Anything).Run(func(args mock.Arguments) {
+		calls = append(calls, "nextTick")
+		assert.Nil(t, args.Get(0).(func() errors.Error)())
+	})
+	mockApi.On("HasError").Return(false)
+	mockApi.On("WaitAsync").Return(nil)
+	mockApi.On("SetAfterFunction", mock.Anything).Return()
+
+	collector, err := NewApiCollector(ApiCollectorArgs{
+		RawDataSubTaskArgs: RawDataSubTaskArgs{Ctx: unithelper.DummySubTaskContext(mockDal), Table: "whatever rawtable", Options: &TestOpts{}},
+		ApiClient:          mockApi,
+		Input:              mockInput,
+		UrlTemplate:        "whatever url",
+		PageSize:           2,
+		GetNextPageCustomData: func(*RequestData, *http.Response) (interface{}, errors.Error) {
+			return "next", nil
+		},
+		ResponseParser: GetRawMessageArrayFromResponse,
+	})
+	assert.Nil(t, err)
+	assert.Nil(t, collector.Execute())
+	// only page 2 of the first input goes through NextTick
+	assert.Equal(t, []string{"request", "nextTick", "request", "request"}, calls)
+}
+
 func TestExecuteFlushesRawDataUnlessPreserved(t *testing.T) {
 	cases := []struct {
 		name        string

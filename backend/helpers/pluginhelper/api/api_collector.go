@@ -291,7 +291,8 @@ func (collector *ApiCollector) fetchPagesSequentially(reqData *RequestData) {
 		})
 		return nil
 	}
-	collector.args.ApiClient.NextTick(collect)
+	// blocks while the workers are busy, so later pages don't queue behind every input's first page
+	_ = collect()
 }
 
 // fetchPagesDetermined fetches data of all pages for APIs that return paging information
