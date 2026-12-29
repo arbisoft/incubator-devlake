@@ -33,19 +33,19 @@ type OtelEvent struct {
 	EventKey            []byte  `gorm:"type:binary(32);primaryKey"`
 	ConnectionId        uint64  `gorm:"index;index:idx_otel_event_user_time,priority:1"`
 	TeamSlug            string  `gorm:"type:varchar(63);index"`
-	OrganizationId      string  `gorm:"type:char(36);index"`
+	OrganizationId      string  `gorm:"type:char(36);index;index:idx_otel_event_session_name_time,priority:5"`
 	UserKey             string  `gorm:"type:varchar(255);index:idx_otel_event_user_time,priority:2"`
 	UserAccountId       *string `gorm:"type:varchar(255)"`
 	UserAccountUUID     *string `gorm:"type:varchar(255)"`
 	UserEmail           *string `gorm:"type:varchar(255);index"`
 	SessionId           string  `gorm:"type:varchar(128);index:idx_otel_event_session_time,priority:1;index:idx_otel_event_session_name_time,priority:1"`
-	PromptId            string  `gorm:"type:varchar(128);index"`
+	PromptId            string  `gorm:"type:varchar(128);index;index:idx_otel_event_session_name_time,priority:4"`
 	EventName           string  `gorm:"type:varchar(100);index;index:idx_otel_event_session_name_time,priority:2"`
 	EventSequence       *int64
 	EventTimestamp      time.Time `gorm:"type:datetime(3);index;index:idx_otel_event_user_time,priority:3;index:idx_otel_event_session_time,priority:2;index:idx_otel_event_session_name_time,priority:3"`
 	AppVersion          string    `gorm:"type:varchar(64)"`
 	TerminalType        string    `gorm:"type:varchar(100)"`
-	Model               string    `gorm:"type:varchar(255)"`
+	Model               string    `gorm:"type:varchar(255);index:idx_otel_event_session_name_time,priority:6"`
 	ToolName            string    `gorm:"type:varchar(255);index"`
 	SkillName           string    `gorm:"type:varchar(255);index"`
 	AgentName           string    `gorm:"type:varchar(255)"`
@@ -55,11 +55,11 @@ type OtelEvent struct {
 	CommandName         string    `gorm:"type:varchar(255)"`
 	Success             *bool
 	DurationMs          *int64
-	CostUsd             *string `gorm:"type:decimal(20,8)"`
-	InputTokens         int64   `gorm:"not null;default:0"`
-	OutputTokens        int64   `gorm:"not null;default:0"`
-	CacheReadTokens     int64   `gorm:"not null;default:0"`
-	CacheCreationTokens int64   `gorm:"not null;default:0"`
+	CostUsd             *string `gorm:"type:decimal(20,8);index:idx_otel_event_session_name_time,priority:11"`
+	InputTokens         int64   `gorm:"not null;default:0;index:idx_otel_event_session_name_time,priority:7"`
+	OutputTokens        int64   `gorm:"not null;default:0;index:idx_otel_event_session_name_time,priority:8"`
+	CacheReadTokens     int64   `gorm:"not null;default:0;index:idx_otel_event_session_name_time,priority:9"`
+	CacheCreationTokens int64   `gorm:"not null;default:0;index:idx_otel_event_session_name_time,priority:10"`
 	// PromptText is the user_prompt event's text, up to Claude Code's 60 KB content limit.
 	PromptText *string         `gorm:"type:mediumtext"`
 	Attributes json.RawMessage `gorm:"type:json"`

@@ -381,3 +381,46 @@ func TestAiDailyFactsRepositoryMigrationBackfillsOnlyClaudeRows(t *testing.T) {
 	require.Equal(t, map[string]sql.NullString{"claude-model": empty, "cursor-model": null}, repositories("ai_model_usages"))
 	require.Equal(t, map[string]sql.NullString{"claude-tool": empty, "cursor-tool": null}, repositories("ai_tool_decisions"))
 }
+
+func TestWidenEventSessionNameIndexMigration(t *testing.T) {
+	const index = "idx_otel_event_session_name_time"
+	tester := e2ehelper.NewDataFlowTester(t, "claude_otel", impl.ClaudeOtel{})
+	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
+	var script plugin.MigrationScript
+	for _, candidate := range migrationscripts.All() {
+		if candidate.Version() == 20261228120000 {
+			script = candidate
+		}
+	}
+	require.NotNil(t, script, "plugin migration 20261228120000 is not registered")
+
+	parsed, err := schema.Parse(&models.OtelEvent{}, &sync.Map{}, schema.NamingStrategy{})
+	require.NoError(t, err)
+	modelIndex, ok := parsed.ParseIndexes()[index]
+	require.True(t, ok, "the model has no %s", index)
+	var want []string
+	for _, field := range modelIndex.Fields {
+		want = append(want, field.DBName)
+	}
+
+	for _, test := range []struct{ name, columns string }{
+		{"narrow index", "session_id, event_name, event_timestamp"},
+		{"no index", ""},
+		{"index already widened", strings.Join(want, ", ")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tester.FlushTabler(&models.OtelEvent{})
+			require.NoError(t, tester.Dal.Exec("ALTER TABLE "+models.OtelEventTable+" DROP INDEX "+index))
+			if test.columns != "" {
+				require.NoError(t, tester.Dal.Exec("ALTER TABLE "+models.OtelEventTable+" ADD INDEX "+index+" ("+test.columns+")"))
+			}
+			require.NoError(t, script.Up(basicRes))
+			require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+			var got []string
+			require.NoError(t, tester.Db.Raw(
+				"SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? ORDER BY SEQ_IN_INDEX",
+				models.OtelEventTable, index).Scan(&got).Error)
+			require.Equal(t, want, got)
+		})
+	}
+}
