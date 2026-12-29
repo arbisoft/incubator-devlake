@@ -75,12 +75,3 @@ func CollectUser(taskCtx plugin.SubTaskContext) errors.Error {
 	}
 	return collector.Execute()
 }
-
-type asanaListResponse struct {
-	Data     []json.RawMessage `json:"data"`
-	NextPage *struct {
-		Offset string `json:"offset"`
-		Path   string `json:"path"`
-		URI    string `json:"uri"`
-	} `json:"next_page"`
-}

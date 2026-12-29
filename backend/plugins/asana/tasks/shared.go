@@ -18,6 +18,7 @@ limitations under the License.
 package tasks
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,6 +29,16 @@ import (
 
 // asanaPageSize is the largest page Asana list endpoints return.
 const asanaPageSize = 100
+
+// asanaListResponse is the body of every Asana list endpoint.
+type asanaListResponse struct {
+	Data     []json.RawMessage `json:"data"`
+	NextPage *struct {
+		Offset string `json:"offset"`
+		Path   string `json:"path"`
+		URI    string `json:"uri"`
+	} `json:"next_page"`
+}
 
 // setAsanaPageQuery sets the page size and, after the first page, the offset
 // that the previous page returned in next_page.
@@ -41,6 +52,7 @@ func setAsanaPageQuery(query url.Values, reqData *api.RequestData) {
 // getNextAsanaPageOffset returns the offset of the next page. Asana sets
 // next_page to null when there are no more pages, so the collection ends
 // there: requesting a page without an offset would start again at page 1.
+// It is only called after a full page: the collector stops at a short one.
 func getNextAsanaPageOffset(_ *api.RequestData, prevPageResponse *http.Response) (interface{}, errors.Error) {
 	var resp asanaListResponse
 	err := api.UnmarshalResponse(prevPageResponse, &resp)

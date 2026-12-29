@@ -40,15 +40,6 @@ var CollectTaskMeta = plugin.SubTaskMeta{
 	DomainTypes:      []string{plugin.DOMAIN_TYPE_TICKET},
 }
 
-type asanaTaskListResponse struct {
-	Data     []json.RawMessage `json:"data"`
-	NextPage *struct {
-		Offset string `json:"offset"`
-		Path   string `json:"path"`
-		URI    string `json:"uri"`
-	} `json:"next_page"`
-}
-
 func CollectTask(taskCtx plugin.SubTaskContext) errors.Error {
 	data := taskCtx.GetData().(*AsanaTaskData)
 	collector, err := api.NewApiCollector(api.ApiCollectorArgs{
@@ -72,7 +63,7 @@ func CollectTask(taskCtx plugin.SubTaskContext) errors.Error {
 		},
 		GetNextPageCustomData: getNextAsanaPageOffset,
 		ResponseParser: func(res *http.Response) ([]json.RawMessage, errors.Error) {
-			var w asanaTaskListResponse
+			var w asanaListResponse
 			err := api.UnmarshalResponse(res, &w)
 			if err != nil {
 				return nil, err
