@@ -24,7 +24,7 @@ import (
 )
 
 type PullRequestCommit struct {
-	CommitSha          string `gorm:"primaryKey;type:varchar(40)"`
+	CommitSha          string `gorm:"primaryKey;type:varchar(40);index:idx_pull_request_commits_commit_sha"`
 	PullRequestId      string `json:"id" gorm:"primaryKey;type:varchar(255);comment:This key is generated based on details from the original plugin"` // format: <Plugin>:<Entity>:<PK0>:<PK1>
 	CommitAuthorName   string `gorm:"type:varchar(255)"`
 	CommitAuthorEmail  string `gorm:"type:varchar(255)"`
