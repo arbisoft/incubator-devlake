@@ -98,6 +98,19 @@ func (c *DalCursorIterator) Close() errors.Error {
 	return errors.Convert(c.cursor.Close())
 }
 
+// Err returns the error that ended the cursor early, if any
+func (c *DalCursorIterator) Err() errors.Error {
+	return errors.Convert(c.cursor.Err())
+}
+
+// IteratorError returns the error that ended the iterator early, or nil if it can't tell
+func IteratorError(iterator Iterator) errors.Error {
+	if it, ok := iterator.(interface{ Err() errors.Error }); ok {
+		return it.Err()
+	}
+	return nil
+}
+
 var _ Iterator = (*DalCursorIterator)(nil)
 
 // DateIterator FIXME ...

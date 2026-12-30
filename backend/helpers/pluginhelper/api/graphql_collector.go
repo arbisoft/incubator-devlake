@@ -178,6 +178,10 @@ func (collector *GraphqlCollector) Execute() errors.Error {
 				collector.exec(inputs)
 			}
 		}
+		// HasNext also returns false when the database drops the cursor
+		if err := IteratorError(iterator); err != nil {
+			collector.checkError(err)
+		}
 	} else {
 		// or we just did it once
 		collector.exec(nil)

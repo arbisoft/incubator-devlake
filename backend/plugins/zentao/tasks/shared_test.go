@@ -18,8 +18,14 @@ limitations under the License.
 package tasks
 
 import (
+	"database/sql/driver"
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/apache/incubator-devlake/helpers/pluginhelper/api"
+	mockdal "github.com/apache/incubator-devlake/mocks/core/dal"
 )
 
 func Test_convertIssueURL(t *testing.T) {
@@ -194,4 +200,17 @@ func Test_getZentaoWebURL(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestIteratorsReportDroppedCursor(t *testing.T) {
+	mockRows := new(mockdal.Rows)
+	mockRows.On("Next").Return(false)
+	mockRows.On("Err").Return(driver.ErrBadConn)
+	dropped, err := api.NewDalCursorIterator(new(mockdal.Dal), mockRows, reflect.TypeOf(input{}))
+	assert.Nil(t, err)
+
+	iterator := newIteratorConcator(newIteratorFromSlice(nil), newIteratorWrapper(dropped, func(arg interface{}) interface{} { return arg }))
+	assert.False(t, iterator.HasNext())
+	assert.ErrorIs(t, api.IteratorError(iterator), driver.ErrBadConn)
+	assert.Nil(t, api.IteratorError(newIteratorConcator(newIteratorFromSlice(nil))))
 }

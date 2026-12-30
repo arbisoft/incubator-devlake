@@ -220,6 +220,10 @@ func (collector *ApiCollector) Execute() errors.Error {
 			}
 			collector.exec(input)
 		}
+		// HasNext also returns false when the database drops the cursor
+		if err == nil {
+			err = IteratorError(iterator)
+		}
 	} else {
 		// or we just did it once
 		collector.exec(nil)
