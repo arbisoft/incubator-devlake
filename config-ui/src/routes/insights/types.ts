@@ -39,6 +39,7 @@ export type AxisState =
 
 // Which of the two chart queries have answered; a missing one reads as unknown, not zero.
 export type ChartAvailability = { dora: boolean; tokens: boolean };
+export type PeriodAvailability = ChartAvailability & { tokensFailed: boolean };
 
 export type Overall = HealthOverall & { enabled: number };
 

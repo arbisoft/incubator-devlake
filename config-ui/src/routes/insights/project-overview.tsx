@@ -105,8 +105,8 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
     reload: version,
   });
   const available = useMemo(
-    () => ({ dora: charts.doraLoaded, tokens: charts.tokensLoaded }),
-    [charts.doraLoaded, charts.tokensLoaded],
+    () => ({ dora: charts.doraLoaded, tokens: charts.tokensLoaded, tokensFailed: charts.tokensError !== undefined }),
+    [charts.doraLoaded, charts.tokensLoaded, charts.tokensError],
   );
   const dormant = liveness === LIVENESS.DORMANT;
   const verdict = settled && liveness ? deriveVerdict(axes, liveness, failed) : undefined;

@@ -71,7 +71,7 @@ const points = buildPoints(
 const open = (
   period = '2026-12-07',
   handlers = { onOpenPeriod: vi.fn(), onOpenDora: vi.fn() },
-  available = { dora: true, tokens: true },
+  available = { dora: true, tokens: true, tokensFailed: false },
   rows = points,
 ) => {
   const frame = periodFrame({ project: 'Demo', points: rows, period, available, ...handlers });
@@ -113,7 +113,7 @@ describe('period drawer', () => {
 
   it('shows no DORA figure and no PR count when the DORA query failed', () => {
     api.runQuery.mockImplementation(() => new Promise(() => undefined));
-    open('2026-12-07', undefined, { dora: false, tokens: true });
+    open('2026-12-07', undefined, { dora: false, tokens: true, tokensFailed: false });
     expect(screen.queryByText('703')).toBeNull();
     expect(screen.queryByText('Deployments: 7')).toBeNull();
     expect(screen.queryByText('3.1 (22)')).toBeNull();
@@ -125,11 +125,17 @@ describe('period drawer', () => {
 
   it('says the token usage is missing, not zero, when the token query failed', () => {
     const noTokens = buildPoints(periods, [doraRow({ period: '2026-12-07', prsMerged: 703 })], []);
-    open('2026-12-07', undefined, { dora: true, tokens: false }, noTokens);
+    open('2026-12-07', undefined, { dora: true, tokens: false, tokensFailed: true }, noTokens);
     expect(screen.getByText(COPY.dora.card.failedTokens)).toBeTruthy();
     expect(screen.queryByText(COPY.dora.period.mix.empty)).toBeNull();
     expect(screen.queryByText(/\$0/)).toBeNull();
     expect(screen.getByText('703')).toBeTruthy();
+  });
+
+  it('does not call the token usage failed while it is still loading', () => {
+    open('2026-12-07', undefined, { dora: true, tokens: false, tokensFailed: false }, buildPoints(periods, [], []));
+    expect(screen.queryByText(COPY.dora.card.failedTokens)).toBeNull();
+    expect(screen.queryByText(COPY.dora.period.mix.empty)).toBeNull();
   });
 
   it('lists the model mix by family and expands a family into its models', () => {

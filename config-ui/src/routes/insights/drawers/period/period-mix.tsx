@@ -23,7 +23,7 @@ import { useMemo, useState } from 'react';
 import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 
 import { COPY } from '../../constants';
-import type { ModelFamily } from '../../types';
+import type { ModelFamily, PeriodAvailability } from '../../types';
 import type { PeriodPoint } from '../../utils/dora-series';
 import { formatShare, formatTokens } from '../../utils/format';
 import { buildMixRows, type MixRow } from '../../utils/mix';
@@ -34,7 +34,8 @@ import { MixBar, MixSegment, ModelName, Swatch } from './period-styled';
 const MIX_COPY = COPY.dora.period.mix;
 const familyName = (family: ModelFamily) => COPY.dora.card.families[family];
 
-export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boolean }) => {
+export const PeriodMix = ({ point, available }: { point: PeriodPoint; available: PeriodAvailability }) => {
+  const { tokens: loaded, tokensFailed: failed } = available;
   const [expanded, setExpanded] = useState<ReadonlySet<ModelFamily>>(new Set());
   const rows = useMemo(() => buildMixRows(point, familyName, expanded), [point, expanded]);
   const toggle = (family: ModelFamily) =>
@@ -90,11 +91,11 @@ export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boole
       <DataTable<MixRow>
         rowKey="id"
         ariaLabel={MIX_COPY.tableLabel}
-        loading={false}
+        loading={!loaded && !failed}
         columns={columns}
         dataSource={rows}
         pagination={false}
-        empty={{ title: loaded ? MIX_COPY.empty : COPY.dora.card.failedTokens, size: EMPTY_STATE_SIZE.SECTION }}
+        empty={{ title: failed ? COPY.dora.card.failedTokens : MIX_COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
       />
     </Section>
   );

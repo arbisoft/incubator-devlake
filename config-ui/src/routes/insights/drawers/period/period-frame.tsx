@@ -19,7 +19,7 @@
 import { Button } from 'antd';
 
 import { COPY } from '../../constants';
-import type { ChartAvailability, DrawerFrame } from '../../types';
+import type { PeriodAvailability, DrawerFrame } from '../../types';
 import type { PeriodPoint } from '../../utils/dora-series';
 import { periodTitle } from '../../utils/period-labels';
 import { FooterBar, Stack } from '../styled';
@@ -33,7 +33,7 @@ const PERIOD_COPY = COPY.dora.period;
 type PeriodFrameInput = {
   project: string;
   points: PeriodPoint[];
-  available: ChartAvailability;
+  available: PeriodAvailability;
   period: string;
   onOpenPeriod: (period: string) => void;
   onOpenDora: () => void;
@@ -71,7 +71,7 @@ export const periodFrame = ({
     body: point && (
       <Stack key={point.period.key}>
         <PeriodTiles point={point} available={available} />
-        <PeriodMix point={point} loaded={available.tokens} />
+        <PeriodMix point={point} available={available} />
         <PeriodPrs
           project={project}
           period={point.period}

@@ -23,7 +23,15 @@ import { DetailDrawer } from '@/ui';
 
 import { DRAWER_KIND } from '../constants';
 import type { ActionSummary } from '../hooks/use-action-summary';
-import type { AxisStates, AxisTab, ChartAvailability, DrawerFrame, DrawerState, QueueAxis, TrustState } from '../types';
+import type {
+  AxisStates,
+  AxisTab,
+  PeriodAvailability,
+  DrawerFrame,
+  DrawerState,
+  QueueAxis,
+  TrustState,
+} from '../types';
 import type { PeriodPoint } from '../utils/dora-series';
 import { toQueueAxis } from '../utils/queue';
 
@@ -43,7 +51,7 @@ type DrawerHostProps = {
   states: AxisStates;
   settings: Map<string, HealthMetricSetting>;
   points: PeriodPoint[];
-  available: ChartAvailability;
+  available: PeriodAvailability;
   summary: ActionSummary;
   trust: TrustState;
   onRetryTrust: () => void;
