@@ -51,6 +51,14 @@ func successfulDeployment(id, deployment, sha, finished string) *devops.CicdDepl
 	}
 }
 
+// cicdDeployment is the deployment row that a deployment commit and an incident link point at.
+func cicdDeployment(id, finished string) *devops.CICDDeployment {
+	return &devops.CICDDeployment{
+		DomainEntity: domainlayer.DomainEntity{Id: id}, CicdScopeId: "scope-1", Environment: "prod", Result: "SUCCESS",
+		TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: at(finished), FinishedDate: ptrTime(finished)},
+	}
+}
+
 func (w *world) create(rows ...interface{}) {
 	for _, row := range rows {
 		require.NoError(w.t, w.tester.Dal.Create(row))
@@ -90,10 +98,31 @@ func TestDeployBatchAndRecovery(t *testing.T) {
 
 	// a linked incident that took 30 hours switches recovery to the native rule
 	w.create(
+		cicdDeployment("dep1", "2026-12-01 10:00"),
 		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "p1", DeploymentId: "dep1"},
 		&ticket.Incident{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, CreatedDate: ptrTime("2026-12-02 00:00"), ResolutionDate: ptrTime("2026-12-03 06:00")},
 	)
 	requireRow(t, wantRow{value: ptr(30), n: 1}, w.runMetric(models.MetricRecoveryHP50, "p1", 90, fixedNow))
+}
+
+func TestRecoveryIgnoresIncidentLinksOnLaterDeployments(t *testing.T) {
+	w := newWorld(t)
+	w.flushMetricTables()
+	w.tester.ImportCsvIntoTabler("./metric_tables/project_mapping.csv", &crossdomain.ProjectMapping{})
+	failed := successfulDeployment("n1", "dep-n1", "sha-n1", "2026-11-10 10:00")
+	failed.Result, failed.OriginalResult = "FAILURE", "FAILURE"
+	w.create(failed, successfulDeployment("n2", "dep-n2", "sha-n2", "2026-11-10 16:00"))
+	november := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	// the next counted success after the November failure comes six hours later
+	requireRow(t, wantRow{value: ptr(6), n: 1}, w.runMetric(models.MetricRecoveryHP50, "p1", 30, november))
+
+	// an incident linked to a December deployment leaves November on the CI rule
+	w.create(
+		successfulDeployment("dec", "dep-dec", "sha-dec", "2026-12-05 10:00"), cicdDeployment("dep-dec", "2026-12-05 10:00"),
+		&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-dec"}, ProjectName: "p1", DeploymentId: "dep-dec"},
+		&ticket.Incident{DomainEntity: domainlayer.DomainEntity{Id: "inc-dec"}, CreatedDate: ptrTime("2026-12-05 11:00"), ResolutionDate: ptrTime("2026-12-06 11:00")},
+	)
+	requireRow(t, wantRow{value: ptr(6), n: 1}, w.runMetric(models.MetricRecoveryHP50, "p1", 30, november))
 }
 
 func TestEscapedDefectRate(t *testing.T) {

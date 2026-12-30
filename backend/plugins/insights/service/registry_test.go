@@ -92,6 +92,19 @@ func TestNewRegistryRejects(t *testing.T) {
 			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @n = 1"
 			s.Params = []Param{IntParam("n", 5, 1)}
 		})}},
+		{"param named now", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @now IS NOT NULL"
+			s.Params = []Param{TimeParam("now")}
+		})}},
+		{"param named prod_pattern", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND 'x' REGEXP @prod_pattern"
+			s.Params = []Param{EnumParam("prod_pattern", "x")}
+		})}},
+		{"param named utc_offset_s", []Spec{mutate(func(s *Spec) {
+			s.SQL = "SELECT 1 WHERE 1 IN @projects AND 0 < @utc_offset_s"
+			s.Params = []Param{IntParam("utc_offset_s", 0, 5)}
+		})}},
+		{"range bucket names an undeclared param", []Spec{rangeMutate(func(s *Spec) { s.Range.Bucket = "nope" })}},
 		{"duplicate param names", []Spec{mutate(func(s *Spec) {
 			s.SQL = "SELECT 1 WHERE 1 IN @projects AND @n = 1"
 			s.Params = []Param{IntParam("n", 1, 5), IntParam("n", 1, 5)}
@@ -118,6 +131,36 @@ func TestNewRegistryAccepts(t *testing.T) {
 	runner, ok := registry.Get("test.valid")
 	require.True(t, ok)
 	require.Equal(t, models.QueryID("test.valid"), runner.Spec().ID)
+}
+
+func TestNewRegistryAcceptsServerParams(t *testing.T) {
+	spec := validSpec()
+	spec.SQL = "SELECT 1 AS n WHERE 1 IN @projects AND NOW() < @now AND 'x' REGEXP @prod_pattern AND 0 < @utc_offset_s"
+	_, err := NewRegistry(DefineQuery[stubRow](spec))
+	require.NoError(t, err)
+}
+
+func TestNewRegistryAcceptsRangeWithoutBucket(t *testing.T) {
+	spec := noBucketSpec()
+	_, err := NewRegistry(DefineQuery[stubRow](spec))
+	require.NoError(t, err)
+}
+
+func TestCheckRelated(t *testing.T) {
+	build := func(related ...models.MetricKey) *Registry {
+		spec := validSpec()
+		spec.Related = related
+		registry, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.NoError(t, err)
+		return registry
+	}
+	known := []models.MetricKey{models.MetricLeadTimeHP50, models.MetricReworkRate}
+	require.NoError(t, build(models.MetricLeadTimeHP50).CheckRelated(known))
+	require.NoError(t, build().CheckRelated(known))
+	err := build(models.MetricLeadTimeHP50, "nope").CheckRelated(known)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "test.valid")
+	require.Contains(t, err.Error(), "nope")
 }
 
 func TestNewRegistryAcceptsRange(t *testing.T) {
@@ -187,4 +230,49 @@ func TestValidateSQLOptionalNames(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPresentWindowRegistry(t *testing.T) {
+	present := func(sqlText string, mutate func(s *Spec)) Spec {
+		spec := validSpec()
+		spec.SQL = sqlText
+		spec.PresentWindow = 90 * 24 * time.Hour
+		if mutate != nil {
+			mutate(&spec)
+		}
+		return spec
+	}
+	const usesWindow = "SELECT 1 AS n WHERE 1 IN @projects AND NOW() >= @from AND NOW() < @to"
+	t.Run("sql may use from and to without declaring them", func(t *testing.T) {
+		_, err := NewRegistry(DefineQuery[stubRow](present(usesWindow, nil)))
+		require.NoError(t, err)
+	})
+	t.Run("sql may leave them unused", func(t *testing.T) {
+		_, err := NewRegistry(DefineQuery[stubRow](present("SELECT 1 AS n WHERE 1 IN @projects", nil)))
+		require.NoError(t, err)
+	})
+	t.Run("without a present window from is undeclared", func(t *testing.T) {
+		spec := present(usesWindow, func(s *Spec) { s.PresentWindow = 0 })
+		_, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "undeclared parameter")
+	})
+	t.Run("declaring from or to is rejected", func(t *testing.T) {
+		for _, name := range []string{"from", "to"} {
+			spec := present(usesWindow, func(s *Spec) { s.Params = []Param{TimeParam(name)} })
+			_, err := NewRegistry(DefineQuery[stubRow](spec))
+			require.Error(t, err, name)
+			require.Contains(t, err.Error(), "reserved", name)
+		}
+	})
+	t.Run("a present window with a range is rejected", func(t *testing.T) {
+		spec := rangeMutate(func(s *Spec) { s.PresentWindow = time.Hour })
+		_, err := NewRegistry(DefineQuery[stubRow](spec))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "range")
+	})
+	t.Run("a negative present window is rejected", func(t *testing.T) {
+		_, err := NewRegistry(DefineQuery[stubRow](present(usesWindow, func(s *Spec) { s.PresentWindow = -time.Hour })))
+		require.Error(t, err)
+	})
 }

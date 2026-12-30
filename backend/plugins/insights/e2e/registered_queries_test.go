@@ -51,6 +51,11 @@ func sampleParams(spec service.Spec) map[string]string {
 	return params
 }
 
+func sampleServer() service.ServerValues {
+	settings := service.ProjectSettings{Timezone: service.DefaultTimezone, ProductionEnvironments: []string{"prod"}}
+	return service.ServerValues{Now: fixedNow, Project: "none", Settings: &settings}
+}
+
 func TestRegisteredQueryColumns(t *testing.T) {
 	w := newWorld(t)
 	w.flushTokenTables()
@@ -58,7 +63,7 @@ func TestRegisteredQueryColumns(t *testing.T) {
 	for _, runner := range service.DefaultQueries() {
 		spec := runner.Spec()
 		t.Run(string(spec.ID), func(t *testing.T) {
-			args, err := service.Bind(spec, sampleParams(spec), []string{"none"})
+			args, err := service.Bind(spec, sampleParams(spec), []string{"none"}, sampleServer())
 			require.NoError(t, err)
 			var got []string
 			txErr := service.ReadOnlyTx(context.Background(), reader, service.TxLimits{Acquire: 5 * time.Second, Statement: 10 * time.Second}, func(tx *gorm.DB) error {

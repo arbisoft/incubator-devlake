@@ -101,6 +101,8 @@ func TestAfterhoursShareFollowsTheProjectTimezone(t *testing.T) {
 	rows = append(rows, commitRows("m3", "repo-1", "Dev", "dev@example.test", "2026-12-05 10:00")...)
 	rows = append(rows, commitRows("m4", "repo-1", "ci[bot]", "ci@example.test", "2026-12-02 02:00")...)
 	rows = append(rows, commitRows("m5", "repo-2", "Dev", "dev@example.test", "2026-12-02 02:00")...)
+	// a GitLab bot's night commit is left out too
+	rows = append(rows, commitRows("m6", "repo-1", "Release Helper", "project_304_bot_x@noreply.example.test", "2026-12-02 02:00")...)
 	rows = append(rows, &crossdomain.ProjectMapping{ProjectName: "p1", Table: "repos", RowId: "repo-3"})
 	w.create(rows...)
 

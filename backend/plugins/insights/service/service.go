@@ -59,8 +59,10 @@ type Deps struct {
 	MetricRunner   MetricRunner
 	StoredValues   StoredValues
 	Gate           *HealthGate
+	QueryGate      *HealthGate
 	PipelineState  PipelineStateReader
 	HealthDeadline time.Duration // 0 means defaultHealthDeadline
+	QueryGateWait  time.Duration // 0 means defaultQueryGateWait
 
 	SlotReserve func(Metric) time.Duration // nil means each metric's statement limit plus the acquire wait and slack
 }
@@ -83,6 +85,8 @@ type Insights struct {
 	healthRunner   *HealthRunner
 	pipeline       PipelineStateReader
 	deadline       time.Duration
+	queryGate      *HealthGate
+	queryGateWait  time.Duration
 	held           *heldResults
 }
 
@@ -206,12 +210,19 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 	if deps.Gate == nil {
 		return nil, errors.Default.New("insights health gate is required")
 	}
+	if deps.QueryGate == nil {
+		return nil, errors.Default.New("insights query gate is required")
+	}
 	if deps.PipelineState == nil {
 		return nil, errors.Default.New("insights pipeline state reader is required")
 	}
 	deadline := deps.HealthDeadline
 	if deadline == 0 {
 		deadline = defaultHealthDeadline
+	}
+	queryGateWait := deps.QueryGateWait
+	if queryGateWait == 0 {
+		queryGateWait = defaultQueryGateWait
 	}
 	return &Insights{
 		scope:    deps.Scope,
@@ -230,7 +241,10 @@ func NewInsights(deps Deps) (*Insights, errors.Error) {
 		}),
 		pipeline: deps.PipelineState,
 		deadline: deadline,
-		held:     newHeldResults(),
+
+		queryGate:     deps.QueryGate,
+		queryGateWait: queryGateWait,
+		held:          newHeldResults(),
 	}, nil
 }
 
@@ -247,47 +261,96 @@ func (s *Insights) ListProjects(ctx context.Context, caller Caller) ([]models.Pr
 }
 
 func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.QueryRequest) (Response, errors.Error) {
+	if runner, ok := s.registry.Get(req.Query); ok && runner.Spec().Internal {
+		return nil, unknownQuery(req.Query)
+	}
+	return s.runQuery(ctx, caller, req, false, true)
+}
+
+func unknownQuery(id models.QueryID) errors.Error {
+	return errors.BadInput.New(fmt.Sprintf("unknown query %q", id))
+}
+
+// runQuery is RunQuery; with noCache it neither reads nor stores the result cache, and concurrent identical runs still share one flight.
+// With gated, the run holds a query gate slot; callers that already hold a health slot pass false.
+func (s *Insights) runQuery(ctx context.Context, caller Caller, req models.QueryRequest, noCache, gated bool) (Response, errors.Error) {
 	runner, ok := s.registry.Get(req.Query)
 	if !ok {
-		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
+		return nil, unknownQuery(req.Query)
+	}
+	spec := runner.Spec()
+	needsSettings := usesSettings(usedParams(spec.SQL))
+	if needsSettings && len(req.Projects) != 1 {
+		return nil, errors.BadInput.New("this query takes exactly one project")
 	}
 	allowed, err := s.scope.Allowed(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
 	projects := resolveProjects(allowed, req.Projects)
-	spec := runner.Spec()
-	args, err := Bind(spec, req.Params, projects)
+	server := ServerValues{Now: s.now().UTC().Truncate(endGranularity), Logger: s.logger}
+	if needsSettings && len(projects) == 1 {
+		stored, err := s.settings.Get(projects[0])
+		if err != nil {
+			return nil, err
+		}
+		server.Project = projects[0]
+		server.Settings = &stored.Settings
+	}
+	args, err := Bind(spec, req.Params, projects, server)
 	if err != nil {
 		return nil, err
 	}
 	if len(projects) == 0 {
 		return runner.Empty(), nil
 	}
-	if cached, hit := s.cache.Get(args.Key()); hit {
-		meta := cached.ResultMeta()
-		meta.Cached = true
-		meta.TookMs = 0
-		return cached.WithMeta(meta), nil
+	if !noCache {
+		if cached, hit := s.cache.Get(args.Key()); hit {
+			meta := cached.ResultMeta()
+			meta.Cached = true
+			meta.TookMs = 0
+			return cached.WithMeta(meta), nil
+		}
 	}
 	return sharedRun(ctx, &s.flights, args.Key(), "insights query", true, func(context.Context) (Response, errors.Error) {
+		if gated {
+			slotCtx, cancel := context.WithTimeout(context.Background(), s.queryGateWait)
+			defer cancel()
+			if err := s.queryGate.Acquire(slotCtx); err != nil {
+				return nil, errors.Unavailable.New("the insights database is busy; try again shortly")
+			}
+			defer s.queryGate.Release()
+		}
 		// the query is detached: it runs to the end and a returning caller joins it
-		return s.runAndCache(context.Background(), runner, spec, args, len(projects))
+		return s.runAndCache(context.Background(), runner, spec, args, len(projects), noCache)
 	})
 }
 
-func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int) (Response, errors.Error) {
+func (s *Insights) runAndCache(ctx context.Context, runner Runner, spec Spec, args BoundArgs, projects int, noCache bool) (Response, errors.Error) {
 	start := s.now()
-	resp, err := runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
+	returned := false
+	var resp Response
+	var err errors.Error
+	// a panic unwinds past the normal return, so the line is logged from a defer
+	defer func() {
+		outcome := "panic"
+		if returned {
+			outcome = runOutcome(err)
+		}
+		s.logger.Info("insights query %s projects=%d took=%dms outcome=%s", spec.ID, projects, s.now().Sub(start).Milliseconds(), outcome)
+	}()
+	resp, err = runner.Run(ctx, s.reader, spec.SQL, spec.MaxRows, args)
+	returned = true
 	took := s.now().Sub(start)
-	s.logger.Info("insights query %s projects=%d took=%dms outcome=%s", spec.ID, projects, took.Milliseconds(), runOutcome(err))
 	if err != nil {
 		return nil, err
 	}
 	meta := resp.ResultMeta()
 	meta.TookMs = took.Milliseconds()
 	resp = resp.WithMeta(meta)
-	s.cache.Set(args.Key(), resp, spec.CacheTTL)
+	if !noCache {
+		s.cache.Set(args.Key(), resp, spec.CacheTTL)
+	}
 	return resp, nil
 }
 

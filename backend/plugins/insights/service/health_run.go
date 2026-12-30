@@ -42,7 +42,7 @@ const (
 	settingsHashChars  = 16
 )
 
-// HealthGate caps how many health queries hold a database connection at once; one slot is kept for facts.
+// HealthGate caps how many runs hold a database connection at once; one slot is kept for facts.
 type HealthGate struct {
 	slots   chan struct{} // every holder
 	metrics chan struct{} // metric holders, one fewer than slots so a fact never waits behind them
@@ -54,6 +54,11 @@ func NewHealthGate(slots int) *HealthGate {
 		metrics = 1
 	}
 	return &HealthGate{slots: make(chan struct{}, slots), metrics: make(chan struct{}, metrics)}
+}
+
+// NewQueryGate caps registered queries at slots, with no slot kept for facts.
+func NewQueryGate(slots int) *HealthGate {
+	return &HealthGate{slots: make(chan struct{}, slots), metrics: make(chan struct{}, slots)}
 }
 
 // Acquire waits for a metric slot, or returns the context's error when it ends first.
@@ -258,6 +263,12 @@ func defaultSlotReserve(m Metric) time.Duration {
 		timeout = defaultTimeout
 	}
 	return timeout + defaultAcquireWait + statementSlack
+}
+
+// fact looks up a registered gate fact by key.
+func (r *HealthRunner) fact(key models.MetricKey) (Metric, bool) {
+	metric, ok := r.facts[key]
+	return metric, ok
 }
 
 // gateFacts maps each gate to the fact its metrics need.

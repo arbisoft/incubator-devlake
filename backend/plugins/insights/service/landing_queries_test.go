@@ -19,6 +19,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/apache/incubator-devlake/plugins/insights/models"
 	"github.com/stretchr/testify/require"
@@ -29,4 +30,24 @@ func TestDefaultQueriesRegister(t *testing.T) {
 	require.NoError(t, err)
 	_, found := registry.Get(models.QueryTokensByModel)
 	require.True(t, found)
+	keys := make([]models.MetricKey, 0)
+	for _, metric := range DefaultMetrics() {
+		keys = append(keys, metric.Key)
+	}
+	require.NoError(t, registry.CheckRelated(keys))
+	for _, runner := range DefaultQueries() {
+		require.Equal(t, 5*time.Minute, runner.Spec().CacheTTL, runner.Spec().ID)
+	}
+}
+
+func TestDefaultQueriesKeepTheDataTrustOnesInternal(t *testing.T) {
+	internal := make([]models.QueryID, 0)
+	for _, runner := range DefaultQueries() {
+		if runner.Spec().Internal {
+			internal = append(internal, runner.Spec().ID)
+		}
+	}
+	require.ElementsMatch(t, []models.QueryID{
+		models.QueryDataTrustChecks, models.QueryDataTrustCiOnPrCommits, models.QueryAiAttribution, models.QueryBranchProtection,
+	}, internal)
 }

@@ -31,6 +31,7 @@ import (
 const (
 	cacheMaxEntries = 500
 	healthGateSlots = 6
+	queryGateSlots  = 4
 )
 
 type insightsService interface {
@@ -63,6 +64,14 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 	if err != nil {
 		return err
 	}
+	metrics := service.DefaultMetrics()
+	known := make([]models.MetricKey, 0, len(metrics))
+	for _, metric := range metrics {
+		known = append(known, metric.Key)
+	}
+	if err = registry.CheckRelated(known); err != nil {
+		return err
+	}
 	settings, err := service.NewProjectSettingsStore(basicRes.GetDal())
 	if err != nil {
 		return err
@@ -89,11 +98,12 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 		Logger:   basicRes.GetLogger(),
 
 		HealthSettings: healthSettings,
-		Metrics:        service.DefaultMetrics(),
+		Metrics:        metrics,
 		Facts:          service.DefaultFacts(),
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
 		Gate:           service.NewHealthGate(healthGateSlots),
+		QueryGate:      service.NewQueryGate(queryGateSlots),
 		PipelineState:  service.NewPipelineStateReader(reader),
 	})
 	if err != nil {
@@ -102,5 +112,6 @@ func Init(basicRes corecontext.BasicRes, reader *gorm.DB) errors.Error {
 	svc = built
 	healthSvc = built
 	scoreSvc = built
+	trustSvc = built
 	return nil
 }

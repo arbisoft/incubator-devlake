@@ -122,7 +122,11 @@ func (w *world) seedTokenFixture() {
 }
 
 func (w *world) tokensService() *service.Insights {
-	registry, err := service.NewRegistry(service.DefaultQueries()...)
+	return w.serviceWith(service.DefaultQueries()...)
+}
+
+func (w *world) serviceWith(runners ...service.Runner) *service.Insights {
+	registry, err := service.NewRegistry(runners...)
 	require.NoError(w.t, err)
 	settingsStore, err := service.NewProjectSettingsStore(w.tester.Dal)
 	require.NoError(w.t, err)
@@ -147,6 +151,7 @@ func (w *world) tokensService() *service.Insights {
 		MetricRunner:   metricReader,
 		StoredValues:   dailyValues,
 		Gate:           service.NewHealthGate(1),
+		QueryGate:      service.NewQueryGate(4),
 		PipelineState:  service.NewPipelineStateReader(w.reader()),
 	})
 	require.NoError(w.t, err)

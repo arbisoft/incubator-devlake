@@ -21,6 +21,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -86,11 +87,12 @@ func (r *recordingLogger) recorded() []string {
 }
 
 type fakeRunner struct {
-	spec  Spec
-	calls int
-	bound [][]string
-	err   errors.Error // when set, Run fails with it
-	onRun func()       // runs inside Run, before it returns
+	spec     Spec
+	calls    int
+	bound    [][]string
+	patterns []string
+	err      errors.Error // when set, Run fails with it
+	onRun    func()       // runs inside Run, before it returns
 
 	release chan struct{} // when set, Run blocks until it is closed
 	started atomic.Int32
@@ -116,9 +118,17 @@ func (f *fakeRunner) Run(_ context.Context, _ *gorm.DB, _ string, _ int, args Bo
 		return nil, f.err
 	}
 	for _, raw := range args.Named() {
-		if arg, ok := raw.(sql.NamedArg); ok && arg.Name == projectsParam {
+		arg, ok := raw.(sql.NamedArg)
+		if !ok {
+			continue
+		}
+		switch arg.Name {
+		case projectsParam:
 			projects, _ := arg.Value.([]string)
 			f.bound = append(f.bound, projects)
+		case prodPatternParam:
+			pattern, _ := arg.Value.(string)
+			f.patterns = append(f.patterns, pattern)
 		}
 	}
 	return Result[stubRow]{Rows: []stubRow{{N: 1}}, Meta: models.Meta{Truncated: true}}, nil
@@ -126,13 +136,17 @@ func (f *fakeRunner) Run(_ context.Context, _ *gorm.DB, _ string, _ int, args Bo
 
 type fakeSettings struct {
 	stored   StoredSettings
+	getCalls int
 	putCalls int
 	putName  string
 	putValue ProjectSettings
 	putBy    string
 }
 
-func (f *fakeSettings) Get(_ string) (StoredSettings, errors.Error) { return f.stored, nil }
+func (f *fakeSettings) Get(_ string) (StoredSettings, errors.Error) {
+	f.getCalls++
+	return f.stored, nil
+}
 func (f *fakeSettings) Put(project string, settings ProjectSettings, updatedBy string) errors.Error {
 	f.putCalls++
 	f.putName, f.putValue, f.putBy = project, settings, updatedBy
@@ -179,7 +193,6 @@ func newService(t *testing.T, allowed []string) (*Insights, *fakeRunner) {
 }
 
 func newServiceWithClock(t *testing.T, allowed []string, now func() time.Time) (*Insights, *fakeRunner, *recordingLogger) {
-	logger := &recordingLogger{}
 	runner := &fakeRunner{spec: Spec{
 		ID:       "test.fake",
 		SQL:      "SELECT 1 AS n WHERE 1 IN @projects AND @from IS NOT NULL",
@@ -187,15 +200,21 @@ func newServiceWithClock(t *testing.T, allowed []string, now func() time.Time) (
 		CacheTTL: time.Minute,
 		MaxRows:  10,
 	}}
+	svc, logger := newServiceWithRunner(t, allowed, now, runner, &fakeSettings{})
+	return svc, runner, logger
+}
+
+func newServiceWithRunner(t *testing.T, allowed []string, now func() time.Time, runner *fakeRunner, settings *fakeSettings, edit ...func(*Deps)) (*Insights, *recordingLogger) {
+	logger := &recordingLogger{}
 	registry, err := NewRegistry(runner)
 	require.NoError(t, err)
-	svc, err := NewInsights(Deps{
+	deps := Deps{
 		Scope:    fakeScope{allowed: allowed},
 		Reader:   &gorm.DB{},
 		Registry: registry,
 		Cache:    NewCache(time.Now, 10),
 		Now:      now,
-		Settings: &fakeSettings{},
+		Settings: settings,
 		Logger:   logger,
 
 		HealthSettings: &fakeHealthStore{},
@@ -204,10 +223,15 @@ func newServiceWithClock(t *testing.T, allowed []string, now func() time.Time) (
 		MetricRunner:   &fakeMetricRunner{},
 		StoredValues:   &fakeStoredValues{},
 		Gate:           NewHealthGate(1),
+		QueryGate:      NewQueryGate(4),
 		PipelineState:  &fakePipeline{},
-	})
+	}
+	for _, e := range edit {
+		e(&deps)
+	}
+	svc, err := NewInsights(deps)
 	require.NoError(t, err)
-	return svc, runner, logger
+	return svc, logger
 }
 
 func request(projects ...string) models.QueryRequest {
@@ -224,6 +248,20 @@ func TestRunQuery(t *testing.T) {
 		_, err := svc.RunQuery(ctx, Caller{}, req)
 		require.Error(t, err)
 		require.Equal(t, 400, err.GetType().GetHttpCode())
+		require.Zero(t, runner.calls)
+	})
+
+	t.Run("an internal query is a 400 and does not run", func(t *testing.T) {
+		svc, runner := newService(t, []string{"Alpha"})
+		runner.spec.Internal = true
+		req := request()
+		req.Query = "nope"
+		_, unknown := svc.RunQuery(ctx, Caller{}, req)
+		require.Error(t, unknown)
+		_, err := svc.RunQuery(ctx, Caller{}, request())
+		require.Error(t, err)
+		require.Equal(t, 400, err.GetType().GetHttpCode())
+		require.Equal(t, strings.Replace(unknown.Error(), "nope", "test.fake", 1), err.Error())
 		require.Zero(t, runner.calls)
 	})
 
@@ -275,10 +313,88 @@ func TestRunQuery(t *testing.T) {
 	})
 }
 
+func serverRunner(sqlText string) *fakeRunner {
+	return &fakeRunner{spec: Spec{ID: "test.server", SQL: sqlText, CacheTTL: time.Minute, MaxRows: 10}}
+}
+
+func serverRequest(projects ...string) models.QueryRequest {
+	return models.QueryRequest{Query: "test.server", Projects: projects}
+}
+
+func TestRunQueryServerValues(t *testing.T) {
+	ctx := context.Background()
+	nowSQL := "SELECT 1 AS n WHERE 1 IN @projects AND @now IS NOT NULL"
+	settingsSQL := "SELECT 1 AS n WHERE 1 IN @projects AND 'x' REGEXP @prod_pattern"
+	at := func(minute int) func() time.Time {
+		return func() time.Time { return time.Date(2026, 11, 2, 10, minute, 0, 0, time.UTC) }
+	}
+
+	t.Run("calls in one 15 minute slot share a cached result", func(t *testing.T) {
+		clock := time.Date(2026, 11, 2, 10, 1, 0, 0, time.UTC)
+		runner := serverRunner(nowSQL)
+		svc, _ := newServiceWithRunner(t, []string{"Alpha"}, func() time.Time { return clock }, runner, &fakeSettings{})
+		_, err := svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+		require.NoError(t, err)
+		clock = time.Date(2026, 11, 2, 10, 14, 0, 0, time.UTC)
+		_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+		require.NoError(t, err)
+		require.Equal(t, 1, runner.calls)
+		clock = time.Date(2026, 11, 2, 10, 16, 0, 0, time.UTC)
+		_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+		require.NoError(t, err)
+		require.Equal(t, 2, runner.calls)
+	})
+
+	t.Run("a settings query with two projects is a 400", func(t *testing.T) {
+		runner := serverRunner(settingsSQL)
+		svc, _ := newServiceWithRunner(t, []string{"Alpha", "Beta"}, at(0), runner, &fakeSettings{})
+		_, err := svc.RunQuery(ctx, Caller{}, serverRequest("Alpha", "Beta"))
+		require.Error(t, err)
+		require.Equal(t, 400, err.GetType().GetHttpCode())
+		require.Contains(t, err.Error(), "this query takes exactly one project")
+		require.Zero(t, runner.calls)
+	})
+
+	t.Run("a settings query with no project is a 400", func(t *testing.T) {
+		runner := serverRunner(settingsSQL)
+		svc, _ := newServiceWithRunner(t, []string{"Alpha"}, at(0), runner, &fakeSettings{})
+		_, err := svc.RunQuery(ctx, Caller{}, serverRequest())
+		require.Error(t, err)
+		require.Equal(t, 400, err.GetType().GetHttpCode())
+	})
+
+	t.Run("a settings query binds the stored pattern and a changed setting misses the cache", func(t *testing.T) {
+		runner := serverRunner(settingsSQL)
+		store := &fakeSettings{stored: StoredSettings{Settings: ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"prod"}}}}
+		svc, _ := newServiceWithRunner(t, []string{"Alpha"}, at(0), runner, store)
+		_, err := svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+		require.NoError(t, err)
+		_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+		require.NoError(t, err)
+		require.Equal(t, 1, runner.calls)
+		store.stored.Settings.ProductionEnvironments = []string{"prod", "live"}
+		_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+		require.NoError(t, err)
+		require.Equal(t, 2, runner.calls)
+		require.Equal(t, []string{ProductionPattern([]string{"prod"}), ProductionPattern([]string{"prod", "live"})}, runner.patterns)
+	})
+
+	t.Run("an out-of-scope project gives empty rows and never reads settings", func(t *testing.T) {
+		runner := serverRunner(settingsSQL)
+		store := &fakeSettings{}
+		svc, _ := newServiceWithRunner(t, []string{"Alpha"}, at(0), runner, store)
+		resp, err := svc.RunQuery(ctx, Caller{}, serverRequest("Zeta"))
+		require.NoError(t, err)
+		require.Equal(t, Result[stubRow]{Rows: []stubRow{}}, resp)
+		require.Zero(t, store.getCalls)
+		require.Zero(t, runner.calls)
+	})
+}
+
 func TestNewInsightsRequiresDeps(t *testing.T) {
 	svc, _ := newService(t, nil)
 	full := Deps{Scope: svc.scope, Reader: svc.reader, Registry: svc.registry, Cache: svc.cache, Now: svc.now, Settings: svc.settings, Logger: svc.logger, HealthSettings: svc.healthSettings, Metrics: svc.metrics,
-		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), PipelineState: &fakePipeline{}}
+		Facts: DefaultFacts(), MetricRunner: &fakeMetricRunner{}, StoredValues: &fakeStoredValues{}, Gate: NewHealthGate(1), QueryGate: NewQueryGate(1), PipelineState: &fakePipeline{}}
 	cases := []struct {
 		name   string
 		mutate func(d *Deps)
@@ -296,6 +412,7 @@ func TestNewInsightsRequiresDeps(t *testing.T) {
 		{"metric runner", func(d *Deps) { d.MetricRunner = nil }},
 		{"stored values", func(d *Deps) { d.StoredValues = nil }},
 		{"gate", func(d *Deps) { d.Gate = nil }},
+		{"query gate", func(d *Deps) { d.QueryGate = nil }},
 		{"pipeline state", func(d *Deps) { d.PipelineState = nil }},
 	}
 	for _, tc := range cases {
@@ -513,6 +630,16 @@ func TestRunQueryLogsDuration(t *testing.T) {
 				require.Equal(t, []string{"insights query test.fake projects=1 took=40ms " + tc.want}, logger.recorded())
 			})
 		}
+	})
+
+	t.Run("a panicking run logs its duration once and the panic still comes back as an error", func(t *testing.T) {
+		clk := &clock{now: start}
+		svc, runner, logger := newServiceWithClock(t, []string{"Alpha"}, clk.Now)
+		runner.panics = true
+		_, err := svc.RunQuery(ctx, Caller{}, request())
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "panicked")
+		require.Equal(t, []string{"insights query test.fake projects=1 took=0ms outcome=panic"}, logger.recorded())
 	})
 
 	t.Run("joined waiters do not log again", func(t *testing.T) {
@@ -866,4 +993,46 @@ func TestSharedRunKeepsADetachedRunForAReturningCaller(t *testing.T) {
 	require.Nil(t, got.err)
 	require.Equal(t, 7, got.val)
 	require.Empty(t, h.ctxs, "the run started twice")
+}
+
+func TestRunQueryPresentWindowSharesASlot(t *testing.T) {
+	ctx := context.Background()
+	clock := time.Date(2026, 11, 2, 10, 1, 0, 0, time.UTC)
+	runner := &fakeRunner{spec: Spec{
+		ID: "test.server", SQL: "SELECT 1 AS n WHERE 1 IN @projects AND 2 >= @from AND 3 < @to",
+		CacheTTL: time.Minute, MaxRows: 10, PresentWindow: 24 * time.Hour,
+	}}
+	svc, _ := newServiceWithRunner(t, []string{"Alpha"}, func() time.Time { return clock }, runner, &fakeSettings{})
+	_, err := svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+	require.NoError(t, err)
+	clock = time.Date(2026, 11, 2, 10, 14, 0, 0, time.UTC)
+	_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+	require.NoError(t, err)
+	require.Equal(t, 1, runner.calls)
+	clock = time.Date(2026, 11, 2, 10, 16, 0, 0, time.UTC)
+	_, err = svc.RunQuery(ctx, Caller{}, serverRequest("Alpha"))
+	require.NoError(t, err)
+	require.Equal(t, 2, runner.calls)
+}
+
+func TestRunQueryFullQueryGateReturnsUnavailableWithoutReadingTheDatabase(t *testing.T) {
+	gate := NewHealthGate(1)
+	runner := serverRunner("SELECT 1 AS n WHERE 1 IN @projects")
+	svc, _ := newServiceWithRunner(t, []string{"Alpha"}, time.Now, runner, &fakeSettings{}, func(d *Deps) { d.QueryGate = gate; d.QueryGateWait = 50 * time.Millisecond })
+	require.NoError(t, gate.Acquire(context.Background()))
+	t.Cleanup(gate.Release)
+	_, err := svc.RunQuery(context.Background(), Caller{}, serverRequest("Alpha"))
+	require.Error(t, err)
+	require.Equal(t, 503, err.GetType().GetHttpCode())
+	require.Zero(t, runner.calls)
+}
+
+func TestRunQueryReleasesTheQueryGateSlot(t *testing.T) {
+	runner := serverRunner("SELECT 1 AS n WHERE 1 IN @projects AND @now IS NOT NULL")
+	svc, _ := newServiceWithRunner(t, []string{"Alpha", "Beta"}, time.Now, runner, &fakeSettings{}, func(d *Deps) { d.QueryGate = NewQueryGate(1); d.QueryGateWait = 50 * time.Millisecond })
+	for _, project := range []string{"Alpha", "Beta"} {
+		_, err := svc.RunQuery(context.Background(), Caller{}, serverRequest(project))
+		require.NoError(t, err)
+	}
+	require.Equal(t, 2, runner.calls)
 }
