@@ -135,7 +135,7 @@ func presentWindowArgs(used map[string]struct{}, now time.Time, window time.Dura
 	return args
 }
 
-// snapRange validates the requested range, then widens it to whole buckets when the rule has a bucket.
+// snapRange validates the requested range, then moves its start back to the start of the bucket when the rule has one.
 func snapRange(rule *RangeRule, values map[string]interface{}, canonicals map[string]string) errors.Error {
 	from, to := values[rule.From].(time.Time), values[rule.To].(time.Time)
 	if !from.Before(to) {
@@ -148,9 +148,8 @@ func snapRange(rule *RangeRule, values map[string]interface{}, canonicals map[st
 		return nil
 	}
 	bucket := models.Bucket(values[rule.Bucket].(string))
-	from, to = bucketStart(from, bucket), bucketEnd(to, bucket)
+	from = bucketStart(from, bucket)
 	values[rule.From], canonicals[rule.From] = from, from.Format(time.RFC3339)
-	values[rule.To], canonicals[rule.To] = to, to.Format(time.RFC3339)
 	return nil
 }
 
@@ -161,17 +160,6 @@ func bucketStart(t time.Time, bucket models.Bucket) time.Time {
 	}
 	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
-}
-
-func bucketEnd(t time.Time, bucket models.Bucket) time.Time {
-	start := bucketStart(t, bucket)
-	if start.Equal(t) {
-		return start
-	}
-	if bucket == models.BucketMonth {
-		return start.AddDate(0, 1, 0)
-	}
-	return start.AddDate(0, 0, 7)
 }
 
 func bindValue(param Param, raw string) (interface{}, string, errors.Error) {

@@ -216,6 +216,15 @@ func TestLandingDoraSeries(t *testing.T) {
 		})
 	})
 
+	t.Run("an end inside a week or a month leaves out what happened after it", func(t *testing.T) {
+		check(t, run(weekParams("2026-11-09", "2026-11-10")), []want{
+			{period: "2026-11-09", prs: 1, prodPer100: ptr(0), stagingPer100: ptr(0)},
+		})
+		check(t, run(map[string]string{"from": "2026-11-01", "to": "2026-11-10", "bucket": "month"}), []want{
+			{period: "2026-11-01", deploys: 2, failures: 1, prs: 2, defectsProd: 1, cfr: ptr(1.0 / 3), lead: ptr(26), recovery: ptr(6), prodPer100: ptr(50), stagingPer100: ptr(0)},
+		})
+	})
+
 	t.Run("project settings decide which environment is production", func(t *testing.T) {
 		require.NoError(t, w.settingsStore().Put("Dora", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"live"}}, "test"))
 		rows := run(weekParams("2026-11-02", "2026-11-09"))
