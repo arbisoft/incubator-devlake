@@ -135,7 +135,7 @@ SELECT
     WHEN pr.first_commit_authored_date IS NULL THEN NULL
     WHEN TIMESTAMPDIFF(MINUTE, pr.first_commit_authored_date, m.merged_date) < 0 THEN NULL
     ELSE CAST(TIMESTAMPDIFF(MINUTE, pr.first_commit_authored_date, m.merged_date) / 60 AS DOUBLE)
-  END AS lead_time_h,
+  END AS to_merge_h,
   CASE
     WHEN rd.id IS NOT NULL THEN 'failed_deployment'
     WHEN nt.c = 0 AND pd.result = 'FAILURE' AND pd.cancelled = 0 THEN 'failed_deployment'

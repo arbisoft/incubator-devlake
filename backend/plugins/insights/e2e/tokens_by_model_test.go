@@ -122,7 +122,11 @@ func (w *world) seedTokenFixture() {
 }
 
 func (w *world) tokensService() *service.Insights {
-	registry, err := service.NewRegistry(service.DefaultQueries()...)
+	return w.serviceWith(service.DefaultQueries()...)
+}
+
+func (w *world) serviceWith(runners ...service.Runner) *service.Insights {
+	registry, err := service.NewRegistry(runners...)
 	require.NoError(w.t, err)
 	settingsStore, err := service.NewProjectSettingsStore(w.tester.Dal)
 	require.NoError(w.t, err)

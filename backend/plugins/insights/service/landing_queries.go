@@ -137,6 +137,7 @@ func DefaultQueries() []Runner {
 		}),
 		DefineQuery[models.DataTrustCheckRow](Spec{
 			ID:            models.QueryDataTrustChecks,
+			Internal:      true,
 			SQL:           mustLandingSQL("data_trust_checks"),
 			CacheTTL:      5 * time.Minute,
 			PresentWindow: 90 * 24 * time.Hour,
@@ -145,6 +146,7 @@ func DefaultQueries() []Runner {
 		}),
 		DefineQuery[models.DataTrustCheckRow](Spec{
 			ID:            models.QueryDataTrustCiOnPrCommits,
+			Internal:      true,
 			SQL:           mustLandingSQL("data_trust_ci_on_pr_commits"),
 			CacheTTL:      5 * time.Minute,
 			PresentWindow: 90 * 24 * time.Hour,
@@ -153,6 +155,7 @@ func DefaultQueries() []Runner {
 		}),
 		DefineQuery[models.AiAttributionRow](Spec{
 			ID:            models.QueryAiAttribution,
+			Internal:      true,
 			SQL:           mustLandingSQL("ai_attribution"),
 			CacheTTL:      5 * time.Minute,
 			PresentWindow: 28 * 24 * time.Hour,
@@ -161,6 +164,7 @@ func DefaultQueries() []Runner {
 		}),
 		DefineQuery[models.BranchProtectionRow](Spec{
 			ID:            models.QueryBranchProtection,
+			Internal:      true,
 			SQL:           mustLandingSQL("branch_protection"),
 			CacheTTL:      5 * time.Minute,
 			PresentWindow: 28 * 24 * time.Hour,

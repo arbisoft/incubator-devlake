@@ -261,7 +261,14 @@ func (s *Insights) ListProjects(ctx context.Context, caller Caller) ([]models.Pr
 }
 
 func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.QueryRequest) (Response, errors.Error) {
+	if runner, ok := s.registry.Get(req.Query); ok && runner.Spec().Internal {
+		return nil, unknownQuery(req.Query)
+	}
 	return s.runQuery(ctx, caller, req, false, true)
+}
+
+func unknownQuery(id models.QueryID) errors.Error {
+	return errors.BadInput.New(fmt.Sprintf("unknown query %q", id))
 }
 
 // runQuery is RunQuery; with noCache it neither reads nor stores the result cache, and concurrent identical runs still share one flight.
@@ -269,7 +276,7 @@ func (s *Insights) RunQuery(ctx context.Context, caller Caller, req models.Query
 func (s *Insights) runQuery(ctx context.Context, caller Caller, req models.QueryRequest, noCache, gated bool) (Response, errors.Error) {
 	runner, ok := s.registry.Get(req.Query)
 	if !ok {
-		return nil, errors.BadInput.New(fmt.Sprintf("unknown query %q", req.Query))
+		return nil, unknownQuery(req.Query)
 	}
 	spec := runner.Spec()
 	needsSettings := usesSettings(usedParams(spec.SQL))

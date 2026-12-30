@@ -329,8 +329,10 @@ func TestLandingAiAttribution(t *testing.T) {
 		trustPrompt("p9", ago(29*trustDay), "", mine, 0),
 		trustPrompt("p10", ago(trustDay), "", "", 0),
 	)
-	rows := runLanding[models.AiAttributionRow](t, svc, models.QueryAiAttribution, "Attr", nil)
-	require.Equal(t, []models.AiAttributionRow{{ByRepo: 2, ByConnection: 2, Attributed: 4, OrgPrompts: 9, OrgAttributed: 7}}, rows)
+	resp, err := svc.DataTrust(context.Background(), service.Caller{Admin: true}, "Attr")
+	require.NoError(t, err)
+	require.Equal(t, models.DataTrustPartOk, resp.Attribution.Part)
+	require.Equal(t, models.AiAttributionRow{ByRepo: 2, ByConnection: 2, Attributed: 4, OrgPrompts: 9, OrgAttributed: 7}, resp.Attribution.Row)
 }
 
 func TestLandingBranchProtection(t *testing.T) {
@@ -363,20 +365,23 @@ func TestLandingBranchProtection(t *testing.T) {
 		prComment("a9", prID("q6"), reviewer4, "REVIEW", "APPROVED", ago(3*trustDay)),
 		prComment("a10", prID("q6"), "github:GithubAccount:1:5", "REVIEW", "APPROVED", ago(3*trustDay)),
 	)
-	rows := runLanding[models.BranchProtectionRow](t, svc, models.QueryBranchProtection, "Prot", nil)
-	require.Len(t, rows, 1)
-	require.Equal(t, int64(1), rows[0].DirectPushes)
-	require.Equal(t, int64(6), rows[0].MergedPrs)
-	require.Equal(t, int64(3), rows[0].MergedWithoutApproval)
-	requireFloatPtr(t, ptr(6.0/6), rows[0].MeanApprovers, "mean approvers")
+	resp, err := svc.DataTrust(context.Background(), service.Caller{Admin: true}, "Prot")
+	require.NoError(t, err)
+	require.Equal(t, models.DataTrustPartOk, resp.Protection.Part)
+	require.Equal(t, int64(1), resp.Protection.Row.DirectPushes)
+	require.Equal(t, int64(6), resp.Protection.Row.MergedPrs)
+	require.Equal(t, int64(3), resp.Protection.Row.MergedWithoutApproval)
+	requireFloatPtr(t, ptr(6.0/6), resp.Protection.Row.MeanApprovers, "mean approvers")
 }
 
 func TestLandingBranchProtectionWithoutMergedPrs(t *testing.T) {
 	w := newWorld(t)
 	w.landingProject("ProtEmpty")
 	svc := w.insightsAt(fixedNow)
-	rows := runLanding[models.BranchProtectionRow](t, svc, models.QueryBranchProtection, "ProtEmpty", nil)
-	require.Equal(t, []models.BranchProtectionRow{{}}, rows)
+	resp, err := svc.DataTrust(context.Background(), service.Caller{Admin: true}, "ProtEmpty")
+	require.NoError(t, err)
+	require.Equal(t, models.DataTrustPartOk, resp.Protection.Part)
+	require.Equal(t, models.BranchProtectionRow{}, resp.Protection.Row)
 }
 
 func TestLandingBranchProtectionCountsDirectPushesLikeHealth(t *testing.T) {
@@ -406,12 +411,26 @@ func TestLandingBranchProtectionCountsDirectPushesLikeHealth(t *testing.T) {
 	require.Equal(t, int64(*health.Numerator), resp.Protection.Row.DirectPushes)
 }
 
+// publicRunner lets the query endpoint run an internal query.
+type publicRunner struct{ service.Runner }
+
+func (r publicRunner) Spec() service.Spec {
+	spec := r.Runner.Spec()
+	spec.Internal = false
+	return spec
+}
+
 func TestEveryMultiProjectQueryRunsWithTwoProjects(t *testing.T) {
 	w := newWorld(t)
-	svc := w.landingProject("MultiA")
+	w.landingProject("MultiA")
 	w.seedNamedProjects("MultiB")
 	w.create(&crossdomain.ProjectMapping{ProjectName: "MultiB", Table: "repos", RowId: landingRepo})
-	for _, runner := range service.DefaultQueries() {
+	runners := service.DefaultQueries()
+	for i, runner := range runners {
+		runners[i] = publicRunner{runner}
+	}
+	svc := w.serviceWith(runners...)
+	for _, runner := range runners {
 		spec := runner.Spec()
 		t.Run(string(spec.ID), func(t *testing.T) {
 			_, err := svc.RunQuery(context.Background(), service.Caller{Admin: true}, models.QueryRequest{Query: spec.ID, Projects: []string{"MultiA", "MultiB"}, Params: sampleParams(spec)})

@@ -618,8 +618,8 @@ func TestLandingPeriodPrs(t *testing.T) {
 			require.Equal(t, "https://github.com/acme/api/pull/"+want.key, rows[i].Url)
 			require.Equal(t, int64(4), rows[i].Total)
 		}
-		requireFloatPtr(t, ptr(9), rows[3].LeadTimeH, "lead time of 301")
-		require.Nil(t, rows[0].LeadTimeH)
+		requireFloatPtr(t, ptr(9), rows[3].ToMergeH, "time to merge of 301")
+		require.Nil(t, rows[0].ToMergeH)
 	})
 
 	t.Run("limit 2 offset 2 returns the third and fourth rows with the same total", func(t *testing.T) {

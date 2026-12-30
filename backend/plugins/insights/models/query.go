@@ -131,16 +131,16 @@ const (
 )
 
 type PeriodPrRow struct {
-	ID        string    `json:"id" gorm:"column:id"`
-	Key       string    `json:"key" gorm:"column:pr_key"`
-	Title     string    `json:"title" gorm:"column:title"`
-	Url       string    `json:"url" gorm:"column:url"`
-	Repo      string    `json:"repo" gorm:"column:repo"`
-	Ai        bool      `json:"ai" gorm:"column:ai"`
-	Model     string    `json:"model" gorm:"column:model"`
-	LeadTimeH *float64  `json:"leadTimeH" gorm:"column:lead_time_h"`
-	Outcome   PrOutcome `json:"outcome" gorm:"column:outcome"`
-	Total     int64     `json:"total" gorm:"column:total"`
+	ID       string    `json:"id" gorm:"column:id"`
+	Key      string    `json:"key" gorm:"column:pr_key"`
+	Title    string    `json:"title" gorm:"column:title"`
+	Url      string    `json:"url" gorm:"column:url"`
+	Repo     string    `json:"repo" gorm:"column:repo"`
+	Ai       bool      `json:"ai" gorm:"column:ai"`
+	Model    string    `json:"model" gorm:"column:model"`
+	ToMergeH *float64  `json:"toMergeH" gorm:"column:to_merge_h"`
+	Outcome  PrOutcome `json:"outcome" gorm:"column:outcome"`
+	Total    int64     `json:"total" gorm:"column:total"`
 }
 
 type AiVsOtherMetric string

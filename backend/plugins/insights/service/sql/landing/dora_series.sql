@@ -210,7 +210,8 @@ recovery_stats AS (
   GROUP BY period
 ),
 defect_deploys AS (
-  SELECT
+  -- DISTINCT makes MySQL build this once instead of matching the environment again for every defect
+  SELECT DISTINCT
     cdc.finished_date AS finished,
     LOWER(cdc.environment) REGEXP @prod_pattern AS is_prod
   FROM cicd_deployment_commits cdc

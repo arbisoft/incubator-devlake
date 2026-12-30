@@ -39,3 +39,15 @@ func TestDefaultQueriesRegister(t *testing.T) {
 		require.Equal(t, 5*time.Minute, runner.Spec().CacheTTL, runner.Spec().ID)
 	}
 }
+
+func TestDefaultQueriesKeepTheDataTrustOnesInternal(t *testing.T) {
+	internal := make([]models.QueryID, 0)
+	for _, runner := range DefaultQueries() {
+		if runner.Spec().Internal {
+			internal = append(internal, runner.Spec().ID)
+		}
+	}
+	require.ElementsMatch(t, []models.QueryID{
+		models.QueryDataTrustChecks, models.QueryDataTrustCiOnPrCommits, models.QueryAiAttribution, models.QueryBranchProtection,
+	}, internal)
+}

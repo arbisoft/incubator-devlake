@@ -21,6 +21,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -247,6 +248,20 @@ func TestRunQuery(t *testing.T) {
 		_, err := svc.RunQuery(ctx, Caller{}, req)
 		require.Error(t, err)
 		require.Equal(t, 400, err.GetType().GetHttpCode())
+		require.Zero(t, runner.calls)
+	})
+
+	t.Run("an internal query is a 400 and does not run", func(t *testing.T) {
+		svc, runner := newService(t, []string{"Alpha"})
+		runner.spec.Internal = true
+		req := request()
+		req.Query = "nope"
+		_, unknown := svc.RunQuery(ctx, Caller{}, req)
+		require.Error(t, unknown)
+		_, err := svc.RunQuery(ctx, Caller{}, request())
+		require.Error(t, err)
+		require.Equal(t, 400, err.GetType().GetHttpCode())
+		require.Equal(t, strings.Replace(unknown.Error(), "nope", "test.fake", 1), err.Error())
 		require.Zero(t, runner.calls)
 	})
 

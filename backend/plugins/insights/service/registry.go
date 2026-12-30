@@ -89,6 +89,9 @@ type Spec struct {
 
 	// PresentWindow, when above 0, binds @from and @to to the window ending at the server clock.
 	PresentWindow time.Duration
+
+	// Internal queries run only inside the plugin; the query endpoint answers them as unknown.
+	Internal bool
 }
 
 type Response interface {
