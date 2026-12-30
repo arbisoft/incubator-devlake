@@ -241,13 +241,17 @@ func TestActionQueueFailingPipeline(t *testing.T) {
 		for i, result := range results {
 			n++
 			finished := at(ago(endAgo + (len(results)-1-i)*10))
+			original := ""
+			if result == "CANCELLED" {
+				original, result = result, "FAILURE"
+			}
 			w.create(&devops.CICDPipeline{
-				DomainEntity: domainlayer.DomainEntity{Id: fmt.Sprintf("jenkins:Pipeline:1:%d", n)}, Name: name, Result: result, CicdScopeId: landingScope, IsChild: child,
+				DomainEntity: domainlayer.DomainEntity{Id: fmt.Sprintf("github:GithubRun:1:1:%d", n)}, Name: name, Result: result, OriginalResult: original, CicdScopeId: landingScope, IsChild: child,
 				TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: finished, FinishedDate: &finished},
 			})
 		}
 	}
-	const f, s = "FAILURE", "SUCCESS"
+	const f, s, c = "FAILURE", "SUCCESS", "CANCELLED"
 	nine := []string{f, s, s, s, s, s, s, s, s, s}
 	runs("p1", false, 60, f, s, s)
 	runs("p2", false, 60, f, s)
@@ -261,6 +265,7 @@ func TestActionQueueFailingPipeline(t *testing.T) {
 	runs("p12", false, 60, f, s, s, s, s)
 	runs("p13", false, 60, s, f, s, s, f)
 	runs("p14", false, 60, f, f, "ABORT", "ABORT")
+	runs("p15", false, 60, s, s, s, c, c)
 	rows := actionRows(t, svc, "Act", "all", 100, 0)
 	got := map[string]int64{}
 	for id, row := range itemsOf(rows, models.ActionTypeFailingPipeline) {
@@ -277,6 +282,39 @@ func TestActionQueueFailingPipeline(t *testing.T) {
 	require.Equal(t, int64(2), *row.Failed)
 	require.Equal(t, int64(4), *row.Total)
 	requireFloatPtr(t, ptr(0.5), row.Share, "share")
+}
+
+func TestActionQueueFailingPipelineGroupsUniquelyNamedRunsByScope(t *testing.T) {
+	for _, c := range []struct{ tool, id, scope, scopeName, title string }{
+		{"gitlab", "gitlab:GitlabPipeline:1:%d", "gitlab:GitlabProject:1:1", "acme/web", "acme/web"},
+		{"jenkins", "jenkins:JenkinsBuild:1:folder/Job#%d", "jenkins:JenkinsJob:1:folder/Job", "", "jenkins:JenkinsJob:1:folder/Job"},
+		{"bitbucket", "bitbucket:BitbucketPipeline:1:{u%d}", landingScope, "", "deploy-main"},
+		{"bamboo", "bamboo:BambooPlanBuild:1:PLAN-%d", landingScope, "", "deploy-main"},
+	} {
+		t.Run(c.tool, func(t *testing.T) {
+			w := newWorld(t)
+			svc := w.actionProject("Act")
+			if c.scope != landingScope {
+				w.create(&crossdomain.ProjectMapping{ProjectName: "Act", Table: "cicd_scopes", RowId: c.scope})
+			}
+			if c.scopeName != "" {
+				w.create(&devops.CicdScope{DomainEntity: domainlayer.DomainEntity{Id: c.scope}, Name: c.scopeName})
+			}
+			for i := 1; i <= 6; i++ {
+				id, finished := fmt.Sprintf(c.id, i), at(ago(60*i))
+				w.create(&devops.CICDPipeline{
+					DomainEntity: domainlayer.DomainEntity{Id: id}, Name: id, Result: "FAILURE", CicdScopeId: c.scope,
+					TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: finished, FinishedDate: &finished},
+				})
+			}
+			items := itemsOf(actionRows(t, svc, "Act", "all", 100, 0), models.ActionTypeFailingPipeline)
+			require.Len(t, items, 1)
+			row := items[c.scope+"/"]
+			require.Equal(t, c.title, row.Title)
+			require.Equal(t, int64(6), *row.Failed)
+			require.Equal(t, int64(6), *row.Total)
+		})
+	}
 }
 
 func TestActionQueueMergedWithoutReview(t *testing.T) {
@@ -314,18 +352,26 @@ func TestActionQueueMergedWithRedCi(t *testing.T) {
 	merged := ago(minutesPerDay)
 	m := at(merged)
 	n := 0
-	run := func(key, result string, finished time.Time, child bool) {
+	run := func(key, result string, finished time.Time, child bool, mutate ...func(p *devops.CICDPipeline)) {
 		n++
-		id := fmt.Sprintf("jenkins:Pipeline:2:%d", n)
-		w.create(
-			&devops.CICDPipeline{
-				DomainEntity: domainlayer.DomainEntity{Id: id}, Name: "ci", Result: result, CicdScopeId: landingScope, IsChild: child,
-				TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: finished, FinishedDate: &finished},
-			},
-			&devops.CiCDPipelineCommit{PipelineId: id, CommitSha: "sha-" + key},
-		)
+		pipeline := &devops.CICDPipeline{
+			DomainEntity: domainlayer.DomainEntity{Id: fmt.Sprintf("jenkins:Pipeline:2:%d", n)}, Name: "ci", Result: result, CicdScopeId: landingScope, IsChild: child,
+			TaskDatesInfo: devops.TaskDatesInfo{CreatedDate: finished, FinishedDate: &finished},
+		}
+		for _, change := range mutate {
+			change(pipeline)
+		}
+		w.create(pipeline, &devops.CiCDPipelineCommit{PipelineId: pipeline.Id, CommitSha: "sha-" + key})
 	}
-	for _, key := range []string{"r1", "r2", "r3", "r4", "r5", "r6", "r7"} {
+	github := func(workflow string) func(p *devops.CICDPipeline) {
+		return func(p *devops.CICDPipeline) { p.Id, p.Name = fmt.Sprintf("github:GithubRun:1:1:%d", n), workflow }
+	}
+	gitlab := func(p *devops.CICDPipeline) {
+		p.Id = fmt.Sprintf("gitlab:GitlabPipeline:1:%d", n)
+		p.Name = p.Id
+	}
+	cancelled := func(p *devops.CICDPipeline) { p.OriginalResult = "CANCELLED" }
+	for _, key := range []string{"r1", "r2", "r3", "r4", "r5", "r6", "r7", "r9", "r10", "r11", "r12"} {
 		w.create(actionPR(key, merged, nil))
 	}
 	run("r1", "FAILURE", m.Add(-time.Hour), false)
@@ -336,6 +382,17 @@ func TestActionQueueMergedWithRedCi(t *testing.T) {
 	run("r4", "FAILURE", m.Add(time.Hour), false)
 	run("r5", "FAILURE", m.Add(-time.Hour), true)
 	run("r6", "FAILURE", m, false)
+	// a green workflow does not hide another one that failed
+	run("r9", "FAILURE", m.Add(-3*time.Hour), false, github("unit-tests"))
+	run("r9", "SUCCESS", m.Add(-time.Hour), false, github("lint"))
+	// a later green pipeline replaces a failed one
+	run("r10", "FAILURE", m.Add(-3*time.Hour), false, gitlab)
+	run("r10", "SUCCESS", m.Add(-time.Hour), false, gitlab)
+	// a cancelled run says nothing about the head
+	run("r11", "SUCCESS", m.Add(-3*time.Hour), false)
+	run("r11", "FAILURE", m.Add(-time.Hour), false, cancelled)
+	run("r12", "FAILURE", m.Add(-3*time.Hour), false)
+	run("r12", "FAILURE", m.Add(-time.Hour), false, cancelled)
 	// a merge request with an empty head: its newest commit carries the failed run
 	w.create(actionPR("r8", merged, func(p *code.PullRequest) { p.HeadCommitSha = "" }))
 	w.create(
@@ -352,7 +409,7 @@ func TestActionQueueMergedWithRedCi(t *testing.T) {
 	for id, row := range itemsOf(rows, models.ActionTypeMergedWithRedCi) {
 		got[id[len(prID("")):]] = row.Severity
 	}
-	require.Equal(t, map[string]int64{"r1": 1, "r2": 2, "r6": 2, "r8": 2}, got)
+	require.Equal(t, map[string]int64{"r1": 1, "r2": 2, "r6": 2, "r8": 2, "r9": 2, "r12": 2}, got)
 	row := itemsOf(rows, models.ActionTypeMergedWithRedCi)[prID("r1")]
 	require.Equal(t, models.AxisCIHealth, row.Axis)
 	require.Equal(t, "alice", row.Owner)
@@ -499,7 +556,7 @@ func TestActionQueueRecoveredCountsAMultiRepoReleaseOnce(t *testing.T) {
 func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
 	w := newWorld(t)
 	svc := w.actionProject("Act")
-	require.NoError(t, w.settingsStore().Put("Act", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"prod-a", "prod-b", "prod-g", "prod-h", "prod-i", "prod-j", "prod-r", "prod-o"}}, "test"))
+	require.NoError(t, w.settingsStore().Put("Act", service.ProjectSettings{Timezone: "UTC", ProductionEnvironments: []string{"prod-a", "prod-b", "prod-g", "prod-h", "prod-i", "prod-j", "prod-k", "prod-r", "prod-o"}}, "test"))
 	day := minutesPerDay
 	dep := func(key, env, result string, finishedAgo int) *devops.CicdDeploymentCommit {
 		return landingDeployment("jenkins:Deploy:10:"+key, "dsha-"+key, env, result, ago(finishedAgo))
@@ -518,6 +575,8 @@ func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
 		{"rec-1", "prod-r", 3 * day, 3*day - 600, 4 * day},
 		{"rec-2", "prod-r", 2 * day, 2*day - 240, 4 * day},
 		{"old", "prod-o", 8*day + 120, 8 * day, 9 * day},
+		// unresolved, so listed although its deployment is older than the history read
+		{"open-ancient", "prod-k", 94 * day, 0, 94 * day},
 	}
 	for _, in := range incidents {
 		inc := &ticket.Incident{
@@ -554,7 +613,7 @@ func TestActionQueueDeploymentsWithIncidents(t *testing.T) {
 	for key, row := range itemsOf(rows, models.ActionTypeOpenFailedDeployment) {
 		open[key] = row.Severity
 	}
-	require.Equal(t, map[string]int64{"inc-open-old": 1, "inc-open-new": 2}, open)
+	require.Equal(t, map[string]int64{"inc-open-ancient": 1, "inc-open-old": 1, "inc-open-new": 2}, open)
 	row := itemsOf(rows, models.ActionTypeOpenFailedDeployment)["inc-open-old"]
 	require.Equal(t, models.AxisStability, row.Axis)
 	require.Equal(t, "title open-old · prod-i", row.Title)

@@ -13,13 +13,17 @@ incident_deploys AS (
   SELECT id, title, url, created_date, resolution_date, scope_id, env
   FROM (
     SELECT
-      i.id, i.title, i.url, i.created_date, i.resolution_date, d.scope_id, d.env,
-      ROW_NUMBER() OVER (PARTITION BY i.id ORDER BY d.finished DESC, d.deployment_commit_id DESC) AS rn
+      i.id, i.title, i.url, i.created_date, i.resolution_date, cdc.cicd_scope_id AS scope_id, LOWER(cdc.environment) AS env,
+      ROW_NUMBER() OVER (PARTITION BY i.id ORDER BY cdc.finished_date DESC, cdc.id DESC) AS rn
     FROM incidents i
     JOIN project_incident_deployment_relationships rel ON rel.id = i.id AND rel.project_name IN (@projects)
-    JOIN prod_deployments d ON d.deployment_id = rel.deployment_id
+    -- read past the window, an unresolved incident stays listed however old its deployment is
+    JOIN cicd_deployment_commits cdc ON cdc.cicd_deployment_id = rel.deployment_id
+    JOIN project_mapping pm ON pm.row_id = cdc.cicd_scope_id AND pm.`table` = 'cicd_scopes' AND pm.project_name IN (@projects)
     WHERE i.created_date IS NOT NULL
       AND i.created_date <= @now
+      AND cdc.finished_date < @to
+      AND LOWER(cdc.environment) REGEXP @prod_pattern
   ) x
   WHERE rn = 1
 ),
@@ -76,25 +80,39 @@ recent_merged AS (
   FROM merged_prs m
   WHERE m.merged_date >= @now - INTERVAL 7 DAY
 ),
-project_runs AS (
-  SELECT DISTINCT pc.commit_sha AS sha, cp.id AS pipeline_id, cp.result, cp.finished_date
+ci_runs AS (
+  SELECT
+    cp.id, cp.cicd_scope_id AS scope_id, cp.result, cp.finished_date,
+    -- these tools name every run uniquely, so their runs are grouped by CI scope
+    CASE WHEN SUBSTRING_INDEX(cp.id, ':', 1) IN ('gitlab', 'jenkins', 'bitbucket', 'bamboo') THEN '' ELSE cp.name END AS workflow
   FROM project_mapping pm
   JOIN cicd_pipelines cp ON cp.cicd_scope_id = pm.row_id
-  JOIN cicd_pipeline_commits pc ON pc.pipeline_id = cp.id
   WHERE pm.project_name IN (@projects)
     AND pm.`table` = 'cicd_scopes'
     AND cp.is_child = 0
     AND cp.finished_date >= @now - INTERVAL 40 DAY
     AND cp.finished_date < @now
+    AND cp.result IN ('SUCCESS', 'FAILURE')
+    AND LOWER(COALESCE(NULLIF(cp.original_result, ''), cp.original_status, '')) NOT IN ('cancelled', 'canceled', 'aborted', 'stopped')
 ),
-green_runs AS (
+project_runs AS (
+  SELECT DISTINCT pc.commit_sha AS sha, cr.id AS pipeline_id, cr.scope_id, cr.workflow, cr.result, cr.finished_date
+  FROM ci_runs cr
+  JOIN cicd_pipeline_commits pc ON pc.pipeline_id = cr.id
+),
+head_runs AS (
   SELECT
     r.id,
     pr.result,
-    ROW_NUMBER() OVER (PARTITION BY r.id ORDER BY pr.finished_date DESC, pr.pipeline_id DESC) AS rn
+    ROW_NUMBER() OVER (PARTITION BY r.id, pr.scope_id, pr.workflow ORDER BY pr.finished_date DESC, pr.pipeline_id DESC) AS rn
   FROM recent_merged r
   JOIN project_runs pr ON pr.sha = r.head_sha
   WHERE pr.finished_date <= r.merged_date
+),
+red_heads AS (
+  SELECT DISTINCT id
+  FROM head_runs
+  WHERE rn = 1 AND result = 'FAILURE'
 ),
 rework AS (
   SELECT
@@ -114,27 +132,20 @@ rework AS (
 ),
 pipeline_runs AS (
   SELECT
-    cp.cicd_scope_id AS scope_id,
-    cp.name,
-    cp.result,
-    ROW_NUMBER() OVER (PARTITION BY cp.cicd_scope_id, cp.name ORDER BY cp.finished_date DESC, cp.id DESC) AS rn
-  FROM cicd_pipelines cp
-  JOIN project_mapping pm ON pm.row_id = cp.cicd_scope_id AND pm.`table` = 'cicd_scopes'
-  WHERE pm.project_name IN (@projects)
-    AND cp.is_child = 0
-    AND cp.finished_date >= @now - INTERVAL 7 DAY
-    AND cp.finished_date < @now
-    AND cp.result IN ('SUCCESS', 'FAILURE')
+    scope_id, workflow, result,
+    ROW_NUMBER() OVER (PARTITION BY scope_id, workflow ORDER BY finished_date DESC, id DESC) AS rn
+  FROM ci_runs
+  WHERE finished_date >= @now - INTERVAL 7 DAY
 ),
 failing AS (
   SELECT
     scope_id,
-    name,
+    workflow,
     CAST(SUM(result = 'FAILURE') AS SIGNED) AS failed,
     CAST(COUNT(*) AS SIGNED) AS total,
     MAX(CASE WHEN rn = 1 THEN result = 'FAILURE' END) AS last_failed
   FROM pipeline_runs
-  GROUP BY scope_id, name
+  GROUP BY scope_id, workflow
   HAVING COUNT(*) >= 3 AND SUM(result = 'FAILURE') * 10 >= COUNT(*)
 ),
 aging AS (
@@ -238,10 +249,11 @@ items AS (
   SELECT
     'failing_pipeline', 'ci_health',
     CASE WHEN f.failed * 2 >= f.total AND f.last_failed = 1 THEN 1 WHEN f.failed * 4 >= f.total THEN 2 ELSE 3 END,
-    CONCAT(f.scope_id, '/', f.name), COALESCE(f.name, ''), '',
+    CONCAT(f.scope_id, '/', f.workflow), COALESCE(NULLIF(f.workflow, ''), s.name, f.scope_id), '',
     NULL, '', NULL,
     NULL, f.failed, f.total, CAST(f.failed AS DOUBLE) / f.total
   FROM failing f
+  LEFT JOIN cicd_scopes s ON s.id = f.scope_id
   UNION ALL
   SELECT
     'merged_without_review', 'ci_health',
@@ -263,7 +275,7 @@ items AS (
     CAST(TIMESTAMPDIFF(MINUTE, m.merged_date, @now) AS DOUBLE) / 1440, COALESCE(p.author_name, ''), NULL,
     NULL, NULL, NULL, NULL
   FROM merged_prs m
-  JOIN green_runs g ON g.id = m.id AND g.rn = 1 AND g.result = 'FAILURE'
+  JOIN red_heads g ON g.id = m.id
   JOIN pull_requests p ON p.id = m.id
   LEFT JOIN project_pr_metrics pr ON pr.id = m.id AND pr.project_name IN (@projects)
   LEFT JOIN (
