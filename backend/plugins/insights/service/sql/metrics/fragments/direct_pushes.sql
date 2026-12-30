@@ -29,6 +29,8 @@ in_pr_authored AS (
     AND pm.`table` = 'repos'
     AND p.created_date >= @from - INTERVAL 180 DAY
     AND p.created_date < @to
+    AND prc.commit_authored_date >= @from
+    AND prc.commit_authored_date < @to
     AND COALESCE(prc.commit_author_email, '') <> ''
 ),
 merge_commits AS (

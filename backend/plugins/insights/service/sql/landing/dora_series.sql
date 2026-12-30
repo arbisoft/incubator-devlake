@@ -210,8 +210,7 @@ recovery_stats AS (
   GROUP BY period
 ),
 defect_deploys AS (
-  -- DISTINCT makes MySQL build this once instead of matching the environment again for every defect
-  SELECT DISTINCT
+  SELECT
     cdc.finished_date AS finished,
     LOWER(cdc.environment) REGEXP @prod_pattern AS is_prod
   FROM cicd_deployment_commits cdc
@@ -235,19 +234,21 @@ defects AS (
     AND i.created_date >= @from
     AND i.created_date < @to
 ),
+defect_events AS (
+  SELECT finished AS at, 0 AS is_defect, CASE WHEN is_prod = 1 THEN finished END AS prod_at, CASE WHEN is_prod = 0 THEN finished END AS staging_at
+  FROM defect_deploys
+  UNION ALL
+  SELECT created_date, 1, NULL, NULL
+  FROM defects
+),
 defects_flagged AS (
   SELECT
-    d.id,
-    d.created_date,
-    EXISTS (
-      SELECT 1 FROM defect_deploys x
-      WHERE x.is_prod = 1 AND d.created_date >= x.finished AND d.created_date <= x.finished + INTERVAL 14 DAY
-    ) AS after_prod,
-    EXISTS (
-      SELECT 1 FROM defect_deploys x
-      WHERE x.is_prod = 0 AND d.created_date >= x.finished AND d.created_date <= x.finished + INTERVAL 14 DAY
-    ) AS after_staging
-  FROM defects d
+    at AS created_date,
+    is_defect,
+    -- the newest deployment up to the defect decides, one at the same time counts
+    COALESCE(MAX(prod_at) OVER (ORDER BY at, is_defect ROWS UNBOUNDED PRECEDING) >= at - INTERVAL 14 DAY, 0) AS after_prod,
+    COALESCE(MAX(staging_at) OVER (ORDER BY at, is_defect ROWS UNBOUNDED PRECEDING) >= at - INTERVAL 14 DAY, 0) AS after_staging
+  FROM defect_events
 ),
 defect_stats AS (
   SELECT
@@ -258,6 +259,7 @@ defect_stats AS (
     CAST(COALESCE(SUM(after_prod = 1), 0) AS SIGNED) AS defects_prod,
     CAST(COALESCE(SUM(after_prod = 0 AND after_staging = 1), 0) AS SIGNED) AS defects_staging
   FROM defects_flagged
+  WHERE is_defect = 1
   GROUP BY 1
 ),
 tracking AS (
@@ -270,34 +272,49 @@ tracking AS (
     ) AS has_board,
     EXISTS (SELECT 1 FROM defect_deploys x WHERE x.is_prod = 1) AS has_prod
 ),
-periods AS (
-  SELECT period FROM deploy_stats
-  UNION
-  SELECT period FROM pr_stats
-  UNION
-  SELECT period FROM lead_stats
-  UNION
-  SELECT period FROM recovery_stats
-  UNION
-  SELECT period FROM defect_stats
+stats AS (
+  -- each statistics step is read once here, a second read can fail with error 1146 when temporary memory is full
+  SELECT period, deploys, failures, denominator, NULL AS prs_merged, NULL AS lead_p50, NULL AS recovery_p50, NULL AS defects_prod, NULL AS defects_staging
+  FROM deploy_stats
+  UNION ALL
+  SELECT period, NULL, NULL, NULL, prs_merged, NULL, NULL, NULL, NULL
+  FROM pr_stats
+  UNION ALL
+  SELECT period, NULL, NULL, NULL, NULL, p50, NULL, NULL, NULL
+  FROM lead_stats
+  UNION ALL
+  SELECT period, NULL, NULL, NULL, NULL, NULL, p50, NULL, NULL
+  FROM recovery_stats
+  UNION ALL
+  SELECT period, NULL, NULL, NULL, NULL, NULL, NULL, defects_prod, defects_staging
+  FROM defect_stats
+),
+by_period AS (
+  SELECT
+    period,
+    COALESCE(MAX(deploys), 0) AS deploys,
+    COALESCE(MAX(failures), 0) AS failures,
+    MAX(denominator) AS denominator,
+    COALESCE(MAX(prs_merged), 0) AS prs_merged,
+    MAX(lead_p50) AS lead_p50,
+    MAX(recovery_p50) AS recovery_p50,
+    COALESCE(MAX(defects_prod), 0) AS defects_prod,
+    COALESCE(MAX(defects_staging), 0) AS defects_staging
+  FROM stats
+  GROUP BY period
 )
 SELECT
   p.period AS period,
-  COALESCE(ds.deploys, 0) AS deploys,
-  COALESCE(ds.failures, 0) AS failures,
-  CAST(ds.failures AS DOUBLE) / NULLIF(ds.denominator, 0) AS change_failure_rate,
-  ls.p50 AS lead_time_p50_h,
-  rs.p50 AS recovery_p50_h,
-  COALESCE(ps.prs_merged, 0) AS prs_merged,
-  COALESCE(fs.defects_prod, 0) AS defects_prod,
-  COALESCE(fs.defects_staging, 0) AS defects_staging,
-  CAST(IF(t.has_board AND t.has_prod, COALESCE(fs.defects_prod, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_prod_per100,
-  CAST(IF(t.has_board, COALESCE(fs.defects_staging, 0), NULL) AS DOUBLE) / NULLIF(ps.prs_merged, 0) * 100 AS defects_staging_per100
-FROM periods p
+  p.deploys AS deploys,
+  p.failures AS failures,
+  CAST(p.failures AS DOUBLE) / NULLIF(p.denominator, 0) AS change_failure_rate,
+  p.lead_p50 AS lead_time_p50_h,
+  p.recovery_p50 AS recovery_p50_h,
+  p.prs_merged AS prs_merged,
+  p.defects_prod AS defects_prod,
+  p.defects_staging AS defects_staging,
+  CAST(IF(t.has_board AND t.has_prod, p.defects_prod, NULL) AS DOUBLE) / NULLIF(p.prs_merged, 0) * 100 AS defects_prod_per100,
+  CAST(IF(t.has_board, p.defects_staging, NULL) AS DOUBLE) / NULLIF(p.prs_merged, 0) * 100 AS defects_staging_per100
+FROM by_period p
 CROSS JOIN tracking t
-LEFT JOIN deploy_stats ds ON ds.period = p.period
-LEFT JOIN pr_stats ps ON ps.period = p.period
-LEFT JOIN lead_stats ls ON ls.period = p.period
-LEFT JOIN recovery_stats rs ON rs.period = p.period
-LEFT JOIN defect_stats fs ON fs.period = p.period
 ORDER BY p.period

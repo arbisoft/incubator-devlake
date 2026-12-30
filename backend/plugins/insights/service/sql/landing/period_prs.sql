@@ -78,7 +78,8 @@ deploy_reverted AS (
   SELECT DISTINCT d.id
   FROM pr_deploy d
   CROSS JOIN native nt
-  JOIN revert_prs x ON x.repo_id = d.repo_id AND x.merged_date > d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
+  -- DISTINCT makes MySQL build the reverts once instead of reading the pull requests again for every deployment
+  JOIN (SELECT DISTINCT repo_id, merged_date FROM revert_prs) x ON x.repo_id = d.repo_id AND x.merged_date > d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
   WHERE nt.c = 0
     AND d.result = 'SUCCESS'
     AND d.repo_id <> ''
@@ -91,7 +92,7 @@ deploy_reverted AS (
   SELECT d.id
   FROM pr_deploy d
   CROSS JOIN native nt
-  JOIN revert_prs x ON x.merged_date > d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
+  JOIN (SELECT DISTINCT repo_id, merged_date FROM revert_prs) x ON x.merged_date > d.finished_date AND x.merged_date <= d.finished_date + INTERVAL 7 DAY
   WHERE nt.c = 0
     AND d.result = 'SUCCESS'
     AND d.repo_id = ''
