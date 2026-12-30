@@ -867,6 +867,15 @@ func TestHealthAxisWithWeightZeroRunsNoQueries(t *testing.T) {
 	require.True(t, respAxis(t, resp, models.AxisThroughput).Disabled)
 	require.Empty(t, f.calls.callsOf("metric.tp"))
 	require.NotEmpty(t, f.calls.callsOf("metric.flow"), "weighted axes still run")
+
+	// a page that counts an axis's metrics needs a list, for members too
+	member, err := f.svc.Health(context.Background(), Caller{}, "alpha", "", string(models.AxisThroughput))
+	require.NoError(t, err)
+	require.NotNil(t, respAxis(t, member, models.AxisThroughput).Metrics)
+	trend, err := f.svc.Trend(context.Background(), Caller{}, "alpha", string(models.AxisThroughput), "")
+	require.NoError(t, err)
+	require.NotEmpty(t, trend.Points)
+	require.NotNil(t, trend.Points[0].Metrics)
 }
 
 func TestForgetProjectDropsItsHeldResults(t *testing.T) {

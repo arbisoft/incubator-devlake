@@ -481,7 +481,7 @@ func redactHealth(resp models.HealthResponse, caller Caller) models.HealthRespon
 	}
 	axes := make([]models.HealthAxis, len(resp.Axes))
 	for i, axis := range resp.Axes {
-		axis.Metrics = append([]models.HealthMetric(nil), axis.Metrics...)
+		axis.Metrics = append([]models.HealthMetric{}, axis.Metrics...)
 		for j := range axis.Metrics {
 			axis.Metrics[j].Current.Error = ""
 			axis.Metrics[j].Previous.Error = ""
@@ -581,7 +581,7 @@ func redactTrend(resp models.TrendResponse, caller Caller) models.TrendResponse 
 	}
 	points := make([]models.TrendPoint, len(resp.Points))
 	for i, p := range resp.Points {
-		p.Metrics = append([]models.TrendMetric(nil), p.Metrics...)
+		p.Metrics = append([]models.TrendMetric{}, p.Metrics...)
 		for j := range p.Metrics {
 			p.Metrics[j].Error = ""
 		}
