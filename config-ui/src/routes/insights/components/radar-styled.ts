@@ -18,7 +18,7 @@
 
 import styled, { css, type RuleSet } from 'styled-components';
 
-import { textStyle, visuallyHidden } from '@/ui/style-helpers';
+import { focusRingStyle, textStyle, visuallyHidden } from '@/ui/style-helpers';
 
 export const Scale = styled.p`
   ${textStyle('caption')}
@@ -150,7 +150,53 @@ export const PartialCaption = styled.p`
   color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
+// Zero height, so the focused panel opens over the card without moving anything.
+export const KeyboardAnchor = styled.div`
+  position: relative;
+  height: 0;
+`;
+
 export const KeyboardList = styled.ul`
-  ${visuallyHidden}
   list-style: none;
+
+  &:not(:focus-within) {
+    ${visuallyHidden}
+  }
+
+  &:focus-within {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: ${({ theme }) => theme.zIndex.flyout};
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: ${({ theme }) => theme.space.xxs}px;
+    margin: 0;
+    padding: ${({ theme }) => theme.space.sm}px;
+    background: ${({ theme }) => theme.colors.bgContainer};
+    border: 1px solid ${({ theme }) => theme.colors.border};
+    border-radius: ${({ theme }) => theme.radius.md}px;
+    box-shadow: ${({ theme }) => theme.shadow.popover};
+  }
+
+  button {
+    ${textStyle('body')}
+    padding: ${({ theme }) => theme.space.xxs}px ${({ theme }) => theme.space.xs}px;
+    font-family: inherit;
+    text-align: left;
+    color: ${({ theme }) => theme.colors.text};
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    color: ${({ theme }) => theme.colors.textTertiary};
+    cursor: default;
+  }
+
+  button:focus-visible {
+    ${focusRingStyle}
+  }
 `;

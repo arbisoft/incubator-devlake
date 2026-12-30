@@ -16,7 +16,7 @@
  *
  */
 
-import { Button, Skeleton } from 'antd';
+import { Button, Skeleton, Space } from 'antd';
 import { useNavigate } from 'react-router-dom';
 
 import API from '@/api';
@@ -35,6 +35,7 @@ export const OverviewPage = () => {
   const { data, error } = useRefreshData((signal) => API.insights.listProjects(signal), [version]);
   const names = (data ?? []).map(({ name }) => name);
   const { project, setProject } = useProjectChoice(names);
+  const openProjects = () => navigate(PATHS.PROJECTS());
 
   if (project !== undefined) {
     return <ProjectOverview projects={names} project={project} onProjectChange={setProject} />;
@@ -47,7 +48,12 @@ export const OverviewPage = () => {
           illustration={EMPTY_ILLUSTRATION.ERROR}
           size={EMPTY_STATE_SIZE.PAGE}
           title={COPY.projectsFailed.title}
-          action={<Button onClick={refresh}>{COMMON_COPY.retry}</Button>}
+          action={
+            <Space>
+              <Button onClick={refresh}>{COMMON_COPY.retry}</Button>
+              <Button onClick={openProjects}>{COPY.noProjects.action}</Button>
+            </Space>
+          }
         />
       )}
       {error === undefined && data === undefined && <Skeleton active />}
@@ -58,7 +64,7 @@ export const OverviewPage = () => {
           title={COPY.noProjects.title}
           description={COPY.noProjects.description}
           action={
-            <Button type="primary" onClick={() => navigate(PATHS.PROJECTS())}>
+            <Button type="primary" onClick={openProjects}>
               {COPY.noProjects.action}
             </Button>
           }

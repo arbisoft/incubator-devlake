@@ -27,6 +27,7 @@ export const CADENCE = { WEEKS_4: '4w', WEEKS_8: '8w', MONTHS_4: '4m' } as const
 export const DEFECT_MODE = { BOTH: 'both', PROD: 'prod', OFF: 'off' } as const;
 export const BUCKET = { WEEK: 'week', MONTH: 'month' } as const;
 export const MODEL_FAMILY = {
+  FABLE: 'fable',
   OPUS: 'opus',
   SONNET: 'sonnet',
   HAIKU: 'haiku',

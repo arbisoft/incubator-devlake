@@ -42,7 +42,7 @@ export type ChartTokens = {
   grid: string;
   gridStrong: string;
   dora: string;
-  models: { opus: string; sonnet: string; haiku: string; mixed: string; other: string; total: string };
+  models: { fable: string; opus: string; sonnet: string; haiku: string; mixed: string; other: string; total: string };
   defectProd: string;
   defectStaging: string;
   stages: { coding: string; pickup: string; review: string; deploy: string };

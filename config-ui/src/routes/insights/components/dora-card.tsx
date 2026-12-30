@@ -140,12 +140,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
     body = <DoraTable points={points} families={families} metric={controls.metric} available={available} />;
   else {
     chartShown = true;
-    body = (
-      <>
-        <EChart option={option} height={height} ariaLabel={C.chartLabel} onReady={setChart} />
-        <DoraKeyboardList points={points} onOpenPeriod={onOpenPeriod} />
-      </>
-    );
+    body = <EChart option={option} height={height} ariaLabel={C.chartLabel} onReady={setChart} />;
   }
 
   return (
@@ -162,6 +157,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
         />
       }
     >
+      {chartShown && <DoraKeyboardList points={points} onOpenPeriod={onOpenPeriod} />}
       <DoraToolbar controls={controls} />
       {chartShown && <FailedNotice failed={failed} busy={busy} charts={charts} />}
       <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked)}>

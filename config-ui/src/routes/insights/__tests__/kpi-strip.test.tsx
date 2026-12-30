@@ -20,6 +20,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { GATE_TYPE, METRIC_STATE } from '@/api/insights';
+import { METRIC_TILE_TONE, MetricTile } from '@/ui';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { KpiStrip } from '../components/kpi-strip';
@@ -75,6 +76,26 @@ describe('KpiStrip', () => {
     render();
     expect(tile(COPY.kpi.leadTime.label).tagName).toBe('DL');
     expect(tile(COPY.kpi.queue.label).tagName).toBe('DL');
+  });
+
+  it.each([
+    ['with a value', 48],
+    ['without one', null],
+  ])('says why the lead time is gated, %s', (_name, value) => {
+    const gate = { type: GATE_TYPE.INSUFFICIENT, reason: 'Fewer than 10 samples' };
+    const gated = metric({ current: period({ value, score: null, band: null, gate }) });
+    render(statesOf((key) => (key === 'throughput' ? ready(key, { metrics: [gated] }) : ready(key))));
+    expect(tile(COPY.kpi.leadTime.label).textContent).toContain(gate.reason);
+    expect(tile(COPY.kpi.leadTime.label).querySelector('[aria-hidden]')).toBeNull();
+  });
+
+  it('colours the lead time stripe by the score, not by the hours', () => {
+    const scored = metric({ current: period({ value: 48, score: 85 }) });
+    render(statesOf((key) => (key === 'throughput' ? ready(key, { metrics: [scored] }) : ready(key))));
+    renderWithTheme(<MetricTile label="Reference" value={1} stripeTone={METRIC_TILE_TONE.SUCCESS} />);
+    const stripe = (label: string) =>
+      getComputedStyle(tile(label).querySelector('[aria-hidden]') as HTMLElement).backgroundColor;
+    expect(stripe(COPY.kpi.leadTime.label)).toBe(stripe('Reference'));
   });
 
   it('marks a timed-out metric and keeps the tile otherwise', () => {

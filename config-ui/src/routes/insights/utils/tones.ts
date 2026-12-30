@@ -26,19 +26,13 @@ import {
   type VerdictTone,
 } from '@/ui';
 
-import { LEAD_TIME_THRESHOLD_H, SCORE_THRESHOLD } from '../constants';
+import { SCORE_THRESHOLD } from '../constants';
 import type { ScoreTone } from '../types';
 
 export const scoreTone = (score: number | null | undefined): ScoreTone | null => {
   if (score === null || score === undefined) return null;
   if (score >= SCORE_THRESHOLD.SUCCESS) return STATUS_TONE.SUCCESS;
   return score >= SCORE_THRESHOLD.WARNING ? STATUS_TONE.WARNING : STATUS_TONE.ERROR;
-};
-
-export const leadTimeTone = (hours: number | null | undefined): ScoreTone | null => {
-  if (hours === null || hours === undefined) return null;
-  if (hours <= LEAD_TIME_THRESHOLD_H.SUCCESS) return STATUS_TONE.SUCCESS;
-  return hours <= LEAD_TIME_THRESHOLD_H.WARNING ? STATUS_TONE.WARNING : STATUS_TONE.ERROR;
 };
 
 export const bandTone = (band: Band | null | undefined): StatusTone => {

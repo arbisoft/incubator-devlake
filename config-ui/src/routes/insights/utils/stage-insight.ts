@@ -37,6 +37,17 @@ const change = (current: number, previous: number): number | null =>
 
 const rounded = (value: number) => String(Math.round(Math.abs(value)));
 
+// The waiting or review stage that added the most hours; the earlier one wins a tie.
+const slowedStage = (current: DoraStagesRow, previous: DoraStagesRow): string => {
+  const growth = (key: 'pickupH' | 'reviewH' | 'deployH') => (current[key] ?? 0) - (previous[key] ?? 0);
+  const pickup: { name: string; hours: number } = { name: S.names.pickup, hours: growth('pickupH') };
+  const later = [
+    { name: S.names.review, hours: growth('reviewH') },
+    { name: S.names.deploy, hours: growth('deployH') },
+  ];
+  return later.reduce((most, stage) => (stage.hours > most.hours ? stage : most), pickup).name;
+};
+
 // The concept's rules: a fall in coding against the total decides between "queue, not speed" and "real gain".
 export const stageInsight = (
   current: DoraStagesRow | undefined,
@@ -47,12 +58,12 @@ export const stageInsight = (
   if (total === 0) return null;
   const codingChange = previous ? change(current.codingH ?? 0, previous.codingH ?? 0) : null;
   const totalChange = previous ? change(total, stageTotal(previous)) : null;
-  if (codingChange !== null && totalChange !== null && codingChange <= CODING_FELL_PCT) {
+  if (previous && codingChange !== null && totalChange !== null && codingChange <= CODING_FELL_PCT) {
     if (totalChange > 0) {
       return {
         tone: VERDICT_TONE.ERROR,
         tag: S.bottleneckTag,
-        text: S.bottleneckText(rounded(codingChange), rounded(totalChange)),
+        text: S.bottleneckText(rounded(codingChange), rounded(totalChange), slowedStage(current, previous)),
       };
     }
     if (totalChange <= TOTAL_FELL_PCT) {

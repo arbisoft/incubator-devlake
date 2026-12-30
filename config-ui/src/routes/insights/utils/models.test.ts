@@ -24,6 +24,7 @@ import { activeFamilies, emptyByFamily, familyOf, tokensOf } from './models';
 
 describe('familyOf', () => {
   it.each([
+    ['claude-fable-5-2', 'fable'],
     ['claude-opus-4-5', 'opus'],
     ['Claude-Sonnet-4', 'sonnet'],
     ['claude-3-haiku', 'haiku'],

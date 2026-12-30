@@ -52,6 +52,7 @@ export const DORA_COPY = {
       [DEFECT_MODE.OFF]: 'Defects: off',
     },
     families: {
+      [MODEL_FAMILY.FABLE]: 'Fable',
       [MODEL_FAMILY.OPUS]: 'Opus',
       [MODEL_FAMILY.SONNET]: 'Sonnet',
       [MODEL_FAMILY.HAIKU]: 'Haiku',
@@ -60,7 +61,7 @@ export const DORA_COPY = {
     },
     tokensAxis: 'AI tokens',
     tokensTotal: 'AI tokens (total)',
-    defectsAxis: 'Escaped defects per 100 PRs',
+    defectsAxis: 'Escaped defects per 100 PRs (all priorities)',
     production: 'production',
     staging: 'staging',
     dormantChip: 'Dormant',
@@ -169,8 +170,8 @@ export const DORA_COPY = {
       queueTag: (share: string) => `Queue share ${share}%`,
       queueText: (share: string) => `Pickup and deploy waits are ${share}% of total cycle time.`,
       bottleneckTag: 'Queue, not speed',
-      bottleneckText: (coding: string, total: string) =>
-        `Coding fell ${coding}% yet total lead time rose +${total}%. Reviewers are the bottleneck.`,
+      bottleneckText: (coding: string, total: string, stage: string) =>
+        `Coding fell ${coding}% yet total lead time rose +${total}%. ${stage} grew the most.`,
       gainTag: 'Real gain',
       gainText: (coding: string, total: string) =>
         `Coding fell ${coding}% and total lead time followed, down ${total}%.`,
@@ -194,7 +195,7 @@ export const DORA_COPY = {
       mean: 'Mean',
       median: 'Median (scored)',
       worst: 'Worst',
-      failed: 'Failed deployments',
+      count: 'Recoveries',
     },
     blockFailed: "Couldn't load",
     retry: 'Retry',

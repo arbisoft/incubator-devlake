@@ -21,6 +21,16 @@ import { INSIGHTS_CARD_COPY } from './insights-settings-card-copy';
 const MAX_ENVIRONMENTS = 20;
 const MAX_ENVIRONMENT_LENGTH = 64;
 const LOCAL_ZONE = 'Local';
+const UTC_ZONE = 'UTC';
+// Intl.supportedValuesOf omits UTC and still lists some zones under their old names only.
+const CURRENT_ZONE_NAMES = [
+  'America/Nuuk',
+  'Asia/Ho_Chi_Minh',
+  'Asia/Kathmandu',
+  'Asia/Kolkata',
+  'Asia/Yangon',
+  'Europe/Kyiv',
+];
 const C0_END = 0x1f;
 const DELETE_CODE = 0x7f;
 const C1_END = 0x9f;
@@ -96,6 +106,9 @@ export const isInsightsDraftDirty = (
 };
 
 export const timezoneOptions = (current: string): string[] => {
-  const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  const platform = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  const named = new Set([...platform, ...CURRENT_ZONE_NAMES.filter(isKnownZone)]);
+  named.delete(UTC_ZONE);
+  const zones = [UTC_ZONE, ...[...named].sort()];
   return current && !zones.includes(current) ? [current, ...zones] : zones;
 };

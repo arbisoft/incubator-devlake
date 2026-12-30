@@ -25,7 +25,7 @@ import type { AxisState, AxisStates } from '../types';
 import { countByStatus, lookupMetric, readyAxes, weakestAxis } from '../utils/axes';
 import { formatRatioTimes, formatScore, formatSigned, formatValue, formatBand } from '../utils/format';
 import { computeOverall } from '../utils/overall';
-import { bandTone, leadTimeTone, scoreTone, stripeTone } from '../utils/tones';
+import { bandTone, scoreTone, stripeTone } from '../utils/tones';
 
 import { Grid, Urgent } from './kpi-styled';
 import { MetricTile, PendingTile, problemOf, UnavailableTile } from './kpi-tiles';
@@ -104,8 +104,9 @@ const LeadTimeTile = ({ state, label, onOpen }: MetricTileProps) => {
   const metric = metricOf(state, METRIC_KEY.LEAD_TIME_P50);
   const problem = problemOf(metric);
   if (problem) return <UnavailableTile label={label} {...problem} />;
+  const gate = metric?.current.gate?.reason;
   const value = metric?.current.value ?? null;
-  if (!metric || value === null) return <UnavailableTile label={label} detail={COPY.kpi.leadTime.none} />;
+  if (!metric || value === null) return <UnavailableTile label={label} detail={gate ?? COPY.kpi.leadTime.none} />;
   const { band } = metric.current;
   return (
     <MetricTile
@@ -114,8 +115,8 @@ const LeadTimeTile = ({ state, label, onOpen }: MetricTileProps) => {
       adornment={
         band && <StatusBadge tone={bandTone(band)} label={BAND_LABEL[band]} variant={STATUS_BADGE_VARIANT.CHIP} />
       }
-      detail={COPY.kpi.leadTime.detail(formatValue(metric.current.extras?.p85_h, metric.unit))}
-      stripeTone={stripeTone(leadTimeTone(value))}
+      detail={gate ?? COPY.kpi.leadTime.detail(formatValue(metric.current.extras?.p85_h, metric.unit))}
+      stripeTone={stripeTone(scoreTone(metric.current.score))}
       {...opener(onOpen)}
     />
   );

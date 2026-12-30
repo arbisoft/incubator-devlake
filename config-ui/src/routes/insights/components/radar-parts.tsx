@@ -27,7 +27,7 @@ import { formatCoverage, formatScore, formatSigned, formatBand } from '../utils/
 import type { RadarAxis } from '../utils/radar-axes';
 import { bandTone } from '../utils/tones';
 
-import { KeyboardList, Legend, LegendItem, Swatch } from './radar-styled';
+import { KeyboardAnchor, KeyboardList, Legend, LegendItem, Swatch } from './radar-styled';
 
 const axisSummary = (axis: RadarAxis): string => {
   if (axis.status === AXIS_STATUS.PENDING) return COPY.radar.loading;
@@ -62,15 +62,17 @@ export const RadarLegend = ({ overlay, vertical = false }: { overlay: boolean; v
 type KeyboardProps = { axes: RadarAxis[]; onOpenAxis: (axis: Axis) => void };
 
 export const RadarKeyboardList = ({ axes, onOpenAxis }: KeyboardProps) => (
-  <KeyboardList aria-label={COPY.radar.keyboardLabel}>
-    {axes.map((axis) => (
-      <li key={axis.key}>
-        <button type="button" disabled={axis.status !== AXIS_STATUS.READY} onClick={() => onOpenAxis(axis.key)}>
-          {COPY.radar.open(axis.label, axisSummary(axis))}
-        </button>
-      </li>
-    ))}
-  </KeyboardList>
+  <KeyboardAnchor>
+    <KeyboardList aria-label={COPY.radar.keyboardLabel}>
+      {axes.map((axis) => (
+        <li key={axis.key}>
+          <button type="button" disabled={axis.status !== AXIS_STATUS.READY} onClick={() => onOpenAxis(axis.key)}>
+            {COPY.radar.open(axis.label, axisSummary(axis))}
+          </button>
+        </li>
+      ))}
+    </KeyboardList>
+  </KeyboardAnchor>
 );
 
 export const RadarTable = ({ axes }: { axes: RadarAxis[] }) => {

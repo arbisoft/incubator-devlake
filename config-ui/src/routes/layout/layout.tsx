@@ -43,7 +43,7 @@ import { useAccountMenu, useIdentityLinkNotification } from './use-account-menu'
 import { getAccountLabels } from './utils';
 
 export const Layout = () => {
-  const { version, plugins, user, access } = useLoaderData() as LayoutData;
+  const { version, plugins, user, access, insightsLoaded } = useLoaderData() as LayoutData;
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const { pathname } = useLocation();
 
@@ -52,7 +52,10 @@ export const Layout = () => {
   const themeMode = useAppSelector(selectThemeMode);
   const initializedRef = useRef(false);
 
-  const navItems = useMemo(() => getNavItems({ access, copyrightHide: COPYRIGHT_HIDE }), [access]);
+  const navItems = useMemo(
+    () => getNavItems({ access, insightsLoaded, copyrightHide: COPYRIGHT_HIDE }),
+    [access, insightsLoaded],
+  );
   const { name, secondary } = getAccountLabels(user, access);
 
   const handleLogout = async () => {

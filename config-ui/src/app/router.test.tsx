@@ -25,6 +25,8 @@ import {
   accessLoader,
   adminFeaturesLoader,
   BlueprintDetailPage,
+  HomeRedirect,
+  LAYOUT_ROUTE_ID,
   layoutLoader,
   layoutShouldRevalidate,
   ParamRedirect,
@@ -107,7 +109,8 @@ describe('landing redirects', () => {
   it('sends the app root and the layout index to the overview', () => {
     expect(toOf(routes.find(({ path }) => path === ROUTE_SEGMENTS.ROOT)?.element)).toBe(PATHS.OVERVIEW());
     const matches = matchRoutes(routes, '/') ?? [];
-    expect(toOf(matches[matches.length - 1]?.route.element)).toBe(ROUTE_SEGMENTS.OVERVIEW);
+    expect(matches.find(({ route }) => route.loader === layoutLoader)?.route.id).toBe(LAYOUT_ROUTE_ID);
+    expect(renderedBy('/')).toBe(HomeRedirect);
   });
 
   it.each([PATHS.OVERVIEW(), PATHS.OVERVIEW_DELIVERY()])('serves %s from the lazy overview route', (path) => {

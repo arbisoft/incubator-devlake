@@ -39,7 +39,14 @@ export const buildChartTheme = ({ colors, chart, typography }: ChartThemeSource)
     splitLine: { lineStyle: { color: chart.grid } },
   };
   return {
-    color: [chart.models.opus, chart.models.sonnet, chart.models.haiku, chart.models.mixed, chart.models.other],
+    color: [
+      chart.models.fable,
+      chart.models.opus,
+      chart.models.sonnet,
+      chart.models.haiku,
+      chart.models.mixed,
+      chart.models.other,
+    ],
     backgroundColor: 'transparent',
     textStyle: { fontFamily: typography.fontFamily, color: colors.text },
     categoryAxis: axis,

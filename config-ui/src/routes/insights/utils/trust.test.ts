@@ -44,7 +44,7 @@ describe('checkDetail', () => {
     [{ check: DATA_TRUST_CHECK.PULL_REQUESTS_FRESHNESS, value: 2 }, 'Last PR 2d ago'],
     [
       { check: DATA_TRUST_CHECK.ISSUE_CHANGELOGS_PRESENT, value: 0.82, sample: 200 },
-      '82% of 200 issues have status history',
+      '82% of 200 issues from the last 90 days have status history',
     ],
     [{ check: DATA_TRUST_CHECK.PR_DEPLOYMENT_LINK, value: 0.62, sample: 40 }, '62% of 40 PRs linked'],
     [{ check: DATA_TRUST_CHECK.CLAUDE_IDENTITY_JOIN, value: 0.9, sample: 10 }, '90% of 10 matched'],

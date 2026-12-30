@@ -32,7 +32,7 @@ import { periodOpenLabel } from '../utils/period-labels';
 import { formatPeriodHeading } from '../utils/periods';
 
 import { Notice, OverlayText, OverlayTitle } from './dora-styled';
-import { KeyboardList } from './radar-styled';
+import { KeyboardAnchor, KeyboardList } from './radar-styled';
 
 const C = COPY.dora.card;
 const DECIMALS = 1;
@@ -44,15 +44,17 @@ export const DoraKeyboardList = ({
   points: PeriodPoint[];
   onOpenPeriod: (period: string) => void;
 }) => (
-  <KeyboardList aria-label={C.keyboardLabel}>
-    {points.map(({ period }) => (
-      <li key={period.key}>
-        <button type="button" onClick={() => onOpenPeriod(period.key)}>
-          {periodOpenLabel(period)}
-        </button>
-      </li>
-    ))}
-  </KeyboardList>
+  <KeyboardAnchor>
+    <KeyboardList aria-label={C.keyboardLabel}>
+      {points.map(({ period }) => (
+        <li key={period.key}>
+          <button type="button" onClick={() => onOpenPeriod(period.key)}>
+            {periodOpenLabel(period)}
+          </button>
+        </li>
+      ))}
+    </KeyboardList>
+  </KeyboardAnchor>
 );
 
 type FailedNoticeProps = {

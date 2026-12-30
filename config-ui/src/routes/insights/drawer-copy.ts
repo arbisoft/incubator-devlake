@@ -113,7 +113,7 @@ export const DRAWER_COPY = {
     filterLabel: 'Filter by axis',
     all: 'All',
     note: 'Per-developer AI usage rankings and individual after-hours commit lists are left out on purpose, so this stays a delivery tool and not individual surveillance.',
-    footer: TRUST_COPY.footer,
+    footer: 'Always shows what is open today, whatever the end date.',
   },
   trust: TRUST_COPY,
   formula: {

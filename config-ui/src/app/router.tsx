@@ -25,7 +25,9 @@ import {
   Onboard,
   Otel,
   ErrorPage,
+  HomeRedirect,
   Layout,
+  LAYOUT_ROUTE_ID,
   layoutLoader,
   layoutShouldRevalidate,
   Login,
@@ -100,6 +102,7 @@ export const routes: RouteObject[] = [
     element: <Onboard />,
   },
   {
+    id: LAYOUT_ROUTE_ID,
     path: `${PATH_PREFIX}`,
     element: <Layout />,
     loader: layoutLoader,
@@ -108,7 +111,7 @@ export const routes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: <Navigate to={ROUTE_SEGMENTS.OVERVIEW} />,
+        element: <HomeRedirect />,
       },
       {
         path: ROUTE_SEGMENTS.OVERVIEW,

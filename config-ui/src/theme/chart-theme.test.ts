@@ -35,6 +35,7 @@ describe('buildChartTheme', () => {
     const theme = getTheme(mode);
     const built = buildChartTheme(theme);
     expect(built.color).toEqual([
+      theme.chart.models.fable,
       theme.chart.models.opus,
       theme.chart.models.sonnet,
       theme.chart.models.haiku,

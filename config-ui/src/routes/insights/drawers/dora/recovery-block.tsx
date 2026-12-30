@@ -57,7 +57,7 @@ export const RecoveryBlock = ({ project, end }: { project: string; end: string }
           <MetricTile label={R.mean} value={formatValue(row?.meanH, 'hours')} />
           <MetricTile label={R.median} value={formatValue(row?.medianH, 'hours')} />
           <MetricTile label={R.worst} value={formatValue(row?.worstH, 'hours')} />
-          <MetricTile label={R.failed} value={formatCount(row?.n ?? 0)} />
+          <MetricTile label={R.count} value={formatCount(row?.n ?? 0)} />
         </TileRow>
       )}
     </Section>

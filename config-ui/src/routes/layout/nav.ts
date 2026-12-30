@@ -31,6 +31,7 @@ const gateChecks = {
   [NAV_GATE.ACCESS]: ({ access }) => canManageAccess(access),
   [NAV_GATE.ADMIN]: ({ access }) => canManageAdminFeatures(access),
   [NAV_GATE.COPYRIGHT]: ({ copyrightHide }) => !copyrightHide,
+  [NAV_GATE.INSIGHTS]: ({ insightsLoaded }) => insightsLoaded,
 } satisfies Record<NavGate, (visibility: NavVisibility) => boolean>;
 
 const isVisible = ({ gate }: NavMeta, visibility: NavVisibility) => !gate || gateChecks[gate](visibility);

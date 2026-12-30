@@ -92,6 +92,13 @@ describe('isInsightsDraftDirty', () => {
 });
 
 describe('timezoneOptions', () => {
+  it('lists UTC first and once, with current zone names beside the old ones', () => {
+    const zones = timezoneOptions('UTC');
+    expect(zones[0]).toBe('UTC');
+    expect(zones.filter((zone) => zone === 'UTC')).toHaveLength(1);
+    expect(zones).toEqual(expect.arrayContaining(['Asia/Kolkata', 'Asia/Calcutta']));
+  });
+
   it('lists the platform zones and keeps a saved zone the platform omits', () => {
     expect(timezoneOptions('Asia/Karachi')).toContain('Asia/Karachi');
     expect(timezoneOptions('Custom/Zone')[0]).toBe('Custom/Zone');

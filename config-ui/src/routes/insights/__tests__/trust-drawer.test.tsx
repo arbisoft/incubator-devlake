@@ -20,10 +20,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PART_STATE } from '@/api/insights';
+import { formatRelativeTime } from '@/ui';
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { AXIS_STATUS, LIVENESS_COPY } from '../constants';
 import { TrustDrawer } from '../drawers/trust/trust-drawer';
+import { trustFrame } from '../drawers/trust/trust-frame';
 import { TRUST_TAB } from '../trust-constants';
 import { TRUST_COPY } from '../trust-copy';
 import type { AxisState, TrustState } from '../types';
@@ -35,6 +37,15 @@ const open = (trust: TrustState, states = allReady(), initialTab?: 'suppressed',
   renderWithTheme(<TrustDrawer trust={trust} states={states} initialTab={initialTab} onRetry={onRetry} />);
 
 const rowsOf = (name: string) => within(screen.getByRole('table', { name }));
+
+describe('TrustDrawer footer', () => {
+  it('names the days the response covers', () => {
+    const { window, computedAt } = trustResponse();
+    const frame = trustFrame({ project: 'Demo', trust: readyTrust(), states: allReady(), onRetry: vi.fn() });
+    renderWithTheme(<>{frame.footer}</>);
+    expect(screen.getByText(TRUST_COPY.footerComputed(window.days, formatRelativeTime(computedAt)))).toBeTruthy();
+  });
+});
 
 describe('TrustDrawer liveness tab', () => {
   it('shows the liveness banner, six volumes and the check table with failing checks first', () => {

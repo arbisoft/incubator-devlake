@@ -40,14 +40,16 @@ const flatten = (items: NavItem[]): NavItem[] =>
   );
 
 const visibleKeys = (access: AccessCurrent | null, copyrightHide = false) =>
-  flatten(visibleItems(getNavItems({ access, copyrightHide }))).map((item) => item.key);
+  flatten(visibleItems(getNavItems({ access, insightsLoaded: true, copyrightHide }))).map((item) => item.key);
 
 const activeKey = (pathname: string, access: AccessCurrent | null = ADMIN) =>
-  findActiveKey(visibleItems(getNavItems({ access, copyrightHide: false })), pathname);
+  findActiveKey(visibleItems(getNavItems({ access, insightsLoaded: true, copyrightHide: false })), pathname);
 
 describe('getNavItems', () => {
   it('orders the sidebar as Overview, Projects, Connections, Advanced, API Keys, Email History, Settings, Resources, divider, Dashboards', () => {
-    const top = visibleItems(getNavItems({ access: ADMIN, copyrightHide: false })).map((item) => item.key);
+    const top = visibleItems(getNavItems({ access: ADMIN, insightsLoaded: true, copyrightHide: false })).map(
+      (item) => item.key,
+    );
     expect(top).toEqual([
       NAV.OVERVIEW.key,
       NAV.PROJECTS.key,
@@ -62,8 +64,14 @@ describe('getNavItems', () => {
     ]);
   });
 
+  it('hides Overview without the insights plugin, and keeps it when access control is off', () => {
+    const items = getNavItems({ access: ADMIN, insightsLoaded: false, copyrightHide: false });
+    expect(visibleItems(items).map((item) => item.key)).not.toContain(NAV.OVERVIEW.key);
+    expect(visibleKeys({ enabled: false })).toContain(NAV.OVERVIEW.key);
+  });
+
   it('nests Blueprints and Pipelines under Advanced, and the four resource links under Resources', () => {
-    const items = getNavItems({ access: ADMIN, copyrightHide: false });
+    const items = getNavItems({ access: ADMIN, insightsLoaded: true, copyrightHide: false });
     const childKeys = (key: string) => {
       const group = items.find((item) => item.key === key);
       return group?.kind === NAV_ITEM_KIND.ROUTE ? group.children?.map((child) => child.key) : undefined;
@@ -93,7 +101,7 @@ describe('getNavItems', () => {
   });
 
   it('lists Users, Authentication and Recent Activities under Settings, in that order', () => {
-    const items = getNavItems({ access: ADMIN, copyrightHide: false });
+    const items = getNavItems({ access: ADMIN, insightsLoaded: true, copyrightHide: false });
     const settings = items.find((item) => item.key === NAV.SETTINGS.key);
     expect(settings?.kind === NAV_ITEM_KIND.ROUTE && settings.children?.map((child) => child.key)).toEqual([
       NAV.USERS.key,
@@ -131,7 +139,7 @@ describe('getNavItems', () => {
   });
 
   it('uses the configured links, opens external items by href and labels from NAV', () => {
-    const external = flatten(getNavItems({ access: ADMIN, copyrightHide: false })).filter(
+    const external = flatten(getNavItems({ access: ADMIN, insightsLoaded: true, copyrightHide: false })).filter(
       (item) => item.kind === NAV_ITEM_KIND.EXTERNAL,
     );
     expect(external.map((item) => (item.kind === NAV_ITEM_KIND.EXTERNAL ? item.href : ''))).toEqual([

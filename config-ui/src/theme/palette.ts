@@ -86,6 +86,7 @@ export const PALETTE = {
       gridStrong: '#D9D9D9',
       dora: '#4D4E5F',
       models: {
+        fable: '#C2409A',
         opus: '#2E2873',
         sonnet: '#5B4FB8',
         haiku: '#8478D9',
@@ -154,6 +155,7 @@ export const PALETTE = {
       gridStrong: '#3A3A3C',
       dora: '#A0A1A8',
       models: {
+        fable: '#D66FB0',
         opus: '#C9C2F5',
         sonnet: '#9D93E0',
         haiku: '#7D72C9',

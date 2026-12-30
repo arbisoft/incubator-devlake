@@ -61,7 +61,6 @@ export const METRIC_KEY = {
 } as const;
 
 export const SCORE_THRESHOLD = { SUCCESS: 80, WARNING: 55 } as const;
-export const LEAD_TIME_THRESHOLD_H = { SUCCESS: 24, WARNING: 168 } as const;
 export const MIN_AXES_FOR_OVERALL = 5;
 export const SHARE_JUMP_PP = 5;
 export const QUALITY_DROP = -5;
@@ -171,7 +170,7 @@ export const COPY = {
       detail: (leadTime: string, defects: string) => `vs other PRs: lead time ${leadTime} · defects ${defects}`,
     },
     queue: {
-      label: 'Escaped defects and queue',
+      label: 'Escaped defects (high priority) and queue',
       suffix: '/100 PRs',
       urgent: (n: number) => `${n} urgent ${n === 1 ? 'item' : 'items'}`,
       unavailable: 'Action items unavailable',

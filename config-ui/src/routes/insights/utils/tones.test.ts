@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 
 import { METRIC_TILE_TONE, STATUS_TONE, VERDICT_TONE } from '@/ui';
 
-import { bandTone, leadTimeTone, scoreTone, stripeTone, summaryTone } from './tones';
+import { bandTone, scoreTone, stripeTone, summaryTone } from './tones';
 
 describe('tones', () => {
   it.each([
@@ -33,17 +33,6 @@ describe('tones', () => {
     [null, null],
   ])('scoreTone(%s)', (score, expected) => {
     expect(scoreTone(score)).toBe(expected);
-  });
-
-  it.each([
-    [4, STATUS_TONE.SUCCESS],
-    [24, STATUS_TONE.SUCCESS],
-    [24.1, STATUS_TONE.WARNING],
-    [168, STATUS_TONE.WARNING],
-    [169, STATUS_TONE.ERROR],
-    [null, null],
-  ])('leadTimeTone(%s)', (hours, expected) => {
-    expect(leadTimeTone(hours)).toBe(expected);
   });
 
   it.each([

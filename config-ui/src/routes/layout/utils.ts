@@ -17,10 +17,11 @@
  */
 
 import type { AccessCurrent } from '@/api/access';
+import { PATHS } from '@/config';
 import { ROLE_OPTIONS } from '@/routes/settings/constants';
 
 import { COPY } from './constants';
-import type { LayoutUser } from './types';
+import type { LayoutData, LayoutUser } from './types';
 
 export const getAccountLabels = (user: LayoutUser | null, access: AccessCurrent | null) => {
   const signedIn = user?.authenticated === true;
@@ -33,3 +34,9 @@ export const getAccountLabels = (user: LayoutUser | null, access: AccessCurrent 
 };
 
 export const parseEnvPlugins = (raw: string | undefined): string[] => (raw ?? '').split(',').filter(Boolean);
+
+export const INSIGHTS_PLUGIN = 'insights';
+
+// Overview needs the insights plugin and access management; a failed access lookup (null) keeps it.
+export const homePath = ({ insightsLoaded, access }: Pick<LayoutData, 'insightsLoaded' | 'access'>) =>
+  insightsLoaded && access?.enabled !== false ? PATHS.OVERVIEW() : PATHS.PROJECTS();

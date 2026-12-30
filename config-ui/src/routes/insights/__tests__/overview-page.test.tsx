@@ -59,6 +59,13 @@ describe('OverviewPage project list', () => {
     expect(navigate).toHaveBeenCalledWith('/projects');
   });
 
+  it('offers the projects page when the list fails', async () => {
+    api.listProjects.mockRejectedValue(new Error('down'));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: COPY.noProjects.action }));
+    expect(navigate).toHaveBeenCalledWith('/projects');
+  });
+
   it('offers a retry when the list fails, and asks again', async () => {
     api.listProjects.mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
     renderPage();

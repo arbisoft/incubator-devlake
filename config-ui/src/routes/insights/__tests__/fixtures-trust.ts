@@ -57,7 +57,7 @@ export const trustResponse = (overrides: Partial<DataTrustResponse> = {}): DataT
   computedAt: '2026-12-14T09:00:00Z',
   tookMs: 800,
   refreshing: false,
-  window: { end: '2026-12-14T00:00:00Z', days: 90 },
+  window: { end: '2026-12-14T00:00:00Z', days: 28 },
   liveness: {
     state: LIVENESS.ACTIVE,
     partState: PART_STATE.OK,

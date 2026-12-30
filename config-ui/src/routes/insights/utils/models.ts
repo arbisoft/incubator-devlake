@@ -24,6 +24,7 @@ import type { ModelFamily } from '../types';
 // Family by substring of the lower-cased model name; 'mixed' is its own family, the rest is Other.
 export const familyOf = (model: string): ModelFamily => {
   const name = model.toLowerCase();
+  if (name.includes(MODEL_FAMILY.FABLE)) return MODEL_FAMILY.FABLE;
   if (name.includes(MODEL_FAMILY.OPUS)) return MODEL_FAMILY.OPUS;
   if (name.includes(MODEL_FAMILY.SONNET)) return MODEL_FAMILY.SONNET;
   if (name.includes(MODEL_FAMILY.HAIKU)) return MODEL_FAMILY.HAIKU;

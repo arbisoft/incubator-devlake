@@ -131,12 +131,12 @@ describe('DORA drawer', () => {
     open();
     expect(await screen.findByText('Queue, not speed')).toBeTruthy();
     expect(
-      screen.getByText('Coding fell 50% yet total lead time rose +10%. Reviewers are the bottleneck.'),
+      screen.getByText('Coding fell 50% yet total lead time rose +10%. Pickup (wait) grew the most.'),
     ).toBeTruthy();
     expect(screen.getByText('Coding 10h · Pickup (wait) 25h · Review 10h · Deploy (wait) 10h')).toBeTruthy();
     expect(await screen.findByText('8.2h')).toBeTruthy();
     expect(screen.getAllByText('5.5h')).toHaveLength(2);
-    expect(screen.getByText('Failed deployments')).toBeTruthy();
+    expect(screen.getByText('Recoveries')).toBeTruthy();
   });
 
   it('lets a block fail and retry on its own', async () => {

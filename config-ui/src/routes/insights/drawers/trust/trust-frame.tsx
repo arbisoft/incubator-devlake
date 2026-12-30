@@ -39,7 +39,7 @@ export const trustFrame = ({ project, trust, states, tab, onRetry }: TrustFrameI
   footer: (
     <Caption>
       {trust.status === AXIS_STATUS.READY
-        ? TRUST_COPY.footerComputed(formatRelativeTime(trust.data.computedAt))
+        ? TRUST_COPY.footerComputed(trust.data.window.days, formatRelativeTime(trust.data.computedAt))
         : TRUST_COPY.footer}
     </Caption>
   ),

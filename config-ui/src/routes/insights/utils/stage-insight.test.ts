@@ -31,7 +31,7 @@ describe('stageInsight', () => {
       { codingH: 10, pickupH: 25, reviewH: 10, deployH: 10 },
       'error',
       'Queue, not speed',
-      'Coding fell 50% yet total lead time rose +10%. Reviewers are the bottleneck.',
+      'Coding fell 50% yet total lead time rose +10%. Pickup (wait) grew the most.',
     ],
     [
       'coding fell and total followed',
@@ -56,6 +56,15 @@ describe('stageInsight', () => {
     ],
   ])('%s', (_name, hours, tone, tag, text) => {
     expect(stageInsight(stagesRow(hours), previous)).toEqual({ tone, tag, text });
+  });
+
+  it.each([
+    ['Pickup (wait)', { pickupH: 20, reviewH: 20, deployH: 10 }],
+    ['Review', { pickupH: 10, reviewH: 30, deployH: 10 }],
+    ['Deploy (wait)', { pickupH: 2, reviewH: 2, deployH: 60 }],
+  ])('names %s as the stage that grew the most', (stage, hours) => {
+    const current = stagesRow({ codingH: 5, ...hours });
+    expect(stageInsight(current, previous)?.text).toContain(`${stage} grew the most.`);
   });
 
   it('falls back to the queue share without a previous window', () => {
