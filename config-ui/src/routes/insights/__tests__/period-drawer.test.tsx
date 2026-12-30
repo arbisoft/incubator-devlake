@@ -135,7 +135,7 @@ describe('period drawer', () => {
     ['reworked', 'Reworked'],
     ['not_deployed', 'Not deployed yet'],
   ] as const)('names the %s outcome', async (outcome, label) => {
-    api.runQuery.mockImplementation(() => page([prRow({ outcome, ai: false, leadTimeH: null })]));
+    api.runQuery.mockImplementation(() => page([prRow({ outcome, ai: false, toMergeH: null })]));
     open();
     expect(await screen.findByText(label)).toBeTruthy();
     expect(screen.getByText('org/repo · Not AI-assisted')).toBeTruthy();

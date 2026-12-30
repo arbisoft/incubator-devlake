@@ -90,7 +90,7 @@ export type PeriodPrRow = {
   repo: string;
   ai: boolean;
   model: string;
-  leadTimeH: number | null;
+  toMergeH: number | null;
   outcome: PrOutcome;
   total: number;
 };

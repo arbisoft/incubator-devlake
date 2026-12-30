@@ -34,6 +34,6 @@ export const FORMULA_COLUMN_WIDTH = { metric: 200, window: 96 } as const;
 
 export const PERIOD_PR_COLUMN_WIDTH = {
   pr: 100,
-  leadTime: 112,
+  toMerge: 132,
   outcome: 220,
 } as const;

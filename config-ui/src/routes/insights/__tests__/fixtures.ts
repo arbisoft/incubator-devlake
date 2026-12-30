@@ -232,7 +232,7 @@ export const prRow = rowOf<PeriodPrRow>({
   repo: 'org/repo',
   ai: true,
   model: 'claude-sonnet-4',
-  leadTimeH: 12,
+  toMergeH: 12,
   outcome: 'clean',
   total: 23,
 });

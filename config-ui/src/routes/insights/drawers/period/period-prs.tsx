@@ -78,11 +78,11 @@ const COLUMNS: TableColumnsType<PeriodPrRow> = [
     ),
   },
   {
-    title: P.columns.leadTime,
-    key: 'leadTime',
-    width: PERIOD_PR_COLUMN_WIDTH.leadTime,
+    title: P.columns.toMerge,
+    key: 'toMerge',
+    width: PERIOD_PR_COLUMN_WIDTH.toMerge,
     align: 'right',
-    render: (_, row) => formatValue(row.leadTimeH, 'hours'),
+    render: (_, row) => formatValue(row.toMergeH, 'hours'),
   },
   {
     title: P.columns.outcome,

@@ -124,7 +124,7 @@ export const DORA_COPY = {
     prs: {
       heading: (total: number) => `Pull requests merged (${total})`,
       tableLabel: 'Pull requests in this period',
-      columns: { pr: 'PR', title: 'Title and model', leadTime: 'Lead time', outcome: 'Outcome' },
+      columns: { pr: 'PR', title: 'Title and model', toMerge: 'Time to merge', outcome: 'Outcome' },
       detail: (repo: string, ai: boolean, model: string) => {
         const origin = ai ? `AI-assisted · ${model}` : 'Not AI-assisted';
         return `${repo} · ${origin}`;
