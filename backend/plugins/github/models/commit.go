@@ -24,9 +24,9 @@ import (
 
 type GithubCommit struct {
 	Sha            string `gorm:"primaryKey;type:varchar(40)"`
-	AuthorId       int
+	AuthorId       int    `gorm:"index:idx_github_commits_author_email_id,priority:2"`
 	AuthorName     string `gorm:"type:varchar(255)"`
-	AuthorEmail    string `gorm:"type:varchar(255)"`
+	AuthorEmail    string `gorm:"type:varchar(255);index:idx_github_commits_author_email_id,priority:1"`
 	AuthoredDate   time.Time
 	CommitterId    int
 	CommitterName  string `gorm:"type:varchar(255)"`
