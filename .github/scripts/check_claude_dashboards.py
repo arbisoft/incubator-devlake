@@ -55,7 +55,7 @@ QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
 EVENTS_WITHOUT_INDEX = re.compile(r"\b_tool_claude_code_otel_events\b(?!\s+\w+\s+FORCE INDEX \()")
 EVENTS_FROM_START = re.compile(r"\bevent_timestamp\s*(?:BETWEEN|>=?)\s*\w+\.started_at\b", re.IGNORECASE)
 # MySQL can lose the login filter of an EXISTS in the ON of an outer join, and then it lets everything through.
-OUTER_JOIN_EXISTS = re.compile(r"\bLEFT\s+JOIN\s+\w+\s+\w+\s+ON\s(?:(?!\b(?:JOIN|WHERE)\b).)*?\bEXISTS\s*\(\s*SELECT", re.IGNORECASE | re.DOTALL)
+OUTER_JOIN_EXISTS = re.compile(r"\bLEFT\s+(?:OUTER\s+)?JOIN\s+\w+\s+(?:AS\s+)?\w+\s+ON\s(?:(?!\b(?:JOIN|WHERE)\b).)*?\bEXISTS\s*\(\s*SELECT", re.IGNORECASE | re.DOTALL)
 SQL_COMMENT = re.compile(r"--[^\n]*")
 REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
 STORING_WORDS = {"DISTINCT", "GROUP", "OVER", "UNION", "HAVING", "LIMIT", "WINDOW"}
