@@ -44,7 +44,7 @@ describe('buildAiVsOption', () => {
     ]);
     expect(option.yAxis.data).toEqual([
       'Lead time p50',
-      'Rework (21-day churn)',
+      'Rework (after review)',
       'Review rounds',
       'PR size p50 (lines)',
     ]);

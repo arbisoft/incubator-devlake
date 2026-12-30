@@ -43,7 +43,7 @@ export const actionDetail = (row: ActionItemRow): string => {
     case ACTION_TYPE.MERGED_WITH_RED_CI:
       return `Merged while CI was failing${severity === URGENT_SEVERITY ? '; already deployed' : ''}`;
     case ACTION_TYPE.AI_PR_REWORKED:
-      return `AI-assisted; ${formatShare(share)} of its lines changed again within 21 days`;
+      return `AI-assisted; ${formatShare(share)} of its commits came after the first review`;
     case ACTION_TYPE.DOMINANT_AUTHOR:
       return `${owner} wrote ${formatShare(share)} of ${formatCount(total)} commits`;
     case ACTION_TYPE.OPEN_FAILED_DEPLOYMENT:

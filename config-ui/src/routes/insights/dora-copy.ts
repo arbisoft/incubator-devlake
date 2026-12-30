@@ -217,7 +217,7 @@ export const DORA_COPY = {
     empty: 'No comparison rows',
     labels: {
       lead_time_p50_h: 'Lead time p50',
-      rework: 'Rework (21-day churn)',
+      rework: 'Rework (after review)',
       failed_deploy_per_100: 'Failed deployments per 100 PRs',
       review_rounds_p50: 'Review rounds',
       pr_size_loc_p50: 'PR size p50 (lines)',

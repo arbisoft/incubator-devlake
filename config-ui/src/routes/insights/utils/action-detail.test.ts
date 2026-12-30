@@ -39,7 +39,7 @@ describe('actionDetail and actionLabel', () => {
     [
       { type: 'ai_pr_reworked', share: 0.3 },
       'AI PR reworked',
-      'AI-assisted; 30% of its lines changed again within 21 days',
+      'AI-assisted; 30% of its commits came after the first review',
     ],
     [
       { type: 'dominant_author', owner: 'asha', share: 0.7, total: 50 },
