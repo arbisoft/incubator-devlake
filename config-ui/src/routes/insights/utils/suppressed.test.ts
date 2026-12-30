@@ -65,14 +65,15 @@ describe('summarizeSuppressed', () => {
     expect(waiting).toBe(0);
   });
 
-  it('counts the axes still loading and ignores failed ones', () => {
+  it('counts the axes still loading and the failed ones', () => {
     const states = statesOf((key) => {
       if (key === 'flow') return PENDING;
       return key === 'quality' ? FAILED : ready(key);
     });
-    const { rows, total, waiting } = summarizeSuppressed(states);
+    const { rows, total, waiting, failed: unread } = summarizeSuppressed(states);
     expect(rows).toEqual([]);
     expect(total).toBe(6);
     expect(waiting).toBe(1);
+    expect(unread).toBe(1);
   });
 });

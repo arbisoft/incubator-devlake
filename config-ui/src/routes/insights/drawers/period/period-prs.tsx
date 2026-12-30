@@ -98,7 +98,7 @@ const COLUMNS: TableColumnsType<PeriodPrRow> = [
   },
 ];
 
-type PeriodPrsProps = { project: string; period: Period; fallbackTotal: number };
+type PeriodPrsProps = { project: string; period: Period; fallbackTotal: number | undefined };
 
 export const PeriodPrs = ({ project, period, fallbackTotal }: PeriodPrsProps) => {
   const [page, setPage] = useState(1);
@@ -119,7 +119,7 @@ export const PeriodPrs = ({ project, period, fallbackTotal }: PeriodPrsProps) =>
     [project, period.startMs, period.endMs, page, version],
   );
   const rows = useMemo(() => data?.rows ?? [], [data]);
-  const total = rows[0]?.total ?? fallbackTotal;
+  const total: number | undefined = rows[0]?.total ?? fallbackTotal;
   const first = (page - 1) * PERIOD_PAGE_SIZE + 1;
 
   return (
@@ -137,14 +137,14 @@ export const PeriodPrs = ({ project, period, fallbackTotal }: PeriodPrsProps) =>
             pagination={{
               page,
               pageSize: PERIOD_PAGE_SIZE,
-              total,
+              total: total ?? 0,
               pageSizeOptions: [PERIOD_PAGE_SIZE],
               onPageChange: setPage,
               onPageSizeChange: () => undefined,
             }}
             empty={{ title: P.empty, size: EMPTY_STATE_SIZE.SECTION }}
           />
-          {rows.length > 0 && <PagerCaption>{P.showing(first, first + rows.length - 1, total)}</PagerCaption>}
+          {rows.length > 0 && <PagerCaption>{P.showing(first, first + rows.length - 1, rows[0].total)}</PagerCaption>}
         </>
       ) : (
         <EmptyState

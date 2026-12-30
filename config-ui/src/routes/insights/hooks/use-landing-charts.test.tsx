@@ -82,6 +82,15 @@ describe('useLandingCharts', () => {
     expect(result.current.hasRows).toBe(true);
   });
 
+  it('asks up to the end of the chosen date, not the next local midnight', async () => {
+    renderHook(() => useLandingCharts({ ...scope, settled: true, asOf: '2026-11-22', end: '2026-11-23T05:00:00Z' }));
+    await waitFor(() => expect(api.runQuery).toHaveBeenCalledTimes(2));
+    expect(api.runQuery.mock.calls.map(([, , query]) => query.to)).toEqual([
+      '2026-11-23T00:00:00Z',
+      '2026-11-23T00:00:00Z',
+    ]);
+  });
+
   it('keeps one failure apart and retries only that query', async () => {
     api.runQuery.mockImplementation((id: string) =>
       id === 'landing.tokens_by_model' ? Promise.reject(new Error('boom')) : answer(id),

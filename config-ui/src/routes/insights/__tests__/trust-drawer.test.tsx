@@ -126,6 +126,16 @@ describe('TrustDrawer suppressed tab', () => {
     expect(screen.getByText(TRUST_COPY.suppressed.none)).toBeTruthy();
   });
 
+  it('says the failed axes are missing instead of claiming every metric scores', () => {
+    open(
+      readyTrust(),
+      statesOf(() => FAILED),
+      TRUST_TAB.SUPPRESSED,
+    );
+    expect(screen.getByText(TRUST_COPY.suppressed.failed(8))).toBeTruthy();
+    expect(screen.queryByText(TRUST_COPY.suppressed.none)).toBeNull();
+  });
+
   it('says how many axes it is still waiting for, and works without the Data Trust request', () => {
     const outcome: Record<string, AxisState> = { flow: PENDING, quality: PENDING, stability: FAILED };
     const states = statesOf((key) => outcome[key] ?? ready(key));

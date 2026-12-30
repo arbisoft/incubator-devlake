@@ -57,17 +57,21 @@ const monthStart = (ms: number, offset: number): number => {
   return utc(date.getUTCFullYear(), date.getUTCMonth() + offset, 1);
 };
 
+// The day the last period must contain: the chosen date, else the moment just before End.
+const anchorOf = (endMs: number, asOf: string | undefined) => (asOf ? Date.parse(asOf) : endMs - 1);
+
 // Start of the index-th period, counted from the first of the range.
-const startOf = (endMs: number, bucket: Bucket, count: number, index: number): number => {
+const startOf = (anchorMs: number, bucket: Bucket, count: number, index: number): number => {
   const back = count - 1 - index;
-  return bucket === BUCKET.WEEK ? mondayOf(endMs) - back * WEEK_DAYS * DAY_MS : monthStart(endMs, -back);
+  return bucket === BUCKET.WEEK ? mondayOf(anchorMs) - back * WEEK_DAYS * DAY_MS : monthStart(anchorMs, -back);
 };
 
-export const buildPeriods = (end: string, cadence: Cadence): Period[] => {
+export const buildPeriods = (end: string, cadence: Cadence, asOf?: string): Period[] => {
   const { bucket, count } = CADENCE_SPEC[cadence];
   const endMs = Date.parse(end);
+  const anchorMs = anchorOf(endMs, asOf);
   return Array.from({ length: count }, (_, index) => {
-    const startMs = startOf(endMs, bucket, count, index);
+    const startMs = startOf(anchorMs, bucket, count, index);
     const last = index === count - 1;
     const nextStartMs = bucket === BUCKET.WEEK ? startMs + WEEK_DAYS * DAY_MS : monthStart(startMs, 1);
     return {
@@ -81,10 +85,11 @@ export const buildPeriods = (end: string, cadence: Cadence): Period[] => {
   });
 };
 
-// The query range for a cadence: from the first period start to End.
-export const rangeFor = (end: string, cadence: Cadence) => {
-  const [first] = buildPeriods(end, cadence);
-  return { from: toRfc3339(first.startMs), to: toRfc3339(Date.parse(end)), bucket: first.bucket };
+// The query range for a cadence: from the first period start to the end of the last.
+export const rangeFor = (end: string, cadence: Cadence, asOf?: string) => {
+  const periods = buildPeriods(end, cadence, asOf);
+  const [first] = periods;
+  return { from: toRfc3339(first.startMs), to: toRfc3339(periods[periods.length - 1].endMs), bucket: first.bucket };
 };
 
 export const daysInMonth = (startMs: number): number => {

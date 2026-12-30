@@ -19,7 +19,7 @@
 import { Button } from 'antd';
 
 import { COPY } from '../../constants';
-import type { DrawerFrame } from '../../types';
+import type { ChartAvailability, DrawerFrame } from '../../types';
 import type { PeriodPoint } from '../../utils/dora-series';
 import { periodTitle } from '../../utils/period-labels';
 import { FooterBar, Stack } from '../styled';
@@ -33,12 +33,20 @@ const P = COPY.dora.period;
 type PeriodFrameInput = {
   project: string;
   points: PeriodPoint[];
+  available: ChartAvailability;
   period: string;
   onOpenPeriod: (period: string) => void;
   onOpenDora: () => void;
 };
 
-export const periodFrame = ({ project, points, period, onOpenPeriod, onOpenDora }: PeriodFrameInput): DrawerFrame => {
+export const periodFrame = ({
+  project,
+  points,
+  available,
+  period,
+  onOpenPeriod,
+  onOpenDora,
+}: PeriodFrameInput): DrawerFrame => {
   const index = points.findIndex((point) => point.period.key === period);
   const point = points[index];
   const step = (offset: number) => () => onOpenPeriod(points[index + offset].period.key);
@@ -62,9 +70,13 @@ export const periodFrame = ({ project, points, period, onOpenPeriod, onOpenDora 
     ),
     body: point ? (
       <Stack key={point.period.key}>
-        <PeriodTiles point={point} />
-        <PeriodMix point={point} />
-        <PeriodPrs project={project} period={point.period} fallbackTotal={point.prsMerged} />
+        <PeriodTiles point={point} available={available} />
+        <PeriodMix point={point} loaded={available.tokens} />
+        <PeriodPrs
+          project={project}
+          period={point.period}
+          fallbackTotal={available.dora ? point.prsMerged : undefined}
+        />
       </Stack>
     ) : null,
   };

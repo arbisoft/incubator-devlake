@@ -27,13 +27,21 @@ import { buildPoints, type PeriodPoint } from '../utils/dora-series';
 import { activeFamilies } from '../utils/models';
 import { buildPeriods, rangeFor, type Period } from '../utils/periods';
 
-type Scope = { project: string; end: string; cadence: Cadence; settled: boolean; enabled: boolean; reload: number };
+type Scope = {
+  project: string;
+  end: string;
+  asOf?: string;
+  cadence: Cadence;
+  settled: boolean;
+  enabled: boolean;
+  reload: number;
+};
 
 // The two chart queries start once the tab is open and the radar has settled; each retries on its own.
-export const useLandingCharts = ({ project, end, cadence, settled: radarSettled, enabled, reload }: Scope) => {
+export const useLandingCharts = ({ project, end, asOf, cadence, settled: radarSettled, enabled, reload }: Scope) => {
   const [retries, setRetries] = useState({ dora: 0, tokens: 0 });
-  const range = useMemo(() => rangeFor(end, cadence), [end, cadence]);
-  const periods: Period[] = useMemo(() => buildPeriods(end, cadence), [end, cadence]);
+  const range = useMemo(() => rangeFor(end, cadence, asOf), [end, cadence, asOf]);
+  const periods: Period[] = useMemo(() => buildPeriods(end, cadence, asOf), [end, cadence, asOf]);
   const params = { from: range.from, to: range.to, bucket: range.bucket };
   const scopeKey = `${project}|${end}|${cadence}|${reload}`;
   const [latch, setLatch] = useState({ key: scopeKey, settled: radarSettled });

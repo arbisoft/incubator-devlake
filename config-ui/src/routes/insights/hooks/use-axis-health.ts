@@ -16,7 +16,7 @@
  *
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import API from '@/api';
 import { AXIS, type Axis, type HealthResponse } from '@/api/insights';
@@ -51,7 +51,8 @@ const useAxisState = (axis: Axis, { project, asOf, reload }: Scope, retry: numbe
   }
   // A reload or a re-score keeps showing the last answer for the same project and date until the new one lands.
   const stale = error === undefined && last?.key === scopeKey ? last.response : undefined;
-  return toState(axis, response ?? stale, error);
+  const shown = response ?? stale;
+  return useMemo(() => toState(axis, shown, error), [axis, shown, error]);
 };
 
 const toState = (axis: Axis, response: HealthResponse | undefined, error: unknown): AxisState => {
@@ -77,16 +78,19 @@ export const useAxisHealth = (project: string, asOf: string | undefined, reload:
   const sustainability = useAxisState(AXIS.SUSTAINABILITY, scope, retries.sustainability);
   const aiLeverage = useAxisState(AXIS.AI_LEVERAGE, scope, retries.ai_leverage);
 
-  const states: AxisStates = {
-    throughput,
-    stability,
-    quality,
-    ci_health: ciHealth,
-    flow,
-    predictability,
-    sustainability,
-    ai_leverage: aiLeverage,
-  };
+  const states: AxisStates = useMemo(
+    () => ({
+      throughput,
+      stability,
+      quality,
+      ci_health: ciHealth,
+      flow,
+      predictability,
+      sustainability,
+      ai_leverage: aiLeverage,
+    }),
+    [throughput, stability, quality, ciHealth, flow, predictability, sustainability, aiLeverage],
+  );
 
   const retryAxes = useCallback(
     (axes: Axis[]) =>

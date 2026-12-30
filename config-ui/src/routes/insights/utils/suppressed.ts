@@ -40,7 +40,7 @@ export type SuppressedRow = {
   error: string;
 };
 
-export type SuppressedSummary = { rows: SuppressedRow[]; total: number; waiting: number };
+export type SuppressedSummary = { rows: SuppressedRow[]; total: number; waiting: number; failed: number };
 
 const ORDER: SuppressedState[] = [
   METRIC_STATE.TIMED_OUT,
@@ -95,6 +95,6 @@ export const summarizeSuppressed = (states: AxisStates): SuppressedSummary => {
     });
   });
   rows.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
-  const waiting = AXIS_ORDER.filter((key) => states[key].status === AXIS_STATUS.PENDING).length;
-  return { rows, total, waiting };
+  const withStatus = (status: string) => AXIS_ORDER.filter((key) => states[key].status === status).length;
+  return { rows, total, waiting: withStatus(AXIS_STATUS.PENDING), failed: withStatus(AXIS_STATUS.FAILED) };
 };

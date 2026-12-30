@@ -20,6 +20,7 @@ import type { ActionType, Axis, Band, GateType, Liveness } from '@/api/insights'
 
 import { DORA_COPY } from './dora-copy';
 import { DRAWER_COPY } from './drawer-copy';
+import { VERDICT_COPY } from './verdict-copy';
 
 export const PARAM = {
   PROJECT: 'project',
@@ -45,6 +46,7 @@ export const VERDICT_KIND = {
   DIVERGING: 'diverging',
   HEALTHY: 'healthy',
   STEADY: 'steady',
+  UNAVAILABLE: 'unavailable',
 } as const;
 export const VERDICT_TARGET = { AXIS: 'axis', TRUST: 'trust' } as const;
 export const TREND_SERIES_AXIS = 'axis';
@@ -147,26 +149,7 @@ export const COPY = {
     axesFailed: (n: number) => `${n} of ${AXES_TOTAL} axes couldn't load.`,
     retry: 'Retry',
   },
-  verdict: {
-    chipLabel: (tag: string, sentence: string) => `${tag}: ${sentence} Inspect details.`,
-    steady: 'Steady',
-    dormantText: 'No activity in any source this window, so the radar is suppressed.',
-    unknownText: "Activity couldn't be read for this window, so the verdict is unavailable.",
-    healthyTag: 'Healthy',
-    divergingTag: 'Diverging',
-    diverging: (share: string, quality: string, stability: string) => [
-      { strong: true, text: `AI-assisted PRs ${share} pp` },
-      { strong: false, text: ' while ' },
-      { strong: true, text: `Quality ${quality}` },
-      { strong: false, text: ' and ' },
-      { strong: true, text: `Stability ${stability}` },
-      { strong: false, text: ': output is outrunning review and quality guardrails.' },
-    ],
-    healthy: (share: string) => [
-      { strong: true, text: `AI-assisted PRs ${share} pp` },
-      { strong: false, text: ' with Quality and Stability holding: AI gains are not costing reliability.' },
-    ],
-  },
+  verdict: VERDICT_COPY,
   kpi: {
     overall: {
       label: 'Overall project health',

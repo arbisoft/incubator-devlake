@@ -39,7 +39,7 @@ const diverging: Verdict = {
   kind: VERDICT_KIND.DIVERGING,
   tone: VERDICT_TONE.ERROR,
   tag: COPY.verdict.divergingTag,
-  segments: COPY.verdict.diverging('+12', '-9', '-4'),
+  segments: COPY.verdict.diverging('+12', ['Quality -9']),
   target: { type: VERDICT_TARGET.AXIS, axis: AXIS.QUALITY },
 };
 const dormant: Verdict = {

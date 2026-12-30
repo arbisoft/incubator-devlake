@@ -16,7 +16,7 @@
  *
  */
 
-import type { Axis, HealthAxis, HealthResponse, Liveness } from '@/api/insights';
+import { LIVENESS, type Axis, type HealthAxis, type HealthResponse, type Liveness } from '@/api/insights';
 
 import { AXIS_STATUS } from '../constants';
 import type { AxisStates } from '../types';
@@ -43,7 +43,8 @@ export const summarizeStates = (states: AxisStates): StatesSummary => {
     axes: ready.map(({ axis }) => axis),
     settled: AXIS_ORDER.every((key) => states[key].status !== AXIS_STATUS.PENDING),
     failed: AXIS_ORDER.filter((key) => states[key].status === AXIS_STATUS.FAILED),
-    liveness: responses[0]?.liveness,
+    // An axis that reads nothing reports unknown, which says nothing about the project.
+    liveness: (responses.find(({ liveness }) => liveness !== LIVENESS.UNKNOWN) ?? responses[0])?.liveness,
     refreshingSince: responses.find(({ refreshing }) => refreshing)?.computedAt,
     oldest: responses.reduce<HealthResponse | undefined>(
       (oldest, response) => (oldest === undefined || response.computedAt < oldest.computedAt ? response : oldest),

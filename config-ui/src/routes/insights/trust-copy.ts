@@ -106,6 +106,10 @@ export const TRUST_COPY = {
     intro: (n: number, total: number) =>
       `${n} of ${total} metrics aren't scoring. Fix Insufficient and No data first: they reduce axis coverage.`,
     waiting: (k: number) => `Waiting for ${k} axes`,
+    failed: (n: number) =>
+      n === 1
+        ? "1 axis couldn't load, so its metrics aren't listed."
+        : `${n} axes couldn't load, so their metrics aren't listed.`,
     none: 'Every metric is scoring.',
     tableLabel: 'Suppressed metrics',
     columns: { metric: 'Metric', axis: 'Axis', state: 'State', reason: 'Reason' },

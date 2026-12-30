@@ -19,6 +19,7 @@
 import { MetricTile } from '@/ui';
 
 import { COPY } from '../../constants';
+import type { ChartAvailability } from '../../types';
 import { formatPercentChange, type PeriodPoint } from '../../utils/dora-series';
 import { formatCount, formatFixed, formatTokens, formatValue } from '../../utils/format';
 import { TileRow } from '../styled';
@@ -29,34 +30,34 @@ const DECIMALS = 1;
 const defects = (rate: number | null, count: number) =>
   rate === null ? COPY.emptyValue : T.escapedValue(formatFixed(rate, DECIMALS), formatCount(count));
 
-export const PeriodTiles = ({ point }: { point: PeriodPoint }) => {
+export const PeriodTiles = ({ point, available }: { point: PeriodPoint; available: ChartAvailability }) => {
+  const { tokens, tokensPerPr, prsMerged, deploys, costUsd, costPerPr, costChangePct } = point;
+  const { defectsProd, defectsProdPer100, defectsStaging, defectsStagingPer100 } = point;
+  const perPr = available.dora && available.tokens;
+  const count = (value: number) => (available.dora ? formatCount(value) : COPY.emptyValue);
+  const escaped = (rate: number | null, total: number) => (available.dora ? defects(rate, total) : COPY.emptyValue);
   const usd = (value: number | null) => (value === null ? COPY.emptyValue : formatValue(value, 'USD'));
-  const change = formatPercentChange(point.costChangePct);
+  const change = available.tokens ? formatPercentChange(costChangePct) : '';
   return (
     <TileRow>
       <MetricTile
         label={T.tokens}
-        value={formatTokens(point.tokens)}
-        detail={T.perPr(point.tokensPerPr === null ? COPY.emptyValue : formatTokens(point.tokensPerPr))}
+        value={available.tokens ? formatTokens(tokens) : COPY.emptyValue}
+        detail={T.perPr(perPr && tokensPerPr !== null ? formatTokens(tokensPerPr) : COPY.emptyValue)}
         bordered
       />
-      <MetricTile
-        label={T.prs}
-        value={formatCount(point.prsMerged)}
-        detail={T.deployments(formatCount(point.deploys))}
-        bordered
-      />
+      <MetricTile label={T.prs} value={count(prsMerged)} detail={T.deployments(count(deploys))} bordered />
       <MetricTile
         label={T.escaped}
-        value={defects(point.defectsProdPer100, point.defectsProd)}
-        detail={T.staging(defects(point.defectsStagingPer100, point.defectsStaging))}
-        valueTone={point.defectsProd > 0 ? 'danger' : undefined}
+        value={escaped(defectsProdPer100, defectsProd)}
+        detail={T.staging(escaped(defectsStagingPer100, defectsStaging))}
+        valueTone={available.dora && defectsProd > 0 ? 'danger' : undefined}
         bordered
       />
       <MetricTile
         label={T.cost}
-        value={usd(point.costUsd)}
-        detail={T.costPerPr(usd(point.costPerPr), change ? COPY.dora.card.costChange(change) : '')}
+        value={usd(available.tokens ? costUsd : null)}
+        detail={T.costPerPr(usd(perPr ? costPerPr : null), change ? COPY.dora.card.costChange(change) : '')}
         bordered
       />
     </TileRow>

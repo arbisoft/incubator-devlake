@@ -16,6 +16,8 @@
  *
  */
 
+import { useState } from 'react';
+
 import API from '@/api';
 import { QUERY_ID, type ActionItemRow } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
@@ -32,5 +34,12 @@ export const useActionSummary = (project: string, reload: number): ActionSummary
     (signal) => API.insights.runQuery<ActionItemRow>(QUERY_ID.ACTION_QUEUE, project, FIRST_PAGE, signal),
     [project, reload],
   );
-  return { rows: data?.rows, failed: error !== undefined, pending: data === undefined && error === undefined };
+  const [last, setLast] = useState<{ project: string; rows: ActionItemRow[] }>();
+  if (data && error === undefined && (last?.rows !== data.rows || last.project !== project)) {
+    setLast({ project, rows: data.rows });
+  }
+  // A new request for the same project keeps showing the last answer until the new one lands.
+  const kept = last?.project === project ? last.rows : undefined;
+  const rows = error === undefined ? (data?.rows ?? kept) : undefined;
+  return { rows, failed: error !== undefined, pending: rows === undefined && error === undefined };
 };

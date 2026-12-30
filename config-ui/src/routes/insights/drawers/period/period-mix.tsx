@@ -34,7 +34,7 @@ import { MixBar, MixSegment, ModelName, Swatch } from './period-styled';
 const M = COPY.dora.period.mix;
 const familyName = (family: ModelFamily) => COPY.dora.card.families[family];
 
-export const PeriodMix = ({ point }: { point: PeriodPoint }) => {
+export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boolean }) => {
   const [expanded, setExpanded] = useState<ReadonlySet<ModelFamily>>(new Set());
   const rows = useMemo(() => buildMixRows(point, familyName, expanded), [point, expanded]);
   const toggle = (family: ModelFamily) =>
@@ -94,7 +94,7 @@ export const PeriodMix = ({ point }: { point: PeriodPoint }) => {
         columns={columns}
         dataSource={rows}
         pagination={false}
-        empty={{ title: M.empty, size: EMPTY_STATE_SIZE.SECTION }}
+        empty={{ title: loaded ? M.empty : COPY.dora.card.failedTokens, size: EMPTY_STATE_SIZE.SECTION }}
       />
     </Section>
   );

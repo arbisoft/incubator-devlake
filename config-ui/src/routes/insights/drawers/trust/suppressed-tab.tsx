@@ -30,7 +30,7 @@ import { Caption, Cell, Hint, Stack, Strong } from '../styled';
 const S = TRUST_COPY.suppressed;
 
 export const SuppressedTab = ({ states }: { states: AxisStates }) => {
-  const { rows, total, waiting } = summarizeSuppressed(states);
+  const { rows, total, waiting, failed } = summarizeSuppressed(states);
   const columns = useMemo<TableColumnsType<SuppressedRow>>(
     () => [
       {
@@ -65,8 +65,9 @@ export const SuppressedTab = ({ states }: { states: AxisStates }) => {
   return (
     <Stack>
       {waiting > 0 && <Hint>{S.waiting(waiting)}</Hint>}
+      {failed > 0 && <Hint>{S.failed(failed)}</Hint>}
       {rows.length > 0 && <Hint>{S.intro(rows.length, total)}</Hint>}
-      {(rows.length > 0 || waiting === 0) && (
+      {(rows.length > 0 || (waiting === 0 && failed === 0)) && (
         <DataTable<SuppressedRow>
           rowKey="key"
           ariaLabel={S.tableLabel}

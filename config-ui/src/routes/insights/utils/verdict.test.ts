@@ -22,7 +22,8 @@ import { AXIS, GATE_TYPE, LIVENESS, type HealthAxis, type Liveness } from '@/api
 import { VERDICT_TONE } from '@/ui';
 
 import { axis, metric, period } from '../__tests__/fixtures';
-import { VERDICT_KIND, VERDICT_TARGET } from '../constants';
+import { AXIS_META, VERDICT_KIND, VERDICT_TARGET } from '../constants';
+import { VERDICT_COPY } from '../verdict-copy';
 
 import { deriveVerdict, shareChangePp } from './verdict';
 
@@ -163,9 +164,52 @@ describe('deriveVerdict', () => {
 
   it('writes the numbers into the sentence', () => {
     expect(text(build(0.5, 0.4, -6.2, 1))).toBe(
-      'AI-assisted PRs +10 pp while Quality -6.2 and Stability +1.0: output is outrunning review and quality guardrails.',
+      'AI-assisted PRs +10 pp while Quality -6.2: output is outrunning review and quality guardrails.',
     );
     expect(text(build(0.5, 0.4, 0, 0))).toContain('AI-assisted PRs +10 pp with Quality and Stability holding');
+  });
+
+  it.each([AXIS.AI_LEVERAGE, AXIS.QUALITY, AXIS.STABILITY])('is unavailable when %s failed', (failed) => {
+    const verdict = deriveVerdict([], LIVENESS.ACTIVE, [failed]);
+    expect(verdict).toMatchObject({
+      kind: VERDICT_KIND.UNAVAILABLE,
+      tone: VERDICT_TONE.NEUTRAL,
+      tag: VERDICT_COPY.unavailableTag,
+      target: { type: VERDICT_TARGET.TRUST },
+    });
+  });
+
+  it('names the failed axes the verdict needs, and only those', () => {
+    const failed = [AXIS.FLOW, AXIS.AI_LEVERAGE, AXIS.QUALITY, AXIS.STABILITY];
+    const names = [AXIS.AI_LEVERAGE, AXIS.QUALITY, AXIS.STABILITY].map((key) => AXIS_META[key].label);
+    expect(deriveVerdict([], LIVENESS.ACTIVE, failed).segments).toEqual([
+      { strong: false, text: VERDICT_COPY.unavailableText(names) },
+    ]);
+  });
+
+  it('stays steady when an axis it does not need failed', () => {
+    expect(deriveVerdict(build(null, null, 0, 0), LIVENESS.ACTIVE, [AXIS.FLOW]).kind).toBe(VERDICT_KIND.STEADY);
+  });
+
+  it.each([
+    [LIVENESS.DORMANT, VERDICT_KIND.DORMANT],
+    [LIVENESS.UNKNOWN, VERDICT_KIND.UNKNOWN],
+  ])('puts %s ahead of a failed axis', (liveness, kind) => {
+    expect(deriveVerdict([], liveness, [AXIS.QUALITY]).kind).toBe(kind);
+  });
+
+  it('keeps a Diverging the loaded axes already prove', () => {
+    const axes = [shareAxis(0.5, 0.4), axis(AXIS.STABILITY, { change: -8 })];
+    expect(deriveVerdict(axes, LIVENESS.ACTIVE, [AXIS.QUALITY]).kind).toBe(VERDICT_KIND.DIVERGING);
+  });
+
+  it.each([
+    ['only Stability fell', 3, -8, ['Stability -8.0']],
+    ['both fell, Stability more', -6, -8, ['Quality -6.0', 'Stability -8.0']],
+  ])('names what fell and opens the biggest drop: %s', (_name, dQ, dS, drops) => {
+    const verdict = deriveVerdict(build(0.5, 0.4, dQ, dS), LIVENESS.ACTIVE);
+    expect(verdict.segments).toEqual(VERDICT_COPY.diverging('+10', drops));
+    expect(verdict.target).toEqual({ type: VERDICT_TARGET.AXIS, axis: AXIS.STABILITY });
   });
 
   it('uses the liveness sentence for a steady verdict', () => {

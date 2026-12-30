@@ -17,53 +17,20 @@
  */
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '@/config';
-import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
 import { COPY, LIVENESS_COPY } from '../constants';
-import { ProjectOverview } from '../project-overview';
 import { SCORING_COPY } from '../scoring/scoring-copy';
 import { TRUST_COPY } from '../trust-copy';
 
-import { actionRow, axis, doraRow, response, tokenRow } from './fixtures';
 import { settingsResponse } from './fixtures-scoring';
 import { trustResponse } from './fixtures-trust';
+import { access, answerHealth, api, open, resetApi } from './overview-setup';
 
 vi.mock('echarts/core', async () => (await import('./echarts-stub')).echartsStub());
-
-const api = vi.hoisted(() => ({
-  getHealth: vi.fn(),
-  runQuery: vi.fn(),
-  getHealthSettings: vi.fn(),
-  getDataTrust: vi.fn(),
-  putHealthSettings: vi.fn(),
-}));
-const access = vi.hoisted(() => ({ current: vi.fn() }));
-
-vi.mock('@/api', () => ({ default: { insights: api, access } }));
-
-const answerHealth = (_project: string, { axis: key }: { axis: never }) =>
-  Promise.resolve(response([axis(key)], { window: { end: '2026-12-10T09:30:00Z', asOf: null } }));
-
-const answerQuery = (id: string) => {
-  const rows: Record<string, unknown[]> = {
-    'landing.dora_series': [doraRow({ period: '2026-12-07' })],
-    'landing.tokens_by_model': [tokenRow({ period: '2026-12-07' })],
-    'landing.action_queue': [actionRow({ itemsTotal: 12, urgent: 3 })],
-  };
-  return Promise.resolve({ rows: rows[id] ?? [], meta: {} });
-};
-
-const open = (path: string = PATHS.OVERVIEW()) => {
-  renderWithTheme(
-    <MemoryRouter initialEntries={[path]}>
-      <ProjectOverview projects={['Demo']} project="Demo" onProjectChange={vi.fn()} />
-    </MemoryRouter>,
-  );
-};
+vi.mock('@/api', () => import('./overview-api'));
 
 const openDelivery = () => open(PATHS.OVERVIEW_DELIVERY());
 const settleAxes = () => waitFor(() => expect(api.getHealth).toHaveBeenCalledTimes(8));
@@ -72,18 +39,7 @@ const QUERY_IDS = ['landing.action_queue', 'landing.dora_series', 'landing.token
 const queriesFor = (id: string) => api.runQuery.mock.calls.filter(([queryId]) => queryId === id);
 
 describe('ProjectOverview charts', () => {
-  beforeEach(() => {
-    api.getHealth.mockReset();
-    api.runQuery.mockReset();
-    api.getHealthSettings.mockReset();
-    api.getDataTrust.mockReset();
-    api.putHealthSettings.mockReset();
-    access.current.mockResolvedValue(null);
-    api.getDataTrust.mockResolvedValue(trustResponse());
-    api.getHealth.mockImplementation(answerHealth);
-    api.runQuery.mockImplementation(answerQuery);
-    api.getHealthSettings.mockResolvedValue({ metrics: [] });
-  });
+  beforeEach(resetApi);
 
   it('shows the KPI strip and the radar on Health and asks for neither chart query', async () => {
     open();

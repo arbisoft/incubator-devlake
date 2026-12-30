@@ -37,6 +37,9 @@ export type AxisState =
   | { status: typeof AXIS_STATUS.FAILED; error: unknown }
   | { status: typeof AXIS_STATUS.READY; response: HealthResponse; axis: HealthAxis };
 
+// Which of the two chart queries have answered; a missing one reads as unknown, not zero.
+export type ChartAvailability = { dora: boolean; tokens: boolean };
+
 export type Overall = HealthOverall & { enabled: number };
 
 export type AxisStates = Record<Axis, AxisState>;

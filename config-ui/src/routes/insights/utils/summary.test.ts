@@ -49,6 +49,14 @@ describe('summarizeStates', () => {
     expect(summarizeStates(allReady()).refreshingSince).toBeUndefined();
   });
 
+  it.each([
+    ['one axis', (key: string) => key === 'throughput', LIVENESS.ACTIVE],
+    ['every axis', () => true, LIVENESS.UNKNOWN],
+  ])('passes over an unknown liveness from %s', (_name, isUnknown, expected) => {
+    const states = statesOf((key) => ready(key, {}, isUnknown(key) ? { liveness: LIVENESS.UNKNOWN } : {}));
+    expect(summarizeStates(states).liveness).toBe(expected);
+  });
+
   it('has nothing to report when every axis is pending', () => {
     expect(summarizeStates(statesOf(() => PENDING))).toMatchObject({
       axes: [],

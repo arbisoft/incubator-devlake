@@ -21,6 +21,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 
+import { COPY } from '../constants';
 import { CADENCE } from '../dora-constants';
 import { periodFrame } from '../drawers/period/period-frame';
 import { buildPoints } from '../utils/dora-series';
@@ -32,6 +33,7 @@ const api = vi.hoisted(() => ({ runQuery: vi.fn() }));
 
 vi.mock('@/api', () => ({ default: { insights: api } }));
 
+const T = COPY.dora.period.tiles;
 const periods = buildPeriods('2026-12-10T09:30:00Z', CADENCE.WEEKS_4);
 const points = buildPoints(
   periods,
@@ -66,8 +68,13 @@ const points = buildPoints(
   ],
 );
 
-const open = (period = '2026-12-07', handlers = { onOpenPeriod: vi.fn(), onOpenDora: vi.fn() }) => {
-  const frame = periodFrame({ project: 'Demo', points, period, ...handlers });
+const open = (
+  period = '2026-12-07',
+  handlers = { onOpenPeriod: vi.fn(), onOpenDora: vi.fn() },
+  available = { dora: true, tokens: true },
+  rows = points,
+) => {
+  const frame = periodFrame({ project: 'Demo', points: rows, period, available, ...handlers });
   renderWithTheme(
     <>
       {frame.extra}
@@ -102,6 +109,27 @@ describe('period drawer', () => {
     expect(screen.getByText('Staging: 3.5 (25)')).toBeTruthy();
     expect(screen.getByText('$13.2K')).toBeTruthy();
     expect(screen.getByText(/per PR \(\+.*% vs previous\)$/)).toBeTruthy();
+  });
+
+  it('shows no DORA figure and no PR count when the DORA query failed', () => {
+    api.runQuery.mockImplementation(() => new Promise(() => undefined));
+    open('2026-12-07', undefined, { dora: false, tokens: true });
+    expect(screen.queryByText('703')).toBeNull();
+    expect(screen.queryByText('Deployments: 7')).toBeNull();
+    expect(screen.queryByText('3.1 (22)')).toBeNull();
+    expect(screen.getByText(T.deployments(COPY.emptyValue))).toBeTruthy();
+    expect(screen.getByText(COPY.dora.period.prs.heading())).toBeTruthy();
+    expect(screen.getByText('1.02B')).toBeTruthy();
+    expect(screen.getByText('$13.2K')).toBeTruthy();
+  });
+
+  it('says the token usage is missing, not zero, when the token query failed', () => {
+    const noTokens = buildPoints(periods, [doraRow({ period: '2026-12-07', prsMerged: 703 })], []);
+    open('2026-12-07', undefined, { dora: true, tokens: false }, noTokens);
+    expect(screen.getByText(COPY.dora.card.failedTokens)).toBeTruthy();
+    expect(screen.queryByText(COPY.dora.period.mix.empty)).toBeNull();
+    expect(screen.queryByText(/\$0/)).toBeNull();
+    expect(screen.getByText('703')).toBeTruthy();
   });
 
   it('lists the model mix by family and expands a family into its models', () => {

@@ -17,7 +17,7 @@
  */
 import { Locator, expect } from '@playwright/test';
 
-import { INSIGHTS_COPY as COPY, OVERVIEW_TAB, OVERVIEW_TAB_COPY } from '../app-copy';
+import { AXIS_META, INSIGHTS_COPY as COPY, OVERVIEW_TAB, OVERVIEW_TAB_COPY } from '../app-copy';
 
 import { InsightsOverviewPage } from './insights-overview';
 import { PATHS } from './paths';
@@ -57,15 +57,20 @@ export class InsightsOverviewTabsPage extends InsightsOverviewPage {
   // Clicks the chip and returns the drawer it should open.
   async openVerdict(): Promise<Locator> {
     await expect(this.verdictChip).toBeVisible();
-    const [tag] = ((await this.verdictChip.getAttribute('aria-label')) ?? '').split(':');
+    const label = (await this.verdictChip.getAttribute('aria-label')) ?? '';
     await this.verdictChip.click();
-    return this.verdictDrawer(tag);
+    return this.verdictDrawer(label);
   }
 
-  // The drawer a verdict chip opens: the axis it names for Healthy and Diverging, otherwise Data Trust.
-  private verdictDrawer(tag: string): Locator {
+  // The drawer a verdict chip opens: AI Leverage for Healthy, the axis that fell most for Diverging, otherwise Data Trust.
+  private verdictDrawer(label: string): Locator {
+    const [tag] = label.split(':');
+    const drop = (axis: 'quality' | 'stability') =>
+      Number(new RegExp(`${AXIS_META[axis].label} (-[\\d.]+)`).exec(label)?.[1] ?? 0);
     if (tag === COPY.verdict.healthyTag) return this.axisDrawer('ai_leverage');
-    if (tag === COPY.verdict.divergingTag) return this.axisDrawer('quality');
+    if (tag === COPY.verdict.divergingTag) {
+      return this.axisDrawer(drop('stability') < drop('quality') ? 'stability' : 'quality');
+    }
     return this.trustDrawer;
   }
 

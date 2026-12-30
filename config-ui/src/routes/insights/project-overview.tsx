@@ -38,6 +38,7 @@ import { useChartEnd } from './hooks/use-chart-end';
 import { useChartsEnabled } from './hooks/use-charts-enabled';
 import { useDataTrust } from './hooks/use-data-trust';
 import { useDoraControls } from './hooks/use-dora-controls';
+import { useFinishedRuns } from './hooks/use-finished-runs';
 import { useHealthSettings } from './hooks/use-health-settings';
 import { useLandingCharts } from './hooks/use-landing-charts';
 import { useMediaQuery } from './hooks/use-media-query';
@@ -48,6 +49,7 @@ import { Page } from './styled';
 import { OVERVIEW_TABS } from './tab-constants';
 import { OVERVIEW_TAB } from './tab-copy';
 import { TRUST_TAB } from './trust-constants';
+import { parseAsOf } from './utils/as-of';
 import { summarizeStates } from './utils/summary';
 import { trustRefreshingSince } from './utils/trust';
 import { deriveVerdict } from './utils/verdict';
@@ -57,7 +59,7 @@ type ProjectOverviewProps = { projects: string[]; project: string; onProjectChan
 export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectOverviewProps) => {
   const { layout } = useTheme();
   const [params] = useSearchParams();
-  const asOf = params.get(PARAM.AS_OF) ?? undefined;
+  const asOf = parseAsOf(params.get(PARAM.AS_OF));
   const overlay = params.get(PARAM.OVERLAY) !== OVERLAY_OFF;
   const stacked = !useMediaQuery(`(min-width: ${layout.breakpointDesktop}px)`);
   const { version, refresh } = useRefreshVersion();
@@ -65,7 +67,8 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
   const drawers = useOverviewDrawers(project);
   const { drawer, openAxis, openPeriod, openDora, openQueue, openTrust } = drawers;
 
-  const queue = useActionSummary(project, version);
+  const runs = useFinishedRuns(project);
+  const queue = useActionSummary(project, version + runs.count);
   const [rescore, setRescore] = useState(0);
   const { states, retryAxes } = useAxisHealth(project, asOf, version + rescore);
   const trust = useDataTrust(project, version);
@@ -88,17 +91,23 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
 
   const setParam = useSetParam();
   const { axes, settled, failed, liveness, refreshingSince, oldest } = summarizeStates(states);
+  runs.track(settled, refreshingSince !== undefined);
   const chartsEnabled = useChartsEnabled(project, tab === OVERVIEW_TAB.DELIVERY);
   const charts = useLandingCharts({
     project,
     end,
+    asOf,
     cadence: controls.cadence,
     settled,
     enabled: chartsEnabled,
     reload: version,
   });
+  const available = useMemo(
+    () => ({ dora: charts.doraLoaded, tokens: charts.tokensLoaded }),
+    [charts.doraLoaded, charts.tokensLoaded],
+  );
   const dormant = liveness === LIVENESS.DORMANT;
-  const verdict = settled && liveness ? deriveVerdict(axes, liveness) : undefined;
+  const verdict = settled && liveness ? deriveVerdict(axes, liveness, failed) : undefined;
 
   return (
     <Page>
@@ -159,6 +168,7 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
           states={states}
           settings={settings.byKey}
           points={charts.points}
+          available={available}
           summary={queue}
           trust={trust.state}
           onRetryTrust={trust.retry}

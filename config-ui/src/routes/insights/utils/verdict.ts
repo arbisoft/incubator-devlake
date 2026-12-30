@@ -16,10 +16,11 @@
  *
  */
 
-import { AXIS, LIVENESS, type HealthAxis, type Liveness } from '@/api/insights';
+import { AXIS, LIVENESS, type Axis, type HealthAxis, type Liveness } from '@/api/insights';
 import { VERDICT_TONE } from '@/ui';
 
 import {
+  AXIS_META,
   COPY,
   LIVENESS_COPY,
   METRIC_KEY,
@@ -34,6 +35,8 @@ import type { Verdict, VerdictTarget } from '../types';
 import { formatSigned } from './format';
 
 const TRUST: VerdictTarget = { type: VERDICT_TARGET.TRUST };
+const GUARDRAILS = [AXIS.QUALITY, AXIS.STABILITY];
+const VERDICT_AXES: Axis[] = [AXIS.AI_LEVERAGE, ...GUARDRAILS];
 
 // Percentage-point change of the AI PR share; null when either end is missing or gated.
 export const shareChangePp = (axes: HealthAxis[]): number | null => {
@@ -49,7 +52,7 @@ export const shareChangePp = (axes: HealthAxis[]): number | null => {
 const axisChange = (axes: HealthAxis[], key: string): number | null =>
   axes.find((axis) => axis.key === key)?.change ?? null;
 
-export const deriveVerdict = (axes: HealthAxis[], liveness: Liveness): Verdict => {
+export const deriveVerdict = (axes: HealthAxis[], liveness: Liveness, failed: Axis[] = []): Verdict => {
   const fallback = (kind: Verdict['kind'], tone: Verdict['tone'], tag: string, text: string): Verdict => ({
     kind,
     tone,
@@ -68,13 +71,19 @@ export const deriveVerdict = (axes: HealthAxis[], liveness: Liveness): Verdict =
   const dStability = axisChange(axes, AXIS.STABILITY);
   if (dShare !== null && dShare >= SHARE_JUMP_PP) {
     const share = formatSigned(dShare, 0);
-    if ((dQuality !== null && dQuality <= QUALITY_DROP) || (dStability !== null && dStability <= QUALITY_DROP)) {
+    const fell = GUARDRAILS.flatMap((axis) => {
+      const change = axisChange(axes, axis);
+      return change !== null && change <= QUALITY_DROP ? [{ axis, change }] : [];
+    });
+    if (fell.length > 0) {
+      const drops = fell.map(({ axis, change }) => `${AXIS_META[axis].label} ${formatSigned(change)}`);
+      const worst = fell.reduce((low, item) => (item.change < low.change ? item : low));
       return {
         kind: VERDICT_KIND.DIVERGING,
         tone: VERDICT_TONE.ERROR,
         tag: COPY.verdict.divergingTag,
-        segments: COPY.verdict.diverging(share, formatSigned(dQuality), formatSigned(dStability)),
-        target: { type: VERDICT_TARGET.AXIS, axis: AXIS.QUALITY },
+        segments: COPY.verdict.diverging(share, drops),
+        target: { type: VERDICT_TARGET.AXIS, axis: worst.axis },
       };
     }
     // Healthy needs both changes known; a failed or suppressed axis is not "holding".
@@ -87,6 +96,11 @@ export const deriveVerdict = (axes: HealthAxis[], liveness: Liveness): Verdict =
         target: { type: VERDICT_TARGET.AXIS, axis: AXIS.AI_LEVERAGE },
       };
     }
+  }
+  const unread = VERDICT_AXES.filter((axis) => failed.includes(axis));
+  if (unread.length > 0) {
+    const text = COPY.verdict.unavailableText(unread.map((axis) => AXIS_META[axis].label));
+    return fallback(VERDICT_KIND.UNAVAILABLE, VERDICT_TONE.NEUTRAL, COPY.verdict.unavailableTag, text);
   }
   return fallback(VERDICT_KIND.STEADY, VERDICT_TONE.NEUTRAL, COPY.verdict.steady, LIVENESS_COPY[liveness].text);
 };

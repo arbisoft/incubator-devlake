@@ -122,7 +122,7 @@ export const DORA_COPY = {
       expand: (name: string) => `Show models in ${name}`,
     },
     prs: {
-      heading: (total: number) => `Pull requests merged (${total})`,
+      heading: (total?: number) => (total === undefined ? 'Pull requests merged' : `Pull requests merged (${total})`),
       tableLabel: 'Pull requests in this period',
       columns: { pr: 'PR', title: 'Title and model', toMerge: 'Time to merge', outcome: 'Outcome' },
       detail: (repo: string, ai: boolean, model: string) => {

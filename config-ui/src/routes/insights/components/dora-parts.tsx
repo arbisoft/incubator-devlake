@@ -24,7 +24,7 @@ import { DataTable, EMPTY_STATE_SIZE, EmptyState } from '@/ui';
 import { COPY } from '../constants';
 import { FAMILY_ORDER } from '../dora-constants';
 import type { LandingCharts } from '../hooks/use-landing-charts';
-import type { DoraMetric, ModelFamily } from '../types';
+import type { ChartAvailability, DoraMetric, ModelFamily } from '../types';
 import { doraLabel, doraValue, formatDoraValue } from '../utils/dora-metrics';
 import type { PeriodPoint } from '../utils/dora-series';
 import { formatCount, formatFixed, formatTokens, formatValue } from '../utils/format';
@@ -87,7 +87,7 @@ type DoraTableProps = {
   points: PeriodPoint[];
   families: ModelFamily[];
   metric: DoraMetric;
-  available: { dora: boolean; tokens: boolean };
+  available: ChartAvailability;
 };
 
 const defects = (rate: number | null, count: number) =>

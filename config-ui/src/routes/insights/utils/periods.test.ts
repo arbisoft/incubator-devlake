@@ -22,10 +22,12 @@ import { CADENCE } from '../dora-constants';
 
 import { buildPeriods, daysCovered, daysInMonth, formatDay, formatTick, rangeFor } from './periods';
 
+const HOUR_MS = 3_600_000;
+
 describe('rangeFor', () => {
   it.each([
     ['4 weeks, End on a Thursday', '2026-12-10T09:30:00Z', CADENCE.WEEKS_4, '2026-11-16T00:00:00Z', 'week'],
-    ['8 weeks, End on a Monday', '2026-12-14T00:00:00Z', CADENCE.WEEKS_8, '2026-10-26T00:00:00Z', 'week'],
+    ['8 weeks, End at the start of a Monday', '2026-12-14T00:00:00Z', CADENCE.WEEKS_8, '2026-10-19T00:00:00Z', 'week'],
     ['weeks, End on a Sunday', '2026-12-13T23:59:59Z', CADENCE.WEEKS_4, '2026-11-16T00:00:00Z', 'week'],
     ['4 months', '2026-12-10T09:30:00Z', CADENCE.MONTHS_4, '2026-09-01T00:00:00Z', 'month'],
     ['4 months across a year', '2026-02-10T09:30:00Z', CADENCE.MONTHS_4, '2025-11-01T00:00:00Z', 'month'],
@@ -52,6 +54,21 @@ describe('buildPeriods', () => {
   it('does not mark the last period partial when End closes it', () => {
     const periods = buildPeriods('2026-12-13T23:59:59Z', CADENCE.WEEKS_4);
     expect(periods[3].partial).toBe(false);
+  });
+});
+
+describe('the last period', () => {
+  it.each([
+    ['2026-11-22', '2026-11-23T00:00:00Z', CADENCE.WEEKS_4, '2026-11-16', 168, false, '2026-11-23T00:00:00Z'],
+    ['2026-11-22', '2026-11-23T05:00:00Z', CADENCE.WEEKS_4, '2026-11-16', 168, false, '2026-11-23T00:00:00Z'],
+    ['2026-11-22', '2026-11-22T19:00:00Z', CADENCE.WEEKS_4, '2026-11-16', 163, true, '2026-11-22T19:00:00Z'],
+    ['2026-11-23', '2026-11-23T11:00:00Z', CADENCE.WEEKS_4, '2026-11-23', 11, true, '2026-11-23T11:00:00Z'],
+    ['2026-11-30', '2026-12-01T00:00:00Z', CADENCE.MONTHS_4, '2026-11-01', 720, false, '2026-12-01T00:00:00Z'],
+    [undefined, '2026-11-23T00:00:00Z', CADENCE.WEEKS_4, '2026-11-16', 168, false, '2026-11-23T00:00:00Z'],
+  ])('as of %s with End %s (%s)', (asOf, end, cadence, key, hours, partial, to) => {
+    const [last] = buildPeriods(end, cadence, asOf).slice(-1);
+    expect([last.key, (last.endMs - last.startMs) / HOUR_MS, last.partial]).toEqual([key, hours, partial]);
+    expect(rangeFor(end, cadence, asOf).to).toBe(to);
   });
 });
 
