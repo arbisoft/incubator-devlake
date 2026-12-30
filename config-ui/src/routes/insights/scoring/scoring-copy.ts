@@ -31,6 +31,12 @@ export const SCORING_COPY = {
   saveFailed: "Couldn't save the scoring settings.",
   resetFailed: "Couldn't reset this setting.",
   forbidden: "You can't change the scoring settings.",
+  turnedOff: { title: 'Turned off', chip: 'Not counted', editLabel: (label: string) => `Edit ${label}` },
+  loadFailed: {
+    title: "Couldn't load the scoring settings, so weights and anchors aren't shown.",
+    stale: "Couldn't reload the scoring settings, so these values may be out of date.",
+    retry: 'Retry',
+  },
   confirm: {
     title: (name: string) => `Reset ${name} to its default?`,
     description: (name: string) =>

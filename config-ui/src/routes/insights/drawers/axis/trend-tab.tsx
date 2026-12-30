@@ -45,19 +45,19 @@ import { TrendTable } from './trend-table';
 
 const T = COPY.drawer.trend;
 
-type TrendTabProps = { project: string; axis: HealthAxis; asOf: string | undefined };
+type TrendTabProps = { project: string; axis: HealthAxis; asOf: string | undefined; reload?: number };
 
 const hasNoHistory = (trend: TrendResponse, key: string) =>
   trend.points.every((point) => point.metrics.find((metric) => metric.key === key)?.state !== METRIC_STATE.OK);
 
-export const TrendTab = ({ project, axis, asOf }: TrendTabProps) => {
+export const TrendTab = ({ project, axis, asOf, reload = 0 }: TrendTabProps) => {
   const theme = useTheme();
   const { version, refresh } = useRefreshVersion();
   const [selected, setSelected] = useState(TREND_SERIES_AXIS);
   const [tableView, setTableView] = useState(false);
   const { data, error } = useRefreshData(
     (signal) => API.insights.getTrend(project, axis.key, { asOf }, signal),
-    [project, axis.key, asOf, version],
+    [project, axis.key, asOf, version, reload],
   );
   const metric = axis.metrics.find((item) => item.key === selected);
   const name = metric?.label ?? T.axisScore;

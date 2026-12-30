@@ -37,6 +37,7 @@ type AxisDrawerProps = {
   axis: Axis;
   state: AxisState;
   asOf: string | undefined;
+  reload?: number;
   initialTab?: AxisTab;
   settings: Map<string, HealthMetricSetting>;
   onRetryAxis: (axis: Axis) => void;
@@ -50,6 +51,7 @@ export const AxisDrawer = ({
   axis,
   state,
   asOf,
+  reload,
   initialTab = AXIS_TAB.METRICS,
   settings,
   onRetryAxis,
@@ -75,7 +77,7 @@ export const AxisDrawer = ({
         ai={{ project, end: state.response.window.end, liveness: state.response.liveness }}
       />
     ),
-    [AXIS_TAB.TREND]: <TrendTab project={project} axis={data} asOf={asOf} />,
+    [AXIS_TAB.TREND]: <TrendTab project={project} axis={data} asOf={asOf} reload={reload} />,
     [AXIS_TAB.QUEUE]: <QueueTab project={project} axis={axis} label={data.label} onShowAll={onShowAll} />,
     [AXIS_TAB.FORMULA]: <FormulaTab axis={data} />,
   };

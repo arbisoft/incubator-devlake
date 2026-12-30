@@ -39,6 +39,7 @@ type DrawerHostProps = {
   project: string;
   asOf: string | undefined;
   end: string;
+  reload: number;
   states: AxisStates;
   settings: Map<string, HealthMetricSetting>;
   points: PeriodPoint[];
@@ -84,6 +85,7 @@ const frameOf = (props: DrawerHostProps): DrawerFrame | null => {
         axis: drawer.axis,
         tab: drawer.tab,
         asOf,
+        reload: props.reload,
         states,
         settings,
         onOpenAxis: props.onOpenAxis,

@@ -79,6 +79,8 @@ const WeightForm = ({ setting, label, onDone }: WeightFormProps) => {
 export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) => {
   const { canEdit, settings } = useScoringEdit();
   const [open, setOpen] = useState(false);
+  // The popover keeps its content while closed, so each opening remounts the form.
+  const [opening, setOpening] = useState(0);
   const trigger = useRef<HTMLButtonElement>(null);
   const setting = settings?.axes.find((item) => item.key === axis);
   if (!canEdit || !setting) return null;
@@ -93,10 +95,13 @@ export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) =
       <Popover
         open={open}
         trigger="click"
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setOpening((count) => count + 1);
+        }}
         getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
         placement="bottomLeft"
-        content={<WeightForm setting={setting} label={label} onDone={close} />}
+        content={<WeightForm key={opening} setting={setting} label={label} onDone={close} />}
       >
         <Button ref={trigger} type="link" size="small" aria-label={A.editLabel(label)}>
           {SCORING_COPY.edit}

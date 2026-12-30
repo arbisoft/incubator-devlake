@@ -72,19 +72,21 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
   const [rescore, setRescore] = useState(0);
   const { states, retryAxes } = useAxisHealth(project, asOf, version + rescore);
   const trust = useDataTrust(project, version);
-  const settings = useHealthSettings(drawers.settingsRequested);
+  const settings = useHealthSettings(drawers.settingsRequested, version);
   const canEdit = useCanEditScoring();
   const reloadHealthSettings = settings.reload;
   const scoring = useMemo(
     () => ({
       canEdit,
       settings: settings.data,
+      failed: settings.failed,
+      onRetry: reloadHealthSettings,
       onChanged: () => {
         reloadHealthSettings();
         setRescore((count) => count + 1);
       },
     }),
-    [canEdit, settings.data, reloadHealthSettings],
+    [canEdit, settings.data, settings.failed, reloadHealthSettings],
   );
   const controls = useDoraControls();
   const end = useChartEnd(states, asOf);
@@ -165,6 +167,7 @@ export const ProjectOverview = ({ projects, project, onProjectChange }: ProjectO
           project={project}
           asOf={asOf}
           end={end}
+          reload={version + rescore}
           states={states}
           settings={settings.byKey}
           points={charts.points}

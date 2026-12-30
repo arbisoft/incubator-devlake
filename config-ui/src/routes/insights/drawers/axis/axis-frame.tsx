@@ -32,6 +32,7 @@ type AxisFrameInput = {
   axis: Axis;
   tab?: AxisTab;
   asOf: string | undefined;
+  reload?: number;
   states: AxisStates;
   settings: Map<string, HealthMetricSetting>;
   onOpenAxis: (axis: Axis, tab?: AxisTab) => void;
@@ -45,6 +46,7 @@ export const axisFrame = ({
   axis,
   tab,
   asOf,
+  reload,
   states,
   settings,
   onOpenAxis,
@@ -74,6 +76,7 @@ export const axisFrame = ({
       axis={axis}
       state={states[axis]}
       asOf={asOf}
+      reload={reload}
       initialTab={tab}
       settings={settings}
       onRetryAxis={onRetryAxis}

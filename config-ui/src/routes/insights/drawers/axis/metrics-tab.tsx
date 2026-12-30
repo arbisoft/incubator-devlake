@@ -22,6 +22,8 @@ import { AXIS, type HealthAxis, type HealthMetric, type HealthMetricSetting, typ
 import { DataTable, EMPTY_STATE_SIZE } from '@/ui';
 
 import { COPY } from '../../constants';
+import { SettingsNotice } from '../../scoring/settings-notice';
+import { TurnedOffMetrics } from '../../scoring/turned-off-metrics';
 import { Hint, Stack } from '../styled';
 
 import { AiTiles } from './ai-tiles';
@@ -65,6 +67,7 @@ export const MetricsTab = ({ axis, settings, ai }: MetricsTabProps) => {
       <Hint>{M.hint}</Hint>
       {axis.key === AXIS.AI_LEVERAGE && <AiTiles axis={axis} />}
       {axis.key === AXIS.AI_LEVERAGE && ai && <AiVsOther axis={axis} {...ai} />}
+      <SettingsNotice />
       <DataTable<MetricRow>
         rowKey="id"
         fitWidth
@@ -75,6 +78,7 @@ export const MetricsTab = ({ axis, settings, ai }: MetricsTabProps) => {
         pagination={false}
         empty={{ title: M.empty, size: EMPTY_STATE_SIZE.SECTION }}
       />
+      <TurnedOffMetrics axis={axis} settings={settings} />
     </Stack>
   );
 };

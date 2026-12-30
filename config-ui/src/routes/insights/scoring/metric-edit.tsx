@@ -44,7 +44,10 @@ const { weightMin, weightMax, weightStep, minNMin } = SCORING_LIMITS;
 type MetricFormProps = { setting: HealthMetricSetting; onDone: () => void };
 
 const MetricForm = ({ setting, onDone }: MetricFormProps) => {
-  const [draft, setDraft] = useState<MetricDraft>(() => draftOf(setting));
+  const [edits, setEdits] = useState<Partial<MetricDraft>>({});
+  const draft = { ...draftOf(setting), ...edits };
+  const change = (next: Partial<MetricDraft>) => setEdits((current) => ({ ...current, ...next }));
+  const forget = (field: keyof MetricDraft) => setEdits(({ [field]: _dropped, ...rest }) => rest);
   const descriptive = setting.direction === 0;
   const problems = validateMetricDraft(draft, setting.direction);
   const patch = buildMetricPatch(setting, draft);
@@ -53,7 +56,7 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
     kind,
     settingKey: setting.key,
     name: M.name(M.kinds[what], setting.label),
-    onDone,
+    onDone: () => forget(what),
   });
   const { defaults, overridden } = setting;
 
@@ -61,13 +64,7 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
     <Form>
       <FieldRow
         label={M.enabled}
-        control={
-          <Switch
-            checked={draft.enabled}
-            aria-label={M.enabled}
-            onChange={(enabled) => setDraft((current) => ({ ...current, enabled }))}
-          />
-        }
+        control={<Switch checked={draft.enabled} aria-label={M.enabled} onChange={(enabled) => change({ enabled })} />}
         defaultText={defaults.enabled ? SCORING_COPY.on : SCORING_COPY.off}
         overridden={overridden.enabled}
         reset={reset(HEALTH_SETTING_KIND.METRIC_ENABLED, 'enabled')}
@@ -86,7 +83,7 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
                   max={weightMax}
                   step={weightStep}
                   value={draft.weight}
-                  onChange={(weight) => setDraft((current) => ({ ...current, weight }))}
+                  onChange={(weight) => change({ weight })}
                 />
               </NumberBox>
             }
@@ -103,10 +100,7 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
                   aria-label={M.anchorLabels[level]}
                   value={draft.anchors[index]}
                   onChange={(value) =>
-                    setDraft((current) => ({
-                      ...current,
-                      anchors: current.anchors.map((item, at) => (at === index ? value : item)),
-                    }))
+                    change({ anchors: draft.anchors.map((item, at) => (at === index ? value : item)) })
                   }
                 />
               </NumberBox>
@@ -127,7 +121,7 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
               min={minNMin}
               precision={0}
               value={draft.minN}
-              onChange={(minN) => setDraft((current) => ({ ...current, minN }))}
+              onChange={(minN) => change({ minN })}
             />
           </NumberBox>
         }
@@ -141,7 +135,9 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
   );
 };
 
-export const MetricEdit = ({ setting }: { setting: HealthMetricSetting | undefined }) => {
+type MetricEditProps = { setting: HealthMetricSetting | undefined; editLabel?: string };
+
+export const MetricEdit = ({ setting, editLabel }: MetricEditProps) => {
   const { canEdit } = useScoringEdit();
   const [editing, setEditing] = useState(false);
   if (!canEdit || !setting) return null;
@@ -149,7 +145,7 @@ export const MetricEdit = ({ setting }: { setting: HealthMetricSetting | undefin
     <MetricForm setting={setting} onDone={() => setEditing(false)} />
   ) : (
     <div>
-      <Button size="small" onClick={() => setEditing(true)}>
+      <Button size="small" aria-label={editLabel} onClick={() => setEditing(true)}>
         {SCORING_COPY.edit}
       </Button>
     </div>

@@ -33,6 +33,15 @@ export const Row = styled.div`
   gap: ${({ theme }) => theme.space.xxs}px;
 `;
 
+export const List = styled.ul`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space.sm}px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+`;
+
 export const RowHead = styled.span`
   ${textStyle('captionStrong')}
   color: ${({ theme }) => theme.colors.text};

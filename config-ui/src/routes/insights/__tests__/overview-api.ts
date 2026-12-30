@@ -29,6 +29,7 @@ export const api = {
   getHealthSettings: vi.fn(),
   getDataTrust: vi.fn(),
   putHealthSettings: vi.fn(),
+  getTrend: vi.fn(),
 };
 export const access = { current: vi.fn() };
 

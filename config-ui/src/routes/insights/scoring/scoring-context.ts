@@ -24,9 +24,17 @@ export type ScoringEdit = {
   canEdit: boolean;
   settings: HealthSettingsResponse | undefined;
   onChanged: () => void;
+  failed?: boolean;
+  onRetry?: () => void;
 };
 
-const NOT_EDITABLE: ScoringEdit = { canEdit: false, settings: undefined, onChanged: () => undefined };
+const NOT_EDITABLE: ScoringEdit = {
+  canEdit: false,
+  settings: undefined,
+  onChanged: () => undefined,
+  failed: false,
+  onRetry: () => undefined,
+};
 
 export const ScoringEditContext = createContext<ScoringEdit>(NOT_EDITABLE);
 

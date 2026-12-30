@@ -203,7 +203,7 @@ describe('metric scoring', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: S.confirm.confirm }));
     await waitFor(() => expect(insights.resetHealthSetting).toHaveBeenCalledWith('metric_weight', 'lead_time_h_p50'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('spinbutton', { name: S.metric.weight })).toBeNull();
+    expect(screen.getByRole('spinbutton', { name: S.metric.weight })).toBeTruthy();
   });
 
   it('keeps the open form while the settings reload', async () => {

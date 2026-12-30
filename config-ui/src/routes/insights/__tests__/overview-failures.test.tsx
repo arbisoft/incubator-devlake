@@ -24,10 +24,12 @@ import { PATHS } from '@/config';
 import { echarts } from '@/ui/echart/registry';
 
 import { COPY } from '../constants';
+import { SCORING_COPY } from '../scoring/scoring-copy';
 import { REFRESH_POLL_MS } from '../trust-constants';
 
-import { axis, response } from './fixtures';
-import { answerQuery, api, open, resetApi } from './overview-setup';
+import { axis, response, trend, trendPoint } from './fixtures';
+import { settingsResponse } from './fixtures-scoring';
+import { access, answerQuery, api, open, resetApi } from './overview-setup';
 
 vi.mock('echarts/core', async () => (await import('./echarts-stub')).echartsStub());
 vi.mock('@/api', () => import('./overview-api'));
@@ -59,6 +61,13 @@ const queueRequests = () => api.runQuery.mock.calls.filter(([id]) => id === 'lan
 const queueTile = async () => (await screen.findByText(COPY.kpi.queue.urgent(3))).closest('button')!;
 const redraws = () =>
   vi.mocked(echarts.init).mock.results.reduce((n, { value }) => n + vi.mocked(value.setOption).mock.calls.length, 0);
+
+const openThroughput = async () => {
+  const [name] = await screen.findAllByRole('button', { name: /^Open Throughput:/i, hidden: true });
+  await waitFor(() => expect((name as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(name);
+  return within(await screen.findByRole('dialog'));
+};
 
 describe('ProjectOverview refreshes', () => {
   beforeEach(resetApi);
@@ -93,5 +102,35 @@ describe('ProjectOverview refreshes', () => {
     fireEvent.click(tile);
     expect(await screen.findByText('12 open items (3 urgent)')).toBeTruthy();
     expect(redraws()).toBe(before);
+  });
+
+  it('asks for the trend again after a scoring save', async () => {
+    access.current.mockResolvedValue({ enabled: true, role: 'customer_admin' });
+    api.getHealthSettings.mockResolvedValue(settingsResponse());
+    api.putHealthSettings.mockResolvedValue(settingsResponse());
+    api.getTrend.mockResolvedValue(trend([trendPoint()]));
+    open();
+    const drawer = await openThroughput();
+    fireEvent.click(drawer.getByRole('tab', { name: COPY.drawer.tabs.trend }));
+    await waitFor(() => expect(api.getTrend).toHaveBeenCalledTimes(1));
+    fireEvent.click(await drawer.findByRole('button', { name: /^Edit the weight of/ }));
+    fireEvent.change(drawer.getByRole('spinbutton', { name: SCORING_COPY.axisWeight.field }), {
+      target: { value: '2' },
+    });
+    fireEvent.click(drawer.getByRole('button', { name: SCORING_COPY.save }));
+    await waitFor(() => expect(api.getTrend).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    ['Retry', SCORING_COPY.loadFailed.retry],
+    ['the page Reload', COPY.reload],
+  ])('asks for failed scoring settings again on %s', async (_way, name) => {
+    api.getHealthSettings.mockRejectedValueOnce(new Error('boom')).mockResolvedValue(settingsResponse());
+    open();
+    const drawer = await openThroughput();
+    expect(await drawer.findByText(SCORING_COPY.loadFailed.title)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name, hidden: true }));
+    await waitFor(() => expect(api.getHealthSettings).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(SCORING_COPY.loadFailed.title)).toBeNull());
   });
 });

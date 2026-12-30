@@ -28,6 +28,7 @@ import { EditFooter } from './edit-footer';
 import { FieldRow } from './field-row';
 import { useScoringEdit } from './scoring-context';
 import { SCORING_COPY } from './scoring-copy';
+import { SettingsNotice } from './settings-notice';
 import { Form, NumberBox, Note } from './styled';
 
 const G = SCORING_COPY.gates;
@@ -37,9 +38,9 @@ const GATE_SEPARATOR = ' · ';
 type GateFormProps = { gates: HealthGateThreshold[]; onDone: () => void };
 
 const GateForm = ({ gates, onDone }: GateFormProps) => {
-  const [drafts, setDrafts] = useState<Record<string, number | null>>(() =>
-    Object.fromEntries(gates.map((gate) => [gate.key, gate.value])),
-  );
+  const [edits, setEdits] = useState<Record<string, number | null>>({});
+  const drafts = { ...Object.fromEntries(gates.map((gate) => [gate.key, gate.value])), ...edits };
+  const forget = (key: string) => setEdits(({ [key]: _dropped, ...rest }) => rest);
   const problems = Object.fromEntries(
     gates.flatMap((gate) => {
       const problem = validateGate(drafts[gate.key], gate);
@@ -60,7 +61,7 @@ const GateForm = ({ gates, onDone }: GateFormProps) => {
                 min={gate.min}
                 max={gate.max}
                 value={drafts[gate.key]}
-                onChange={(value) => setDrafts((current) => ({ ...current, [gate.key]: value }))}
+                onChange={(value) => setEdits((current) => ({ ...current, [gate.key]: value }))}
               />
             </NumberBox>
           }
@@ -70,7 +71,7 @@ const GateForm = ({ gates, onDone }: GateFormProps) => {
             kind: HEALTH_SETTING_KIND.GATE_THRESHOLD,
             settingKey: gate.key,
             name: G.name(gateLabel(gate.key)),
-            onDone,
+            onDone: () => forget(gate.key),
           }}
           problem={problems[gate.key]}
         />
@@ -83,10 +84,12 @@ const GateForm = ({ gates, onDone }: GateFormProps) => {
 export const GateThresholds = () => {
   const { canEdit, settings } = useScoringEdit();
   const [editing, setEditing] = useState(false);
-  if (!canEdit || !settings || settings.gateThresholds.length === 0) return null;
+  if (!canEdit) return null;
+  if (!settings || settings.gateThresholds.length === 0) return <SettingsNotice />;
   return (
     <Section>
       <Heading>{G.title}</Heading>
+      <SettingsNotice />
       <Note>{G.hint}</Note>
       {!editing && (
         <Note>
