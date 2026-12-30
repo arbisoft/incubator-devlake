@@ -54,6 +54,8 @@ VAR_PARAM = re.compile(r"[?&]var-([A-Za-z0-9_]+)=")
 QUERYPARAM_VAR = re.compile(r"\$\{([A-Za-z0-9_]+):queryparam\}")
 EVENTS_WITHOUT_INDEX = re.compile(r"\b_tool_claude_code_otel_events\b(?!\s+\w+\s+FORCE INDEX \()")
 EVENTS_FROM_START = re.compile(r"\bevent_timestamp\s*(?:BETWEEN|>=?)\s*\w+\.started_at\b", re.IGNORECASE)
+# MySQL can lose the login filter of an EXISTS in the ON of an outer join, and then it lets everything through.
+OUTER_JOIN_EXISTS = re.compile(r"\bLEFT\s+JOIN\s+\w+\s+\w+\s+ON\s(?:(?!\b(?:JOIN|WHERE)\b).)*?\bEXISTS\s*\(\s*SELECT", re.IGNORECASE | re.DOTALL)
 SQL_COMMENT = re.compile(r"--[^\n]*")
 REPOS_ALIAS = re.compile(r"\brepos\s+(?:AS\s+)?(\w+)", re.IGNORECASE)
 STORING_WORDS = {"DISTINCT", "GROUP", "OVER", "UNION", "HAVING", "LIMIT", "WINDOW"}
@@ -273,6 +275,8 @@ def main(root, checked):
                     errors.append(f"{path}: {where} reads _tool_claude_code_otel_events without FORCE INDEX")
                 if EVENTS_FROM_START.search(SQL_COMMENT.sub("", sql)):
                     errors.append(f"{path}: {where} reads events from started_at on; it misses the ones before a message sent mid-prompt")
+            if path.is_relative_to(hint_free) and OUTER_JOIN_EXISTS.search(SQL_COMMENT.sub("", sql)):
+                errors.append(f"{path}: {where} has EXISTS in the ON of a LEFT JOIN; use (SELECT 1 ... LIMIT 1) = 1, because MySQL can lose its login filter")
             steps = shared_steps(sql)
             if "candidates" in steps or "prompt_work" in steps:
                 linking.append((f"{path}: {where}", steps))
