@@ -207,18 +207,19 @@ func TestBackfillStatesMigrationIsRerunnable(t *testing.T) {
 func TestDashboardDateIndexesMigrationIsRerunnable(t *testing.T) {
 	tester := e2ehelper.NewDataFlowTester(t, "claude_otel", impl.ClaudeOtel{})
 	basicRes := contextimpl.NewDefaultBasicRes(tester.Cfg, tester.Log, tester.Dal)
-	var script plugin.MigrationScript
+	var scripts []plugin.MigrationScript
 	for _, candidate := range coremigrations.All() {
-		if candidate.Version() == 20261113130000 {
-			script = candidate
+		if version := candidate.Version(); version == 20261113130000 || version == 20261230120000 {
+			scripts = append(scripts, candidate)
 		}
 	}
-	require.NotNil(t, script, "core migration 20261113130000 is not registered")
+	require.Len(t, scripts, 2, "core migrations 20261113130000 and 20261230120000 must be registered")
 
 	indexes := map[string]string{
-		"commits":          "idx_commits_authored_date",
-		"repo_commits":     "idx_repo_commits_commit_sha",
-		"issue_changelogs": "idx_issue_changelogs_created_date",
+		"commits":              "idx_commits_authored_date",
+		"repo_commits":         "idx_repo_commits_commit_sha",
+		"issue_changelogs":     "idx_issue_changelogs_created_date",
+		"pull_request_commits": "idx_pull_request_commits_commit_sha",
 	}
 	hasIndex := func(table, index string) bool {
 		var count int
@@ -235,6 +236,7 @@ func TestDashboardDateIndexesMigrationIsRerunnable(t *testing.T) {
 	require.NoError(t, tester.Dal.AutoMigrate(&code.Commit{}))
 	require.NoError(t, tester.Dal.AutoMigrate(&code.RepoCommit{}))
 	require.NoError(t, tester.Dal.AutoMigrate(&ticket.IssueChangelogs{}))
+	require.NoError(t, tester.Dal.AutoMigrate(&code.PullRequestCommit{}))
 
 	before := map[string]string{}
 	for table, index := range indexes {
@@ -244,8 +246,10 @@ func TestDashboardDateIndexesMigrationIsRerunnable(t *testing.T) {
 		before[table] = createTable(table)
 	}
 
-	require.NoError(t, script.Up(basicRes))
-	require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	for _, script := range scripts {
+		require.NoError(t, script.Up(basicRes))
+		require.NoError(t, script.Up(basicRes), "a rerun must succeed")
+	}
 
 	for table, index := range indexes {
 		require.True(t, hasIndex(table, index), "%s.%s", table, index)
