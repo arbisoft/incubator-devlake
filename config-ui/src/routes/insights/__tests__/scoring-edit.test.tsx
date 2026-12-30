@@ -195,7 +195,7 @@ describe('metric scoring', () => {
     open(metricSetting({ weight: 2, overridden: { weight: true, enabled: false, anchors: false, minN: false } }));
     fireEvent.click(screen.getByRole('button', { name: SCORING_COPY.reset }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(SCORING_COPY.confirm.title('The weight of Change lead time (p50)'))).toBeTruthy();
+    expect(within(dialog).getByText('Reset the weight of Change lead time (p50) to its default?')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: SCORING_COPY.cancel }));
     expect(insights.resetHealthSetting).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: SCORING_COPY.reset }));

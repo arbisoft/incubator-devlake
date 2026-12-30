@@ -38,7 +38,7 @@ export const SCORING_COPY = {
     retry: 'Retry',
   },
   confirm: {
-    title: (name: string) => `Reset ${name} to its default?`,
+    title: (name: string) => `Reset ${name.replace(/^The /, 'the ')} to its default?`,
     description: (name: string) =>
       `${name} goes back to its default value and the scores of every project are recalculated.`,
     confirm: 'Reset',

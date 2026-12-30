@@ -40,7 +40,8 @@ export const TREND_LOADED_TIMEOUT_MS = 60_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-export const exactly = (text: string): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const exactly = (text: string): RegExp => new RegExp(`^${escaped(text)}$`);
 
 // The banner prints the date as D MMM YYYY.
 const asOfDisplay = (iso: string): string => {
@@ -171,7 +172,7 @@ export class InsightsOverviewPage extends BasePage implements Screen {
   }
 
   async openTile(label: string): Promise<void> {
-    await this.page.getByRole('button', { name: new RegExp(label) }).click();
+    await this.page.getByRole('button', { name: new RegExp(escaped(label)) }).click();
   }
 
   get trustPill(): Locator {

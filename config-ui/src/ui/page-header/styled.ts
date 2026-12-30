@@ -59,7 +59,7 @@ export const Actions = styled.div`
   margin-left: auto;
 `;
 
-export const Description = styled.p`
+export const Description = styled.div`
   ${textStyle('body')}
   margin: 0;
   color: ${({ theme }) => theme.colors.textSecondary};
