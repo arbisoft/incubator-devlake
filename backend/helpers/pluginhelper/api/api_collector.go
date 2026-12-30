@@ -199,6 +199,10 @@ func (collector *ApiCollector) Execute() errors.Error {
 	if collector.args.Input != nil {
 		iterator := collector.args.Input
 		defer iterator.Close()
+		if collector.args.GetNextPageCustomData != nil {
+			// sequential requests are slow to send, so don't hold the cursor open for them
+			iterator = &readAheadIterator{source: iterator}
+		}
 		apiClient := collector.args.ApiClient
 		if apiClient == nil {
 			return errors.Default.New("api_collector can not Execute with nil apiClient")

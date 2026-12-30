@@ -120,11 +120,11 @@ func TestFetchPagesSequentiallySubmitsFirstPageDirectly(t *testing.T) {
 	mockInput := new(mockapi.Iterator)
 	mockInput.On("HasNext").Return(true).Twice()
 	mockInput.On("HasNext").Return(false)
-	mockInput.On("Fetch").Return(nil, nil)
+	var calls []string
+	mockInput.On("Fetch").Run(func(mock.Arguments) { calls = append(calls, "read") }).Return(nil, nil)
 	mockInput.On("Close").Return(nil)
 
 	bodies := []string{"[1,2]", "[3]", "[4]"}
-	var calls []string
 	mockApi := new(mockapi.RateLimitedApiClient)
 	mockApi.On("DoGetAsync", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		calls = append(calls, "request")
@@ -154,8 +154,8 @@ func TestFetchPagesSequentiallySubmitsFirstPageDirectly(t *testing.T) {
 	})
 	assert.Nil(t, err)
 	assert.Nil(t, collector.Execute())
-	// only page 2 of the first input goes through NextTick
-	assert.Equal(t, []string{"request", "nextTick", "request", "request"}, calls)
+	// inputs are read before the first request, and only page 2 of the first input goes through NextTick
+	assert.Equal(t, []string{"read", "read", "request", "nextTick", "request", "request"}, calls)
 }
 
 // droppedInput returns a cursor iterator that reads the given number of rows before the database drops it
