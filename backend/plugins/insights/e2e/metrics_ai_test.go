@@ -290,7 +290,7 @@ func TestAiQualityDeltaSplitsTheReworkRate(t *testing.T) {
 	requireRow(t, wantRow{}, w.runMetric(models.MetricAiQualityDelta, "p3", 28, fixedNow))
 }
 
-func TestAiDefectRatioMatchesOnlyTheExactRevertTitleInTheSameRepository(t *testing.T) {
+func TestAiDefectRatioMatchesRevertTitlesInTheSameRepository(t *testing.T) {
 	w := newWorld(t)
 	w.aiFixture()
 	w.create(
@@ -315,4 +315,11 @@ func TestAiDefectRatioMatchesOnlyTheExactRevertTitleInTheSameRepository(t *testi
 	exact := titledPR("rv-exact", `Revert "Fix login bug"`, "acct:1", "2026-12-04 12:00")
 	w.create(exact)
 	requireRow(t, wantRow{value: ptr(0.5 / (3.0 / 10)), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
+
+	// a revert title carrying the pull request's number flags m7: four of eleven other pull requests are defective
+	numbered := titledPR("m7", "Add docs", "acct:1", "2026-12-06 10:00")
+	numbered.PullRequestKey = 7
+	require.NoError(t, w.tester.Dal.CreateOrUpdate(numbered))
+	w.create(titledPR("rv-numbered", `Revert "Add docs (#7)"`, "acct:1", "2026-12-06 12:00"))
+	requireRow(t, wantRow{value: ptr(0.5 / (4.0 / 11)), n: 2}, w.runMetric(models.MetricAiDefectRatio, "p1", 28, fixedNow))
 }

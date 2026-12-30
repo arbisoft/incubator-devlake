@@ -681,7 +681,7 @@ func TestLandingPeriodPrsLaterEvents(t *testing.T) {
 		got := outcomeOf(t, "502", func(w *world) {
 			w.create(deploy("1", "2026-11-04 10:00"))
 			w.create(pr(502, "Fix cart", "2026-11-03 09:00", "1")...)
-			w.create(landingPR("github:GithubPullRequest:1:900", 900, "Revert Fix cart", "2026-11-19 10:00"))
+			w.create(landingPR("github:GithubPullRequest:1:900", 900, `Revert "Fix cart"`, "2026-11-19 10:00"))
 		})
 		require.Equal(t, models.PrOutcomeFailedDeployment, got)
 	})
@@ -705,6 +705,19 @@ func TestLandingPeriodPrsLaterEvents(t *testing.T) {
 		require.Equal(t, models.PrOutcomeClean, got)
 	})
 
+	t.Run("a revert of a longer title or of another repository's pull request flags nothing", func(t *testing.T) {
+		got := outcomeOf(t, "507", func(w *world) {
+			w.addOtherRepo("LaterEvents")
+			w.create(
+				landingPR("github:GithubPullRequest:1:507", 507, "Fix login", "2026-11-03 09:00"),
+				inOtherRepo(landingPR("github:GithubPullRequest:1:904", 904, `Revert "Fix login timeout on mobile"`, "2026-11-04 09:00")),
+				inOtherRepo(landingPR("github:GithubPullRequest:1:905", 905, `Revert "Fix login"`, "2026-11-04 09:00")),
+				landingPR("github:GithubPullRequest:1:906", 906, `Revert "Fix login timeout"`, "2026-11-04 09:00"),
+			)
+		})
+		require.Equal(t, models.PrOutcomeNotDeployed, got)
+	})
+
 	t.Run("only the latest deployment before a revert is a failed deployment", func(t *testing.T) {
 		seed := func(w *world) {
 			w.create(deploy("1", "2026-11-04 10:00"), deploy("2", "2026-11-06 10:00"))
@@ -722,7 +735,7 @@ func TestLandingPeriodPrsLaterEvents(t *testing.T) {
 				landingDeployment("jenkins:Deploy:5:2", "sha-2", "production", "FAILURE", "2026-11-05 10:00"),
 				cicdDeployment("dep-jenkins:Deploy:5:1", "2026-11-04 10:00"),
 				&crossdomain.ProjectIncidentDeploymentRelationship{DomainEntity: domainlayer.DomainEntity{Id: "inc-1"}, ProjectName: "LaterEvents", DeploymentId: "dep-jenkins:Deploy:5:1"},
-				landingPR("github:GithubPullRequest:1:900", 900, "Revert Fix c", "2026-11-14 10:00"))
+				landingPR("github:GithubPullRequest:1:900", 900, `Revert "Fix c"`, "2026-11-14 10:00"))
 			w.create(pr(601, "Add a", "2026-11-03 09:00", "1")...)
 			w.create(pr(602, "Add b", "2026-11-04 09:00", "2")...)
 			w.create(pr(603, "Fix c", "2026-11-05 09:00", "3")...)
@@ -966,4 +979,96 @@ func TestLandingPeriodPrsKeepsAnUnmappedRepoApart(t *testing.T) {
 	deploy.RepoId, deploy.RepoUrl = unmapped, "https://github.com/acme/other"
 	repo := &code.Repo{DomainEntity: domainlayer.DomainEntity{Id: unmapped}, Name: "acme/other", Url: deploy.RepoUrl}
 	require.Equal(t, models.PrOutcomeClean, deployedPrOutcomeWith(t, []interface{}{repo}, deploy))
+}
+
+func TestLandingRevertTitlesMayCarryThePullRequestNumber(t *testing.T) {
+	w := newWorld(t)
+	svc := w.landingProject("RevertNumber")
+	w.create(
+		landingPR("github:GithubPullRequest:1:11", 11, "Fix login", "2026-11-03 09:00"),
+		landingPR("github:GithubPullRequest:1:12", 12, "Fix cart", "2026-11-03 09:00"),
+		// same title as 12, but no revert names its number
+		landingPR("github:GithubPullRequest:1:15", 15, "Fix cart", "2026-11-03 09:00"),
+		landingPR("github:GithubPullRequest:1:13", 13, `Revert "Fix login (#11)"`, "2026-11-04 09:00"),
+		landingPR("github:GithubPullRequest:1:14", 14, `Revert "Fix cart (pull request #12)"`, "2026-11-04 09:00"),
+	)
+	params := rangeOnly("2026-11-02", "2026-11-09")
+	sides := runLanding[models.AiVsOtherRow](t, svc, models.QueryAiVsOther, "RevertNumber", params)
+	require.Equal(t, models.AiVsOtherFailedDeployPer100, sides[2].Metric)
+	require.Equal(t, int64(5), sides[2].OtherN)
+	requireFloatPtr(t, ptr(40), sides[2].Other, "failed per 100")
+
+	params["limit"], params["offset"] = "50", "0"
+	got := map[string]models.PrOutcome{}
+	for _, row := range runLanding[models.PeriodPrRow](t, svc, models.QueryPeriodPrs, "RevertNumber", params) {
+		got[row.Key] = row.Outcome
+	}
+	require.Equal(t, models.PrOutcomeFailedDeployment, got["11"])
+	require.Equal(t, models.PrOutcomeFailedDeployment, got["12"])
+	require.Equal(t, models.PrOutcomeNotDeployed, got["15"])
+}
+
+func TestLandingReworkFollowsTheHealthRule(t *testing.T) {
+	params := rangeOnly(fixedNow.AddDate(0, 0, -28).Format("2006-01-02"), fixedNow.AddDate(0, 0, 1).Format("2006-01-02"))
+	prParams := rangeOnly(params["from"], params["to"])
+	prParams["limit"], prParams["offset"] = "50", "0"
+	const day = minutesPerDay
+	aiCommit := func(sha string) *ai.AiCommit {
+		return &ai.AiCommit{DomainEntity: domainlayer.DomainEntity{Id: "ac-" + sha}, CommitSha: sha, FirstSeenAt: at("2026-11-01 00:00")}
+	}
+
+	t.Run("a line comment before the merge followed by a commit is rework", func(t *testing.T) {
+		w := newWorld(t)
+		svc := w.actionProject("Act")
+		w.create(actionPR("d1", ago(2*day), nil), prComment("k1", prID("d1"), actionReviewer, "DIFF", "", ago(2*day+600)), aiCommit("sha-d1-1"))
+		w.create(prCommit(prID("d1"), "sha-d1-1", "dev@example.test", ago(2*day+700))...)
+		w.create(prCommit(prID("d1"), "sha-d1-2", "dev@example.test", ago(2*day+300))...)
+
+		health := w.runMetric(models.MetricReworkRate, "Act", 28, fixedNow)
+		requireFloatPtr(t, ptr(0.5), health.Value, "health rework")
+		sides := runLanding[models.AiVsOtherRow](t, svc, models.QueryAiVsOther, "Act", params)
+		require.Equal(t, models.AiVsOtherRework, sides[1].Metric)
+		requireFloatPtr(t, health.Value, sides[1].Ai, "ai rework")
+		rows := runLanding[models.PeriodPrRow](t, svc, models.QueryPeriodPrs, "Act", prParams)
+		require.Len(t, rows, 1)
+		require.Equal(t, models.PrOutcomeReworked, rows[0].Outcome)
+		items := itemsOf(actionRows(t, svc, "Act", "all", 100, 0), models.ActionTypeAiPrReworked)
+		require.Len(t, items, 1)
+		requireFloatPtr(t, health.Value, items[prID("d1")].Share, "queue share")
+	})
+
+	t.Run("a review after the merge and a GitLab bot commit are not rework", func(t *testing.T) {
+		w := newWorld(t)
+		svc := w.actionProject("Act")
+		// e1 is reviewed after its merge, e2 gets only a bot's commit after its review
+		w.create(actionPR("e1", ago(3*day), nil), review("k2", "e1", actionReviewer, ago(2*day)), aiCommit("sha-e1-1"))
+		w.create(prCommit(prID("e1"), "sha-e1-1", "dev@example.test", ago(day))...)
+		w.create(actionPR("e2", ago(3*day), nil), review("k3", "e2", actionReviewer, ago(3*day+600)), aiCommit("sha-e2-1"))
+		w.create(prCommit(prID("e2"), "sha-e2-1", "dev@example.test", ago(3*day+700))...)
+		w.create(prCommit(prID("e2"), "sha-e2-2", "project_9_bot_x@noreply.example.test", ago(3*day+300))...)
+
+		rows := runLanding[models.PeriodPrRow](t, svc, models.QueryPeriodPrs, "Act", prParams)
+		require.Len(t, rows, 2)
+		for _, row := range rows {
+			require.Equal(t, models.PrOutcomeNotDeployed, row.Outcome, row.Key)
+		}
+		require.Empty(t, itemsOf(actionRows(t, svc, "Act", "all", 100, 0), models.ActionTypeAiPrReworked))
+		sides := runLanding[models.AiVsOtherRow](t, svc, models.QueryAiVsOther, "Act", params)
+		require.Equal(t, models.AiVsOtherRework, sides[1].Metric)
+		requireFloatPtr(t, ptr(0), sides[1].Ai, "ai rework")
+	})
+}
+
+func TestLandingDoraSeriesLeavesDefectRatesEmptyWithoutBoardIssues(t *testing.T) {
+	w := newWorld(t)
+	svc := w.landingProject("DoraNoIssues")
+	w.create(
+		landingDeployment("jenkins:Deploy:1:1", "sha-a", "production", "SUCCESS", "2026-11-03 10:00"),
+		landingPR("github:GithubPullRequest:1:101", 101, "101", "2026-11-03 09:00"),
+	)
+	rows := runLanding[models.DoraSeriesRow](t, svc, models.QueryDoraSeries, "DoraNoIssues", weekParams("2026-11-02", "2026-11-09"))
+	require.Len(t, rows, 1)
+	require.Nil(t, rows[0].DefectsProdPer100)
+	require.Nil(t, rows[0].DefectsStagingPer100)
+	require.Nil(t, w.runMetric(models.MetricEscapedDefectRate, "DoraNoIssues", 7, at("2026-11-09 00:00")).Value)
 }

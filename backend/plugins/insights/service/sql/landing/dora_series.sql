@@ -261,10 +261,13 @@ defect_stats AS (
 ),
 tracking AS (
   SELECT
-    COUNT(*) > 0 AS has_board,
+    EXISTS (
+      SELECT 1 FROM board_issues bi
+      JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'
+      JOIN issues i ON i.id = bi.issue_id
+      WHERE pm.project_name IN (@projects) AND i.created_date < @to
+    ) AS has_board,
     EXISTS (SELECT 1 FROM defect_deploys x WHERE x.is_prod = 1) AS has_prod
-  FROM project_mapping
-  WHERE `table` = 'boards' AND project_name IN (@projects)
 ),
 periods AS (
   SELECT period FROM deploy_stats

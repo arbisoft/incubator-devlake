@@ -16,26 +16,10 @@ revert_prs AS (
     AND p.merged_date < @from + INTERVAL 90 DAY
     AND (p.title LIKE 'Revert %' OR p.head_ref LIKE 'hotfix/%' OR p.head_ref LIKE 'revert-%')
 ),
-reverted AS (
-  SELECT m.id
-  FROM merged_prs m
-  JOIN pull_requests p ON p.id = m.id
-  JOIN revert_prs rv ON rv.by_title = 1 AND INSTR(rv.title, p.title) > 0
-  WHERE p.title <> ''
-  GROUP BY m.id
-  HAVING MAX(rv.merged_date > m.merged_date) = 1
-),
-first_review AS (
-  SELECT m.id, MIN(c.created_date) AS first_at
-  FROM merged_prs m
-  JOIN pull_request_comments c ON c.pull_request_id = m.id
-  WHERE c.type = 'REVIEW'
-    AND c.created_date < @to
-    AND c.account_id <> m.author_id
-    AND c.account_id NOT LIKE '%:0'
-    AND c.account_id NOT IN (SELECT id FROM bots)
-  GROUP BY m.id
-),
+-- include: reverted_prs
+,
+-- include: first_review
+,
 reworked AS (
   SELECT DISTINCT f.id
   FROM first_review f
@@ -43,6 +27,7 @@ reworked AS (
   WHERE prc.commit_authored_date > f.first_at
     AND COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
     AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
+    AND COALESCE(prc.commit_author_email, '') NOT REGEXP '^(project|group)_[0-9]+_bot'
 ),
 deploy_repos AS (
   SELECT pm.row_id AS id, r.url

@@ -60,17 +60,8 @@ reviewed AS (
     AND c.account_id NOT LIKE '%:0'
     AND c.account_id NOT IN (SELECT id FROM bots)
 ),
-first_review AS (
-  SELECT m.id, MIN(c.created_date) AS first_at
-  FROM merged_prs m
-  JOIN pull_request_comments c ON c.pull_request_id = m.id
-  WHERE c.type = 'REVIEW'
-    AND c.created_date < @to
-    AND c.account_id <> m.author_id
-    AND c.account_id NOT LIKE '%:0'
-    AND c.account_id NOT IN (SELECT id FROM bots)
-  GROUP BY m.id
-),
+-- include: first_review
+,
 recent_merged AS (
   SELECT
     m.id,
@@ -117,6 +108,7 @@ rework AS (
   WHERE m.merged_date >= @now - INTERVAL 28 DAY
     AND COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
     AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
+    AND COALESCE(prc.commit_author_email, '') NOT REGEXP '^(project|group)_[0-9]+_bot'
   GROUP BY f.id
   HAVING SUM(prc.commit_authored_date > f.first_at) > 0
 ),
@@ -174,7 +166,8 @@ per_author AS (
     AND pm.`table` = 'repos'
     AND c.authored_date >= @from
     AND c.authored_date < @to
-    AND NOT (COALESCE(c.author_name, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') LIKE '%[bot]%')
+    AND c.author_email <> ''
+    AND NOT (COALESCE(c.author_name, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') LIKE '%[bot]%' OR COALESCE(c.author_email, '') REGEXP '^(project|group)_[0-9]+_bot')
   GROUP BY rc.repo_id, LOWER(c.author_email)
 ),
 per_repo AS (

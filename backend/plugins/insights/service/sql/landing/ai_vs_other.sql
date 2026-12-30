@@ -75,17 +75,8 @@ p50_metrics AS (
   SELECT 1 AS ord, 'lead_time_p50_h' AS metric
   UNION ALL SELECT 5, 'pr_size_loc_p50'
 ),
-first_review AS (
-  SELECT m.id, MIN(c.created_date) AS first_at
-  FROM merged_prs m
-  JOIN pull_request_comments c ON c.pull_request_id = m.id
-  WHERE c.type = 'REVIEW'
-    AND c.created_date < @to
-    AND c.account_id <> m.author_id
-    AND c.account_id NOT LIKE '%:0'
-    AND c.account_id NOT IN (SELECT id FROM bots)
-  GROUP BY m.id
-),
+-- include: first_review
+,
 rework_commits AS (
   SELECT
     f.id,
@@ -96,20 +87,14 @@ rework_commits AS (
   LEFT JOIN ai_prs a ON a.id = f.id
   WHERE COALESCE(prc.commit_author_name, '') NOT LIKE '%[bot]%'
     AND COALESCE(prc.commit_author_email, '') NOT LIKE '%[bot]%'
+    AND COALESCE(prc.commit_author_email, '') NOT REGEXP '^(project|group)_[0-9]+_bot'
 ),
 -- include: incident_links
 ,
 -- include: failed_deployments
 ,
-reverted AS (
-  SELECT m.id
-  FROM merged_prs m
-  JOIN pull_requests p ON p.id = m.id
-  JOIN revert_prs rv ON rv.by_title = 1 AND INSTR(rv.title, p.title) > 0
-  WHERE p.title <> ''
-  GROUP BY m.id
-  HAVING MAX(rv.merged_date > m.merged_date) = 1
-),
+-- include: reverted_prs
+,
 flagged AS (
   SELECT
     a.id IS NOT NULL AS is_ai,

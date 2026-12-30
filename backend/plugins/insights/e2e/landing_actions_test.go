@@ -419,6 +419,10 @@ func TestActionQueueDominantAuthor(t *testing.T) {
 	repo("303", "rc", commitsBy("rc-a", id("303"), "Alice", "alice@example.test", when, 19))
 	repo("304", "rd", commitsBy("rd-a", id("304"), "Alice", "alice@example.test", when, 15), commitsBy("rd-b", id("304"), "Bob", "bob@example.test", when, 5))
 	repo("305", "re", commitsBy("re-a", id("305"), "Alice", "alice@example.test", when, 18), commitsBy("re-b", id("305"), "dep[bot]", "dep[bot]@example.test", when, 3))
+	// blank emails dominate the first and a GitLab bot the second, neither is an author
+	repo("306", "rf", commitsBy("rf-a", id("306"), "nobody", "", when, 20), commitsBy("rf-b", id("306"), "Alice", "alice@example.test", when, 4))
+	repo("307", "rg", commitsBy("rg-a", id("307"), "Release Helper", "project_9_bot_x@noreply.example.test", when, 20),
+		commitsBy("rg-b", id("307"), "Alice", "alice@example.test", when, 4))
 	w.create(rows...)
 	got := map[string]int64{}
 	all := actionRows(t, svc, "Act", "all", 100, 0)

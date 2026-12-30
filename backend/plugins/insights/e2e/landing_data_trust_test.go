@@ -379,6 +379,33 @@ func TestLandingBranchProtectionWithoutMergedPrs(t *testing.T) {
 	require.Equal(t, []models.BranchProtectionRow{{}}, rows)
 }
 
+func TestLandingBranchProtectionCountsDirectPushesLikeHealth(t *testing.T) {
+	w := newWorld(t)
+	w.landingProject("Prot")
+	svc := w.insightsAt(fixedNow)
+	daysAgo := func(n int) string { return ago(n * trustDay) }
+	// a squash commit, a rebased pull request commit and a GitLab bot commit are not direct pushes, h3 is
+	w.create(
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "gitlab:GitlabMergeRequest:1:5"}, BaseRepoId: landingRepo, CreatedDate: at(daysAgo(9)), MergedDate: ptrTime(daysAgo(5)), MergeCommitSha: "m1"},
+		&gitlabMergeRequest{ConnectionId: 1, GitlabId: 5, SquashCommitSha: "s1"},
+		&code.PullRequest{DomainEntity: domainlayer.DomainEntity{Id: "rb1"}, BaseRepoId: landingRepo, CreatedDate: at(daysAgo(9)), MergedDate: ptrTime(daysAgo(5)), MergeCommitSha: "r3"},
+		&code.PullRequestCommit{PullRequestId: "rb1", CommitSha: "ra", CommitAuthorEmail: "A@example.test", CommitAuthoredDate: at(daysAgo(6))},
+	)
+	w.create(commitRows("m1", landingRepo, "dev", "dev@example.test", daysAgo(5))...)
+	w.create(commitRows("s1", landingRepo, "dev", "dev@example.test", ago(5*trustDay+60))...)
+	w.create(commitRows("r1", landingRepo, "a", "a@example.test", daysAgo(6))...)
+	w.create(commitRows("h2", landingRepo, "Release Helper", "project_304_bot_abc@noreply.example.test", daysAgo(6))...)
+	w.create(commitRows("h3", landingRepo, "alice", "alice@example.test", daysAgo(3))...)
+
+	resp, err := svc.DataTrust(context.Background(), service.Caller{Admin: true}, "Prot")
+	require.NoError(t, err)
+	require.Equal(t, models.DataTrustPartOk, resp.Protection.Part)
+	health := w.runMetric(models.MetricDirectPushShare, "Prot", 28, fixedNow)
+	require.NotNil(t, health.Numerator)
+	require.Equal(t, int64(1), resp.Protection.Row.DirectPushes)
+	require.Equal(t, int64(*health.Numerator), resp.Protection.Row.DirectPushes)
+}
+
 func TestEveryMultiProjectQueryRunsWithTwoProjects(t *testing.T) {
 	w := newWorld(t)
 	svc := w.landingProject("MultiA")
