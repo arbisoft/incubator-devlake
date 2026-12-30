@@ -37,7 +37,7 @@ import { Caption, Heading, Section } from '../styled';
 import { BlockFailed } from './block-parts';
 import { buildStagesOption, STAGE_KEYS } from './stages-option';
 
-const S = COPY.dora.drawer.stages;
+const STAGES_COPY = COPY.dora.drawer.stages;
 
 export const StagesBlock = ({ project, end }: { project: string; end: string }) => {
   const theme = useTheme();
@@ -63,7 +63,7 @@ export const StagesBlock = ({ project, end }: { project: string; end: string }) 
 
   return (
     <Section>
-      <Heading>{S.heading}</Heading>
+      <Heading>{STAGES_COPY.heading}</Heading>
       {error !== undefined && <BlockFailed error={error} onRetry={refresh} />}
       {error === undefined && !data && <Skeleton active />}
       {data && (
@@ -73,11 +73,11 @@ export const StagesBlock = ({ project, end }: { project: string; end: string }) 
               {insight.text}
             </VerdictBanner>
           )}
-          <EChart option={option} height={STAGES_CHART.height} ariaLabel={S.chartLabel} />
+          <EChart option={option} height={STAGES_CHART.height} ariaLabel={STAGES_COPY.chartLabel} />
           {current && current.n > 0 && (
             <Caption>
               {STAGE_KEYS.map((key, index) =>
-                S.key(S.names[key], formatValue(stageHours(current)[index], 'hours')),
+                STAGES_COPY.key(STAGES_COPY.names[key], formatValue(stageHours(current)[index], 'hours')),
               ).join(' · ')}
             </Caption>
           )}

@@ -22,14 +22,14 @@ import { COPY } from '../../constants';
 import { isBusy } from '../../utils/busy';
 import { Caption, Controls } from '../styled';
 
-const D = COPY.dora.drawer;
+const DORA_DRAWER_COPY = COPY.dora.drawer;
 
 // A block that failed shows a small notice and a retry; it never takes the other blocks down.
 export const BlockFailed = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => (
   <Controls>
-    <Caption>{isBusy(error) ? COPY.dora.card.busy : D.blockFailed}</Caption>
+    <Caption>{isBusy(error) ? COPY.dora.card.busy : DORA_DRAWER_COPY.blockFailed}</Caption>
     <Button size="small" onClick={onRetry}>
-      {D.retry}
+      {DORA_DRAWER_COPY.retry}
     </Button>
   </Controls>
 );

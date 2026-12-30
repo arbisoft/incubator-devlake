@@ -24,9 +24,9 @@ import { COPY, PERCENT } from '../../constants';
 import { formatFixed, formatValue } from '../../utils/format';
 import { stageHours, stageTotal } from '../../utils/stage-insight';
 
-const S = COPY.dora.drawer.stages;
+const STAGES_COPY = COPY.dora.drawer.stages;
 export const STAGE_KEYS = ['coding', 'pickup', 'review', 'deploy'] as const;
-const ROWS = [S.previous, S.current] as const;
+const ROWS = [STAGES_COPY.previous, STAGES_COPY.current] as const;
 const TOTAL_SERIES = 'total';
 const HOUR_DECIMALS = 1;
 
@@ -41,7 +41,7 @@ const hoursOf = (row: DoraStagesRow | undefined, index: number): number | null =
   row && row.n > 0 ? (stageHours(row)[index] ?? 0) : null;
 
 const totalLabel = (row: DoraStagesRow | undefined): string =>
-  row && row.n > 0 ? formatValue(stageTotal(row), 'hours') : S.noData;
+  row && row.n > 0 ? formatValue(stageTotal(row), 'hours') : STAGES_COPY.noData;
 
 // Whether a segment is wide enough, as a share of its own row, to carry its hours.
 export const showsLabel = (hours: number | null, total: number): boolean =>
@@ -55,7 +55,7 @@ export const buildStagesOption = ({ current, previous, chart, colors }: StagesOp
   const totals = rows.map((row) => (row ? stageTotal(row) : 0));
   const stageSeries = STAGE_KEYS.map((key, index) => ({
     type: 'bar',
-    name: S.names[key],
+    name: STAGES_COPY.names[key],
     stack: 'stages',
     barWidth: STAGES_CHART.barHeight,
     data: rows.map((row) => hoursOf(row, index)),
@@ -69,7 +69,7 @@ export const buildStagesOption = ({ current, previous, chart, colors }: StagesOp
     },
   }));
   return {
-    aria: { enabled: true, label: { description: S.chartLabel } },
+    aria: { enabled: true, label: { description: STAGES_COPY.chartLabel } },
     grid: { left: STAGES_CHART.labelWidth, right: STAGES_CHART.totalWidth, top: 0, bottom: 0 },
     tooltip: {
       trigger: 'item',

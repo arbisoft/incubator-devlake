@@ -29,7 +29,7 @@ import { formatFixed, formatValue } from '../../utils/format';
 import { bandTone } from '../../utils/tones';
 import { DetailLine, DoraTileRow, Heading, Section } from '../styled';
 
-const D = COPY.dora.drawer;
+const DORA_DRAWER_COPY = COPY.dora.drawer;
 
 const Tile = ({ label, metric }: { label: string; metric: HealthMetric }) => {
   const { state, value, score, band } = metric.current;
@@ -38,15 +38,15 @@ const Tile = ({ label, metric }: { label: string; metric: HealthMetric }) => {
       <MetricTile
         label={label}
         value={COPY.emptyValue}
-        detail={state === METRIC_STATE.TIMED_OUT ? D.timedOut : D.error}
+        detail={state === METRIC_STATE.TIMED_OUT ? DORA_DRAWER_COPY.timedOut : DORA_DRAWER_COPY.error}
         bordered
       />
     );
   }
-  const chip = band ? (
+  const chip = band && (
     <StatusBadge tone={bandTone(band)} label={BAND_LABEL[band]} variant={STATUS_BADGE_VARIANT.CHIP} />
-  ) : null;
-  const text = score === null ? D.noScore : D.score(formatFixed(score, 0));
+  );
+  const text = score === null ? DORA_DRAWER_COPY.noScore : DORA_DRAWER_COPY.score(formatFixed(score, 0));
   const detail = (
     <DetailLine>
       {chip}
@@ -58,10 +58,10 @@ const Tile = ({ label, metric }: { label: string; metric: HealthMetric }) => {
 
 export const DoraTiles = ({ states }: { states: AxisStates }) => (
   <Section>
-    <Heading>{D.five}</Heading>
+    <Heading>{DORA_DRAWER_COPY.five}</Heading>
     <DoraTileRow>
       {DORA_DRAWER_METRICS.map(({ key, axis }) => {
-        const label = D.metrics[key];
+        const label = DORA_DRAWER_COPY.metrics[key];
         const lookup = lookupMetric(states[axis], key);
         if (lookup.status === AXIS_STATUS.PENDING) {
           return (
@@ -69,12 +69,14 @@ export const DoraTiles = ({ states }: { states: AxisStates }) => (
           );
         }
         if (lookup.status === AXIS_STATUS.FAILED) {
-          return <MetricTile key={key} label={label} value={COPY.emptyValue} detail={D.error} bordered />;
+          return (
+            <MetricTile key={key} label={label} value={COPY.emptyValue} detail={DORA_DRAWER_COPY.error} bordered />
+          );
         }
         return lookup.metric ? (
           <Tile key={key} label={label} metric={lookup.metric} />
         ) : (
-          <MetricTile key={key} label={label} value={COPY.emptyValue} detail={D.noScore} bordered />
+          <MetricTile key={key} label={label} value={COPY.emptyValue} detail={DORA_DRAWER_COPY.noScore} bordered />
         );
       })}
     </DoraTileRow>

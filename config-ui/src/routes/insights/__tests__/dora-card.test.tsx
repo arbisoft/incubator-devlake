@@ -35,7 +35,7 @@ import { allReady, doraRow, ready, statesOf, tokenRow } from './fixtures';
 
 vi.mock('echarts/core', async () => (await import('./echarts-stub')).echartsStub());
 
-const C = COPY.dora.card;
+const CARD_COPY = COPY.dora.card;
 const periods = buildPeriods('2026-12-10T09:30:00Z', CADENCE.WEEKS_4);
 
 const charts = (overrides: Partial<LandingCharts> = {}): LandingCharts => ({
@@ -87,24 +87,24 @@ const busy = new AxiosError('busy', undefined, undefined, undefined, { status: 5
 describe('DoraCard states', () => {
   it('waits for the radar with the toolbar and a caption', () => {
     render({ charts: charts({ settled: false, doraLoaded: false, tokensLoaded: false }) });
-    expect(screen.getByRole('combobox', { name: C.metricLabel })).toBeTruthy();
-    expect(screen.getByText(C.waiting)).toBeTruthy();
-    expect(screen.queryByText(C.caption)).toBeNull();
-    expect(screen.queryByRole('list', { name: C.keyboardLabel })).toBeNull();
+    expect(screen.getByRole('combobox', { name: CARD_COPY.metricLabel })).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.waiting)).toBeTruthy();
+    expect(screen.queryByText(CARD_COPY.caption)).toBeNull();
+    expect(screen.queryByRole('list', { name: CARD_COPY.keyboardLabel })).toBeNull();
   });
 
   it('shows a skeleton while a query is out', () => {
     const { container } = render({ charts: charts({ tokensLoaded: false }) });
     expect(container.querySelector('.ant-skeleton')).toBeTruthy();
-    expect(screen.queryByText(C.caption)).toBeNull();
+    expect(screen.queryByText(CARD_COPY.caption)).toBeNull();
   });
 
   it('covers a dormant window with the overlay and a neutral Suppressed chip', () => {
     render({ dormant: true });
-    expect(screen.getByText(C.dormantChip)).toBeTruthy();
-    expect(screen.getByText(C.dormantTitle)).toBeTruthy();
-    expect(screen.getByText(C.dormantText)).toBeTruthy();
-    expect(screen.getByText(C.suppressed)).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.dormantChip)).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.dormantTitle)).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.dormantText)).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.suppressed)).toBeTruthy();
   });
 
   it.each([
@@ -123,20 +123,20 @@ describe('DoraCard states', () => {
     ],
   ])('hides the chart caption while the card is %s', (_name, props) => {
     render(props);
-    expect(screen.queryByText(C.caption)).toBeNull();
+    expect(screen.queryByText(CARD_COPY.caption)).toBeNull();
   });
 
   it('says so when there are no rows at all', () => {
     render({ charts: charts({ hasRows: false, points: buildPoints(periods, [], []) }) });
-    expect(screen.getByText(C.empty)).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.empty)).toBeTruthy();
   });
 
   it('offers one retry for both queries when both failed, and names a busy database', () => {
     const both = charts({ doraError: busy, tokensError: new Error('x'), doraLoaded: false, tokensLoaded: false });
     render({ charts: both });
-    expect(screen.getByText(C.failedChart)).toBeTruthy();
-    expect(screen.getByText(C.busy)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: C.retry }));
+    expect(screen.getByText(CARD_COPY.failedChart)).toBeTruthy();
+    expect(screen.getByText(CARD_COPY.busy)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: CARD_COPY.retry }));
     expect(both.retryDora).toHaveBeenCalledOnce();
     expect(both.retryTokens).toHaveBeenCalledOnce();
   });
@@ -144,21 +144,21 @@ describe('DoraCard states', () => {
   it('shows one notice with a retry when only the DORA query failed', () => {
     const one = charts({ doraError: new Error('x'), doraLoaded: false });
     render({ charts: one });
-    expect(screen.getAllByText(C.failedDora)).toHaveLength(1);
-    expect(screen.queryByText(C.failedTokens)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: C.retry }));
+    expect(screen.getAllByText(CARD_COPY.failedDora)).toHaveLength(1);
+    expect(screen.queryByText(CARD_COPY.failedTokens)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: CARD_COPY.retry }));
     expect(one.retryDora).toHaveBeenCalledOnce();
     expect(one.retryTokens).not.toHaveBeenCalled();
-    expect(screen.queryByText(C.failedChart)).toBeNull();
+    expect(screen.queryByText(CARD_COPY.failedChart)).toBeNull();
   });
 
   it('shows one notice with a retry when only the token query failed, and names a busy database', () => {
     const one = charts({ tokensError: busy, tokensLoaded: false });
     render({ charts: one, controls: controls({ defects: DEFECT_MODE.OFF }) });
-    expect(screen.getAllByText(C.failedTokens)).toHaveLength(1);
-    expect(screen.queryByText(C.failedDora)).toBeNull();
-    expect(screen.getByText(C.busy)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: C.retry }));
+    expect(screen.getAllByText(CARD_COPY.failedTokens)).toHaveLength(1);
+    expect(screen.queryByText(CARD_COPY.failedDora)).toBeNull();
+    expect(screen.getByText(CARD_COPY.busy)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: CARD_COPY.retry }));
     expect(one.retryTokens).toHaveBeenCalledOnce();
     expect(one.retryDora).not.toHaveBeenCalled();
   });
@@ -178,7 +178,7 @@ describe('DoraCard chart', () => {
   it('opens a period from the keyboard list with its full name', () => {
     const onOpenPeriod = vi.fn();
     render({ onOpenPeriod });
-    const list = screen.getByRole('list', { name: C.keyboardLabel, hidden: true });
+    const list = screen.getByRole('list', { name: CARD_COPY.keyboardLabel, hidden: true });
     const buttons = within(list).getAllByRole('button', { hidden: true });
     expect(buttons.map((button) => button.textContent)).toEqual([
       'Open week of 16 Nov 2026',
@@ -209,12 +209,12 @@ describe('DoraCard chart', () => {
 
   it('swaps the chart for a table of the same numbers', () => {
     render();
-    fireEvent.click(screen.getByRole('button', { name: C.viewAsTable }));
-    const table = screen.getByRole('table', { name: C.tableLabel });
+    fireEvent.click(screen.getByRole('button', { name: CARD_COPY.viewAsTable }));
+    const table = screen.getByRole('table', { name: CARD_COPY.tableLabel });
     expect(within(table).getByText('Mon 7 Dec 2026')).toBeTruthy();
     expect(within(table).getByText('31.0 h')).toBeTruthy();
-    expect(within(table).getByRole('columnheader', { name: C.families.sonnet })).toBeTruthy();
-    expect(screen.getByRole('button', { name: C.viewAsChart })).toBeTruthy();
+    expect(within(table).getByRole('columnheader', { name: CARD_COPY.families.sonnet })).toBeTruthy();
+    expect(screen.getByRole('button', { name: CARD_COPY.viewAsChart })).toBeTruthy();
   });
 });
 
@@ -223,18 +223,20 @@ describe('DoraToolbar', () => {
     const setTokenMode = vi.fn();
     const setCadence = vi.fn();
     render({ controls: controls({ setTokenMode, setCadence }) });
-    fireEvent.click(screen.getByText(C.tokens.total));
+    fireEvent.click(screen.getByText(CARD_COPY.tokens.total));
     expect(setTokenMode).toHaveBeenCalledWith('total');
-    fireEvent.click(screen.getByText(C.cadences['4m']));
+    fireEvent.click(screen.getByText(CARD_COPY.cadences['4m']));
     expect(setCadence).toHaveBeenCalledWith('4m');
   });
 
   it('offers the four metrics and the three defect settings', async () => {
     const setMetric = vi.fn();
     render({ controls: controls({ setMetric }) });
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: C.metricLabel }));
-    fireEvent.click(await screen.findByText(C.metrics.recovery, { selector: '.ant-select-item-option-content' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: CARD_COPY.metricLabel }));
+    fireEvent.click(
+      await screen.findByText(CARD_COPY.metrics.recovery, { selector: '.ant-select-item-option-content' }),
+    );
     expect(setMetric.mock.calls[0][0]).toBe('recovery');
-    expect(screen.getByRole('combobox', { name: C.defectLabel })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: CARD_COPY.defectLabel })).toBeTruthy();
   });
 });

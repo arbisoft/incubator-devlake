@@ -31,7 +31,12 @@ import { Heading, Section, TileRow } from '../styled';
 
 import { BlockFailed } from './block-parts';
 
-const R = COPY.dora.drawer.recovery;
+const RECOVERY_COPY = COPY.dora.drawer.recovery;
+const HOURS = [
+  { label: RECOVERY_COPY.mean, key: 'meanH' },
+  { label: RECOVERY_COPY.median, key: 'medianH' },
+  { label: RECOVERY_COPY.worst, key: 'worstH' },
+] as const;
 
 export const RecoveryBlock = ({ project, end }: { project: string; end: string }) => {
   const { version, refresh } = useRefreshVersion();
@@ -49,15 +54,15 @@ export const RecoveryBlock = ({ project, end }: { project: string; end: string }
   const row = data?.rows[0];
   return (
     <Section>
-      <Heading>{R.heading}</Heading>
+      <Heading>{RECOVERY_COPY.heading}</Heading>
       {error !== undefined && <BlockFailed error={error} onRetry={refresh} />}
       {error === undefined && !data && <Skeleton active />}
       {data && (
         <TileRow>
-          <MetricTile label={R.mean} value={formatValue(row?.meanH, 'hours')} />
-          <MetricTile label={R.median} value={formatValue(row?.medianH, 'hours')} />
-          <MetricTile label={R.worst} value={formatValue(row?.worstH, 'hours')} />
-          <MetricTile label={R.count} value={formatCount(row?.n ?? 0)} />
+          {HOURS.map(({ label, key }) => (
+            <MetricTile key={key} label={label} value={formatValue(row?.[key], 'hours')} />
+          ))}
+          <MetricTile label={RECOVERY_COPY.count} value={formatCount(row?.n ?? 0)} />
         </TileRow>
       )}
     </Section>

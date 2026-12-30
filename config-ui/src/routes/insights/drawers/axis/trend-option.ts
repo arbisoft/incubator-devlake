@@ -24,6 +24,7 @@ import type { AppTheme } from '@/theme/tokens';
 
 import { TREND } from '../../chart-constants';
 import { COPY, DEFAULT_TARGET } from '../../constants';
+import { escapeHtml } from '../../utils/escape-html';
 import { formatCoverage, formatScore, formatValue, formatBand } from '../../utils/format';
 
 export type TrendOptionInput = {
@@ -37,7 +38,7 @@ export type TrendOptionInput = {
   colors: AppTheme['colors'];
 };
 
-const T = COPY.drawer.trend;
+const TREND_COPY = COPY.drawer.trend;
 
 export const trendLabel = (index: number, count: number): string =>
   index === count - 1 ? TREND.label.current : `${TREND.label.prefix}${count - 1 - index}`;
@@ -47,8 +48,6 @@ const metricOf = (point: TrendPoint, key: string | null): TrendMetric | undefine
 
 const pointValue = (point: TrendPoint, key: string | null): number | null =>
   key === null ? point.score : (metricOf(point, key)?.value ?? null);
-
-const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export const trendTooltip = (
   point: TrendPoint,
@@ -63,11 +62,11 @@ export const trendTooltip = (
   const band = formatBand(score?.band);
   const lines = [
     head,
-    ...(key === null ? [] : [T.tooltipValue(formatValue(metric?.value, unit))]),
-    T.tooltipScore(formatScore(score?.score), band),
-    T.tooltipCoverage(formatCoverage(point.coverage)),
+    ...(key === null ? [] : [TREND_COPY.tooltipValue(formatValue(metric?.value, unit))]),
+    TREND_COPY.tooltipScore(formatScore(score?.score), band),
+    TREND_COPY.tooltipCoverage(formatCoverage(point.coverage)),
     ...(point.score === null && point.suppressedReason ? [escapeHtml(point.suppressedReason)] : []),
-    ...(point.incomplete ? [T.tooltipIncomplete] : []),
+    ...(point.incomplete ? [TREND_COPY.tooltipIncomplete] : []),
   ];
   return lines.join('<br/>');
 };
@@ -94,7 +93,7 @@ export const buildTrendOption = (input: TrendOptionInput) => {
       : pointValue(point, metricKey),
   );
   return {
-    aria: { enabled: true, label: { description: T.chartLabel(name) } },
+    aria: { enabled: true, label: { description: TREND_COPY.chartLabel(name) } },
     grid: TREND.grid,
     tooltip: {
       trigger: 'axis',
@@ -121,7 +120,7 @@ export const buildTrendOption = (input: TrendOptionInput) => {
                 symbol: 'none',
                 lineStyle: { type: 'dashed', width: TREND.targetWidth, color: chart.target },
                 label: {
-                  formatter: T.target,
+                  formatter: TREND_COPY.target,
                   position: 'insideEndTop',
                   color: colors.textSecondary,
                   fontSize: TREND.markLabelSize,

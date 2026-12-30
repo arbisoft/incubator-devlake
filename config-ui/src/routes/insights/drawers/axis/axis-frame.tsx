@@ -64,11 +64,11 @@ export const axisFrame = ({
       onChange={(next: Axis) => onOpenAxis(next)}
     />
   ),
-  footer: onOpenQueue ? (
+  footer: onOpenQueue && (
     <FooterBar>
       <Button onClick={onOpenQueue}>{COPY.drawer.footer.openQueue}</Button>
     </FooterBar>
-  ) : null,
+  ),
   body: (
     <AxisDrawer
       key={axis}

@@ -33,7 +33,7 @@ const api = vi.hoisted(() => ({ runQuery: vi.fn() }));
 
 vi.mock('@/api', () => ({ default: { insights: api } }));
 
-const T = COPY.dora.period.tiles;
+const TILES_COPY = COPY.dora.period.tiles;
 const periods = buildPeriods('2026-12-10T09:30:00Z', CADENCE.WEEKS_4);
 const points = buildPoints(
   periods,
@@ -117,7 +117,7 @@ describe('period drawer', () => {
     expect(screen.queryByText('703')).toBeNull();
     expect(screen.queryByText('Deployments: 7')).toBeNull();
     expect(screen.queryByText('3.1 (22)')).toBeNull();
-    expect(screen.getByText(T.deployments(COPY.emptyValue))).toBeTruthy();
+    expect(screen.getByText(TILES_COPY.deployments(COPY.emptyValue))).toBeTruthy();
     expect(screen.getByText(COPY.dora.period.prs.heading())).toBeTruthy();
     expect(screen.getByText('1.02B')).toBeTruthy();
     expect(screen.getByText('$13.2K')).toBeTruthy();

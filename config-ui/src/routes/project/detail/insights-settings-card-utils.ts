@@ -34,7 +34,7 @@ const CURRENT_ZONE_NAMES = [
 const C0_END = 0x1f;
 const DELETE_CODE = 0x7f;
 const C1_END = 0x9f;
-const P = INSIGHTS_CARD_COPY.problems;
+const PROBLEMS_COPY = INSIGHTS_CARD_COPY.problems;
 
 export type InsightsSettingsDraft = { timezone: string; environments: string[] };
 export type InsightsSettingsProblems = { timezone?: string; environments?: string };
@@ -69,18 +69,18 @@ export const normalizeEnvironments = (environments: string[]): string[] => {
 
 const validateTimezone = (value: string): string | undefined => {
   const zone = value.trim();
-  if (!zone) return P.timezoneRequired;
-  if (zone === LOCAL_ZONE) return P.timezoneLocal;
-  return isKnownZone(zone) ? undefined : P.timezoneUnknown;
+  if (!zone) return PROBLEMS_COPY.timezoneRequired;
+  if (zone === LOCAL_ZONE) return PROBLEMS_COPY.timezoneLocal;
+  return isKnownZone(zone) ? undefined : PROBLEMS_COPY.timezoneUnknown;
 };
 
 const validateEnvironments = (environments: string[]): string | undefined => {
   const entries = normalizeEnvironments(environments);
-  if (entries.length < 1 || entries.length > MAX_ENVIRONMENTS) return P.environmentCount(MAX_ENVIRONMENTS);
+  if (entries.length < 1 || entries.length > MAX_ENVIRONMENTS) return PROBLEMS_COPY.environmentCount(MAX_ENVIRONMENTS);
   if (entries.some((entry) => entry.length < 1 || [...entry].length > MAX_ENVIRONMENT_LENGTH)) {
-    return P.environmentLength(MAX_ENVIRONMENT_LENGTH);
+    return PROBLEMS_COPY.environmentLength(MAX_ENVIRONMENT_LENGTH);
   }
-  return entries.some((entry) => [...entry].some(isControl)) ? P.environmentControl : undefined;
+  return entries.some((entry) => [...entry].some(isControl)) ? PROBLEMS_COPY.environmentControl : undefined;
 };
 
 // Mirrors the backend rules for a project's insights settings.

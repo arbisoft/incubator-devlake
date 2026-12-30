@@ -31,7 +31,7 @@ import { ChevronButton, Heading, Section } from '../styled';
 
 import { MixBar, MixSegment, ModelName, Swatch } from './period-styled';
 
-const M = COPY.dora.period.mix;
+const MIX_COPY = COPY.dora.period.mix;
 const familyName = (family: ModelFamily) => COPY.dora.card.families[family];
 
 export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boolean }) => {
@@ -46,14 +46,14 @@ export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boole
   const columns = useMemo<TableColumnsType<MixRow>>(
     () => [
       {
-        title: M.columns.model,
+        title: MIX_COPY.columns.model,
         key: 'model',
         render: (_, row) =>
           row.kind === 'family' && row.expandable ? (
             <ChevronButton
               type="button"
               aria-expanded={expanded.has(row.family)}
-              aria-label={M.expand(row.name)}
+              aria-label={MIX_COPY.expand(row.name)}
               onClick={() => toggle(row.family)}
             >
               {expanded.has(row.family) ? <DownOutlined aria-hidden /> : <RightOutlined aria-hidden />}
@@ -67,10 +67,10 @@ export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boole
             </ModelName>
           ),
       },
-      { title: M.columns.tokens, key: 'tokens', align: 'right', render: (_, row) => formatTokens(row.tokens) },
-      { title: M.columns.share, key: 'share', align: 'right', render: (_, row) => formatShare(row.share) },
+      { title: MIX_COPY.columns.tokens, key: 'tokens', align: 'right', render: (_, row) => formatTokens(row.tokens) },
+      { title: MIX_COPY.columns.share, key: 'share', align: 'right', render: (_, row) => formatShare(row.share) },
       {
-        title: M.columns.perPr,
+        title: MIX_COPY.columns.perPr,
         key: 'perPr',
         align: 'right',
         render: (_, row) => (row.perPr === null ? COPY.emptyValue : formatTokens(row.perPr)),
@@ -81,7 +81,7 @@ export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boole
   const families = rows.filter((row) => row.kind === 'family');
   return (
     <Section>
-      <Heading>{M.heading}</Heading>
+      <Heading>{MIX_COPY.heading}</Heading>
       <MixBar aria-hidden>
         {families.map((row) => (
           <MixSegment key={row.id} $family={row.family} $share={row.share} />
@@ -89,12 +89,12 @@ export const PeriodMix = ({ point, loaded }: { point: PeriodPoint; loaded: boole
       </MixBar>
       <DataTable<MixRow>
         rowKey="id"
-        ariaLabel={M.tableLabel}
+        ariaLabel={MIX_COPY.tableLabel}
         loading={false}
         columns={columns}
         dataSource={rows}
         pagination={false}
-        empty={{ title: loaded ? M.empty : COPY.dora.card.failedTokens, size: EMPTY_STATE_SIZE.SECTION }}
+        empty={{ title: loaded ? MIX_COPY.empty : COPY.dora.card.failedTokens, size: EMPTY_STATE_SIZE.SECTION }}
       />
     </Section>
   );

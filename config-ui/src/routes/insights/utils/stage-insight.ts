@@ -21,7 +21,7 @@ import { VERDICT_TONE, type VerdictTone } from '@/ui';
 
 import { COPY, PERCENT } from '../constants';
 
-const S = COPY.dora.drawer.stages;
+const STAGES_COPY = COPY.dora.drawer.stages;
 const CODING_FELL_PCT = -10;
 const TOTAL_FELL_PCT = -5;
 
@@ -40,10 +40,10 @@ const rounded = (value: number) => String(Math.round(Math.abs(value)));
 // The waiting or review stage that added the most hours; the earlier one wins a tie.
 const slowedStage = (current: DoraStagesRow, previous: DoraStagesRow): string => {
   const growth = (key: 'pickupH' | 'reviewH' | 'deployH') => (current[key] ?? 0) - (previous[key] ?? 0);
-  const pickup: { name: string; hours: number } = { name: S.names.pickup, hours: growth('pickupH') };
+  const pickup: { name: string; hours: number } = { name: STAGES_COPY.names.pickup, hours: growth('pickupH') };
   const later = [
-    { name: S.names.review, hours: growth('reviewH') },
-    { name: S.names.deploy, hours: growth('deployH') },
+    { name: STAGES_COPY.names.review, hours: growth('reviewH') },
+    { name: STAGES_COPY.names.deploy, hours: growth('deployH') },
   ];
   return later.reduce((most, stage) => (stage.hours > most.hours ? stage : most), pickup).name;
 };
@@ -62,18 +62,18 @@ export const stageInsight = (
     if (totalChange > 0) {
       return {
         tone: VERDICT_TONE.ERROR,
-        tag: S.bottleneckTag,
-        text: S.bottleneckText(rounded(codingChange), rounded(totalChange), slowedStage(current, previous)),
+        tag: STAGES_COPY.bottleneckTag,
+        text: STAGES_COPY.bottleneckText(rounded(codingChange), rounded(totalChange), slowedStage(current, previous)),
       };
     }
     if (totalChange <= TOTAL_FELL_PCT) {
       return {
         tone: VERDICT_TONE.SUCCESS,
-        tag: S.gainTag,
-        text: S.gainText(rounded(codingChange), rounded(totalChange)),
+        tag: STAGES_COPY.gainTag,
+        text: STAGES_COPY.gainText(rounded(codingChange), rounded(totalChange)),
       };
     }
   }
   const share = rounded((((current.pickupH ?? 0) + (current.deployH ?? 0)) / total) * PERCENT);
-  return { tone: VERDICT_TONE.NEUTRAL, tag: S.queueTag(share), text: S.queueText(share) };
+  return { tone: VERDICT_TONE.NEUTRAL, tag: STAGES_COPY.queueTag(share), text: STAGES_COPY.queueText(share) };
 };

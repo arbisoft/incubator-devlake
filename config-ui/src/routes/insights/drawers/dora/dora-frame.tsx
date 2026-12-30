@@ -27,7 +27,7 @@ import { HistogramBlock } from './histogram-block';
 import { RecoveryBlock } from './recovery-block';
 import { StagesBlock } from './stages-block';
 
-const D = COPY.dora.drawer;
+const DORA_DRAWER_COPY = COPY.dora.drawer;
 
 type DoraFrameInput = {
   project: string;
@@ -37,11 +37,11 @@ type DoraFrameInput = {
 };
 
 export const doraFrame = ({ project, end, states, onOpenThroughput }: DoraFrameInput): DrawerFrame => ({
-  title: D.title,
-  eyebrow: D.eyebrow(project),
+  title: DORA_DRAWER_COPY.title,
+  eyebrow: DORA_DRAWER_COPY.eyebrow(project),
   footer: (
     <FooterBar>
-      <Button onClick={onOpenThroughput}>{D.inspect}</Button>
+      <Button onClick={onOpenThroughput}>{DORA_DRAWER_COPY.inspect}</Button>
     </FooterBar>
   ),
   body: (

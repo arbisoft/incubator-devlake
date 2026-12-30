@@ -46,7 +46,7 @@ export const filterItems = (row: ActionItemRow | undefined) => [
 ];
 
 export const queueTitle = (rows: ActionItemRow[] | undefined): string => {
-  const Q = COPY.drawer.queueDrawer;
-  if (rows === undefined) return Q.titleLoading;
-  return Q.title(rows[0]?.itemsTotal ?? 0, rows[0]?.urgent ?? 0);
+  const QUEUE_DRAWER_COPY = COPY.drawer.queueDrawer;
+  if (rows === undefined) return QUEUE_DRAWER_COPY.titleLoading;
+  return QUEUE_DRAWER_COPY.title(rows[0]?.itemsTotal ?? 0, rows[0]?.urgent ?? 0);
 };

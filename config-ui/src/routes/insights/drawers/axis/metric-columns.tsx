@@ -48,7 +48,7 @@ type ColumnInput = {
   renderDetail: (metric: HealthMetric) => ReactNode;
 };
 
-const M = COPY.drawer.metrics;
+const METRICS_COPY = COPY.drawer.metrics;
 const WEIGHT_DECIMALS = 2;
 const COLUMN_COUNT = 5;
 const chip = STATUS_BADGE_VARIANT.CHIP;
@@ -71,7 +71,12 @@ const MetricCell = ({
   const showGate = gate && state !== METRIC_STATE.TIMED_OUT;
   return (
     <Cell>
-      <ChevronButton type="button" aria-expanded={expanded} aria-label={M.expand(metric.label)} onClick={onToggle}>
+      <ChevronButton
+        type="button"
+        aria-expanded={expanded}
+        aria-label={METRICS_COPY.expand(metric.label)}
+        onClick={onToggle}
+      >
         {expanded ? <DownOutlined aria-hidden /> : <RightOutlined aria-hidden />}
         {metric.label}
       </ChevronButton>
@@ -81,7 +86,7 @@ const MetricCell = ({
           <Caption>{gate.reason}</Caption>
         </>
       )}
-      {metric.approximate && <StatusBadge tone={STATUS_TONE.NEUTRAL} label={M.approximate} variant={chip} />}
+      {metric.approximate && <StatusBadge tone={STATUS_TONE.NEUTRAL} label={METRICS_COPY.approximate} variant={chip} />}
     </Cell>
   );
 };
@@ -89,8 +94,9 @@ const MetricCell = ({
 const ValueCell = ({ metric }: { metric: HealthMetric }) => {
   const { state, value } = metric.current;
   if (state === METRIC_STATE.TIMED_OUT)
-    return <StatusBadge tone={STATUS_TONE.WARNING} label={M.timedOut} variant={chip} />;
-  if (state === METRIC_STATE.ERROR) return <StatusBadge tone={STATUS_TONE.ERROR} label={M.error} variant={chip} />;
+    return <StatusBadge tone={STATUS_TONE.WARNING} label={METRICS_COPY.timedOut} variant={chip} />;
+  if (state === METRIC_STATE.ERROR)
+    return <StatusBadge tone={STATUS_TONE.ERROR} label={METRICS_COPY.error} variant={chip} />;
   return (
     <Cell $align="right">
       <Strong title={formatDaysTitle(value, metric.unit)}>{formatValue(value, metric.unit)}</Strong>
@@ -101,7 +107,8 @@ const ValueCell = ({ metric }: { metric: HealthMetric }) => {
 
 const ScoreCell = ({ metric }: { metric: HealthMetric }) => {
   const { score, band } = metric.current;
-  if (score === null) return isDescriptive(metric) ? <Caption>{M.descriptive}</Caption> : <>{COPY.emptyValue}</>;
+  if (score === null)
+    return isDescriptive(metric) ? <Caption>{METRICS_COPY.descriptive}</Caption> : <>{COPY.emptyValue}</>;
   return (
     <Cell $align="right">
       <Strong>{formatScore(score)}</Strong>
@@ -126,7 +133,7 @@ export const buildMetricColumns = ({
 
   return [
     {
-      title: M.columns.metric,
+      title: METRICS_COPY.columns.metric,
       key: 'metric',
       onCell: onCell(0),
       render: plain(0, (metric) => (
@@ -134,7 +141,7 @@ export const buildMetricColumns = ({
       )),
     },
     {
-      title: M.columns.value,
+      title: METRICS_COPY.columns.value,
       key: 'value',
       width: METRIC_COLUMN_WIDTH.value,
       align: 'right',
@@ -142,7 +149,7 @@ export const buildMetricColumns = ({
       render: plain(1, (m) => <ValueCell metric={m} />),
     },
     {
-      title: M.columns.n,
+      title: METRICS_COPY.columns.n,
       key: 'n',
       width: METRIC_COLUMN_WIDTH.n,
       align: 'right',
@@ -159,7 +166,7 @@ export const buildMetricColumns = ({
       )),
     },
     {
-      title: M.columns.score,
+      title: METRICS_COPY.columns.score,
       key: 'score',
       width: METRIC_COLUMN_WIDTH.score,
       align: 'right',
@@ -167,7 +174,7 @@ export const buildMetricColumns = ({
       render: plain(3, (m) => <ScoreCell metric={m} />),
     },
     {
-      title: M.columns.delta,
+      title: METRICS_COPY.columns.delta,
       key: 'delta',
       width: METRIC_COLUMN_WIDTH.delta,
       align: 'right',
@@ -182,7 +189,7 @@ export const buildMetricColumns = ({
             ) : (
               <Delta $positive={delta >= 0}>{formatSigned(delta)}</Delta>
             )}
-            <Caption>{M.weight(formatFixed(weight, WEIGHT_DECIMALS))}</Caption>
+            <Caption>{METRICS_COPY.weight(formatFixed(weight, WEIGHT_DECIMALS))}</Caption>
           </Cell>
         );
       }),

@@ -40,7 +40,7 @@ export type DoraOptionInput = {
   colors: AppTheme['colors'];
 };
 
-const C = COPY.dora.card;
+const CARD_COPY = COPY.dora.card;
 const TOP_RADIUS = [DORA_CHART.barRadius, DORA_CHART.barRadius, 0, 0];
 const NO_REVEAL = { emphasis: { focus: 'none' } } as const;
 
@@ -74,7 +74,7 @@ const yAxes = ({ metric, defects, available, chart, colors }: DoraOptionInput) =
   {
     ...axisBase(colors),
     show: available.tokens,
-    name: C.tokensAxis,
+    name: CARD_COPY.tokensAxis,
     nameLocation: 'middle',
     nameGap: DORA_CHART.rightNameGap,
     splitLine: { show: false },
@@ -82,7 +82,7 @@ const yAxes = ({ metric, defects, available, chart, colors }: DoraOptionInput) =
   },
   {
     ...axisBase(colors),
-    name: C.defectsAxis,
+    name: CARD_COPY.defectsAxis,
     offset: DORA_CHART.defectAxisOffset,
     show: available.dora && defects !== DEFECT_MODE.OFF,
     splitLine: { show: false },
@@ -111,7 +111,7 @@ const tokenSeries = ({ points, families, tokenMode, chart, colors }: DoraOptionI
     return [
       {
         ...barBase(1),
-        name: C.tokensAxis,
+        name: CARD_COPY.tokensAxis,
         stack: 'tokens',
         data: points.map((point) => point.tokens),
         itemStyle: { color: chart.models.total, borderRadius: TOP_RADIUS },
@@ -121,7 +121,7 @@ const tokenSeries = ({ points, families, tokenMode, chart, colors }: DoraOptionI
   const active = FAMILY_ORDER.filter((family) => families.includes(family));
   return active.map((family, index) => ({
     ...barBase(1),
-    name: C.families[family],
+    name: CARD_COPY.families[family],
     stack: 'tokens',
     data: points.map((point) => point.byFamily[family]),
     itemStyle: {
@@ -147,7 +147,7 @@ const defectLine = (name: string, data: (number | null)[], color: string, width:
 
 const defectSeries = ({ points, defects, chart }: DoraOptionInput) => [
   defectLine(
-    C.legendDefects.production,
+    CARD_COPY.legendDefects.production,
     points.map((point) => point.defectsProdPer100),
     chart.defectProd,
     DORA_CHART.prodWidth,
@@ -155,7 +155,7 @@ const defectSeries = ({ points, defects, chart }: DoraOptionInput) => [
   ...(defects === DEFECT_MODE.BOTH
     ? [
         defectLine(
-          C.legendDefects.staging,
+          CARD_COPY.legendDefects.staging,
           points.map((point) => point.defectsStagingPer100),
           chart.defectStaging,
           DORA_CHART.stagingWidth,
@@ -172,9 +172,9 @@ export const buildDoraOption = (input: DoraOptionInput) => {
     ...(available.tokens ? tokenSeries(input) : []),
     ...(available.dora && defects !== DEFECT_MODE.OFF ? defectSeries(input) : []),
   ];
-  const ticks = points.map(({ period }) => formatTick(period, C.partialTick));
+  const ticks = points.map(({ period }) => formatTick(period, CARD_COPY.partialTick));
   return {
-    aria: { enabled: true, label: { description: C.chartLabel } },
+    aria: { enabled: true, label: { description: CARD_COPY.chartLabel } },
     grid: {
       left: DORA_CHART.gridLeft,
       right: available.dora && defects !== DEFECT_MODE.OFF ? DORA_CHART.gridRightDefects : DORA_CHART.gridRight,

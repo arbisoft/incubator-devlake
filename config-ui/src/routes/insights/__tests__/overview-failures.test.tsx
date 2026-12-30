@@ -45,9 +45,9 @@ describe('ProjectOverview with failed reads', () => {
     open(PATHS.OVERVIEW_DELIVERY());
     fireEvent.click(await screen.findByRole('button', { name: 'Open week of 7 Dec 2026', hidden: true }));
     const drawer = within(await screen.findByRole('dialog'));
-    const T = COPY.dora.period.tiles;
-    expect(drawer.getByText(T.deployments(COPY.emptyValue))).toBeTruthy();
-    expect(drawer.queryByText(T.deployments('0'))).toBeNull();
+    const TILES_COPY = COPY.dora.period.tiles;
+    expect(drawer.getByText(TILES_COPY.deployments(COPY.emptyValue))).toBeTruthy();
+    expect(drawer.queryByText(TILES_COPY.deployments('0'))).toBeNull();
   });
 
   it('ignores a date in the URL that is not a real day', async () => {

@@ -24,7 +24,7 @@ import { COPY } from '../../constants';
 import { AI_VS_ORDER, axisMax, formatAiVsValue, ratioColor, ratioOf } from '../../utils/ai-vs';
 import { formatRatioTimes } from '../../utils/format';
 
-const A = COPY.dora.aiVs;
+const AI_VS_COPY = COPY.dora.aiVs;
 
 export type AiVsOptionInput = { rows: AiVsOtherRow[]; chart: AppTheme['chart']; colors: AppTheme['colors'] };
 
@@ -34,10 +34,10 @@ export const orderRows = (rows: AiVsOtherRow[]): AiVsOtherRow[] =>
 export const aiVsTooltip = (row: AiVsOtherRow): string => {
   const ratio = ratioOf(row);
   return [
-    `<b>${A.labels[row.metric]}</b>`,
-    A.ai(formatAiVsValue(row.metric, row.ai)),
-    A.other(formatAiVsValue(row.metric, row.other)),
-    ...(ratio === null ? [] : [A.ratio(formatRatioTimes(ratio), ratio <= 1)]),
+    `<b>${AI_VS_COPY.labels[row.metric]}</b>`,
+    AI_VS_COPY.ai(formatAiVsValue(row.metric, row.ai)),
+    AI_VS_COPY.other(formatAiVsValue(row.metric, row.other)),
+    ...(ratio === null ? [] : [AI_VS_COPY.ratio(formatRatioTimes(ratio), ratio <= 1)]),
   ].join('<br/>');
 };
 
@@ -45,7 +45,7 @@ export const buildAiVsOption = ({ rows, chart, colors }: AiVsOptionInput) => {
   const ordered = orderRows(rows);
   const ratios = ordered.map(ratioOf);
   return {
-    aria: { enabled: true, label: { description: A.chartLabel } },
+    aria: { enabled: true, label: { description: AI_VS_COPY.chartLabel } },
     grid: {
       left: AI_VS_CHART.gridLeft,
       right: AI_VS_CHART.gridRight,
@@ -62,13 +62,13 @@ export const buildAiVsOption = ({ rows, chart, colors }: AiVsOptionInput) => {
       min: 0,
       max: axisMax(ratios),
       interval: AI_VS_CHART.axisStep,
-      axisLabel: { color: colors.textSecondary, formatter: A.axisTick },
+      axisLabel: { color: colors.textSecondary, formatter: AI_VS_COPY.axisTick },
       splitLine: { lineStyle: { color: chart.grid } },
     },
     yAxis: {
       type: 'category',
       inverse: true,
-      data: ordered.map((row) => A.labels[row.metric]),
+      data: ordered.map((row) => AI_VS_COPY.labels[row.metric]),
       axisLabel: { color: colors.text, width: AI_VS_CHART.gridLeft, overflow: 'break' },
       axisTick: { show: false },
     },
@@ -95,7 +95,7 @@ export const buildAiVsOption = ({ rows, chart, colors }: AiVsOptionInput) => {
           symbol: 'none',
           lineStyle: { type: 'dashed', width: AI_VS_CHART.parityWidth, color: chart.target },
           label: {
-            formatter: A.parity,
+            formatter: AI_VS_COPY.parity,
             position: 'start',
             color: colors.textSecondary,
             fontSize: AI_VS_CHART.labelSize,

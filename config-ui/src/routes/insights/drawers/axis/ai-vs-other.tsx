@@ -46,15 +46,20 @@ import { Caption, Controls, Heading, Hint, Section, Strong } from '../styled';
 import { buildAiVsOption, orderRows } from './ai-vs-option';
 import { Suppressed } from './ai-vs-styled';
 
-const A = COPY.dora.aiVs;
+const AI_VS_COPY = COPY.dora.aiVs;
 
 type AiVsOtherProps = { project: string; axis: HealthAxis; end: string; liveness: Liveness };
 
 const columns: TableColumnsType<AiVsOtherRow> = [
-  { title: A.columns.metric, key: 'metric', render: (_, row) => A.labels[row.metric] },
-  { title: A.columns.ai, key: 'ai', align: 'right', render: (_, row) => formatAiVsValue(row.metric, row.ai) },
-  { title: A.columns.other, key: 'other', align: 'right', render: (_, row) => formatAiVsValue(row.metric, row.other) },
-  { title: A.columns.ratio, key: 'ratio', align: 'right', render: (_, row) => formatRatioTimes(ratioOf(row)) },
+  { title: AI_VS_COPY.columns.metric, key: 'metric', render: (_, row) => AI_VS_COPY.labels[row.metric] },
+  { title: AI_VS_COPY.columns.ai, key: 'ai', align: 'right', render: (_, row) => formatAiVsValue(row.metric, row.ai) },
+  {
+    title: AI_VS_COPY.columns.other,
+    key: 'other',
+    align: 'right',
+    render: (_, row) => formatAiVsValue(row.metric, row.other),
+  },
+  { title: AI_VS_COPY.columns.ratio, key: 'ratio', align: 'right', render: (_, row) => formatRatioTimes(ratioOf(row)) },
 ];
 
 export const AiVsOther = ({ project, axis, end, liveness }: AiVsOtherProps) => {
@@ -80,7 +85,7 @@ export const AiVsOther = ({ project, axis, end, liveness }: AiVsOtherProps) => {
     liveness,
     ratioMetric: axis.metrics.find((metric) => metric.key === METRIC_KEY.AI_LEAD_TIME_RATIO),
   });
-  const heading = A.heading(String(lead?.aiN ?? COPY.emptyValue), String(lead?.otherN ?? COPY.emptyValue));
+  const heading = AI_VS_COPY.heading(String(lead?.aiN ?? COPY.emptyValue), String(lead?.otherN ?? COPY.emptyValue));
 
   let body: React.ReactNode;
   if (error !== undefined) body = <BlockFailed error={error} onRetry={refresh} />;
@@ -88,25 +93,26 @@ export const AiVsOther = ({ project, axis, end, liveness }: AiVsOtherProps) => {
   else if (reason) {
     body = (
       <Suppressed $height={theme.layout.insightsChartHeight.aiVs}>
-        <StatusBadge tone={STATUS_TONE.WARNING} label={A.suppressedChip} variant={STATUS_BADGE_VARIANT.CHIP} />
-        <Strong>{A.suppressedTitle}</Strong>
+        <StatusBadge tone={STATUS_TONE.WARNING} label={AI_VS_COPY.suppressedChip} variant={STATUS_BADGE_VARIANT.CHIP} />
+        <Strong>{AI_VS_COPY.suppressedTitle}</Strong>
         <Caption>{reason}</Caption>
       </Suppressed>
     );
-  } else if (rows.length === 0) body = <Hint>{A.empty}</Hint>;
+  } else if (rows.length === 0) body = <Hint>{AI_VS_COPY.empty}</Hint>;
   else if (tableView) {
     body = (
       <DataTable<AiVsOtherRow>
         rowKey="metric"
-        ariaLabel={A.tableLabel}
+        ariaLabel={AI_VS_COPY.tableLabel}
         loading={false}
         columns={columns}
         dataSource={rows}
         pagination={false}
-        empty={{ title: A.empty, size: EMPTY_STATE_SIZE.SECTION }}
+        empty={{ title: AI_VS_COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
       />
     );
-  } else body = <EChart option={option} height={theme.layout.insightsChartHeight.aiVs} ariaLabel={A.chartLabel} />;
+  } else
+    body = <EChart option={option} height={theme.layout.insightsChartHeight.aiVs} ariaLabel={AI_VS_COPY.chartLabel} />;
 
   return (
     <Section>
@@ -121,7 +127,7 @@ export const AiVsOther = ({ project, axis, end, liveness }: AiVsOtherProps) => {
         )}
       </Controls>
       {body}
-      <Caption>{A.caption}</Caption>
+      <Caption>{AI_VS_COPY.caption}</Caption>
     </Section>
   );
 };

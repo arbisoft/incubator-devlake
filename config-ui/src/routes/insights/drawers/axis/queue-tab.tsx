@@ -17,19 +17,19 @@
  */
 
 import { Button } from 'antd';
-import { isAxiosError } from 'axios';
 
 import API from '@/api';
-import { BUSY_STATUS, QUERY_ID, type ActionItemRow, type Axis } from '@/api/insights';
+import { QUERY_ID, type ActionItemRow, type Axis } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
-import { EMPTY_STATE_SIZE, EmptyState, useRefreshVersion } from '@/ui';
+import { useRefreshVersion } from '@/ui';
 
 import { AXIS_META, COPY, QUEUE_PAGE_SIZE } from '../../constants';
 import { axisItemCount } from '../../utils/action-detail';
 import { ActionTable } from '../action-table';
+import { QueueFailed } from '../queue-failed';
 import { Hint, Stack } from '../styled';
 
-const Q = COPY.drawer.queue;
+const QUEUE_COPY = COPY.drawer.queue;
 
 type QueueTabProps = { project: string; axis: Axis; label: string; onShowAll?: (axis: Axis) => void };
 
@@ -46,28 +46,20 @@ const QueueBody = ({ project, axis, label, onShowAll }: QueueTabProps) => {
     [project, axis, version],
   );
   if (error !== undefined) {
-    const busy = isAxiosError(error) && error.response?.status === BUSY_STATUS;
-    return (
-      <EmptyState
-        size={EMPTY_STATE_SIZE.SECTION}
-        title={Q.failed}
-        description={busy ? Q.busy : undefined}
-        action={<Button onClick={refresh}>{Q.retry}</Button>}
-      />
-    );
+    return <QueueFailed error={error} onRetry={refresh} />;
   }
   const rows = data?.rows ?? [];
   const total = axisItemCount(rows[0], axis);
   return (
     <Stack>
       {data && rows.length === 0 ? (
-        <Hint>{Q.empty(label)}</Hint>
+        <Hint>{QUEUE_COPY.empty(label)}</Hint>
       ) : (
         <ActionTable rows={rows} loading={data === undefined} />
       )}
       {onShowAll && total !== null && total > 0 && (
         <Button type="link" onClick={() => onShowAll(axis)}>
-          {Q.showAll(total)}
+          {QUEUE_COPY.showAll(total)}
         </Button>
       )}
     </Stack>
@@ -75,4 +67,4 @@ const QueueBody = ({ project, axis, label, onShowAll }: QueueTabProps) => {
 };
 
 export const QueueTab = (props: QueueTabProps) =>
-  AXIS_META[props.axis].queue ? <QueueBody {...props} /> : <Hint>{Q.noTypes(props.label)}</Hint>;
+  AXIS_META[props.axis].queue ? <QueueBody {...props} /> : <Hint>{QUEUE_COPY.noTypes(props.label)}</Hint>;

@@ -27,16 +27,16 @@ import { Detail } from '../styled';
 
 type MetricDetailProps = { metric: HealthMetric; setting: HealthMetricSetting | undefined };
 
-const D = COPY.drawer.metrics.detail;
+const DETAIL_COPY = COPY.drawer.metrics.detail;
 const ANCHOR_SEPARATOR = ' / ';
 
 const anchorsLine = (metric: HealthMetric, setting: HealthMetricSetting | undefined): string | undefined => {
   const window = windowLabel(metric);
-  if (isDescriptive(metric)) return D.anchorsDescriptive(window, metric.minN);
+  if (isDescriptive(metric)) return DETAIL_COPY.anchorsDescriptive(window, metric.minN);
   if (!setting) return undefined;
-  const direction = metric.direction < 0 ? D.lower : D.higher;
+  const direction = metric.direction < 0 ? DETAIL_COPY.lower : DETAIL_COPY.higher;
   const anchors = setting.anchors.join(ANCHOR_SEPARATOR);
-  return D.anchors(anchors, direction, window, metric.minN);
+  return DETAIL_COPY.anchors(anchors, direction, window, metric.minN);
 };
 
 export const MetricDetail = ({ metric, setting }: MetricDetailProps) => {
@@ -46,21 +46,24 @@ export const MetricDetail = ({ metric, setting }: MetricDetailProps) => {
   const isLeadTime = extras !== null && 'p85_h' in extras;
   return (
     <Detail>
-      <span>{D.formula(metric.formula)}</span>
+      <span>{DETAIL_COPY.formula(metric.formula)}</span>
       {anchors && <span>{anchors}</span>}
       <span>
-        {D.previous(formatValue(previous.value, metric.unit))}
+        {DETAIL_COPY.previous(formatValue(previous.value, metric.unit))}
         {previous.gate ? ` · ${previous.gate.reason}` : ''}
       </span>
       {isLeadTime && (
         <span>
-          {D.leadTime(formatValue(extras.p85_h, metric.unit), formatValue(extras.to_merge_p50_h, metric.unit))}
+          {DETAIL_COPY.leadTime(
+            formatValue(extras.p85_h, metric.unit),
+            formatValue(extras.to_merge_p50_h, metric.unit),
+          )}
         </span>
       )}
-      {current.state === METRIC_STATE.TIMED_OUT && <span>{D.timedOut}</span>}
-      {current.state === METRIC_STATE.ERROR && <span>{D.error}</span>}
+      {current.state === METRIC_STATE.TIMED_OUT && <span>{DETAIL_COPY.timedOut}</span>}
+      {current.state === METRIC_STATE.ERROR && <span>{DETAIL_COPY.error}</span>}
       {current.state === METRIC_STATE.ERROR && current.error && (
-        <CodeBlock value={current.error} language={CODE_LANGUAGE.SHELL} copyLabel={D.copyError} />
+        <CodeBlock value={current.error} language={CODE_LANGUAGE.SHELL} copyLabel={DETAIL_COPY.copyError} />
       )}
       <MetricEdit setting={setting} />
     </Detail>

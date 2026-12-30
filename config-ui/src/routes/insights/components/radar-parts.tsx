@@ -29,6 +29,13 @@ import { bandTone } from '../utils/tones';
 
 import { KeyboardAnchor, KeyboardList, Legend, LegendItem, Swatch } from './radar-styled';
 
+const LEGEND = [
+  { kind: 'current', label: COPY.radar.legend.current },
+  { kind: 'previous', label: COPY.radar.legend.previous },
+  { kind: 'target', label: COPY.radar.legend.target },
+  { kind: 'hollow', label: COPY.radar.legend.suppressed },
+] as const;
+
 const axisSummary = (axis: RadarAxis): string => {
   if (axis.status === AXIS_STATUS.PENDING) return COPY.radar.loading;
   if (axis.status === AXIS_STATUS.FAILED) return COPY.radar.failed;
@@ -38,24 +45,12 @@ const axisSummary = (axis: RadarAxis): string => {
 
 export const RadarLegend = ({ overlay, vertical = false }: { overlay: boolean; vertical?: boolean }) => (
   <Legend $vertical={vertical} aria-label={COPY.radar.chartLabel}>
-    <LegendItem>
-      <Swatch $kind="current" aria-hidden />
-      {COPY.radar.legend.current}
-    </LegendItem>
-    {overlay && (
-      <LegendItem>
-        <Swatch $kind="previous" aria-hidden />
-        {COPY.radar.legend.previous}
+    {LEGEND.filter(({ kind }) => overlay || kind !== 'previous').map(({ kind, label }) => (
+      <LegendItem key={kind}>
+        <Swatch $kind={kind} aria-hidden />
+        {label}
       </LegendItem>
-    )}
-    <LegendItem>
-      <Swatch $kind="target" aria-hidden />
-      {COPY.radar.legend.target}
-    </LegendItem>
-    <LegendItem>
-      <Swatch $kind="hollow" aria-hidden />
-      {COPY.radar.legend.suppressed}
-    </LegendItem>
+    ))}
   </Legend>
 );
 

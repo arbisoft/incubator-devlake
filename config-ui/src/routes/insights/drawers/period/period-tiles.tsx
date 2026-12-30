@@ -24,11 +24,11 @@ import { formatPercentChange, type PeriodPoint } from '../../utils/dora-series';
 import { formatCount, formatFixed, formatTokens, formatValue } from '../../utils/format';
 import { TileRow } from '../styled';
 
-const T = COPY.dora.period.tiles;
+const TILES_COPY = COPY.dora.period.tiles;
 const DECIMALS = 1;
 
 const defects = (rate: number | null, count: number) =>
-  rate === null ? COPY.emptyValue : T.escapedValue(formatFixed(rate, DECIMALS), formatCount(count));
+  rate === null ? COPY.emptyValue : TILES_COPY.escapedValue(formatFixed(rate, DECIMALS), formatCount(count));
 
 export const PeriodTiles = ({ point, available }: { point: PeriodPoint; available: ChartAvailability }) => {
   const { tokens, tokensPerPr, prsMerged, deploys, costUsd, costPerPr, costChangePct } = point;
@@ -41,23 +41,28 @@ export const PeriodTiles = ({ point, available }: { point: PeriodPoint; availabl
   return (
     <TileRow>
       <MetricTile
-        label={T.tokens}
+        label={TILES_COPY.tokens}
         value={available.tokens ? formatTokens(tokens) : COPY.emptyValue}
-        detail={T.perPr(perPr && tokensPerPr !== null ? formatTokens(tokensPerPr) : COPY.emptyValue)}
+        detail={TILES_COPY.perPr(perPr && tokensPerPr !== null ? formatTokens(tokensPerPr) : COPY.emptyValue)}
         bordered
       />
-      <MetricTile label={T.prs} value={count(prsMerged)} detail={T.deployments(count(deploys))} bordered />
       <MetricTile
-        label={T.escaped}
+        label={TILES_COPY.prs}
+        value={count(prsMerged)}
+        detail={TILES_COPY.deployments(count(deploys))}
+        bordered
+      />
+      <MetricTile
+        label={TILES_COPY.escaped}
         value={escaped(defectsProdPer100, defectsProd)}
-        detail={T.staging(escaped(defectsStagingPer100, defectsStaging))}
+        detail={TILES_COPY.staging(escaped(defectsStagingPer100, defectsStaging))}
         valueTone={available.dora && defectsProd > 0 ? 'danger' : undefined}
         bordered
       />
       <MetricTile
-        label={T.cost}
+        label={TILES_COPY.cost}
         value={usd(available.tokens ? costUsd : null)}
-        detail={T.costPerPr(usd(perPr ? costPerPr : null), change ? COPY.dora.card.costChange(change) : '')}
+        detail={TILES_COPY.costPerPr(usd(perPr ? costPerPr : null), change ? COPY.dora.card.costChange(change) : '')}
         bordered
       />
     </TileRow>

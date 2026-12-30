@@ -27,25 +27,23 @@ import { TileRow, VolumeRow } from '../styled';
 
 import { Part } from './part-notice';
 
-const A = TRUST_COPY.attribution;
-const P = TRUST_COPY.protection;
+const ATTRIBUTION_COPY = TRUST_COPY.attribution;
+const PROTECTION_COPY = TRUST_COPY.protection;
 const MEAN_DECIMALS = 1;
+const VOLUMES = ['commits', 'prs', 'ci', 'deploys', 'issues', 'prompts'] as const;
 
 export const LivenessPart = ({ liveness }: { liveness: DataTrustLiveness }) => {
   const { state, volumes } = liveness;
-  const V = TRUST_COPY.volumes;
+  const VOLUMES_COPY = TRUST_COPY.volumes;
   return (
     <Part state={liveness.partState} error={liveness.error}>
       <VerdictBanner tone={livenessTone(state)} tag={LIVENESS_COPY[state].tag}>
         {LIVENESS_COPY[state].text}
       </VerdictBanner>
       <VolumeRow role="group" aria-label={TRUST_COPY.volumesLabel}>
-        <MetricTile label={V.commits} value={formatCount(volumes.commits)} bordered />
-        <MetricTile label={V.prs} value={formatCount(volumes.prs)} bordered />
-        <MetricTile label={V.ci} value={formatCount(volumes.ci)} bordered />
-        <MetricTile label={V.deploys} value={formatCount(volumes.deploys)} bordered />
-        <MetricTile label={V.issues} value={formatCount(volumes.issues)} bordered />
-        <MetricTile label={V.prompts} value={formatCount(volumes.prompts)} bordered />
+        {VOLUMES.map((key) => (
+          <MetricTile key={key} label={VOLUMES_COPY[key]} value={formatCount(volumes[key])} bordered />
+        ))}
       </VolumeRow>
     </Part>
   );
@@ -58,16 +56,21 @@ export const AttributionPart = ({ attribution }: { attribution: DataTrustAttribu
     <Part state={attribution.partState} error={attribution.error}>
       <TileRow>
         <MetricTile
-          label={A.byRepo}
+          label={ATTRIBUTION_COPY.byRepo}
           value={formatShare(attribution.repoShare)}
-          detail={A.byRepoDetail(formatCount(row.byRepo), formatCount(row.attributed))}
+          detail={ATTRIBUTION_COPY.byRepoDetail(formatCount(row.byRepo), formatCount(row.attributed))}
           bordered
         />
-        <MetricTile label={A.byConnection} value={formatShare(connection)} detail={A.byConnectionDetail} bordered />
         <MetricTile
-          label={A.org}
+          label={ATTRIBUTION_COPY.byConnection}
+          value={formatShare(connection)}
+          detail={ATTRIBUTION_COPY.byConnectionDetail}
+          bordered
+        />
+        <MetricTile
+          label={ATTRIBUTION_COPY.org}
           value={formatShare(attribution.orgShare)}
-          detail={A.orgDetail(formatCount(row.orgAttributed), formatCount(row.orgPrompts))}
+          detail={ATTRIBUTION_COPY.orgDetail(formatCount(row.orgAttributed), formatCount(row.orgPrompts))}
           bordered
         />
       </TileRow>
@@ -80,14 +83,17 @@ export const ProtectionPart = ({ protection }: { protection: DataTrustProtection
   return (
     <Part state={protection.partState} error={protection.error}>
       <TileRow>
-        <MetricTile label={P.directPushes} value={formatCount(row.directPushes)} bordered />
+        <MetricTile label={PROTECTION_COPY.directPushes} value={formatCount(row.directPushes)} bordered />
         <MetricTile
-          label={P.withoutApproval}
+          label={PROTECTION_COPY.withoutApproval}
           value={formatCount(row.mergedWithoutApproval)}
-          detail={P.withoutApprovalDetail(formatShare(protection.shareWithoutApproval), formatCount(row.mergedPrs))}
+          detail={PROTECTION_COPY.withoutApprovalDetail(
+            formatShare(protection.shareWithoutApproval),
+            formatCount(row.mergedPrs),
+          )}
           bordered
         />
-        <MetricTile label={P.approvers} value={formatFixed(row.meanApprovers, MEAN_DECIMALS)} bordered />
+        <MetricTile label={PROTECTION_COPY.approvers} value={formatFixed(row.meanApprovers, MEAN_DECIMALS)} bordered />
       </TileRow>
     </Part>
   );

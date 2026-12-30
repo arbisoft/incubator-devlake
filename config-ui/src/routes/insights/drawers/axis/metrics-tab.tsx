@@ -35,7 +35,7 @@ type AiContext = { project: string; end: string; liveness: Liveness };
 
 type MetricsTabProps = { axis: HealthAxis; settings: Map<string, HealthMetricSetting>; ai?: AiContext };
 
-const M = COPY.drawer.metrics;
+const METRICS_COPY = COPY.drawer.metrics;
 const DETAIL_SUFFIX = ':detail';
 
 // Rows in backend order; the expanded metric gets a second, full-width row right after it.
@@ -64,19 +64,19 @@ export const MetricsTab = ({ axis, settings, ai }: MetricsTabProps) => {
 
   return (
     <Stack>
-      <Hint>{M.hint}</Hint>
+      <Hint>{METRICS_COPY.hint}</Hint>
       {axis.key === AXIS.AI_LEVERAGE && <AiTiles axis={axis} />}
       {axis.key === AXIS.AI_LEVERAGE && ai && <AiVsOther axis={axis} {...ai} />}
       <SettingsNotice />
       <DataTable<MetricRow>
         rowKey="id"
         fitWidth
-        ariaLabel={M.tableLabel(axis.label)}
+        ariaLabel={METRICS_COPY.tableLabel(axis.label)}
         loading={false}
         columns={columns}
         dataSource={rows}
         pagination={false}
-        empty={{ title: M.empty, size: EMPTY_STATE_SIZE.SECTION }}
+        empty={{ title: METRICS_COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
       />
       <TurnedOffMetrics axis={axis} settings={settings} />
     </Stack>

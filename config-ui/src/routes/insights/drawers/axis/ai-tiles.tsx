@@ -23,7 +23,7 @@ import { COPY, METRIC_KEY, PERCENT } from '../../constants';
 import { formatSigned, formatValue } from '../../utils/format';
 import { TileRow } from '../styled';
 
-const A = COPY.drawer.metrics.ai;
+const AI_COPY = COPY.drawer.metrics.ai;
 const RATIO_UNIT = 'ratio';
 
 // Change against the previous window in percent points; a ratio is scaled to percent first.
@@ -31,25 +31,25 @@ const changeText = ({ current, previous, unit }: HealthMetric): string => {
   if (current.value === null || previous.value === null) return COPY.emptyValue;
   const ratio = unit === RATIO_UNIT;
   const delta = ratio ? (current.value - previous.value) * PERCENT : current.value - previous.value;
-  return A.change(formatSigned(Math.round(delta), 0), A.pp);
+  return AI_COPY.change(formatSigned(Math.round(delta), 0), AI_COPY.pp);
 };
 
 const Tile = ({ label, metric }: { label: string; metric: HealthMetric | undefined }) =>
-  metric ? (
+  metric && (
     <MetricTile
       label={label}
       value={formatValue(metric.current.value, metric.unit)}
       detail={changeText(metric)}
       bordered
     />
-  ) : null;
+  );
 
 export const AiTiles = ({ axis }: { axis: HealthAxis }) => {
   const find = (key: string) => axis.metrics.find((metric) => metric.key === key);
   return (
     <TileRow>
-      <Tile label={A.share} metric={find(METRIC_KEY.AI_PR_SHARE)} />
-      <Tile label={A.adoption} metric={find(METRIC_KEY.AI_ADOPTION)} />
+      <Tile label={AI_COPY.share} metric={find(METRIC_KEY.AI_PR_SHARE)} />
+      <Tile label={AI_COPY.adoption} metric={find(METRIC_KEY.AI_ADOPTION)} />
     </TileRow>
   );
 };

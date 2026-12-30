@@ -48,7 +48,7 @@ import { DoraKeyboardList, DoraTable, FailedBoth, FailedNotice } from './dora-pa
 import { Dormant, Footer, Frame, OverlayText, OverlayTitle } from './dora-styled';
 import { DoraToolbar } from './dora-toolbar';
 
-const C = COPY.dora.card;
+const CARD_COPY = COPY.dora.card;
 
 type DoraCardProps = {
   states: AxisStates;
@@ -63,11 +63,9 @@ type ClickEvent = { offsetX: number; offsetY: number };
 
 const BandChip = ({ states, controls, dormant }: Pick<DoraCardProps, 'states' | 'controls' | 'dormant'>) => {
   if (dormant)
-    return <StatusBadge tone={STATUS_TONE.NEUTRAL} label={C.suppressed} variant={STATUS_BADGE_VARIANT.CHIP} />;
+    return <StatusBadge tone={STATUS_TONE.NEUTRAL} label={CARD_COPY.suppressed} variant={STATUS_BADGE_VARIANT.CHIP} />;
   const band = findHealthMetric(states, doraHealthKey(controls.metric))?.current.band;
-  return band ? (
-    <StatusBadge tone={bandTone(band)} label={BAND_LABEL[band]} variant={STATUS_BADGE_VARIANT.CHIP} />
-  ) : null;
+  return band && <StatusBadge tone={bandTone(band)} label={BAND_LABEL[band]} variant={STATUS_BADGE_VARIANT.CHIP} />;
 };
 
 export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPeriod }: DoraCardProps) => {
@@ -127,32 +125,32 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
   else if (dormant) {
     body = (
       <Dormant $height={height}>
-        <StatusBadge tone={STATUS_TONE.ERROR} label={C.dormantChip} variant={STATUS_BADGE_VARIANT.CHIP} />
-        <OverlayTitle>{C.dormantTitle}</OverlayTitle>
-        <OverlayText>{C.dormantText}</OverlayText>
+        <StatusBadge tone={STATUS_TONE.ERROR} label={CARD_COPY.dormantChip} variant={STATUS_BADGE_VARIANT.CHIP} />
+        <OverlayTitle>{CARD_COPY.dormantTitle}</OverlayTitle>
+        <OverlayText>{CARD_COPY.dormantText}</OverlayText>
       </Dormant>
     );
   } else if (loading) body = <Skeleton active />;
   else if (failed.dora && failed.tokens) {
     body = <FailedBoth busy={busy} onRetry={retryBoth} />;
-  } else if (empty) body = <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={C.empty} />;
+  } else if (empty) body = <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={CARD_COPY.empty} />;
   else if (tableView)
     body = <DoraTable points={points} families={families} metric={controls.metric} available={available} />;
   else {
     chartShown = true;
-    body = <EChart option={option} height={height} ariaLabel={C.chartLabel} onReady={setChart} />;
+    body = <EChart option={option} height={height} ariaLabel={CARD_COPY.chartLabel} onReady={setChart} />;
   }
 
   return (
     <SectionCard
-      title={C.title}
+      title={CARD_COPY.title}
       fill
       singleLineHead
       titleAdornment={<BandChip states={states} controls={controls} dormant={dormant} />}
       actions={
         <IconButton
           icon={<TableOutlined />}
-          label={tableView ? C.viewAsChart : C.viewAsTable}
+          label={tableView ? CARD_COPY.viewAsChart : CARD_COPY.viewAsTable}
           onClick={() => setTableView((current) => !current)}
         />
       }
@@ -163,7 +161,7 @@ export const DoraCard = ({ states, charts, controls, dormant, stacked, onOpenPer
       <Frame ref={frameRef} $stacked={stacked} $minHeight={frameMinHeight(stacked)}>
         {body}
       </Frame>
-      {(chartShown || !charts.settled) && <Footer>{charts.settled ? C.caption : C.waiting}</Footer>}
+      {(chartShown || !charts.settled) && <Footer>{charts.settled ? CARD_COPY.caption : CARD_COPY.waiting}</Footer>}
     </SectionCard>
   );
 };

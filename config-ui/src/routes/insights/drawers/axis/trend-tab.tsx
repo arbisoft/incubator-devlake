@@ -18,12 +18,11 @@
 
 import { TableOutlined } from '@ant-design/icons';
 import { Button, Select, Skeleton } from 'antd';
-import { isAxiosError } from 'axios';
 import { useMemo, useState } from 'react';
 import { useTheme } from 'styled-components';
 
 import API from '@/api';
-import { BUSY_STATUS, KIND, METRIC_STATE, type HealthAxis, type TrendResponse } from '@/api/insights';
+import { KIND, METRIC_STATE, type HealthAxis, type TrendResponse } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
 import {
   EMPTY_STATE_SIZE,
@@ -38,12 +37,13 @@ import { EChart } from '@/ui/echart';
 
 import { TREND } from '../../chart-constants';
 import { COPY, TREND_SERIES_AXIS } from '../../constants';
+import { isBusy } from '../../utils/busy';
 import { Caption, Controls, Hint, Stack } from '../styled';
 
 import { buildTrendOption } from './trend-option';
 import { TrendTable } from './trend-table';
 
-const T = COPY.drawer.trend;
+const TREND_COPY = COPY.drawer.trend;
 
 type TrendTabProps = { project: string; axis: HealthAxis; asOf: string | undefined; reload?: number };
 
@@ -60,9 +60,9 @@ export const TrendTab = ({ project, axis, asOf, reload = 0 }: TrendTabProps) => 
     [project, axis.key, asOf, version, reload],
   );
   const metric = axis.metrics.find((item) => item.key === selected);
-  const name = metric?.label ?? T.axisScore;
+  const name = metric?.label ?? TREND_COPY.axisScore;
   const options = [
-    { label: T.axisScore, value: TREND_SERIES_AXIS },
+    { label: TREND_COPY.axisScore, value: TREND_SERIES_AXIS },
     ...axis.metrics.map((item) => ({ label: item.label, value: item.key })),
   ];
   const option = useMemo(
@@ -82,17 +82,16 @@ export const TrendTab = ({ project, axis, asOf, reload = 0 }: TrendTabProps) => 
   const stored = metric?.kind === KIND.STORED;
   const empty = stored && data !== undefined && metric !== undefined && hasNoHistory(data, metric.key);
   let note: string | undefined;
-  if (metric?.approximate) note = T.approximateNote;
-  else if (stored && !empty) note = T.storedNote;
+  if (metric?.approximate) note = TREND_COPY.approximateNote;
+  else if (stored && !empty) note = TREND_COPY.storedNote;
 
   if (error !== undefined) {
-    const busy = isAxiosError(error) && error.response?.status === BUSY_STATUS;
     return (
       <EmptyState
         size={EMPTY_STATE_SIZE.SECTION}
-        title={T.failed}
-        description={busy ? T.busy : undefined}
-        action={<Button onClick={refresh}>{T.retry}</Button>}
+        title={TREND_COPY.failed}
+        description={isBusy(error) ? TREND_COPY.busy : undefined}
+        action={<Button onClick={refresh}>{TREND_COPY.retry}</Button>}
       />
     );
   }
@@ -100,13 +99,13 @@ export const TrendTab = ({ project, axis, asOf, reload = 0 }: TrendTabProps) => 
   return (
     <Stack>
       <Controls>
-        <Select aria-label={T.selectLabel} options={options} value={selected} onChange={setSelected} />
+        <Select aria-label={TREND_COPY.selectLabel} options={options} value={selected} onChange={setSelected} />
         {metric?.approximate && (
-          <StatusBadge tone={STATUS_TONE.NEUTRAL} label={T.approximate} variant={STATUS_BADGE_VARIANT.CHIP} />
+          <StatusBadge tone={STATUS_TONE.NEUTRAL} label={TREND_COPY.approximate} variant={STATUS_BADGE_VARIANT.CHIP} />
         )}
         <IconButton
           icon={<TableOutlined />}
-          label={tableView ? T.viewAsChart : T.viewAsTable}
+          label={tableView ? TREND_COPY.viewAsChart : TREND_COPY.viewAsTable}
           onClick={() => setTableView((current) => !current)}
         />
       </Controls>
@@ -114,15 +113,21 @@ export const TrendTab = ({ project, axis, asOf, reload = 0 }: TrendTabProps) => 
       {!data && (
         <>
           <Skeleton active />
-          <Caption>{T.loading}</Caption>
+          <Caption>{TREND_COPY.loading}</Caption>
         </>
       )}
-      {empty && <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={T.noHistory} description={T.storedNote} />}
+      {empty && (
+        <EmptyState size={EMPTY_STATE_SIZE.SECTION} title={TREND_COPY.noHistory} description={TREND_COPY.storedNote} />
+      )}
       {data && !empty && tableView && (
         <TrendTable points={data.points} metricKey={metric ? metric.key : null} unit={metric?.unit ?? ''} name={name} />
       )}
       {option && !empty && !tableView && (
-        <EChart option={option} height={theme.layout.insightsChartHeight.trend} ariaLabel={T.chartLabel(name)} />
+        <EChart
+          option={option}
+          height={theme.layout.insightsChartHeight.trend}
+          ariaLabel={TREND_COPY.chartLabel(name)}
+        />
       )}
     </Stack>
   );

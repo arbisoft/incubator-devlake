@@ -34,7 +34,7 @@ import { Heading, Hint, Section } from '../styled';
 import { BlockFailed } from './block-parts';
 import { buildHistogramOption } from './histogram-option';
 
-const H = COPY.dora.drawer.histogram;
+const HISTOGRAM_COPY = COPY.dora.drawer.histogram;
 
 export const HistogramBlock = ({ project, end }: { project: string; end: string }) => {
   const { version, refresh } = useRefreshVersion();
@@ -58,12 +58,16 @@ export const HistogramBlock = ({ project, end }: { project: string; end: string 
 
   return (
     <Section>
-      <Heading>{H.heading}</Heading>
+      <Heading>{HISTOGRAM_COPY.heading}</Heading>
       {error !== undefined && <BlockFailed error={error} onRetry={refresh} />}
       {error === undefined && !data && <Skeleton active />}
-      {rows?.length === 0 && <Hint>{H.empty}</Hint>}
+      {rows?.length === 0 && <Hint>{HISTOGRAM_COPY.empty}</Hint>}
       {option && rows && rows.length > 0 && (
-        <EChart option={option} height={theme.layout.insightsChartHeight.histogram} ariaLabel={H.chartLabel} />
+        <EChart
+          option={option}
+          height={theme.layout.insightsChartHeight.histogram}
+          ariaLabel={HISTOGRAM_COPY.chartLabel}
+        />
       )}
     </Section>
   );

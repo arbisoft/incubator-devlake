@@ -34,7 +34,7 @@ import { formatPeriodHeading } from '../utils/periods';
 import { Notice, OverlayText, OverlayTitle } from './dora-styled';
 import { KeyboardAnchor, KeyboardList } from './radar-styled';
 
-const C = COPY.dora.card;
+const CARD_COPY = COPY.dora.card;
 const DECIMALS = 1;
 
 export const DoraKeyboardList = ({
@@ -45,7 +45,7 @@ export const DoraKeyboardList = ({
   onOpenPeriod: (period: string) => void;
 }) => (
   <KeyboardAnchor>
-    <KeyboardList aria-label={C.keyboardLabel}>
+    <KeyboardList aria-label={CARD_COPY.keyboardLabel}>
       {points.map(({ period }) => (
         <li key={period.key}>
           <button type="button" onClick={() => onOpenPeriod(period.key)}>
@@ -67,10 +67,10 @@ export const FailedNotice = ({ failed, busy, charts }: FailedNoticeProps) => {
   if (!failed.dora && !failed.tokens) return null;
   return (
     <Notice role="status">
-      <OverlayTitle>{failed.dora ? C.failedDora : C.failedTokens}</OverlayTitle>
-      {busy && <OverlayText>{C.busy}</OverlayText>}
+      <OverlayTitle>{failed.dora ? CARD_COPY.failedDora : CARD_COPY.failedTokens}</OverlayTitle>
+      {busy && <OverlayText>{CARD_COPY.busy}</OverlayText>}
       <Button size="small" onClick={failed.dora ? charts.retryDora : charts.retryTokens}>
-        {C.retry}
+        {CARD_COPY.retry}
       </Button>
     </Notice>
   );
@@ -79,9 +79,9 @@ export const FailedNotice = ({ failed, busy, charts }: FailedNoticeProps) => {
 export const FailedBoth = ({ busy, onRetry }: { busy: boolean; onRetry: () => void }) => (
   <EmptyState
     size={EMPTY_STATE_SIZE.SECTION}
-    title={C.failedChart}
-    description={busy ? C.busy : undefined}
-    action={<Button onClick={onRetry}>{C.retry}</Button>}
+    title={CARD_COPY.failedChart}
+    description={busy ? CARD_COPY.busy : undefined}
+    action={<Button onClick={onRetry}>{CARD_COPY.retry}</Button>}
   />
 );
 
@@ -98,7 +98,7 @@ const defects = (rate: number | null, count: number) =>
 export const DoraTable = ({ points, families, metric, available }: DoraTableProps) => {
   const columns = useMemo<TableColumnsType<PeriodPoint>>(
     () => [
-      { title: C.columns.period, key: 'period', render: (_, point) => formatPeriodHeading(point.period) },
+      { title: CARD_COPY.columns.period, key: 'period', render: (_, point) => formatPeriodHeading(point.period) },
       {
         title: doraLabel(metric),
         key: 'metric',
@@ -106,33 +106,33 @@ export const DoraTable = ({ points, families, metric, available }: DoraTableProp
         render: (_, point) => (available.dora ? formatDoraValue(metric, doraValue(metric, point)) : COPY.emptyValue),
       },
       ...FAMILY_ORDER.filter((family) => families.includes(family)).map((family) => ({
-        title: C.families[family],
+        title: CARD_COPY.families[family],
         key: family,
         align: 'right' as const,
         render: (_: unknown, point: PeriodPoint) =>
           available.tokens ? formatTokens(point.byFamily[family]) : COPY.emptyValue,
       })),
       {
-        title: C.columns.prod,
+        title: CARD_COPY.columns.prod,
         key: 'prod',
         align: 'right',
         render: (_, point) => (available.dora ? defects(point.defectsProdPer100, point.defectsProd) : COPY.emptyValue),
       },
       {
-        title: C.columns.staging,
+        title: CARD_COPY.columns.staging,
         key: 'staging',
         align: 'right',
         render: (_, point) =>
           available.dora ? defects(point.defectsStagingPer100, point.defectsStaging) : COPY.emptyValue,
       },
       {
-        title: C.columns.prs,
+        title: CARD_COPY.columns.prs,
         key: 'prs',
         align: 'right',
         render: (_, point) => (available.dora ? formatCount(point.prsMerged) : COPY.emptyValue),
       },
       {
-        title: C.columns.cost,
+        title: CARD_COPY.columns.cost,
         key: 'cost',
         align: 'right',
         render: (_, point) => (available.tokens ? formatValue(point.costUsd, 'USD') : COPY.emptyValue),
@@ -143,12 +143,12 @@ export const DoraTable = ({ points, families, metric, available }: DoraTableProp
   return (
     <DataTable<PeriodPoint>
       rowKey={(point) => point.period.key}
-      ariaLabel={C.tableLabel}
+      ariaLabel={CARD_COPY.tableLabel}
       loading={false}
       columns={columns}
       dataSource={points}
       pagination={false}
-      empty={{ title: C.emptyTable, size: EMPTY_STATE_SIZE.SECTION }}
+      empty={{ title: CARD_COPY.emptyTable, size: EMPTY_STATE_SIZE.SECTION }}
     />
   );
 };

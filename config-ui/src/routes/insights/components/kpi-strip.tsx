@@ -43,6 +43,8 @@ type MetricTileProps = { state: AxisState; label: string; onOpen?: () => void };
 
 const opener = (action?: () => void) => (action ? { onClick: action, hoverHint: COPY.kpi.drillHint } : {});
 
+const OVERALL_LABELS = [COPY.kpi.overall.label, COPY.kpi.weakest.label];
+
 const OverallTiles = ({
   states,
   onOpenAxis,
@@ -50,20 +52,10 @@ const OverallTiles = ({
 }: Pick<KpiStripProps, 'states' | 'onOpenAxis' | 'onOpenSuppressed'>) => {
   const axes = readyAxes(states);
   if (countByStatus(states, AXIS_STATUS.PENDING) > 0) {
-    return (
-      <>
-        <PendingTile label={COPY.kpi.overall.label} />
-        <PendingTile label={COPY.kpi.weakest.label} />
-      </>
-    );
+    return OVERALL_LABELS.map((label) => <PendingTile key={label} label={label} />);
   }
   if (axes.length === 0) {
-    return (
-      <>
-        <UnavailableTile label={COPY.kpi.overall.label} detail={COPY.kpi.failedAxis} />
-        <UnavailableTile label={COPY.kpi.weakest.label} detail={COPY.kpi.failedAxis} />
-      </>
-    );
+    return OVERALL_LABELS.map((label) => <UnavailableTile key={label} label={label} detail={COPY.kpi.failedAxis} />);
   }
   const overall = computeOverall(axes, AXES_TOTAL);
   const weakest = weakestAxis(axes);

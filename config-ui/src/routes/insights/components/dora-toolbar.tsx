@@ -25,7 +25,7 @@ import type { Cadence, DefectMode, DoraMetric, TokenMode } from '../types';
 
 import { SelectSlot, Strip } from './dora-styled';
 
-const C = COPY.dora.card;
+const CARD_COPY = COPY.dora.card;
 
 const options = <T extends string>(values: Record<string, T>, labels: Record<T, string>) =>
   Object.values(values).map((value) => ({ value, label: labels[value] }));
@@ -35,49 +35,53 @@ const shortLabel = <T extends string>(labels: Record<T, string>) => {
   return render;
 };
 
-const METRIC_OPTIONS = options(DORA_METRIC, C.metrics);
-const TOKEN_OPTIONS = options(TOKEN_MODE, C.tokens);
-const CADENCE_OPTIONS = options(CADENCE, C.cadences);
-const DEFECT_OPTIONS = options(DEFECT_MODE, C.defects);
-const renderMetric = shortLabel(C.shortMetrics);
-const renderDefect = shortLabel(C.shortDefects);
+const METRIC_OPTIONS = options(DORA_METRIC, CARD_COPY.metrics);
+const TOKEN_OPTIONS = options(TOKEN_MODE, CARD_COPY.tokens);
+const CADENCE_OPTIONS = options(CADENCE, CARD_COPY.cadences);
+const DEFECT_OPTIONS = options(DEFECT_MODE, CARD_COPY.defects);
+const renderMetric = shortLabel(CARD_COPY.shortMetrics);
+const renderDefect = shortLabel(CARD_COPY.shortDefects);
 
-export const DoraToolbar = ({ controls }: { controls: DoraControls }) => (
-  <Strip role="group" aria-label={C.title}>
+export const DoraToolbar = ({
+  controls: { metric, setMetric, tokenMode, setTokenMode, cadence, setCadence, defects, setDefects },
+}: {
+  controls: DoraControls;
+}) => (
+  <Strip role="group" aria-label={CARD_COPY.title}>
     <SelectSlot>
       <Select<DoraMetric>
         size="small"
         popupMatchSelectWidth={false}
-        aria-label={C.metricLabel}
+        aria-label={CARD_COPY.metricLabel}
         options={METRIC_OPTIONS}
         labelRender={renderMetric}
-        value={controls.metric}
-        onChange={controls.setMetric}
+        value={metric}
+        onChange={setMetric}
       />
     </SelectSlot>
     <Segmented<TokenMode>
       size="small"
-      aria-label={C.tokenLabel}
+      aria-label={CARD_COPY.tokenLabel}
       options={TOKEN_OPTIONS}
-      value={controls.tokenMode}
-      onChange={controls.setTokenMode}
+      value={tokenMode}
+      onChange={setTokenMode}
     />
     <Segmented<Cadence>
       size="small"
-      aria-label={C.cadenceLabel}
+      aria-label={CARD_COPY.cadenceLabel}
       options={CADENCE_OPTIONS}
-      value={controls.cadence}
-      onChange={controls.setCadence}
+      value={cadence}
+      onChange={setCadence}
     />
     <SelectSlot>
       <Select<DefectMode>
         size="small"
         popupMatchSelectWidth={false}
-        aria-label={C.defectLabel}
+        aria-label={CARD_COPY.defectLabel}
         options={DEFECT_OPTIONS}
         labelRender={renderDefect}
-        value={controls.defects}
-        onChange={controls.setDefects}
+        value={defects}
+        onChange={setDefects}
       />
     </SelectSlot>
   </Strip>

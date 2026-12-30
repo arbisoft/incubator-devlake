@@ -31,8 +31,8 @@ import { SCORING_COPY } from './scoring-copy';
 import { SettingsNotice } from './settings-notice';
 import { Form, NumberBox, Note } from './styled';
 
-const G = SCORING_COPY.gates;
-const gateLabel = (key: string) => G.labels[key] ?? key;
+const GATES_COPY = SCORING_COPY.gates;
+const gateLabel = (key: string) => GATES_COPY.labels[key] ?? key;
 const GATE_SEPARATOR = ' · ';
 
 type GateFormProps = { gates: HealthGateThreshold[]; onDone: () => void };
@@ -53,11 +53,11 @@ const GateForm = ({ gates, onDone }: GateFormProps) => {
       {gates.map((gate) => (
         <FieldRow
           key={gate.key}
-          label={`${gateLabel(gate.key)} (${G.range(gate.min, gate.max)})`}
+          label={`${gateLabel(gate.key)} (${GATES_COPY.range(gate.min, gate.max)})`}
           control={
             <NumberBox>
               <InputNumber
-                aria-label={G.name(gateLabel(gate.key))}
+                aria-label={GATES_COPY.name(gateLabel(gate.key))}
                 min={gate.min}
                 max={gate.max}
                 value={drafts[gate.key]}
@@ -70,7 +70,7 @@ const GateForm = ({ gates, onDone }: GateFormProps) => {
           reset={{
             kind: HEALTH_SETTING_KIND.GATE_THRESHOLD,
             settingKey: gate.key,
-            name: G.name(gateLabel(gate.key)),
+            name: GATES_COPY.name(gateLabel(gate.key)),
             onDone: () => forget(gate.key),
           }}
           problem={problems[gate.key]}
@@ -88,9 +88,9 @@ export const GateThresholds = () => {
   if (!settings || settings.gateThresholds.length === 0) return <SettingsNotice />;
   return (
     <Section>
-      <Heading>{G.title}</Heading>
+      <Heading>{GATES_COPY.title}</Heading>
       <SettingsNotice />
-      <Note>{G.hint}</Note>
+      <Note>{GATES_COPY.hint}</Note>
       {!editing && (
         <Note>
           {settings.gateThresholds.map((gate) => `${gateLabel(gate.key)} ${gate.value}`).join(GATE_SEPARATOR)}

@@ -28,7 +28,7 @@ import { AxisWeightEdit } from '../scoring/axis-weight-edit';
 import { GateThresholds } from '../scoring/gate-thresholds';
 import { MetricEdit } from '../scoring/metric-edit';
 import { ScoringEditContext, type ScoringEdit } from '../scoring/scoring-context';
-import { SCORING_COPY as S } from '../scoring/scoring-copy';
+import { SCORING_COPY } from '../scoring/scoring-copy';
 
 import { axis, metric } from './fixtures';
 import { gateThreshold, metricSetting, settingsResponse } from './fixtures-scoring';
@@ -64,8 +64,10 @@ const Live = ({ children }: { children: (loaded: ReturnType<typeof useHealthSett
   );
 };
 const reset = async () => {
-  click(S.reset);
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: S.confirm.confirm }));
+  click(SCORING_COPY.reset);
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', { name: SCORING_COPY.confirm.confirm }),
+  );
 };
 
 beforeEach(() => {
@@ -92,14 +94,14 @@ describe('metrics turned off', () => {
 
   it("lists only this axis's disabled metrics and turns one back on", async () => {
     render(true);
-    expect(screen.getByRole('heading', { name: S.turnedOff.title })).toBeTruthy();
-    expect(screen.getByText(S.turnedOff.chip)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: SCORING_COPY.turnedOff.title })).toBeTruthy();
+    expect(screen.getByText(SCORING_COPY.turnedOff.chip)).toBeTruthy();
     expect(screen.getByText('Off here')).toBeTruthy();
     expect(screen.queryByText('Off elsewhere')).toBeNull();
     expect(screen.queryByText('On but missing')).toBeNull();
-    click(S.turnedOff.editLabel('Off here'));
-    fireEvent.click(screen.getByRole('switch', { name: S.metric.enabled }));
-    click(S.save);
+    click(SCORING_COPY.turnedOff.editLabel('Off here'));
+    fireEvent.click(screen.getByRole('switch', { name: SCORING_COPY.metric.enabled }));
+    click(SCORING_COPY.save);
     await waitFor(() =>
       expect(insights.putHealthSettings).toHaveBeenCalledWith({ metrics: { off_here: { enabled: true } } }),
     );
@@ -107,7 +109,7 @@ describe('metrics turned off', () => {
 
   it('shows nothing to a non-admin', () => {
     render(false);
-    expect(screen.queryByText(S.turnedOff.title)).toBeNull();
+    expect(screen.queryByText(SCORING_COPY.turnedOff.title)).toBeNull();
     expect(screen.queryByText('Off here')).toBeNull();
   });
 });
@@ -121,12 +123,12 @@ describe('a reset inside an open form', () => {
     const overridden = { weight: false, enabled: false, anchors: false, minN: true };
     load({ metrics: [metricSetting({ minN: 20, overridden })] }, { metrics: [metricSetting()] });
     renderWithTheme(<Live>{({ byKey }) => <MetricEdit setting={byKey.get('lead_time_h_p50')} />}</Live>);
-    fireEvent.click(await screen.findByRole('button', { name: S.edit }));
-    type(S.metric.weight, '2');
+    fireEvent.click(await screen.findByRole('button', { name: SCORING_COPY.edit }));
+    type(SCORING_COPY.metric.weight, '2');
     await reset();
-    await waitFor(() => expect(Number(field(S.metric.minN).value)).toBe(10));
-    expect(Number(field(S.metric.weight).value)).toBe(2);
-    click(S.save);
+    await waitFor(() => expect(Number(field(SCORING_COPY.metric.minN).value)).toBe(10));
+    expect(Number(field(SCORING_COPY.metric.weight).value)).toBe(2);
+    click(SCORING_COPY.save);
     await waitFor(() =>
       expect(insights.putHealthSettings).toHaveBeenCalledWith({ metrics: { lead_time_h_p50: { weight: 2 } } }),
     );
@@ -139,14 +141,14 @@ describe('a reset inside an open form', () => {
       { gateThresholds: [gateThreshold(), gateThreshold({ ...prs, value: 2 })] },
     );
     renderWithTheme(<Live>{() => <GateThresholds />}</Live>);
-    fireEvent.click(await screen.findByRole('button', { name: S.edit }));
-    const team = S.gates.name(S.gates.labels.team_size);
+    fireEvent.click(await screen.findByRole('button', { name: SCORING_COPY.edit }));
+    const team = SCORING_COPY.gates.name(SCORING_COPY.gates.labels.team_size);
     type(team, '5');
     await reset();
-    const other = S.gates.name(S.gates.labels.low_activity_prs);
+    const other = SCORING_COPY.gates.name(SCORING_COPY.gates.labels.low_activity_prs);
     await waitFor(() => expect(Number(field(other).value)).toBe(2));
     expect(Number(field(team).value)).toBe(5);
-    click(S.save);
+    click(SCORING_COPY.save);
     await waitFor(() => expect(insights.putHealthSettings).toHaveBeenCalledWith({ gateThresholds: { team_size: 5 } }));
   });
 });
@@ -157,26 +159,26 @@ describe('a settings reload that fails', () => {
     insights.getHealthSettings.mockResolvedValueOnce(settingsResponse({ gateThresholds: gates }));
     insights.getHealthSettings.mockRejectedValueOnce(new Error('boom'));
     renderWithTheme(<Live>{() => <GateThresholds />}</Live>);
-    fireEvent.click(await screen.findByRole('button', { name: S.edit }));
-    const prs = S.gates.name(S.gates.labels.low_activity_prs);
+    fireEvent.click(await screen.findByRole('button', { name: SCORING_COPY.edit }));
+    const prs = SCORING_COPY.gates.name(SCORING_COPY.gates.labels.low_activity_prs);
     type(prs, '7');
     await reset();
-    expect(await screen.findByText(S.loadFailed.stale)).toBeTruthy();
+    expect(await screen.findByText(SCORING_COPY.loadFailed.stale)).toBeTruthy();
     expect(Number(field(prs).value)).toBe(7);
   });
 });
 
 describe('the axis weight popover', () => {
   it.each([
-    ['Cancel', () => click(S.cancel)],
-    ['Escape', () => fireEvent.keyDown(field(S.axisWeight.field), { key: 'Escape', keyCode: 27 })],
+    ['Cancel', () => click(SCORING_COPY.cancel)],
+    ['Escape', () => fireEvent.keyDown(field(SCORING_COPY.axisWeight.field), { key: 'Escape', keyCode: 27 })],
   ])('forgets the draft after %s', async (_way, leave) => {
     provide(<AxisWeightEdit axis={AXIS.THROUGHPUT} label="throughput" />, { settings: settingsResponse() });
-    click(S.axisWeight.editLabel('throughput'));
-    type(S.axisWeight.field, '3');
+    click(SCORING_COPY.axisWeight.editLabel('throughput'));
+    type(SCORING_COPY.axisWeight.field, '3');
     leave();
-    click(S.axisWeight.editLabel('throughput'));
-    await waitFor(() => expect(Number(field(S.axisWeight.field).value)).toBe(1));
+    click(SCORING_COPY.axisWeight.editLabel('throughput'));
+    await waitFor(() => expect(Number(field(SCORING_COPY.axisWeight.field).value)).toBe(1));
   });
 });
 
@@ -186,6 +188,6 @@ describe('gate thresholds when the settings fail to load', () => {
     [false, 0],
   ])('tells an admin only (canEdit %s)', (canEdit, notices) => {
     provide(<GateThresholds />, { canEdit, failed: true });
-    expect(screen.queryAllByText(S.loadFailed.title)).toHaveLength(notices);
+    expect(screen.queryAllByText(SCORING_COPY.loadFailed.title)).toHaveLength(notices);
   });
 });

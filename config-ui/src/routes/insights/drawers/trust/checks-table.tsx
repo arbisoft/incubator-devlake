@@ -28,15 +28,15 @@ import { Caption, Strong } from '../styled';
 
 import { Part } from './part-notice';
 
-const C = TRUST_COPY.checkColumns;
+const CHECK_COLUMNS_COPY = TRUST_COPY.checkColumns;
 
 export const ChecksPart = ({ checks }: { checks: DataTrustChecks }) => {
   const columns = useMemo<TableColumnsType<DataTrustCheckRow>>(
     () => [
-      { title: C.check, key: 'check', render: (_, row) => <Strong>{checkLabel(row)}</Strong> },
-      { title: C.detail, key: 'detail', render: (_, row) => <Caption>{checkDetail(row)}</Caption> },
+      { title: CHECK_COLUMNS_COPY.check, key: 'check', render: (_, row) => <Strong>{checkLabel(row)}</Strong> },
+      { title: CHECK_COLUMNS_COPY.detail, key: 'detail', render: (_, row) => <Caption>{checkDetail(row)}</Caption> },
       {
-        title: C.status,
+        title: CHECK_COLUMNS_COPY.status,
         key: 'status',
         render: (_, row) => {
           const { label, tone } = checkChip(row);

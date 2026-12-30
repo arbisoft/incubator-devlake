@@ -27,30 +27,30 @@ import { windowLabel } from '../../utils/metrics';
 import { Caption, Cell, Mono, Strong } from '../styled';
 import { FORMULA_COLUMN_WIDTH } from '../table-constants';
 
-const F = COPY.drawer.formula;
+const FORMULA_COPY = COPY.drawer.formula;
 
 export const FormulaTab = ({ axis }: { axis: HealthAxis }) => {
   const columns = useMemo<TableColumnsType<HealthMetric>>(
     () => [
       {
-        title: F.columns.metric,
+        title: FORMULA_COPY.columns.metric,
         key: 'metric',
         width: FORMULA_COLUMN_WIDTH.metric,
         render: (_, metric) => <Strong>{metric.label}</Strong>,
       },
       {
-        title: F.columns.window,
+        title: FORMULA_COPY.columns.window,
         key: 'window',
         width: FORMULA_COLUMN_WIDTH.window,
         render: (_, metric) => (
           <Cell>
             <span>{windowLabel(metric)}</span>
-            <Caption>{F.floor(metric.minN)}</Caption>
+            <Caption>{FORMULA_COPY.floor(metric.minN)}</Caption>
           </Cell>
         ),
       },
       {
-        title: F.columns.source,
+        title: FORMULA_COPY.columns.source,
         key: 'source',
         render: (_, metric) => (
           <Cell>
@@ -66,7 +66,7 @@ export const FormulaTab = ({ axis }: { axis: HealthAxis }) => {
     <DataTable<HealthMetric>
       rowKey="key"
       fitWidth
-      ariaLabel={F.tableLabel(axis.label)}
+      ariaLabel={FORMULA_COPY.tableLabel(axis.label)}
       loading={false}
       columns={columns}
       dataSource={axis.metrics}

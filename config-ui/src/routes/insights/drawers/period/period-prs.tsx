@@ -44,7 +44,7 @@ import { PERIOD_PR_COLUMN_WIDTH } from '../table-constants';
 
 import { Mono, PagerCaption } from './period-styled';
 
-const P = COPY.dora.period.prs;
+const PRS_COPY = COPY.dora.period.prs;
 
 const OUTCOME_TONE: Record<PrOutcome, StatusTone> = {
   [PR_OUTCOME.FAILED_DEPLOYMENT]: STATUS_TONE.ERROR,
@@ -55,7 +55,7 @@ const OUTCOME_TONE: Record<PrOutcome, StatusTone> = {
 
 const COLUMNS: TableColumnsType<PeriodPrRow> = [
   {
-    title: P.columns.pr,
+    title: PRS_COPY.columns.pr,
     key: 'pr',
     width: PERIOD_PR_COLUMN_WIDTH.pr,
     render: (_, row) =>
@@ -68,30 +68,30 @@ const COLUMNS: TableColumnsType<PeriodPrRow> = [
       ),
   },
   {
-    title: P.columns.title,
+    title: PRS_COPY.columns.title,
     key: 'title',
     render: (_, row) => (
       <Cell>
         <Strong>{row.title}</Strong>
-        <Caption>{P.detail(row.repo, row.ai, row.model)}</Caption>
+        <Caption>{PRS_COPY.detail(row.repo, row.ai, row.model)}</Caption>
       </Cell>
     ),
   },
   {
-    title: P.columns.toMerge,
+    title: PRS_COPY.columns.toMerge,
     key: 'toMerge',
     width: PERIOD_PR_COLUMN_WIDTH.toMerge,
     align: 'right',
     render: (_, row) => formatValue(row.toMergeH, 'hours'),
   },
   {
-    title: P.columns.outcome,
+    title: PRS_COPY.columns.outcome,
     key: 'outcome',
     width: PERIOD_PR_COLUMN_WIDTH.outcome,
     render: (_, row) => (
       <StatusBadge
         tone={OUTCOME_TONE[row.outcome]}
-        label={P.outcomes[row.outcome]}
+        label={PRS_COPY.outcomes[row.outcome]}
         variant={STATUS_BADGE_VARIANT.CHIP}
       />
     ),
@@ -124,12 +124,12 @@ export const PeriodPrs = ({ project, period, fallbackTotal }: PeriodPrsProps) =>
 
   return (
     <Section>
-      <Heading>{P.heading(total)}</Heading>
+      <Heading>{PRS_COPY.heading(total)}</Heading>
       {error === undefined ? (
         <>
           <DataTable<PeriodPrRow>
             rowKey="id"
-            ariaLabel={P.tableLabel}
+            ariaLabel={PRS_COPY.tableLabel}
             loading={data === undefined}
             columns={COLUMNS}
             fitWidth
@@ -142,16 +142,18 @@ export const PeriodPrs = ({ project, period, fallbackTotal }: PeriodPrsProps) =>
               onPageChange: setPage,
               onPageSizeChange: () => undefined,
             }}
-            empty={{ title: P.empty, size: EMPTY_STATE_SIZE.SECTION }}
+            empty={{ title: PRS_COPY.empty, size: EMPTY_STATE_SIZE.SECTION }}
           />
-          {rows.length > 0 && <PagerCaption>{P.showing(first, first + rows.length - 1, rows[0].total)}</PagerCaption>}
+          {rows.length > 0 && (
+            <PagerCaption>{PRS_COPY.showing(first, first + rows.length - 1, rows[0].total)}</PagerCaption>
+          )}
         </>
       ) : (
         <EmptyState
           size={EMPTY_STATE_SIZE.SECTION}
-          title={P.failed}
+          title={PRS_COPY.failed}
           description={isBusy(error) ? COPY.dora.card.busy : undefined}
-          action={<Button onClick={refresh}>{P.retry}</Button>}
+          action={<Button onClick={refresh}>{PRS_COPY.retry}</Button>}
         />
       )}
     </Section>

@@ -31,14 +31,19 @@ export type ResetControlProps = { kind: HealthSettingKind; settingKey: string; n
 
 const HTTP_FORBIDDEN = '403';
 const ERROR_MAP: Record<string, string> = { [HTTP_FORBIDDEN]: SCORING_COPY.forbidden };
-const C = SCORING_COPY.confirm;
+const CONFIRM_COPY = SCORING_COPY.confirm;
 
 export const ResetControl = ({ kind, settingKey, name, onDone }: ResetControlProps) => {
   const { onChanged } = useScoringEdit();
   const resolve = useCallback(
     () => ({
       name,
-      config: { tone: CONFIRM_TONE.DEFAULT, title: C.title, description: C.description, confirm: C.confirm },
+      config: {
+        tone: CONFIRM_TONE.DEFAULT,
+        title: CONFIRM_COPY.title,
+        description: CONFIRM_COPY.description,
+        confirm: CONFIRM_COPY.confirm,
+      },
     }),
     [name],
   );

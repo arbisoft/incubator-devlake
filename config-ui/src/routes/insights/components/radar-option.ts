@@ -22,6 +22,7 @@ import type { AppTheme } from '@/theme/tokens';
 
 import { RADAR, RADAR_RICH, RADAR_SERIES } from '../chart-constants';
 import { AXIS_STATUS, COPY, DEFAULT_TARGET } from '../constants';
+import { escapeHtml } from '../utils/escape-html';
 import { formatCoverage, formatScore, formatSigned, formatBand } from '../utils/format';
 import type { RadarAxis } from '../utils/radar-axes';
 
@@ -40,9 +41,6 @@ export type RadarOptionInput = {
 };
 
 type RadarClick = { componentType?: string; value?: string | number; data?: { axis?: Axis } };
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const isComplete = (axes: RadarAxis[]) =>
   axes.every((axis) => axis.status === AXIS_STATUS.READY && axis.score !== null);

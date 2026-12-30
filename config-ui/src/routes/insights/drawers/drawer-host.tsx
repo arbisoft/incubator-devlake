@@ -55,43 +55,60 @@ type DrawerHostProps = {
   onOpenQueue: (axis?: QueueAxis) => void;
 };
 
-const frameOf = (props: DrawerHostProps): DrawerFrame | null => {
-  const { drawer, project, asOf, end, states, settings, points } = props;
+const frameOf = ({
+  drawer,
+  project,
+  asOf,
+  end,
+  reload,
+  states,
+  settings,
+  points,
+  available,
+  summary,
+  trust,
+  onRetryTrust,
+  onOpenAxis,
+  onOpenPeriod,
+  onOpenDora,
+  onRetryAxis,
+  onOpenQueue,
+}: DrawerHostProps): DrawerFrame | null => {
   if (!drawer) return null;
   switch (drawer.kind) {
     case DRAWER_KIND.PERIOD:
       return periodFrame({
         project,
         points,
-        available: props.available,
+        available,
         period: drawer.period,
-        onOpenPeriod: props.onOpenPeriod,
-        onOpenDora: props.onOpenDora,
+        onOpenPeriod,
+        onOpenDora,
       });
     case DRAWER_KIND.DORA:
       return doraFrame({
         project,
         end,
         states,
-        onOpenThroughput: () => props.onOpenAxis(AXIS.THROUGHPUT),
+        onOpenThroughput: () => onOpenAxis(AXIS.THROUGHPUT),
       });
     case DRAWER_KIND.QUEUE:
-      return queueFrame({ project, axis: drawer.axis, summary: props.summary });
+      return queueFrame({ project, axis: drawer.axis, summary });
     case DRAWER_KIND.TRUST:
-      return trustFrame({ project, trust: props.trust, states, tab: drawer.tab, onRetry: props.onRetryTrust });
+      return trustFrame({ project, trust, states, tab: drawer.tab, onRetry: onRetryTrust });
     default:
       return axisFrame({
         project,
         axis: drawer.axis,
         tab: drawer.tab,
         asOf,
-        reload: props.reload,
+        reload,
         states,
         settings,
-        onOpenAxis: props.onOpenAxis,
-        onRetryAxis: props.onRetryAxis,
-        onOpenQueue: () => props.onOpenQueue(),
-        onShowAll: (axis) => props.onOpenQueue(toQueueAxis(axis)),
+        onOpenAxis,
+        onRetryAxis,
+        onOpenQueue: () => onOpenQueue(),
+        onShowAll: (axis) => onOpenQueue(toQueueAxis(axis)),
       });
   }
 };

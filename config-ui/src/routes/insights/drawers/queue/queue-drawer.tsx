@@ -16,14 +16,12 @@
  *
  */
 
-import { Button } from 'antd';
-import { isAxiosError } from 'axios';
 import { useState } from 'react';
 
 import API from '@/api';
-import { BUSY_STATUS, QUERY_ID, type ActionItemRow } from '@/api/insights';
+import { QUERY_ID, type ActionItemRow } from '@/api/insights';
 import { useRefreshData } from '@/hooks';
-import { EMPTY_STATE_SIZE, EmptyState, FILTER_TABS_VARIANT, FilterTabs, useRefreshVersion } from '@/ui';
+import { FILTER_TABS_VARIANT, FilterTabs, useRefreshVersion } from '@/ui';
 
 import { COPY, QUEUE_PAGE_SIZE } from '../../constants';
 import type { ActionSummary } from '../../hooks/use-action-summary';
@@ -31,9 +29,8 @@ import { QUEUE_ALL } from '../../trust-constants';
 import type { QueueAxis, QueueFilter } from '../../types';
 import { filterCount, filterItems, isQueueFilter } from '../../utils/queue';
 import { ActionTable } from '../action-table';
+import { QueueFailed } from '../queue-failed';
 import { Hint, Stack } from '../styled';
-
-const Q = COPY.drawer.queue;
 
 type QueueDrawerProps = { project: string; initialAxis?: QueueAxis; summary: ActionSummary };
 
@@ -76,12 +73,7 @@ export const QueueDrawer = ({ project, initialAxis, summary }: QueueDrawerProps)
           paging={{ page, total: filterCount(countRow, filter) ?? rows.length, onPageChange: setPage }}
         />
       ) : (
-        <EmptyState
-          size={EMPTY_STATE_SIZE.SECTION}
-          title={Q.failed}
-          description={isAxiosError(error) && error.response?.status === BUSY_STATUS ? Q.busy : undefined}
-          action={<Button onClick={refresh}>{Q.retry}</Button>}
-        />
+        <QueueFailed error={error} onRetry={refresh} />
       )}
       <Hint>{COPY.drawer.queueDrawer.note}</Hint>
     </Stack>

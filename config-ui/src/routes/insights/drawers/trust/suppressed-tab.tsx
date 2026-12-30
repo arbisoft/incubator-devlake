@@ -27,20 +27,20 @@ import type { AxisStates } from '../../types';
 import { summarizeSuppressed, suppressedChip, type SuppressedRow } from '../../utils/suppressed';
 import { Caption, Cell, Hint, Stack, Strong } from '../styled';
 
-const S = TRUST_COPY.suppressed;
+const SUPPRESSED_COPY = TRUST_COPY.suppressed;
 
 export const SuppressedTab = ({ states }: { states: AxisStates }) => {
   const { rows, total, waiting, failed } = summarizeSuppressed(states);
   const columns = useMemo<TableColumnsType<SuppressedRow>>(
     () => [
       {
-        title: S.columns.metric,
+        title: SUPPRESSED_COPY.columns.metric,
         key: 'metric',
         render: (_, row) => <Strong>{row.label}</Strong>,
       },
-      { title: S.columns.axis, key: 'axis', render: (_, row) => <Caption>{row.axisLabel}</Caption> },
+      { title: SUPPRESSED_COPY.columns.axis, key: 'axis', render: (_, row) => <Caption>{row.axisLabel}</Caption> },
       {
-        title: S.columns.state,
+        title: SUPPRESSED_COPY.columns.state,
         key: 'state',
         render: (_, row) => {
           const { label, tone } = suppressedChip(row.state);
@@ -48,7 +48,7 @@ export const SuppressedTab = ({ states }: { states: AxisStates }) => {
         },
       },
       {
-        title: S.columns.reason,
+        title: SUPPRESSED_COPY.columns.reason,
         key: 'reason',
         render: (_, row) => (
           <Cell>
@@ -64,18 +64,18 @@ export const SuppressedTab = ({ states }: { states: AxisStates }) => {
   );
   return (
     <Stack>
-      {waiting > 0 && <Hint>{S.waiting(waiting)}</Hint>}
-      {failed > 0 && <Hint>{S.failed(failed)}</Hint>}
-      {rows.length > 0 && <Hint>{S.intro(rows.length, total)}</Hint>}
+      {waiting > 0 && <Hint>{SUPPRESSED_COPY.waiting(waiting)}</Hint>}
+      {failed > 0 && <Hint>{SUPPRESSED_COPY.failed(failed)}</Hint>}
+      {rows.length > 0 && <Hint>{SUPPRESSED_COPY.intro(rows.length, total)}</Hint>}
       {(rows.length > 0 || (waiting === 0 && failed === 0)) && (
         <DataTable<SuppressedRow>
           rowKey="key"
-          ariaLabel={S.tableLabel}
+          ariaLabel={SUPPRESSED_COPY.tableLabel}
           loading={false}
           columns={columns}
           dataSource={rows}
           pagination={false}
-          empty={{ title: S.none, size: EMPTY_STATE_SIZE.SECTION }}
+          empty={{ title: SUPPRESSED_COPY.none, size: EMPTY_STATE_SIZE.SECTION }}
         />
       )}
       <GateThresholds />

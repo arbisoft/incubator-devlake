@@ -26,7 +26,7 @@ import type { AxisStates } from '../types';
 import { AXIS_ORDER } from './axes';
 import type { Chip } from './trust';
 
-const S = TRUST_COPY.suppressed;
+const SUPPRESSED_COPY = TRUST_COPY.suppressed;
 
 export type SuppressedState = typeof METRIC_STATE.TIMED_OUT | typeof METRIC_STATE.ERROR | GateType;
 
@@ -58,7 +58,10 @@ const TONE: Record<SuppressedState, StatusTone> = {
   [GATE_TYPE.NA]: STATUS_TONE.NEUTRAL,
 };
 
-export const suppressedChip = (state: SuppressedState): Chip => ({ label: S.state[state], tone: TONE[state] });
+export const suppressedChip = (state: SuppressedState): Chip => ({
+  label: SUPPRESSED_COPY.state[state],
+  tone: TONE[state],
+});
 
 const stateOf = ({ current }: HealthMetric): SuppressedState | null => {
   if (current.state === METRIC_STATE.TIMED_OUT) return METRIC_STATE.TIMED_OUT;
@@ -67,8 +70,8 @@ const stateOf = ({ current }: HealthMetric): SuppressedState | null => {
 };
 
 const reasonOf = (metric: HealthMetric, state: SuppressedState): string => {
-  if (state === METRIC_STATE.TIMED_OUT) return S.timedOutReason;
-  if (state === METRIC_STATE.ERROR) return S.failedReason;
+  if (state === METRIC_STATE.TIMED_OUT) return SUPPRESSED_COPY.timedOutReason;
+  if (state === METRIC_STATE.ERROR) return SUPPRESSED_COPY.failedReason;
   return metric.current.gate?.reason ?? '';
 };
 

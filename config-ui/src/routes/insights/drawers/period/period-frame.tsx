@@ -28,7 +28,7 @@ import { PeriodMix } from './period-mix';
 import { PeriodPrs } from './period-prs';
 import { PeriodTiles } from './period-tiles';
 
-const P = COPY.dora.period;
+const PERIOD_COPY = COPY.dora.period;
 
 type PeriodFrameInput = {
   project: string;
@@ -52,23 +52,23 @@ export const periodFrame = ({
   const step = (offset: number) => () => onOpenPeriod(points[index + offset].period.key);
   return {
     title: point ? periodTitle(point.period) : '',
-    eyebrow: P.eyebrow(project),
+    eyebrow: PERIOD_COPY.eyebrow(project),
     extra: (
       <>
         <Button disabled={index <= 0} onClick={step(-1)}>
-          {P.previous}
+          {PERIOD_COPY.previous}
         </Button>
         <Button disabled={index < 0 || index >= points.length - 1} onClick={step(1)}>
-          {P.next}
+          {PERIOD_COPY.next}
         </Button>
       </>
     ),
     footer: (
       <FooterBar>
-        <Button onClick={onOpenDora}>{P.inspect}</Button>
+        <Button onClick={onOpenDora}>{PERIOD_COPY.inspect}</Button>
       </FooterBar>
     ),
-    body: point ? (
+    body: point && (
       <Stack key={point.period.key}>
         <PeriodTiles point={point} available={available} />
         <PeriodMix point={point} loaded={available.tokens} />
@@ -78,6 +78,6 @@ export const periodFrame = ({
           fallbackTotal={available.dora ? point.prsMerged : undefined}
         />
       </Stack>
-    ) : null,
+    ),
   };
 };

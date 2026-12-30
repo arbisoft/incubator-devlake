@@ -21,7 +21,7 @@ import { Alert, Button } from 'antd';
 import { useScoringEdit } from './scoring-context';
 import { SCORING_COPY } from './scoring-copy';
 
-const T = SCORING_COPY.loadFailed;
+const LOAD_FAILED_COPY = SCORING_COPY.loadFailed;
 
 export const SettingsNotice = () => {
   const { failed, onRetry, settings } = useScoringEdit();
@@ -30,10 +30,10 @@ export const SettingsNotice = () => {
     <Alert
       type="warning"
       showIcon
-      title={settings ? T.stale : T.title}
+      title={settings ? LOAD_FAILED_COPY.stale : LOAD_FAILED_COPY.title}
       action={
         <Button size="small" onClick={onRetry}>
-          {T.retry}
+          {LOAD_FAILED_COPY.retry}
         </Button>
       }
     />

@@ -23,7 +23,7 @@ import { HISTOGRAM_CHART } from '../../chart-constants';
 import { COPY, PERCENT } from '../../constants';
 import { formatCount, formatShare } from '../../utils/format';
 
-const H = COPY.dora.drawer.histogram;
+const HISTOGRAM_COPY = COPY.dora.drawer.histogram;
 const BUCKET_ORDER: CycleTimeBucket[] = Object.values(CYCLE_BUCKET);
 
 export type HistogramOptionInput = {
@@ -61,17 +61,17 @@ export const buildHistogramOption = ({ rows, chart, colors }: HistogramOptionInp
     };
   });
   return {
-    aria: { enabled: true, label: { description: H.chartLabel } },
+    aria: { enabled: true, label: { description: HISTOGRAM_COPY.chartLabel } },
     grid: { left: 0, right: 0, top: HISTOGRAM_CHART.labelSize * 2, bottom: HISTOGRAM_CHART.labelSize * 2 },
     tooltip: {
       trigger: 'item',
       confine: true,
       formatter: ({ dataIndex }: { dataIndex: number }) =>
-        `<b>${H.buckets[BUCKET_ORDER[dataIndex]]}</b><br/>${H.tooltip(formatCount(data[dataIndex].prs), formatShare(data[dataIndex].share))}`,
+        `<b>${HISTOGRAM_COPY.buckets[BUCKET_ORDER[dataIndex]]}</b><br/>${HISTOGRAM_COPY.tooltip(formatCount(data[dataIndex].prs), formatShare(data[dataIndex].share))}`,
     },
     xAxis: {
       type: 'category',
-      data: BUCKET_ORDER.map((bucket) => H.buckets[bucket]),
+      data: BUCKET_ORDER.map((bucket) => HISTOGRAM_COPY.buckets[bucket]),
       axisLabel: { color: colors.textSecondary },
       axisTick: { show: false },
     },

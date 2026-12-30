@@ -29,7 +29,7 @@ import { formatScore, formatValue } from '../../utils/format';
 
 import { trendLabel } from './trend-option';
 
-const T = COPY.drawer.trend;
+const TREND_COPY = COPY.drawer.trend;
 
 type TrendTableProps = { points: TrendPoint[]; metricKey: string | null; unit: string; name: string };
 
@@ -53,9 +53,9 @@ export const TrendTable = ({ points, metricKey, unit, name }: TrendTableProps) =
   const rows = useMemo(() => trendRows(points, metricKey, unit), [points, metricKey, unit]);
   const columns = useMemo<TableColumnsType<Row>>(
     () => [
-      { title: T.columns.week, dataIndex: 'week', key: 'week' },
+      { title: TREND_COPY.columns.week, dataIndex: 'week', key: 'week' },
       {
-        title: metricKey === null ? T.columns.score : T.columns.value,
+        title: metricKey === null ? TREND_COPY.columns.score : TREND_COPY.columns.value,
         dataIndex: 'text',
         key: 'value',
         align: 'right',
@@ -66,12 +66,12 @@ export const TrendTable = ({ points, metricKey, unit, name }: TrendTableProps) =
   return (
     <DataTable<Row>
       rowKey="id"
-      ariaLabel={T.tableLabel(name)}
+      ariaLabel={TREND_COPY.tableLabel(name)}
       loading={false}
       columns={columns}
       dataSource={rows}
       pagination={false}
-      empty={{ title: T.noHistory, size: EMPTY_STATE_SIZE.SECTION }}
+      empty={{ title: TREND_COPY.noHistory, size: EMPTY_STATE_SIZE.SECTION }}
     />
   );
 };

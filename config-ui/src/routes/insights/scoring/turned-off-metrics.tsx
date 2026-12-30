@@ -26,7 +26,7 @@ import { useScoringEdit } from './scoring-context';
 import { SCORING_COPY } from './scoring-copy';
 import { Controls, List, Row } from './styled';
 
-const T = SCORING_COPY.turnedOff;
+const TURNED_OFF_COPY = SCORING_COPY.turnedOff;
 
 type TurnedOffMetricsProps = { axis: HealthAxis; settings: Map<string, HealthMetricSetting> };
 
@@ -39,15 +39,19 @@ export const TurnedOffMetrics = ({ axis, settings }: TurnedOffMetricsProps) => {
   if (!canEdit || off.length === 0) return null;
   return (
     <Section>
-      <Heading>{T.title}</Heading>
+      <Heading>{TURNED_OFF_COPY.title}</Heading>
       <List>
         {off.map((setting) => (
           <Row as="li" key={setting.key}>
             <Controls>
               <Strong>{setting.label}</Strong>
-              <StatusBadge tone={STATUS_TONE.NEUTRAL} label={T.chip} variant={STATUS_BADGE_VARIANT.CHIP} />
+              <StatusBadge
+                tone={STATUS_TONE.NEUTRAL}
+                label={TURNED_OFF_COPY.chip}
+                variant={STATUS_BADGE_VARIANT.CHIP}
+              />
             </Controls>
-            <MetricEdit setting={setting} editLabel={T.editLabel(setting.label)} />
+            <MetricEdit setting={setting} editLabel={TURNED_OFF_COPY.editLabel(setting.label)} />
           </Row>
         ))}
       </List>

@@ -36,7 +36,7 @@ import type { TrustState } from '../types';
 
 import { formatCount, formatFixed, formatShare } from './format';
 
-const D = TRUST_COPY.detail;
+const DETAIL_COPY = TRUST_COPY.detail;
 
 export type Chip = { label: string; tone: StatusTone };
 
@@ -54,60 +54,60 @@ const isPassing = (row: DataTrustCheckRow): boolean =>
   !partFailed(row) && (row.status === DATA_TRUST_STATUS.OK || expectedMissing(row));
 
 export const checkChip = (row: DataTrustCheckRow): Chip => {
-  const S = TRUST_COPY.status;
+  const STATUS_COPY = TRUST_COPY.status;
   if (partFailed(row)) return { label: TRUST_COPY.suppressed.state[row.partState], tone: STATUS_TONE.NEUTRAL };
-  if (expectedMissing(row)) return { label: S.notExpected, tone: STATUS_TONE.NEUTRAL };
+  if (expectedMissing(row)) return { label: STATUS_COPY.notExpected, tone: STATUS_TONE.NEUTRAL };
   switch (row.status) {
     case DATA_TRUST_STATUS.OK:
-      return { label: S.ok, tone: STATUS_TONE.SUCCESS };
+      return { label: STATUS_COPY.ok, tone: STATUS_TONE.SUCCESS };
     case DATA_TRUST_STATUS.PARTIAL:
-      return { label: S.partial, tone: STATUS_TONE.WARNING };
+      return { label: STATUS_COPY.partial, tone: STATUS_TONE.WARNING };
     case DATA_TRUST_STATUS.STALE:
-      return { label: S.stale, tone: STATUS_TONE.WARNING };
+      return { label: STATUS_COPY.stale, tone: STATUS_TONE.WARNING };
     case DATA_TRUST_STATUS.MISSING:
-      return { label: S.missing, tone: STATUS_TONE.ERROR };
+      return { label: STATUS_COPY.missing, tone: STATUS_TONE.ERROR };
     case DATA_TRUST_STATUS.DEAD:
-      return { label: S.dead, tone: STATUS_TONE.ERROR };
+      return { label: STATUS_COPY.dead, tone: STATUS_TONE.ERROR };
   }
 };
 
 // Freshness values are days since the last record; below one day they read in hours.
 const age = (days: number): string =>
-  days < 1 ? D.age.hours(formatFixed(days * HOURS_PER_DAY, 0)) : D.age.days(formatCount(days));
+  days < 1 ? DETAIL_COPY.age.hours(formatFixed(days * HOURS_PER_DAY, 0)) : DETAIL_COPY.age.days(formatCount(days));
 
 export const checkDetail = (row: DataTrustCheckRow): string => {
   if (partFailed(row)) return row.partState === PART_STATE.TIMED_OUT ? TRUST_COPY.partTimedOut : TRUST_COPY.partError;
   const { value, sample } = row;
-  if (value === null) return D.none;
+  if (value === null) return DETAIL_COPY.none;
   const count = formatCount(sample);
   const pct = formatShare(value);
   switch (row.check) {
     case DATA_TRUST_CHECK.GIT_COMMITS_FRESHNESS:
-      return D.lastCommit(age(value));
+      return DETAIL_COPY.lastCommit(age(value));
     case DATA_TRUST_CHECK.PULL_REQUESTS_FRESHNESS:
-      return D.lastPr(age(value));
+      return DETAIL_COPY.lastPr(age(value));
     case DATA_TRUST_CHECK.ISSUE_CHANGELOGS_PRESENT:
-      return D.changelogs(pct, count);
+      return DETAIL_COPY.changelogs(pct, count);
     case DATA_TRUST_CHECK.PR_DEPLOYMENT_LINK:
-      return D.prLink(pct, count);
+      return DETAIL_COPY.prLink(pct, count);
     case DATA_TRUST_CHECK.CLAUDE_IDENTITY_JOIN:
-      return D.identity(pct, count);
+      return DETAIL_COPY.identity(pct, count);
     case DATA_TRUST_CHECK.CI_QUEUE_TIME:
-      return expectedMissing(row) ? D.queueExpected : D.queueTime(pct, count);
+      return expectedMissing(row) ? DETAIL_COPY.queueExpected : DETAIL_COPY.queueTime(pct, count);
     case DATA_TRUST_CHECK.OTEL_REPO_ATTRIBUTION:
-      return D.otelRepo(pct, count);
+      return DETAIL_COPY.otelRepo(pct, count);
     case DATA_TRUST_CHECK.CLAUDE_EVENTS_LANDED:
-      return D.lastEvent(age(value), count);
+      return DETAIL_COPY.lastEvent(age(value), count);
     case DATA_TRUST_CHECK.REPO_SCOPE_COVERAGE:
-      return D.repoScope(formatFixed(value * sample, 0), count);
+      return DETAIL_COPY.repoScope(formatFixed(value * sample, 0), count);
     case DATA_TRUST_CHECK.SONAR_FRESHNESS:
-      return D.lastAnalysis(age(value));
+      return DETAIL_COPY.lastAnalysis(age(value));
     case DATA_TRUST_CHECK.PRODUCTION_DEPLOYMENTS:
-      return D.prodDeploys(formatCount(value));
+      return DETAIL_COPY.prodDeploys(formatCount(value));
     case DATA_TRUST_CHECK.CI_ON_PR_COMMITS:
-      return D.ciOnPrs(pct, count);
+      return DETAIL_COPY.ciOnPrs(pct, count);
     case DATA_TRUST_CHECK.REVIEW_DATA:
-      return D.reviewData(pct, count);
+      return DETAIL_COPY.reviewData(pct, count);
   }
 };
 
@@ -118,17 +118,17 @@ export const sortChecks = (rows: DataTrustCheckRow[]): DataTrustCheckRow[] => [
 ];
 
 export const trustPill = (state: TrustState): Chip => {
-  const P = TRUST_COPY.pill;
-  if (state.status === AXIS_STATUS.PENDING) return { label: P.loading, tone: STATUS_TONE.NEUTRAL };
-  if (state.status === AXIS_STATUS.FAILED) return { label: P.unavailable, tone: STATUS_TONE.NEUTRAL };
+  const PILL_COPY = TRUST_COPY.pill;
+  if (state.status === AXIS_STATUS.PENDING) return { label: PILL_COPY.loading, tone: STATUS_TONE.NEUTRAL };
+  if (state.status === AXIS_STATUS.FAILED) return { label: PILL_COPY.unavailable, tone: STATUS_TONE.NEUTRAL };
   const { checks } = state.data;
   if (checks.partState !== PART_STATE.OK || checks.total === 0) {
-    return { label: P.unavailable, tone: STATUS_TONE.NEUTRAL };
+    return { label: PILL_COPY.unavailable, tone: STATUS_TONE.NEUTRAL };
   }
   if (checks.passing >= checks.total)
-    return { label: P.allOk(checks.passing, checks.total), tone: STATUS_TONE.SUCCESS };
+    return { label: PILL_COPY.allOk(checks.passing, checks.total), tone: STATUS_TONE.SUCCESS };
   const tone = checks.passing / checks.total >= TRUST_WARNING_SHARE ? STATUS_TONE.WARNING : STATUS_TONE.ERROR;
-  return { label: P.checks(checks.passing, checks.total), tone };
+  return { label: PILL_COPY.checks(checks.passing, checks.total), tone };
 };
 
 export const trustRefreshingSince = (data: DataTrustResponse | undefined): string | undefined =>

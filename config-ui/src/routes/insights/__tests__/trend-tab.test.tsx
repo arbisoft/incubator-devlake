@@ -32,7 +32,7 @@ const api = vi.hoisted(() => ({ getTrend: vi.fn() }));
 vi.mock('@/api', () => ({ default: { insights: api } }));
 vi.mock('echarts/core', async () => (await import('./echarts-stub')).echartsStub());
 
-const T = COPY.drawer.trend;
+const TREND_COPY = COPY.drawer.trend;
 const KEY = 'stored_metric';
 
 const noData = trendPoint({ metrics: [trendMetric({ key: KEY, value: null, state: METRIC_STATE.NO_DATA })] });
@@ -42,7 +42,7 @@ const renderTab = (metrics: ReturnType<typeof metric>[]) =>
   renderWithTheme(<TrendTab project="Demo" axis={axis(AXIS.THROUGHPUT, { metrics })} asOf={undefined} />);
 
 const choose = async (label: string) => {
-  fireEvent.mouseDown(await screen.findByRole('combobox', { name: T.selectLabel }));
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: TREND_COPY.selectLabel }));
   fireEvent.click(await screen.findByText(label, { selector: '.ant-select-item-option-content' }));
 };
 
@@ -54,23 +54,23 @@ describe('TrendTab', () => {
   it('says the history is loading while the request is out', () => {
     api.getTrend.mockReturnValue(new Promise(() => undefined));
     renderTab([metric()]);
-    expect(screen.getByText(T.loading)).toBeTruthy();
+    expect(screen.getByText(TREND_COPY.loading)).toBeTruthy();
   });
 
   it('offers a retry when the trend fails', async () => {
     api.getTrend.mockRejectedValue(new Error('boom'));
     renderTab([metric()]);
-    expect(await screen.findByText(T.failed)).toBeTruthy();
-    expect(screen.getByRole('button', { name: T.retry })).toBeTruthy();
-    expect(screen.queryByText(T.busy)).toBeNull();
+    expect(await screen.findByText(TREND_COPY.failed)).toBeTruthy();
+    expect(screen.getByRole('button', { name: TREND_COPY.retry })).toBeTruthy();
+    expect(screen.queryByText(TREND_COPY.busy)).toBeNull();
   });
 
   it('shows the approximate chip and note for a rebuilt metric', async () => {
     api.getTrend.mockResolvedValue(trend([trendPoint()]));
     renderTab([metric({ label: 'Rebuilt', approximate: true, kind: KIND.REBUILT })]);
     await choose('Rebuilt');
-    expect(screen.getByText(T.approximateNote)).toBeTruthy();
-    expect(screen.getByText(T.approximate)).toBeTruthy();
+    expect(screen.getByText(TREND_COPY.approximateNote)).toBeTruthy();
+    expect(screen.getByText(TREND_COPY.approximate)).toBeTruthy();
   });
 });
 
@@ -87,13 +87,13 @@ describe('TrendTab for a stored metric', () => {
 
   it('has no history yet when no point has a value', async () => {
     await open([noData, noData]);
-    expect(await screen.findByText(T.noHistory)).toBeTruthy();
+    expect(await screen.findByText(TREND_COPY.noHistory)).toBeTruthy();
   });
 
   it('draws what exists and keeps a note when some points have values', async () => {
     await open([noData, withData]);
-    expect(await screen.findByText(T.storedNote)).toBeTruthy();
-    expect(screen.queryByText(T.noHistory)).toBeNull();
+    expect(await screen.findByText(TREND_COPY.storedNote)).toBeTruthy();
+    expect(screen.queryByText(TREND_COPY.noHistory)).toBeNull();
   });
 });
 
@@ -107,15 +107,15 @@ describe('TrendTab table view', () => {
       trend([trendPoint({ score: 70.5 }), trendPoint({ end: '2026-12-10T00:00:00Z', score: 92.8 })]),
     );
     renderTab([metric({ key: KEY, label: 'Stored', kind: KIND.WINDOW, unit: 'hours' })]);
-    fireEvent.click(await screen.findByRole('button', { name: T.viewAsTable }));
-    const table = await screen.findByRole('table', { name: T.tableLabel(T.axisScore) });
+    fireEvent.click(await screen.findByRole('button', { name: TREND_COPY.viewAsTable }));
+    const table = await screen.findByRole('table', { name: TREND_COPY.tableLabel(TREND_COPY.axisScore) });
     expect(table.textContent).toContain('W-1');
     expect(table.textContent).toContain('70.5');
     expect(table.textContent).toContain('92.8');
-    expect(screen.getByRole('columnheader', { name: T.columns.score })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: TREND_COPY.columns.score })).toBeTruthy();
     await choose('Stored');
-    expect(screen.getByRole('columnheader', { name: T.columns.value })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: T.viewAsChart }));
+    expect(screen.getByRole('columnheader', { name: TREND_COPY.columns.value })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: TREND_COPY.viewAsChart }));
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

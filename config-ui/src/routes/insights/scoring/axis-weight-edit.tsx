@@ -31,7 +31,7 @@ import { useScoringEdit } from './scoring-context';
 import { SCORING_COPY } from './scoring-copy';
 import { Controls, NumberBox, Note, PopoverBody } from './styled';
 
-const A = SCORING_COPY.axisWeight;
+const AXIS_WEIGHT_COPY = SCORING_COPY.axisWeight;
 const ESCAPE_KEY = 'Escape';
 const { weightMin, weightMax, weightStep } = SCORING_LIMITS;
 
@@ -52,12 +52,12 @@ const WeightForm = ({ setting, label, onDone }: WeightFormProps) => {
   return (
     <PopoverBody onKeyDown={closeOnEscape}>
       <FieldRow
-        label={A.field}
+        label={AXIS_WEIGHT_COPY.field}
         control={
           <NumberBox>
             <InputNumber
               ref={input}
-              aria-label={A.field}
+              aria-label={AXIS_WEIGHT_COPY.field}
               min={weightMin}
               max={weightMax}
               step={weightStep}
@@ -68,7 +68,12 @@ const WeightForm = ({ setting, label, onDone }: WeightFormProps) => {
         }
         defaultText={formatFixed(setting.defaultWeight, WEIGHT_DECIMALS)}
         overridden={setting.overridden}
-        reset={{ kind: HEALTH_SETTING_KIND.AXIS_WEIGHT, settingKey: setting.key, name: A.name(label), onDone }}
+        reset={{
+          kind: HEALTH_SETTING_KIND.AXIS_WEIGHT,
+          settingKey: setting.key,
+          name: AXIS_WEIGHT_COPY.name(label),
+          onDone,
+        }}
         problem={problem}
       />
       <EditFooter request={request} valid={problem === undefined} onDone={onDone} />
@@ -91,7 +96,7 @@ export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) =
   };
   return (
     <Controls>
-      <Note>{A.caption(formatFixed(setting.weight, WEIGHT_DECIMALS))}</Note>
+      <Note>{AXIS_WEIGHT_COPY.caption(formatFixed(setting.weight, WEIGHT_DECIMALS))}</Note>
       <Popover
         open={open}
         trigger="click"
@@ -103,7 +108,7 @@ export const AxisWeightEdit = ({ axis, label }: { axis: Axis; label: string }) =
         placement="bottomLeft"
         content={<WeightForm key={opening} setting={setting} label={label} onDone={close} />}
       >
-        <Button ref={trigger} type="link" size="small" aria-label={A.editLabel(label)}>
+        <Button ref={trigger} type="link" size="small" aria-label={AXIS_WEIGHT_COPY.editLabel(label)}>
           {SCORING_COPY.edit}
         </Button>
       </Popover>

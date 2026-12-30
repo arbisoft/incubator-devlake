@@ -29,7 +29,7 @@ import { ANCHOR_COUNT, SCORING_LIMITS } from '../scoring/scoring-constants';
 import { SCORING_COPY } from '../scoring/scoring-copy';
 
 const { weightMin, weightMax, minNMin } = SCORING_LIMITS;
-const P = SCORING_COPY.problems;
+const PROBLEMS_COPY = SCORING_COPY.problems;
 
 export type MetricDraft = { enabled: boolean; weight: number | null; anchors: (number | null)[]; minN: number | null };
 export type MetricProblems = { weight?: string; anchors?: string; minN?: string };
@@ -45,17 +45,17 @@ export const draftOf = (setting: HealthMetricSetting): MetricDraft => ({
 });
 
 export const validateWeight = (value: number | null): string | undefined =>
-  inRange(value, weightMin, weightMax) ? undefined : P.weight(weightMin, weightMax);
+  inRange(value, weightMin, weightMax) ? undefined : PROBLEMS_COPY.weight(weightMin, weightMax);
 
 export const validateGate = (value: number | null, gate: Pick<HealthGateThreshold, 'min' | 'max'>) =>
-  inRange(value, gate.min, gate.max) ? undefined : P.gate(gate.min, gate.max);
+  inRange(value, gate.min, gate.max) ? undefined : PROBLEMS_COPY.gate(gate.min, gate.max);
 
 const validateAnchors = (anchors: (number | null)[], direction: number): string | undefined => {
   const numbers = anchors.filter((anchor): anchor is number => anchor !== null && Number.isFinite(anchor));
-  const order = direction < 0 ? P.increasing : P.decreasing;
-  if (numbers.length !== ANCHOR_COUNT) return P.anchors(order);
+  const order = direction < 0 ? PROBLEMS_COPY.increasing : PROBLEMS_COPY.decreasing;
+  if (numbers.length !== ANCHOR_COUNT) return PROBLEMS_COPY.anchors(order);
   const ordered = numbers.every((anchor, index) => index === 0 || direction * numbers[index - 1] > direction * anchor);
-  return ordered ? undefined : P.anchors(order);
+  return ordered ? undefined : PROBLEMS_COPY.anchors(order);
 };
 
 // Mirrors the backend rules: weight 0 to 5, anchors strictly best to worst, sample floor a whole number from 0.
@@ -63,7 +63,8 @@ export const validateMetricDraft = (draft: MetricDraft, direction: number): Metr
   const descriptive = direction === 0;
   const weight = descriptive ? undefined : validateWeight(draft.weight);
   const anchors = descriptive ? undefined : validateAnchors(draft.anchors, direction);
-  const minN = draft.minN !== null && Number.isInteger(draft.minN) && draft.minN >= minNMin ? undefined : P.minN;
+  const minN =
+    draft.minN !== null && Number.isInteger(draft.minN) && draft.minN >= minNMin ? undefined : PROBLEMS_COPY.minN;
   return {
     ...(weight && { weight }),
     ...(anchors && { anchors }),

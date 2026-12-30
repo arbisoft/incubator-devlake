@@ -29,7 +29,7 @@ import { formatCount } from '../utils/format';
 import { Caption, Cell, SeverityChip, Strong } from './styled';
 import { QUEUE_COLUMN_WIDTH } from './table-constants';
 
-const Q = COPY.drawer.queue;
+const QUEUE_COPY = COPY.drawer.queue;
 
 type ActionPaging = { page: number; total: number; onPageChange: (page: number) => void };
 
@@ -51,7 +51,7 @@ export const ActionTable = ({ rows, loading, paging }: ActionTableProps) => {
         ),
       },
       {
-        title: Q.columns.item,
+        title: QUEUE_COPY.columns.item,
         key: 'item',
         render: (_, row) => (
           <Cell>
@@ -61,20 +61,20 @@ export const ActionTable = ({ rows, loading, paging }: ActionTableProps) => {
         ),
       },
       {
-        title: Q.columns.type,
+        title: QUEUE_COPY.columns.type,
         key: 'type',
         width: QUEUE_COLUMN_WIDTH.type,
         render: (_, row) => <Caption>{actionLabel(row)}</Caption>,
       },
       {
-        title: Q.columns.age,
+        title: QUEUE_COPY.columns.age,
         key: 'age',
         width: QUEUE_COLUMN_WIDTH.age,
         align: 'right',
-        render: (_, row) => (row.ageDays === null ? COPY.emptyValue : Q.age(formatCount(row.ageDays))),
+        render: (_, row) => (row.ageDays === null ? COPY.emptyValue : QUEUE_COPY.age(formatCount(row.ageDays))),
       },
       {
-        title: Q.columns.owner,
+        title: QUEUE_COPY.columns.owner,
         key: 'owner',
         width: QUEUE_COLUMN_WIDTH.owner,
         ellipsis: true,
@@ -86,7 +86,7 @@ export const ActionTable = ({ rows, loading, paging }: ActionTableProps) => {
   return (
     <DataTable<ActionItemRow>
       rowKey={(row) => `${row.type}:${row.entityId}`}
-      ariaLabel={Q.tableLabel}
+      ariaLabel={QUEUE_COPY.tableLabel}
       loading={loading}
       columns={columns}
       fitWidth
@@ -101,7 +101,7 @@ export const ActionTable = ({ rows, loading, paging }: ActionTableProps) => {
           onPageSizeChange: IGNORE_PAGE_SIZE,
         }
       }
-      empty={{ title: Q.emptyTable, size: EMPTY_STATE_SIZE.SECTION }}
+      empty={{ title: QUEUE_COPY.emptyTable, size: EMPTY_STATE_SIZE.SECTION }}
     />
   );
 };

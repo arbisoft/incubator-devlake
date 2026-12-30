@@ -24,7 +24,7 @@ import { COPY } from '../constants';
 
 import { formatFixed, formatValue } from './format';
 
-const A = COPY.dora.aiVs;
+const AI_VS_COPY = COPY.dora.aiVs;
 const HOURS_WHOLE = 10;
 
 export const AI_VS_ORDER = Object.values(AI_VS_OTHER_METRIC);
@@ -62,10 +62,10 @@ type SuppressionInput = { rows: AiVsOtherRow[]; liveness: Liveness; ratioMetric:
 
 // The first rule that applies: a dormant window, a gated ratio, or too few AI-assisted PRs.
 export const suppressionReason = ({ rows, liveness, ratioMetric }: SuppressionInput): string | null => {
-  if (liveness === LIVENESS.DORMANT) return A.dormant;
+  if (liveness === LIVENESS.DORMANT) return AI_VS_COPY.dormant;
   const gate = ratioMetric?.current.gate;
   if (gate) return gate.reason;
   const aiN = rows.find((row) => row.metric === AI_VS_OTHER_METRIC.LEAD_TIME_P50_H)?.aiN;
-  if (ratioMetric && aiN !== undefined && aiN < ratioMetric.minN) return A.belowFloor(aiN, ratioMetric.minN);
+  if (ratioMetric && aiN !== undefined && aiN < ratioMetric.minN) return AI_VS_COPY.belowFloor(aiN, ratioMetric.minN);
   return null;
 };

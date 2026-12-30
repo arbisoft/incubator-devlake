@@ -38,7 +38,7 @@ import { useScoringEdit } from './scoring-context';
 import { SCORING_COPY } from './scoring-copy';
 import { Form, NumberBox, Note } from './styled';
 
-const M = SCORING_COPY.metric;
+const METRIC_COPY = SCORING_COPY.metric;
 const { weightMin, weightMax, weightStep, minNMin } = SCORING_LIMITS;
 
 type MetricFormProps = { setting: HealthMetricSetting; onDone: () => void };
@@ -52,10 +52,10 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
   const problems = validateMetricDraft(draft, setting.direction);
   const patch = buildMetricPatch(setting, draft);
   const request = patch && buildPatch({ metrics: { [setting.key]: patch } });
-  const reset = (kind: HealthSettingKind, what: keyof typeof M.kinds) => ({
+  const reset = (kind: HealthSettingKind, what: keyof typeof METRIC_COPY.kinds) => ({
     kind,
     settingKey: setting.key,
-    name: M.name(M.kinds[what], setting.label),
+    name: METRIC_COPY.name(METRIC_COPY.kinds[what], setting.label),
     onDone: () => forget(what),
   });
   const { defaults, overridden } = setting;
@@ -63,22 +63,28 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
   return (
     <Form>
       <FieldRow
-        label={M.enabled}
-        control={<Switch checked={draft.enabled} aria-label={M.enabled} onChange={(enabled) => change({ enabled })} />}
+        label={METRIC_COPY.enabled}
+        control={
+          <Switch
+            checked={draft.enabled}
+            aria-label={METRIC_COPY.enabled}
+            onChange={(enabled) => change({ enabled })}
+          />
+        }
         defaultText={defaults.enabled ? SCORING_COPY.on : SCORING_COPY.off}
         overridden={overridden.enabled}
         reset={reset(HEALTH_SETTING_KIND.METRIC_ENABLED, 'enabled')}
       />
       {descriptive ? (
-        <Note>{M.descriptive}</Note>
+        <Note>{METRIC_COPY.descriptive}</Note>
       ) : (
         <>
           <FieldRow
-            label={M.weight}
+            label={METRIC_COPY.weight}
             control={
               <NumberBox>
                 <InputNumber
-                  aria-label={M.weight}
+                  aria-label={METRIC_COPY.weight}
                   min={weightMin}
                   max={weightMax}
                   step={weightStep}
@@ -93,11 +99,11 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
             problem={problems.weight}
           />
           <FieldRow
-            label={M.anchors}
+            label={METRIC_COPY.anchors}
             control={ANCHOR_LEVELS.map((level, index) => (
               <NumberBox key={level}>
                 <InputNumber
-                  aria-label={M.anchorLabels[level]}
+                  aria-label={METRIC_COPY.anchorLabels[level]}
                   value={draft.anchors[index]}
                   onChange={(value) =>
                     change({ anchors: draft.anchors.map((item, at) => (at === index ? value : item)) })
@@ -113,11 +119,11 @@ const MetricForm = ({ setting, onDone }: MetricFormProps) => {
         </>
       )}
       <FieldRow
-        label={M.minN}
+        label={METRIC_COPY.minN}
         control={
           <NumberBox>
             <InputNumber
-              aria-label={M.minN}
+              aria-label={METRIC_COPY.minN}
               min={minNMin}
               precision={0}
               value={draft.minN}
