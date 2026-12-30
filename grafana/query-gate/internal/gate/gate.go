@@ -45,7 +45,7 @@ import (
 
 const (
 	maxBodyBytes    = 4 << 20
-	maxSQLBytes     = 256 << 10
+	maxSQLBytes     = 1 << 20
 	maxQueries      = 100
 	maxProfileBytes = 1 << 20
 	bodyReadTimeout = 30 * time.Second
