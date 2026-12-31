@@ -30,7 +30,8 @@ every query that defines candidates must give each shared step it defines the sa
 the others, comments and whitespace aside, and one that defines prompt_work must define all
 of them (links is optional). works is compared among the queries with prompt_work and, apart,
 among those without it, which build it from commit_prs. In the Claude folder a query must not
-have an optimizer hint: Grafana strips SQL comments, so the hint never reaches MySQL.
+have an optimizer hint: Grafana strips SQL comments, so the hint never reaches MySQL. There, a
+column hover whose width is set must also open left or right, or Grafana ignores the width.
 
 There, every query of a dashboard that defines candidates or works must also read each stored
 WITH step (DISTINCT, GROUP BY, an aggregate, a window, UNION, HAVING or LIMIT) at most once,
@@ -89,6 +90,21 @@ def links(dashboard):
                 if prop.get("id") == "links":
                     for link in prop.get("value") or []:
                         yield where, link.get("url", "")
+
+
+def hovers_ignoring_width(dashboard):
+    """Yields (where, placement) for each column hover whose set width Grafana ignores."""
+    for panel in panels(dashboard.get("panels", [])):
+        props = collections.defaultdict(dict)  # column -> its overridden properties
+        for override in panel.get("fieldConfig", {}).get("overrides", []):
+            column = override.get("matcher", {}).get("options")
+            if isinstance(column, str):
+                props[column].update({p.get("id"): p.get("value") for p in override.get("properties", [])})
+        for column in list(props.values()):
+            tip = column.get("custom.tooltip.field")
+            placement = column.get("custom.tooltip.placement")
+            if tip and "custom.width" in props.get(tip, {}) and placement not in ("left", "right"):
+                yield f"panel {panel.get('id')} {panel.get('title', '')!r}", placement
 
 
 def queries(dashboard):
@@ -263,6 +279,10 @@ def main(root, checked):
                 for name in VAR_PARAM.findall(rest) + QUERYPARAM_VAR.findall(rest):
                     if name not in names:
                         errors.append(f"{path}: {where} sets variable {name!r} that {uid!r} does not define")
+
+        if path.is_relative_to(hint_free):
+            for where, placement in hovers_ignoring_width(dashboard):
+                errors.append(f"{path}: {where} opens its hover {placement}; Grafana ignores the width of a hover unless it opens left or right")
 
         read_once = path.is_relative_to(hint_free) and any(
             shared_steps(sql).keys() & {"candidates", "works"} for _, sql in queries(dashboard)
