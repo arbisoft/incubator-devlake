@@ -1,0 +1,869 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "datasource",
+          "uid": "grafana"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "graphTooltip": 0,
+  "preload": false,
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "claude",
+    "anthropic",
+    "devlake",
+    "ai"
+  ],
+  "time": {
+    "from": "now-28d",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "timezone": "utc",
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "uid": "claude_ai_usage_session_mysql",
+  "title": "Claude AI Usage in a Session",
+  "id": null,
+  "description": "What happened in one Claude Code session.",
+  "links": [
+    {
+      "title": "All developers",
+      "type": "link",
+      "icon": "dashboard",
+      "tooltip": "Who is using Claude on what",
+      "url": "/d/claude_ai_usage_mysql",
+      "tags": [],
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false
+    },
+    {
+      "title": "One developer",
+      "type": "link",
+      "icon": "dashboard",
+      "tooltip": "One developer's tickets, by model",
+      "url": "/d/claude_ai_usage_developer_mysql",
+      "tags": [],
+      "asDropdown": false,
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "allValue": "'__all__'",
+        "allowCustomValue": true,
+        "current": {
+          "text": "All",
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": "mysql",
+        "definition": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Project",
+        "multi": true,
+        "name": "project",
+        "options": [],
+        "query": "SELECT DISTINCT p.name AS __text, p.name AS __value\nFROM projects p\nINNER JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = p.name\nINNER JOIN _tool_claude_code_otel_connections c ON c.id = cp.connection_id\nINNER JOIN user_project_mapping upm ON upm.project_name = p.name\nWHERE c.status = 'active'\n  AND upm.user_login = ${__user.login:sqlstring}\nORDER BY p.name;",
+        "refresh": 1,
+        "regex": "",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allowCustomValue": true,
+        "current": {},
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code prompts in the time range, under the Project filter and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "hide": 0,
+        "includeAll": false,
+        "label": "User",
+        "multi": false,
+        "name": "user",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- Developers with Claude Code prompts in the time range, under the Project filter and your access, labelled\n-- with their full name from their DevLake account, falling back to the email.\nWITH users AS (\n  SELECT DISTINCT COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), names AS (\n  SELECT a.email, MAX(NULLIF(TRIM(a.full_name), '')) AS full_name\n  FROM accounts a\n  WHERE a.email IN (SELECT user FROM users)\n  GROUP BY a.email\n)\nSELECT COALESCE(u.full_name, u.user) AS __text, u.user AS __value\nFROM (\n  SELECT users.user, names.full_name FROM users LEFT JOIN names ON names.email = users.user\n  UNION ALL SELECT '__none__', NULL\n) u\nORDER BY 1;\n",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "allowCustomValue": true,
+        "current": {},
+        "datasource": "mysql",
+        "definition": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- The developer's sessions in the time range, newest first.\nSELECT s.label AS __text, s.session_id AS __value\nFROM (\n  SELECT p.session_id, CONCAT(DATE_FORMAT(MIN(p.started_at), '%e %b, %H:%i'), ' UTC · ', LEFT(p.session_id, 8)) AS label, MIN(p.started_at) AS at\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n  GROUP BY p.session_id\n  UNION ALL SELECT '__none__', '__none__', '1970-01-01'\n) s\nORDER BY s.at DESC;",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Session",
+        "multi": false,
+        "name": "session",
+        "options": [],
+        "query": "-- '__none__' keeps the result from being empty, which Grafana treats as an error; the regex hides it.\n-- The developer's sessions in the time range, newest first.\nSELECT s.label AS __text, s.session_id AS __value\nFROM (\n  SELECT p.session_id, CONCAT(DATE_FORMAT(MIN(p.started_at), '%e %b, %H:%i'), ' UTC · ', LEFT(p.session_id, 8)) AS label, MIN(p.started_at) AS at\n  FROM ai_prompts p\n  WHERE p.started_at >= $__timeFrom() AND p.started_at < $__timeTo()\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n    AND COALESCE(NULLIF(p.user_email, ''), p.user_key) = ${user:sqlstring}\n  GROUP BY p.session_id\n  UNION ALL SELECT '__none__', '__none__', '1970-01-01'\n) s\nORDER BY s.at DESC;",
+        "refresh": 2,
+        "regex": "/^(?!__none__$)/",
+        "regexApplyTo": "value",
+        "skipUrlSync": false,
+        "sort": 0,
+        "type": "query"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Tokens used<br><span style=\"font-size:34px;font-weight:600\">', CASE WHEN t.tokens >= 1e9 THEN CONCAT(FORMAT(t.tokens / 1e9, 2), 'B') WHEN t.tokens >= 1e7 THEN CONCAT(ROUND(t.tokens / 1e6), 'M') WHEN t.tokens >= 1e6 THEN CONCAT(FORMAT(t.tokens / 1e6, 1), 'M') WHEN t.tokens >= 1e3 THEN CONCAT(ROUND(t.tokens / 1e3), 'K') ELSE ROUND(COALESCE(t.tokens, 0)) END, '</span><br>', CONCAT(CONCAT(ROUND(100 * COALESCE((t.r) / NULLIF(t.tokens, 0), 0)), '%'), ' from cache'), '</div>') AS v,\n  CONCAT('<div><b>Tokens by type</b><table style=\"width:100%\">', CONCAT('<tr><td>', 'Cache read', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.r >= 1e9 THEN CONCAT(FORMAT(t.r / 1e9, 2), 'B') WHEN t.r >= 1e7 THEN CONCAT(ROUND(t.r / 1e6), 'M') WHEN t.r >= 1e6 THEN CONCAT(FORMAT(t.r / 1e6, 1), 'M') WHEN t.r >= 1e3 THEN CONCAT(ROUND(t.r / 1e3), 'K') ELSE ROUND(COALESCE(t.r, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.r) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>', '<tr><td>', 'Cache write', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.c >= 1e9 THEN CONCAT(FORMAT(t.c / 1e9, 2), 'B') WHEN t.c >= 1e7 THEN CONCAT(ROUND(t.c / 1e6), 'M') WHEN t.c >= 1e6 THEN CONCAT(FORMAT(t.c / 1e6, 1), 'M') WHEN t.c >= 1e3 THEN CONCAT(ROUND(t.c / 1e3), 'K') ELSE ROUND(COALESCE(t.c, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.c) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>', '<tr><td>', 'Input', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.i >= 1e9 THEN CONCAT(FORMAT(t.i / 1e9, 2), 'B') WHEN t.i >= 1e7 THEN CONCAT(ROUND(t.i / 1e6), 'M') WHEN t.i >= 1e6 THEN CONCAT(FORMAT(t.i / 1e6, 1), 'M') WHEN t.i >= 1e3 THEN CONCAT(ROUND(t.i / 1e3), 'K') ELSE ROUND(COALESCE(t.i, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.i) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>', '<tr><td>', 'Output', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.o >= 1e9 THEN CONCAT(FORMAT(t.o / 1e9, 2), 'B') WHEN t.o >= 1e7 THEN CONCAT(ROUND(t.o / 1e6), 'M') WHEN t.o >= 1e6 THEN CONCAT(FORMAT(t.o / 1e6, 1), 'M') WHEN t.o >= 1e3 THEN CONCAT(ROUND(t.o / 1e3), 'K') ELSE ROUND(COALESCE(t.o, 0)) END, ', ', CONCAT(ROUND(100 * COALESCE((t.o) / NULLIF(t.tokens, 0), 0)), '%')), '</td></tr>'), '</table></div>') AS tip\nFROM (\n  SELECT SUM(p.tokens * sc.share) AS tokens, SUM(p.cache_read_tokens * sc.share) AS r, SUM(p.cache_creation_tokens * sc.share) AS c, SUM(p.input_tokens * sc.share) AS i, SUM(p.output_tokens * sc.share) AS o\n  FROM prompts p\nJOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id\n) t",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- DevLake has one cost per request, not per token type. The split uses the price of each type relative to input tokens\n-- at list prices: output 5, cache write 1.25, cache read 0.025 to 0.1 by model.\nWITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n), model_usage AS (\n  -- Tokens and cost per session and model. A prompt that used one model is read from the prompt itself; one that used\n  -- several is read from its model requests.\n  SELECT workspace_key, session_id, model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n    SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_creation_tokens) AS cache_creation_tokens,\n    SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) AS tokens, SUM(cost) AS cost\n  FROM (\n    SELECT workspace_key, session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(models_used, '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost\n    FROM prompts\n    WHERE models_used <> '' AND LOCATE(',', models_used) = 0\n    UNION ALL\n    SELECT p.workspace_key, p.session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(ev.model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable '), ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_creation_tokens, COALESCE(ev.cost_usd, 0)\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n    WHERE LOCATE(',', p.models_used) > 0\n  ) u\n  GROUP BY workspace_key, session_id, model\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Estimated cost<br><span style=\"font-size:34px;font-weight:600\">', CONCAT('$', IF(t.cost >= 100, FORMAT(t.cost, 0), FORMAT(COALESCE(t.cost, 0), 2))), '</span><br>', CONCAT(CONCAT('$', IF(t.kr + t.kc >= 100, FORMAT(t.kr + t.kc, 0), FORMAT(COALESCE(t.kr + t.kc, 0), 2))), ' on cache'), '</div>') AS v,\n  CONCAT('<div><b>Cost by token type</b><table style=\"width:100%\">', CONCAT('<tr><td>', 'Cache read', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.r >= 1e9 THEN CONCAT(FORMAT(t.r / 1e9, 2), 'B') WHEN t.r >= 1e7 THEN CONCAT(ROUND(t.r / 1e6), 'M') WHEN t.r >= 1e6 THEN CONCAT(FORMAT(t.r / 1e6, 1), 'M') WHEN t.r >= 1e3 THEN CONCAT(ROUND(t.r / 1e3), 'K') ELSE ROUND(COALESCE(t.r, 0)) END, ', ', CONCAT('$', IF(t.kr >= 100, FORMAT(t.kr, 0), FORMAT(COALESCE(t.kr, 0), 2)))), '</td></tr>', '<tr><td>', 'Cache write', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.c >= 1e9 THEN CONCAT(FORMAT(t.c / 1e9, 2), 'B') WHEN t.c >= 1e7 THEN CONCAT(ROUND(t.c / 1e6), 'M') WHEN t.c >= 1e6 THEN CONCAT(FORMAT(t.c / 1e6, 1), 'M') WHEN t.c >= 1e3 THEN CONCAT(ROUND(t.c / 1e3), 'K') ELSE ROUND(COALESCE(t.c, 0)) END, ', ', CONCAT('$', IF(t.kc >= 100, FORMAT(t.kc, 0), FORMAT(COALESCE(t.kc, 0), 2)))), '</td></tr>', '<tr><td>', 'Input', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.i >= 1e9 THEN CONCAT(FORMAT(t.i / 1e9, 2), 'B') WHEN t.i >= 1e7 THEN CONCAT(ROUND(t.i / 1e6), 'M') WHEN t.i >= 1e6 THEN CONCAT(FORMAT(t.i / 1e6, 1), 'M') WHEN t.i >= 1e3 THEN CONCAT(ROUND(t.i / 1e3), 'K') ELSE ROUND(COALESCE(t.i, 0)) END, ', ', CONCAT('$', IF(t.ki >= 100, FORMAT(t.ki, 0), FORMAT(COALESCE(t.ki, 0), 2)))), '</td></tr>', '<tr><td>', 'Output', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN t.o >= 1e9 THEN CONCAT(FORMAT(t.o / 1e9, 2), 'B') WHEN t.o >= 1e7 THEN CONCAT(ROUND(t.o / 1e6), 'M') WHEN t.o >= 1e6 THEN CONCAT(FORMAT(t.o / 1e6, 1), 'M') WHEN t.o >= 1e3 THEN CONCAT(ROUND(t.o / 1e3), 'K') ELSE ROUND(COALESCE(t.o, 0)) END, ', ', CONCAT('$', IF(t.ko >= 100, FORMAT(t.ko, 0), FORMAT(COALESCE(t.ko, 0), 2)))), '</td></tr>', '<tr><td colspan=\"2\">Claude Code reports the total at API list prices. It is not a bill. The split is an estimate.</td></tr>'), '</table></div>') AS tip\nFROM (\n  SELECT SUM(x.cost) AS cost, SUM(x.r) AS r, SUM(x.c) AS c, SUM(x.i) AS i, SUM(x.o) AS o, SUM(x.cost * x.r * x.rp / x.w) AS kr,\n    SUM(x.cost * x.c * 1.25 / x.w) AS kc, SUM(x.cost * x.i / x.w) AS ki, SUM(x.cost * x.o * 5 / x.w) AS ko\n  FROM (\n    SELECT u.*, NULLIF(u.i + u.o * 5 + u.c * 1.25 + u.r * u.rp, 0) AS w\n    FROM (\n      SELECT m.model, CASE WHEN m.model IN ('Fable 5.1', 'Fable 5.2') THEN 0.025 WHEN m.model IN ('Opus 5.5', 'Opus 5.6', 'Sonnet 5.5', 'Sonnet 5.6') THEN 0.05 ELSE 0.1 END AS rp, SUM(m.cost * sc.share) AS cost, SUM(m.input_tokens * sc.share) AS i, SUM(m.output_tokens * sc.share) AS o,\n        SUM(m.cache_creation_tokens * sc.share) AS c, SUM(m.cache_read_tokens * sc.share) AS r\n      FROM model_usage m\nJOIN scope sc ON sc.workspace_key = m.workspace_key AND sc.session_id = m.session_id\n      GROUP BY m.model\n    ) u\n  ) x\n) t",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- Active is the time Claude worked on prompts, without the breaks between them.\nWITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Duration<br><span style=\"font-size:34px;font-weight:600\">', IF(TIMESTAMPDIFF(SECOND, MIN(p.started_at), MAX(p.ended_at)) / 60 >= 60, CONCAT(FLOOR(TIMESTAMPDIFF(SECOND, MIN(p.started_at), MAX(p.ended_at)) / 60 / 60), 'h ', LPAD(MOD(ROUND(TIMESTAMPDIFF(SECOND, MIN(p.started_at), MAX(p.ended_at)) / 60), 60), 2, '0'), 'm'), CONCAT(ROUND(COALESCE(TIMESTAMPDIFF(SECOND, MIN(p.started_at), MAX(p.ended_at)) / 60, 0)), 'm')), '</span><br>', CONCAT(IF(SUM(TIMESTAMPDIFF(SECOND, p.started_at, p.ended_at)) / 60 >= 60, CONCAT(FLOOR(SUM(TIMESTAMPDIFF(SECOND, p.started_at, p.ended_at)) / 60 / 60), 'h ', LPAD(MOD(ROUND(SUM(TIMESTAMPDIFF(SECOND, p.started_at, p.ended_at)) / 60), 60), 2, '0'), 'm'), CONCAT(ROUND(COALESCE(SUM(TIMESTAMPDIFF(SECOND, p.started_at, p.ended_at)) / 60, 0)), 'm')), ' active', IF(COUNT(*) = 0 OR $__to - $__from <= 1.5 * ((CEIL(UNIX_TIMESTAMP(MAX(p.ended_at))) + 60) * 1000 - (FLOOR(UNIX_TIMESTAMP(MIN(p.started_at))) - 60) * 1000), '', CONCAT('<br><a href=\"/d/claude_ai_usage_session_mysql?var-user=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${user:sqlstring}, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22'), '&amp;var-session=', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${session:sqlstring}, '%', '%25'), '&', '%26'), '#', '%23'), '+', '%2B'), ' ', '%20'), '\"', '%22'), '&amp;from=', (FLOOR(UNIX_TIMESTAMP(MIN(p.started_at))) - 60) * 1000, '&amp;to=', (CEIL(UNIX_TIMESTAMP(MAX(p.ended_at))) + 60) * 1000, '\">Zoom to session</a>'))), '</div>') AS v\nFROM prompts p",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Prompts<br><span style=\"font-size:34px;font-weight:600\">', COUNT(*), '</span><br>', CONCAT(FORMAT(COALESCE(AVG(NULLIF(p.prompt_length, 0)), 0), 0), ' characters each'), '</div>') AS v\nFROM prompts p\nJOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- Tools and their failures are read from the tool results, which name the program each Bash call ran.\nWITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n), tools AS (\n  SELECT x.tool, COUNT(*) AS calls, SUM(x.failed) AS failed\n  FROM (\n    SELECT CASE\n        WHEN ev.mcp_server_name <> '' THEN CONCAT(ev.mcp_server_name, ': ', COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.mcp_tool_name')), SUBSTRING_INDEX(ev.tool_name, '__', -1)))\n        WHEN ev.tool_name = 'Bash' AND JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program') IS NOT NULL THEN CONCAT_WS(' ', 'Bash:', JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program')))\n        WHEN ev.tool_name IN ('Agent', 'Task') THEN 'Subagent'\n        ELSE ev.tool_name\n      END AS tool, COALESCE(ev.success, 1) = 0 AS failed\n    FROM prompts p\nJOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'tool_result' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n  ) x\n  GROUP BY x.tool\n), api AS (\n  -- Model requests that failed after Claude Code's own retries. They aren't in the tool failure rate.\n  SELECT CONCAT(COALESCE(NULLIF(f.error_message, ''), NULLIF(f.error_type, ''), 'Error'), IF(f.status_code IS NULL, '', CONCAT(' (', f.status_code, ')'))) AS reason, COUNT(*) AS n\n  FROM ai_prompt_failures f\n  JOIN prompts p ON p.workspace_key = f.workspace_key AND p.session_id = f.session_id AND p.prompt_id = f.prompt_id\nJOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id\n  WHERE f.failure_kind = 'api_error'\n  GROUP BY 1\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Tool failure rate<br><span style=\"font-size:34px;font-weight:600\">', CONCAT(ROUND(100 * COALESCE((t.failed) / NULLIF(t.calls, 0), 0)), '%'), '</span><br>', CONCAT(COALESCE(t.failed, 0), ' of ', COALESCE(t.calls, 0), ' calls'), '</div>') AS v,\n  CONCAT('<div><b>Tools used</b><table style=\"width:100%\">', COALESCE((SELECT GROUP_CONCAT(CONCAT('<tr><td>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(tool, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(calls, IF(failed > 0, CONCAT(', <b>', failed, ' failed</b>'), '')), '</td></tr>') ORDER BY calls DESC, tool SEPARATOR '') FROM tools), ''), '</table>',\n    COALESCE((SELECT CONCAT('<b>Claude API errors</b><table style=\"width:100%\">', GROUP_CONCAT(CONCAT('<tr><td>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LEFT(reason, 60), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td><td style=\"text-align:right;padding-left:16px\">', n, '</td></tr>') ORDER BY n DESC SEPARATOR ''), '</table>Not counted in the tool failure rate') FROM api HAVING COUNT(*) > 0), ''), '</div>') AS tip\nFROM (SELECT SUM(p.tool_failure_count) AS failed, SUM(p.tool_call_count) AS calls FROM prompts p\nJOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id) t",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 4
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- Commits Claude made. Commits a person made by hand are not included.\nWITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n), commits AS (\n  SELECT c.commit_sha, MIN(c.first_seen_at) AS at, MAX(c.branch_name) AS branch\n  FROM ai_commits c\nJOIN scope sc ON sc.workspace_key = c.workspace_key AND sc.session_id = c.session_id\n  WHERE c.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n  GROUP BY c.commit_sha\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div>Commits by Claude<br><span style=\"font-size:34px;font-weight:600\">', COUNT(*), '</span><br>', IF(COUNT(*) = 0, 'None', CONCAT('Latest ', SUBSTRING_INDEX(GROUP_CONCAT(LEFT(commit_sha, 7) ORDER BY at DESC), ',', 1))), '</div>') AS v,\n  CONCAT('<div><b>Commits by Claude</b><table style=\"width:100%\">', COALESCE(SUBSTRING_INDEX(GROUP_CONCAT(CONCAT('<tr><td>', LEFT(commit_sha, 7), '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(DATE_FORMAT(at, '%e %b, %H:%i'), ' UTC, ', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(branch, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ')), '</td></tr>') ORDER BY at DESC SEPARATOR ''), '</tr>', 12), ''), '<tr><td colspan=\"2\">Commits made by hand are not included.</td></tr>', '</table></div>') AS tip\nFROM commits",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Work",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n), session_commits AS (\n  -- Every commit the sessions made, also outside the range, so a session links to the same work whatever the range.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.commit_sha, c.branch_name, c.repository_url, c.first_seen_at\n  FROM ai_commits c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM sessions) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n), visible_repos AS (\n  -- Repositories of the selected projects you can see.\n  SELECT DISTINCT r.id, LOWER(REGEXP_REPLACE(REGEXP_REPLACE(r.url, '/$', ''), '[.]git$', '')) AS url\n  FROM repos r\n  JOIN project_mapping pm ON pm.row_id = r.id AND pm.`table` = 'repos'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), session_prs AS (\n  -- Pull requests that hold one of the session's commits, or whose head branch the session committed to before the\n  -- pull request closed.\n  SELECT c.workspace_key, c.session_id, prc.pull_request_id\n  FROM session_commits c\n  JOIN pull_request_commits prc ON prc.commit_sha = c.commit_sha\n  JOIN pull_requests pr ON pr.id = prc.pull_request_id\n  WHERE pr.base_repo_id IN (SELECT id FROM visible_repos)\n  UNION\n  SELECT c.workspace_key, c.session_id, pr.id\n  FROM (\n    -- One row per session and branch, so each branch is matched to pull requests once.\n    SELECT workspace_key, session_id, repository_url, branch_name, MIN(first_seen_at) AS first_seen_at\n    FROM session_commits\n    WHERE branch_name <> ''\n    GROUP BY workspace_key, session_id, repository_url, branch_name\n  ) c\n  JOIN visible_repos vr ON vr.url = c.repository_url\n  JOIN pull_requests pr ON pr.base_repo_id = vr.id AND pr.head_ref = c.branch_name\n  WHERE pr.closed_date IS NULL OR pr.closed_date >= c.first_seen_at\n), visible_issues AS (\n  -- Tickets on the boards of those projects, with the project, so a branch only matches its session's projects.\n  SELECT DISTINCT bi.issue_id, pm.project_name\n  FROM board_issues bi\n  JOIN project_mapping pm ON pm.row_id = bi.board_id AND pm.`table` = 'boards'\n  JOIN user_project_mapping upm ON upm.project_name = pm.project_name AND upm.user_login = ${__user.login:sqlstring}\n  WHERE '__all__' IN (${project:sqlstring}) OR pm.project_name IN (${project:sqlstring})\n), branch_refs AS (\n  -- The ticket reference in each branch the sessions committed to: a tracker key such as ABC-123, an Asana task ID\n  -- (13 or more digits), and an issue number such as 826 in 826-fix, issue-826 or 826/fix.\n  SELECT DISTINCT c.workspace_key, c.session_id, c.source_connection_id, c.repository_url, c.branch_name,\n    COALESCE(REGEXP_SUBSTR(c.branch_name, '[0-9]{13,}'), UPPER(REGEXP_SUBSTR(c.branch_name, '[A-Za-z][A-Za-z0-9]+-[0-9]+'))) AS ticket_key,\n    COALESCE(REGEXP_SUBSTR(SUBSTRING_INDEX(c.branch_name, '/', -1), '^[0-9]+(?=[-_]|$)'),\n      REGEXP_SUBSTR(LOWER(c.branch_name), '(?<=issues?[-_/#])[0-9]+'),\n      REGEXP_SUBSTR(c.branch_name, '^[0-9]+(?=/)')) AS issue_number\n  FROM session_commits c\n  WHERE c.branch_name <> ''\n), branch_tickets AS (\n  -- Tracker keys (Jira's key, Asana's task ID, or Plane's key at the end of the issue URL) among tickets of the\n  -- session's projects, and issue numbers among the issues of the branch's repository.\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id AS issue_id\n  FROM branch_refs b\n  JOIN issues i ON i.issue_key = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN issues i ON SUBSTRING_INDEX(i.url, '/', -1) = b.ticket_key\n  JOIN visible_issues vi ON vi.issue_id = i.id\n  JOIN _tool_claude_code_otel_connection_projects cp ON cp.project_name = vi.project_name AND cp.connection_id = b.source_connection_id\n  UNION\n  SELECT b.workspace_key, b.session_id, b.branch_name, i.id\n  FROM branch_refs b\n  JOIN visible_repos vr ON vr.url = b.repository_url\n  JOIN board_issues bi ON bi.board_id = vr.id\n  JOIN issues i ON i.id = bi.issue_id AND i.issue_key = b.issue_number\n), ticket_prs AS (\n  -- Tickets of the sessions' pull requests: linked by DevLake, or named in the head branch.\n  SELECT pri.issue_id, pri.pull_request_id\n  FROM pull_request_issues pri\n  WHERE pri.pull_request_id IN (SELECT pull_request_id FROM session_prs)\n    AND pri.issue_id IN (SELECT issue_id FROM visible_issues)\n  UNION\n  SELECT bt.issue_id, sp.pull_request_id\n  FROM branch_tickets bt\n  JOIN session_prs sp ON sp.workspace_key = bt.workspace_key AND sp.session_id = bt.session_id\n  JOIN pull_requests pr ON pr.id = sp.pull_request_id AND pr.head_ref = bt.branch_name\n), session_tickets AS (\n  SELECT sp.workspace_key, sp.session_id, tp.issue_id\n  FROM session_prs sp\n  JOIN ticket_prs tp ON tp.pull_request_id = sp.pull_request_id\n  UNION\n  SELECT workspace_key, session_id, issue_id FROM branch_tickets\n), items AS (\n  -- What each session worked on: its tickets, or its pull requests when none has a ticket. A session's tokens are split\n  -- evenly among them.\n  SELECT workspace_key, session_id, issue_id AS item, 1 / COUNT(*) OVER (PARTITION BY workspace_key, session_id) AS share\n  FROM session_tickets\n  UNION ALL\n  SELECT sp.workspace_key, sp.session_id, sp.pull_request_id, 1 / COUNT(*) OVER (PARTITION BY sp.workspace_key, sp.session_id)\n  FROM session_prs sp\n  WHERE NOT EXISTS (SELECT 1 FROM session_tickets st WHERE st.workspace_key = sp.workspace_key AND st.session_id = sp.session_id)\n), item_names AS (\n  -- Title and details of each ticket or pull request, escaped for HTML.\n  SELECT i.id AS item, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(i.title, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ') AS name, i.title AS raw_name, i.url, CASE i.type WHEN 'REQUIREMENT' THEN 'Feature' WHEN 'BUG' THEN 'Bug' WHEN 'INCIDENT' THEN 'Incident' WHEN 'EPIC' THEN 'Epic' ELSE 'Task' END AS kind, COALESCE(NULLIF(i.original_status, ''), i.status) AS status,\n    CASE SUBSTRING_INDEX(i.id, ':', 1) WHEN 'asana' THEN 'Asana' WHEN 'jira' THEN 'Jira' WHEN 'github' THEN 'GitHub' WHEN 'gitlab' THEN 'GitLab' WHEN 'azuredevops_go' THEN 'Azure DevOps' WHEN 'plane' THEN 'Plane' WHEN 'linear' THEN 'Linear' ELSE SUBSTRING_INDEX(i.id, ':', 1) END AS tool, i.issue_key AS ticket_key,\n    (SELECT GROUP_CONCAT(DISTINCT CONCAT('#', pr.pull_request_key, ' ', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END) ORDER BY pr.created_date SEPARATOR ', ')\n     FROM ticket_prs tp JOIN pull_requests pr ON pr.id = tp.pull_request_id WHERE tp.issue_id = i.id) AS prs\n  FROM issues i\n  WHERE i.id IN (SELECT item FROM items)\n  UNION ALL\n  SELECT pr.id, REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(CONCAT('PR #', pr.pull_request_key, ' ', pr.title), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), CONCAT('PR #', pr.pull_request_key, ' ', pr.title), pr.url, 'Pull request', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END, '', '',\n    CONCAT('#', pr.pull_request_key, ' ', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END)\n  FROM pull_requests pr\n  WHERE pr.id IN (SELECT item FROM items)\n), flow AS (\n  -- The modes each session went through, in order.\n  SELECT x.workspace_key, x.session_id, GROUP_CONCAT(x.mode ORDER BY x.started_at SEPARATOR ' → ') AS modes\n  FROM (\n    SELECT p.workspace_key, p.session_id, p.started_at, CASE p.permission_mode WHEN 'default' THEN 'Agentic' WHEN 'auto' THEN 'Auto' WHEN 'acceptEdits' THEN 'Accept Edits' WHEN 'plan' THEN 'Plan' WHEN 'bypassPermissions' THEN 'Bypass Permissions' ELSE p.permission_mode END AS mode,\n      LAG(p.permission_mode) OVER (PARTITION BY p.workspace_key, p.session_id ORDER BY p.started_at, p.id) AS before_mode, p.permission_mode\n    FROM prompts p\n  ) x\n  WHERE x.before_mode IS NULL OR x.before_mode <> x.permission_mode\n  GROUP BY x.workspace_key, x.session_id\n), agent_usage AS (\n  -- Tokens per agent. The main conversation is everything that isn't a subagent.\n  SELECT ev.organization_id AS workspace_key, ev.session_id, IF(ev.query_source LIKE 'agent:%', SUBSTRING_INDEX(ev.query_source, ':', -1), 'Main thread') AS agent,\n    SUM(ev.input_tokens + ev.output_tokens + ev.cache_read_tokens + ev.cache_creation_tokens) AS tokens, SUM(ev.cost_usd) AS cost\n  FROM prompts p\n  JOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id\n  JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n  GROUP BY 1, 2, 3\n), chosen AS (\n  SELECT DISTINCT i.item FROM items i\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ CONCAT('<div><table style=\"width:100%\">',\n    '<tr><td>', 'Ticket', '</td><td style=\"text-align:right;padding-left:16px\">', COALESCE((SELECT GROUP_CONCAT(CONCAT('<a href=\"', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(n.url, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '\" target=\"_blank\">', n.name, '</a>'), ', ', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(n.status, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ') SEPARATOR '<br>') FROM item_names n JOIN chosen c ON c.item = n.item WHERE n.tool <> ''), 'None'), '</td></tr>',\n    '<tr><td>', 'PR', '</td><td style=\"text-align:right;padding-left:16px\">', COALESCE((SELECT GROUP_CONCAT(CONCAT('<a href=\"', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(pr.url, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '\" target=\"_blank\">', CONCAT('#', pr.pull_request_key, ' ', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LEFT(pr.title, 50), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), ', ', CASE pr.status WHEN 'MERGED' THEN 'merged' WHEN 'OPEN' THEN 'open' ELSE 'closed' END), '</a>') ORDER BY pr.created_date SEPARATOR '<br>') FROM pull_requests pr WHERE pr.id IN (SELECT item FROM chosen) OR pr.id IN (SELECT tp.pull_request_id FROM ticket_prs tp JOIN chosen c ON c.item = tp.issue_id)), 'None'), '</td></tr>',\n    '<tr><td>', 'Repo', '</td><td style=\"text-align:right;padding-left:16px\">', COALESCE((SELECT GROUP_CONCAT(DISTINCT REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING_INDEX(p.repository_url, '/', -1), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ') SEPARATOR ', ') FROM prompts p JOIN scope sc ON sc.workspace_key = p.workspace_key AND sc.session_id = p.session_id), 'Unknown'), '</td></tr>',\n    '<tr><td>', 'Mode flow', '</td><td style=\"text-align:right;padding-left:16px\">', COALESCE((SELECT REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(f.modes, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' ') FROM flow f JOIN scope sc ON sc.workspace_key = f.workspace_key AND sc.session_id = f.session_id GROUP BY f.modes ORDER BY COUNT(*) DESC, f.modes LIMIT 1), 'Unknown'), '</td></tr>',\n    '<tr><td>', 'Subagents', '</td><td style=\"text-align:right;padding-left:16px\">', COALESCE((SELECT IF(SUM(agent <> 'Main thread') = 0, 'None', CONCAT(ROUND(100 * SUM(IF(agent = 'Main thread', 0, tokens)) / NULLIF(SUM(tokens), 0)), '% of tokens')) FROM agent_usage), 'None'), '</td></tr>',\n    '</table></div>') AS v,\n  CONCAT('<div><b>Tokens by agent</b><table style=\"width:100%\">', COALESCE((SELECT GROUP_CONCAT(CONCAT('<tr><td>', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(g.agent, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), '\\n', ' '), '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT(CASE WHEN g.tokens >= 1e9 THEN CONCAT(FORMAT(g.tokens / 1e9, 2), 'B') WHEN g.tokens >= 1e7 THEN CONCAT(ROUND(g.tokens / 1e6), 'M') WHEN g.tokens >= 1e6 THEN CONCAT(FORMAT(g.tokens / 1e6, 1), 'M') WHEN g.tokens >= 1e3 THEN CONCAT(ROUND(g.tokens / 1e3), 'K') ELSE ROUND(COALESCE(g.tokens, 0)) END, ', ', CONCAT('$', IF(g.cost >= 100, FORMAT(g.cost, 0), FORMAT(COALESCE(g.cost, 0), 2)))), '</td></tr>') ORDER BY g.tokens DESC SEPARATOR '') FROM (SELECT agent, SUM(tokens) AS tokens, SUM(cost) AS cost FROM agent_usage GROUP BY agent) g), ''), '</table></div>') AS tip",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "right"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Tokens by model",
+      "description": "",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), sessions AS (\n  SELECT workspace_key, session_id, user, MAX(source_connection_id) AS source_connection_id,\n    SUBSTRING_INDEX(GROUP_CONCAT(repository_url ORDER BY started_at DESC SEPARATOR '\\n'), '\\n', 1) AS repository_url,\n    MIN(started_at) AS first_prompt, MAX(ended_at) AS last_end, COUNT(*) AS prompts,\n    SUM(tokens) AS tokens, SUM(cache_read_tokens) AS cache_read, SUM(cost) AS cost\n  FROM prompts\n  GROUP BY workspace_key, session_id, user\n), scope AS (\n  SELECT DISTINCT workspace_key, session_id, 1 AS share FROM prompts\n), model_usage AS (\n  -- Tokens and cost per session and model. A prompt that used one model is read from the prompt itself; one that used\n  -- several is read from its model requests.\n  SELECT workspace_key, session_id, model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n    SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_creation_tokens) AS cache_creation_tokens,\n    SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) AS tokens, SUM(cost) AS cost\n  FROM (\n    SELECT workspace_key, session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(models_used, '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cost\n    FROM prompts\n    WHERE models_used <> '' AND LOCATE(',', models_used) = 0\n    UNION ALL\n    SELECT p.workspace_key, p.session_id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(ev.model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable '), ev.input_tokens, ev.output_tokens, ev.cache_read_tokens, ev.cache_creation_tokens, COALESCE(ev.cost_usd, 0)\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n    WHERE LOCATE(',', p.models_used) > 0\n  ) u\n  GROUP BY workspace_key, session_id, model\n), src AS (\n  SELECT m.model AS n, SUM(m.tokens * sc.share) AS v, CASE WHEN m.model = 'Opus 5.6' THEN '#6a4ce2' WHEN m.model LIKE 'Opus%' THEN '#4a36a8' WHEN m.model = 'Sonnet 5.6' THEN '#9887ef' WHEN m.model LIKE 'Sonnet%' THEN '#7f8fe0' WHEN m.model LIKE 'Haiku%' THEN '#cbc1fa' WHEN m.model LIKE 'Fable%' THEN '#c86fd0' ELSE '#9aa0aa' END AS c, CONCAT(ROUND(100 * SUM(m.tokens * sc.share) / SUM(SUM(m.tokens * sc.share)) OVER ()), '%') AS s,\n    CONCAT('<b>', m.model, '</b><table style=\"width:100%\">', '<tr><td>', 'Tokens', '</td><td style=\"text-align:right;padding-left:16px\">', CASE WHEN SUM(m.tokens * sc.share) >= 1e9 THEN CONCAT(FORMAT(SUM(m.tokens * sc.share) / 1e9, 2), 'B') WHEN SUM(m.tokens * sc.share) >= 1e7 THEN CONCAT(ROUND(SUM(m.tokens * sc.share) / 1e6), 'M') WHEN SUM(m.tokens * sc.share) >= 1e6 THEN CONCAT(FORMAT(SUM(m.tokens * sc.share) / 1e6, 1), 'M') WHEN SUM(m.tokens * sc.share) >= 1e3 THEN CONCAT(ROUND(SUM(m.tokens * sc.share) / 1e3), 'K') ELSE ROUND(COALESCE(SUM(m.tokens * sc.share), 0)) END, '</td></tr>', '<tr><td>', 'Estimated cost', '</td><td style=\"text-align:right;padding-left:16px\">', CONCAT('$', IF(SUM(m.cost * sc.share) >= 100, FORMAT(SUM(m.cost * sc.share), 0), FORMAT(COALESCE(SUM(m.cost * sc.share), 0), 2))), '</td></tr>', '</table>') AS more\n  FROM model_usage m\nJOIN scope sc ON sc.workspace_key = m.workspace_key AND sc.session_id = m.session_id\n  WHERE m.model <> ''\n  GROUP BY m.model\n), slices AS (\n  SELECT s.*, 100 * SUM(v) OVER (ORDER BY v DESC, n) / SUM(v) OVER () AS upto, 100 * v / SUM(v) OVER () AS part\n  FROM src s\n  WHERE v > 0\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ IF(COUNT(*) = 0, '<div>No data</div>', CONCAT('<div style=\"display:flex;flex-wrap:wrap\"><div style=\"width:104px;min-width:104px;height:104px;margin-right:12px;margin-bottom:8px;border-radius:50%;background:conic-gradient(',\n    GROUP_CONCAT(CONCAT(c, ' ', ROUND(upto - part, 2), '% ', ROUND(upto, 2), '%') ORDER BY upto SEPARATOR ', '), ')\"></div><div>', '', '<table>',\n    GROUP_CONCAT(CONCAT('<tr><td><span style=\"display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:2px;background:', c, '\"></span></td><td>', REPLACE(n, ' ', '&nbsp;'), '</td><td style=\"text-align:right;padding-left:8px\"><b>', s, '</b></td></tr>') ORDER BY upto SEPARATOR ''),\n    '</table>', '', '</div></div>')) AS v,\n  CONCAT('<div>', COALESCE(GROUP_CONCAT(more ORDER BY upto SEPARATOR ''), ''), '</div>') AS tip\nFROM slices",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "dynamicHeight": true,
+              "type": "markdown"
+            },
+            "filterable": false,
+            "inspect": false
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "v"
+            },
+            "properties": [
+              {
+                "id": "custom.tooltip.field",
+                "value": "tip"
+              },
+              {
+                "id": "custom.tooltip.placement",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tip"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
+              },
+              {
+                "id": "custom.width",
+                "value": 340
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": false
+      }
+    },
+    {
+      "id": 10,
+      "type": "state-timeline",
+      "title": "What happened in this session",
+      "description": "One block per prompt. Hover over a block for details. Prompts are colored by the model that used the most tokens.",
+      "datasource": "mysql",
+      "gridPos": {
+        "h": 15,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "datasource": "mysql",
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "-- One lane per kind of detail, one block per prompt. A state is '<color code>|<label><padding><details>': the block shows the\n-- start of it, the hover all of it.\nWITH prompts AS (\n  -- Every prompt of the session, whatever the time range.\n  SELECT p.id, p.workspace_key, p.session_id, p.prompt_id, p.source_connection_id, COALESCE(NULLIF(p.user_email, ''), p.user_key) AS user, p.repository_url, p.started_at, p.ended_at,\n    p.models_used, p.prompt_length, p.permission_mode, p.effort, p.api_request_count, p.api_error_count, p.tool_call_count, p.tool_failure_count,\n    p.input_tokens, p.output_tokens, p.cache_read_tokens, p.cache_creation_tokens, p.estimated_cost_usd AS cost,\n    p.input_tokens + p.output_tokens + p.cache_read_tokens + p.cache_creation_tokens AS tokens\n  FROM ai_prompts p\n  WHERE p.session_id = ${session:sqlstring}\n    AND p.source_connection_id IN (SELECT c_g.id FROM _tool_claude_code_otel_connections c_g JOIN _tool_claude_code_otel_connection_projects cp_g ON cp_g.connection_id = c_g.id JOIN user_project_mapping upm_g ON upm_g.project_name = cp_g.project_name WHERE c_g.status = 'active' AND ('__all__' IN (${project:sqlstring}) OR cp_g.project_name IN (${project:sqlstring})) AND upm_g.user_login = ${__user.login:sqlstring})\n), spans AS (\n  -- A prompt ends when its last event does, or when the next prompt starts.\n  SELECT p.*, ROW_NUMBER() OVER w AS n, LEAD(p.started_at) OVER w AS next_start,\n    GREATEST(LEAST(p.ended_at, COALESCE(LEAD(p.started_at) OVER w, p.ended_at)), DATE_ADD(p.started_at, INTERVAL 1 SECOND)) AS stop,\n    LAG(p.ended_at) OVER w AS prev_end, ROUND(100 * p.cache_read_tokens / NULLIF(p.tokens, 0)) AS cached\n  FROM prompts p\n  WINDOW w AS (ORDER BY p.started_at, p.id)\n), requests AS (\n  SELECT p.id, ev.model, ev.query_source, SUM(ev.input_tokens + ev.output_tokens + ev.cache_read_tokens + ev.cache_creation_tokens) AS tokens, SUM(ev.cost_usd) AS cost\n  FROM prompts p\n  JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'api_request' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n  GROUP BY p.id, ev.model, ev.query_source\n), models AS (\n  SELECT x.id, GROUP_CONCAT(CONCAT(x.model, ' ', CASE WHEN x.tokens >= 1e9 THEN CONCAT(FORMAT(x.tokens / 1e9, 2), 'B') WHEN x.tokens >= 1e7 THEN CONCAT(ROUND(x.tokens / 1e6), 'M') WHEN x.tokens >= 1e6 THEN CONCAT(FORMAT(x.tokens / 1e6, 1), 'M') WHEN x.tokens >= 1e3 THEN CONCAT(ROUND(x.tokens / 1e3), 'K') ELSE ROUND(COALESCE(x.tokens, 0)) END) ORDER BY x.tokens DESC SEPARATOR ', ') AS models, SUBSTRING_INDEX(GROUP_CONCAT(x.raw_model ORDER BY x.tokens DESC SEPARATOR ','), ',', 1) AS top_model\n  FROM (SELECT id, REPLACE(REPLACE(REPLACE(REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(SUBSTRING_INDEX(model, '[', 1), '-[0-9]{8}', ''), 'claude-([a-z]+)-([0-9]+)-([0-9]+)', '$1 $2.$3'), 'claude-([a-z]+)-([0-9]+)', '$1 $2'), 'opus ', 'Opus '), 'sonnet ', 'Sonnet '), 'haiku ', 'Haiku '), 'fable ', 'Fable ') AS model, MAX(LOWER(model)) AS raw_model, SUM(tokens) AS tokens FROM requests GROUP BY 1, 2) x\n  GROUP BY x.id\n), agents AS (\n  SELECT x.id, GROUP_CONCAT(x.agent ORDER BY x.tokens DESC SEPARATOR ', ') AS label, GROUP_CONCAT(CONCAT(x.agent, ' ', CASE WHEN x.tokens >= 1e9 THEN CONCAT(FORMAT(x.tokens / 1e9, 2), 'B') WHEN x.tokens >= 1e7 THEN CONCAT(ROUND(x.tokens / 1e6), 'M') WHEN x.tokens >= 1e6 THEN CONCAT(FORMAT(x.tokens / 1e6, 1), 'M') WHEN x.tokens >= 1e3 THEN CONCAT(ROUND(x.tokens / 1e3), 'K') ELSE ROUND(COALESCE(x.tokens, 0)) END, ', ', CONCAT('$', IF(x.cost >= 100, FORMAT(x.cost, 0), FORMAT(COALESCE(x.cost, 0), 2)))) ORDER BY x.tokens DESC SEPARATOR ' · ') AS details\n  FROM (SELECT id, SUBSTRING_INDEX(query_source, ':', -1) AS agent, SUM(tokens) AS tokens, SUM(cost) AS cost FROM requests WHERE query_source LIKE 'agent:%' GROUP BY 1, 2) x\n  GROUP BY x.id\n), calls AS (\n  -- Tool calls per prompt, with the program each Bash call ran.\n  SELECT x.id, x.tool, x.server, COUNT(*) AS calls, SUM(x.failed) AS failed\n  FROM (\n    SELECT p.id, ev.mcp_server_name AS server, COALESCE(ev.success, 1) = 0 AS failed,\n      CASE\n        WHEN ev.mcp_server_name <> '' THEN CONCAT(ev.mcp_server_name, ': ', COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.mcp_tool_name')), SUBSTRING_INDEX(ev.tool_name, '__', -1)))\n        WHEN ev.tool_name = 'Bash' THEN CONCAT_WS(' ', 'Bash', JSON_UNQUOTE(JSON_EXTRACT(ev.attributes, '$.tool_parameters.bash_program')))\n        WHEN ev.tool_name IN ('Agent', 'Task') THEN 'Subagent'\n        ELSE ev.tool_name\n      END AS tool\n    FROM prompts p\n    JOIN _tool_claude_code_otel_events ev ON ev.session_id = p.session_id AND ev.event_name = 'tool_result' AND ev.prompt_id = p.prompt_id AND ev.organization_id = p.workspace_key\n  ) x\n  GROUP BY x.id, x.tool, x.server\n), tools AS (\n  SELECT id, SUBSTRING_INDEX(GROUP_CONCAT(tool ORDER BY calls DESC, tool SEPARATOR '\\n'), '\\n', 1) AS top_tool, SUM(calls) AS calls, SUM(failed) AS failed,\n    CONCAT(SUBSTRING_INDEX(GROUP_CONCAT(CONCAT(tool, ' ', calls) ORDER BY calls DESC, tool SEPARATOR ', '), ', ', 5), IF(COUNT(*) > 5, CONCAT(', and ', COUNT(*) - 5, ' more'), '')) AS details,\n    GROUP_CONCAT(DISTINCT NULLIF(server, '') ORDER BY server SEPARATOR ', ') AS servers,\n    GROUP_CONCAT(IF(server <> '', CONCAT(tool, ' ', calls), NULL) ORDER BY calls DESC, tool SEPARATOR ', ') AS server_details,\n    GROUP_CONCAT(IF(failed > 0, CONCAT(tool, ' ', failed, ' of ', calls), NULL) ORDER BY failed DESC, tool SEPARATOR ', ') AS failed_details\n  FROM calls\n  GROUP BY id\n), api_errors AS (\n  -- Model requests that failed after Claude Code's own retries.\n  SELECT p.id, COUNT(*) AS n, GROUP_CONCAT(DISTINCT CONCAT(COALESCE(NULLIF(LEFT(f.error_message, 80), ''), NULLIF(f.error_type, ''), 'error'), IF(f.status_code IS NULL, '', CONCAT(' (', f.status_code, ')'))) SEPARATOR ', ') AS reasons\n  FROM ai_prompt_failures f\n  JOIN prompts p ON p.workspace_key = f.workspace_key AND p.session_id = f.session_id AND p.prompt_id = f.prompt_id\n  WHERE f.failure_kind = 'api_error'\n  GROUP BY p.id\n), skills AS (\n  SELECT p.id, GROUP_CONCAT(DISTINCT sk.skill_name ORDER BY sk.skill_name SEPARATOR ', ') AS label,\n    GROUP_CONCAT(DISTINCT CONCAT(sk.skill_name, CASE sk.invocation_trigger WHEN 'user-slash' THEN ', typed by the developer' WHEN 'claude-proactive' THEN ', chosen by Claude' WHEN 'nested-skill' THEN ', called by another skill' ELSE '' END) ORDER BY sk.skill_name SEPARATOR ' · ') AS details\n  FROM ai_prompt_skills sk\n  JOIN prompts p ON p.workspace_key = sk.workspace_key AND p.session_id = sk.session_id AND p.prompt_id = sk.prompt_id\n  GROUP BY p.id\n), commits AS (\n  SELECT p.id, COUNT(DISTINCT c.commit_sha) AS n, SUBSTRING_INDEX(GROUP_CONCAT(LEFT(c.commit_sha, 7) ORDER BY c.first_seen_at DESC), ',', 1) AS latest,\n    GROUP_CONCAT(DISTINCT CONCAT(LEFT(c.commit_sha, 7), IF(c.branch_name <> '', CONCAT(' on ', c.branch_name), '')) SEPARATOR ', ') AS details\n  FROM ai_commits c\n  JOIN prompts p ON p.workspace_key = c.workspace_key AND p.session_id = c.session_id AND p.prompt_id = c.prompt_id\n  GROUP BY p.id\n), mode_points AS (\n  -- The mode of the first prompt, then every switch.\n  SELECT started_at AS t, permission_mode AS mode, '' AS how FROM spans WHERE n = 1\n  UNION ALL\n  SELECT GREATEST(c.changed_at, (SELECT MIN(started_at) FROM spans)), c.to_mode, c.`trigger`\n  FROM ai_permission_mode_changes c\n  JOIN (SELECT DISTINCT workspace_key, session_id FROM prompts) s ON s.workspace_key = c.workspace_key AND s.session_id = c.session_id\n  WHERE c.changed_at < (SELECT MAX(stop) FROM spans)\n), effort_points AS (\n  SELECT started_at AS t, effort FROM (SELECT started_at, effort, LAG(effort) OVER (ORDER BY n) AS before_effort FROM spans WHERE effort IS NOT NULL) e\n  WHERE before_effort IS NULL OR before_effort <> effort\n), lanes AS (\n  SELECT 1 AS lane_order, 'Prompts' AS lane, s.started_at AS t, s.stop, s.next_start,\n    CONCAT(CASE WHEN m.top_model LIKE '%opus%' THEN 'O' WHEN m.top_model LIKE '%fable%' THEN 'F' WHEN m.top_model LIKE '%sonnet%' THEN 'S' WHEN m.top_model LIKE '%haiku%' THEN 'H' ELSE 'X' END, '|', IF(CHAR_LENGTH(CASE WHEN s.tokens >= 1e9 THEN CONCAT(FORMAT(s.tokens / 1e9, 2), 'B') WHEN s.tokens >= 1e7 THEN CONCAT(ROUND(s.tokens / 1e6), 'M') WHEN s.tokens >= 1e6 THEN CONCAT(FORMAT(s.tokens / 1e6, 1), 'M') WHEN s.tokens >= 1e3 THEN CONCAT(ROUND(s.tokens / 1e3), 'K') ELSE ROUND(COALESCE(s.tokens, 0)) END) <= 100000 * TIMESTAMPDIFF(SECOND, s.started_at, s.stop) / ($__to - $__from), CASE WHEN s.tokens >= 1e9 THEN CONCAT(FORMAT(s.tokens / 1e9, 2), 'B') WHEN s.tokens >= 1e7 THEN CONCAT(ROUND(s.tokens / 1e6), 'M') WHEN s.tokens >= 1e6 THEN CONCAT(FORMAT(s.tokens / 1e6, 1), 'M') WHEN s.tokens >= 1e3 THEN CONCAT(ROUND(s.tokens / 1e3), 'K') ELSE ROUND(COALESCE(s.tokens, 0)) END, ''), REPEAT(' ', 90), CONCAT_WS(' · ', CONCAT('Prompt ', s.n), CONCAT(CASE WHEN s.tokens >= 1e9 THEN CONCAT(FORMAT(s.tokens / 1e9, 2), 'B') WHEN s.tokens >= 1e7 THEN CONCAT(ROUND(s.tokens / 1e6), 'M') WHEN s.tokens >= 1e6 THEN CONCAT(FORMAT(s.tokens / 1e6, 1), 'M') WHEN s.tokens >= 1e3 THEN CONCAT(ROUND(s.tokens / 1e3), 'K') ELSE ROUND(COALESCE(s.tokens, 0)) END, ' tokens'), CONCAT('$', IF(s.cost >= 100, FORMAT(s.cost, 0), FORMAT(COALESCE(s.cost, 0), 2))), CONCAT(FORMAT(s.prompt_length, 0), ' characters'), CONCAT(s.tool_call_count, ' tool calls'), m.models)) AS state\n  FROM spans s LEFT JOIN models m ON m.id = s.id\n  UNION ALL\n  SELECT 2, 'From cache', started_at, stop, next_start,\n    CONCAT(CASE WHEN cached >= 90 THEN 'g3' WHEN cached >= 80 THEN 'g2' ELSE 'g1' END, '|', IF(CHAR_LENGTH(CONCAT(cached, '%')) <= 100000 * TIMESTAMPDIFF(SECOND, started_at, stop) / ($__to - $__from), CONCAT(cached, '%'), ''), REPEAT(' ', 90), CONCAT_WS(' · ', CONCAT(cached, '% from cache'), IF(prev_end IS NULL, NULL, CONCAT('after a ', IF(GREATEST(TIMESTAMPDIFF(SECOND, prev_end, started_at), 0) / 60 >= 60, CONCAT(FLOOR(GREATEST(TIMESTAMPDIFF(SECOND, prev_end, started_at), 0) / 60 / 60), 'h ', LPAD(MOD(ROUND(GREATEST(TIMESTAMPDIFF(SECOND, prev_end, started_at), 0) / 60), 60), 2, '0'), 'm'), CONCAT(ROUND(COALESCE(GREATEST(TIMESTAMPDIFF(SECOND, prev_end, started_at), 0) / 60, 0)), 'm')), ' break')),\n      CONCAT('read ', CASE WHEN cache_read_tokens >= 1e9 THEN CONCAT(FORMAT(cache_read_tokens / 1e9, 2), 'B') WHEN cache_read_tokens >= 1e7 THEN CONCAT(ROUND(cache_read_tokens / 1e6), 'M') WHEN cache_read_tokens >= 1e6 THEN CONCAT(FORMAT(cache_read_tokens / 1e6, 1), 'M') WHEN cache_read_tokens >= 1e3 THEN CONCAT(ROUND(cache_read_tokens / 1e3), 'K') ELSE ROUND(COALESCE(cache_read_tokens, 0)) END), CONCAT('write ', CASE WHEN cache_creation_tokens >= 1e9 THEN CONCAT(FORMAT(cache_creation_tokens / 1e9, 2), 'B') WHEN cache_creation_tokens >= 1e7 THEN CONCAT(ROUND(cache_creation_tokens / 1e6), 'M') WHEN cache_creation_tokens >= 1e6 THEN CONCAT(FORMAT(cache_creation_tokens / 1e6, 1), 'M') WHEN cache_creation_tokens >= 1e3 THEN CONCAT(ROUND(cache_creation_tokens / 1e3), 'K') ELSE ROUND(COALESCE(cache_creation_tokens, 0)) END), CONCAT('input ', CASE WHEN input_tokens >= 1e9 THEN CONCAT(FORMAT(input_tokens / 1e9, 2), 'B') WHEN input_tokens >= 1e7 THEN CONCAT(ROUND(input_tokens / 1e6), 'M') WHEN input_tokens >= 1e6 THEN CONCAT(FORMAT(input_tokens / 1e6, 1), 'M') WHEN input_tokens >= 1e3 THEN CONCAT(ROUND(input_tokens / 1e3), 'K') ELSE ROUND(COALESCE(input_tokens, 0)) END), CONCAT('output ', CASE WHEN output_tokens >= 1e9 THEN CONCAT(FORMAT(output_tokens / 1e9, 2), 'B') WHEN output_tokens >= 1e7 THEN CONCAT(ROUND(output_tokens / 1e6), 'M') WHEN output_tokens >= 1e6 THEN CONCAT(FORMAT(output_tokens / 1e6, 1), 'M') WHEN output_tokens >= 1e3 THEN CONCAT(ROUND(output_tokens / 1e3), 'K') ELSE ROUND(COALESCE(output_tokens, 0)) END)))\n  FROM spans WHERE tokens > 0\n  UNION ALL\n  SELECT 3, 'Mode flow', t, (SELECT MAX(stop) FROM spans), LEAD(t) OVER (ORDER BY t),\n    CONCAT(CASE mode WHEN 'plan' THEN 'g1' WHEN 'default' THEN 'g2' WHEN 'acceptEdits' THEN 'g3' ELSE 'g4' END, '|', CASE mode WHEN 'default' THEN 'Agentic' WHEN 'auto' THEN 'Auto' WHEN 'acceptEdits' THEN 'Accept Edits' WHEN 'plan' THEN 'Plan' WHEN 'bypassPermissions' THEN 'Bypass Permissions' ELSE mode END, REPEAT(' ', 90), CASE how WHEN '' THEN '' WHEN 'shift_tab' THEN '· switched with Shift+Tab' WHEN 'exit_plan_mode' THEN '· left plan mode' ELSE CONCAT('· switched by ', REPLACE(how, '_', ' ')) END)\n  FROM mode_points\n  UNION ALL\n  SELECT 4, 'Effort', t, (SELECT MAX(stop) FROM spans), LEAD(t) OVER (ORDER BY t), CONCAT(CASE effort WHEN 'low' THEN 'g1' WHEN 'medium' THEN 'g1' WHEN 'high' THEN 'g2' ELSE 'g3' END, '|', CASE effort WHEN 'xhigh' THEN 'Extra high' ELSE CONCAT(UPPER(LEFT(effort, 1)), SUBSTRING(effort, 2)) END)\n  FROM effort_points\n  UNION ALL\n  SELECT 5, 'Subagents', s.started_at, s.stop, s.next_start, CONCAT('g2|', a.label, REPEAT(' ', 90), '· ', a.details) FROM spans s JOIN agents a ON a.id = s.id\n  UNION ALL\n  SELECT 6, 'Skills', s.started_at, s.stop, s.next_start, CONCAT('g2|', k.label, REPEAT(' ', 90), '· ', k.details) FROM spans s JOIN skills k ON k.id = s.id\n  UNION ALL\n  SELECT 7, 'MCP tools', s.started_at, s.stop, s.next_start, CONCAT('g2|', t.servers, REPEAT(' ', 90), '· ', t.server_details) FROM spans s JOIN tools t ON t.id = s.id WHERE t.servers IS NOT NULL\n  UNION ALL\n  SELECT 8, 'Top tool', s.started_at, s.stop, s.next_start, CONCAT('g2|', t.top_tool, REPEAT(' ', 90), '· ', t.calls, ' tool calls: ', t.details) FROM spans s JOIN tools t ON t.id = s.id\n  UNION ALL\n  SELECT 9, 'Failed calls', s.started_at, s.stop, s.next_start, CONCAT('R|', IF(CHAR_LENGTH(COALESCE(t.failed, 0) + COALESCE(e.n, 0)) <= 100000 * TIMESTAMPDIFF(SECOND, s.started_at, s.stop) / ($__to - $__from), COALESCE(t.failed, 0) + COALESCE(e.n, 0), ''), REPEAT(' ', 90), CONCAT_WS(' · ', CONCAT(COALESCE(t.failed, 0) + COALESCE(e.n, 0), ' failed'), t.failed_details, CONCAT('Claude API: ', e.n, ', ', e.reasons)))\n  FROM spans s LEFT JOIN tools t ON t.id = s.id LEFT JOIN api_errors e ON e.id = s.id\n  WHERE COALESCE(t.failed, 0) + COALESCE(e.n, 0) > 0\n  UNION ALL\n  SELECT 10, 'Commits', s.started_at, s.stop, s.next_start, CONCAT('g3|', IF(c.n > 1, CONCAT(c.n, ', '), ''), c.latest, REPEAT(' ', 90), '· ', c.details) FROM spans s JOIN commits c ON c.id = s.id\n)\nSELECT /*+ SET_VAR(group_concat_max_len=1000000) */ t AS time, lane, state\nFROM (\n  SELECT lane_order, lane, t, state, 1 AS ord FROM lanes\n  UNION ALL\n  -- An empty point ends a block that the next one doesn't follow at once.\n  SELECT lane_order, lane, stop, NULL, 0 FROM (\n    SELECT lane_order, lane, stop, LEAD(t) OVER (PARTITION BY lane_order ORDER BY t) AS following, IF(lane_order IN (3, 4), next_start, NULL) AS held FROM lanes\n  ) x\n  WHERE held IS NULL AND (following IS NULL OR following > stop)\n) points\nORDER BY lane_order, t, ord",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "custom": {
+            "fillOpacity": 100,
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "insertNulls": false,
+            "lineWidth": 0,
+            "spanNulls": false
+          },
+          "displayName": "${__series.name}",
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^O\\|(.*)$",
+                "result": {
+                  "color": "#6a4ce2",
+                  "text": "$1",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^F\\|(.*)$",
+                "result": {
+                  "color": "#c86fd0",
+                  "text": "$1",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^S\\|(.*)$",
+                "result": {
+                  "color": "#9887ef",
+                  "text": "$1",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^H\\|(.*)$",
+                "result": {
+                  "color": "#cbc1fa",
+                  "text": "$1",
+                  "index": 3
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^X\\|(.*)$",
+                "result": {
+                  "color": "#9aa0aa",
+                  "text": "$1",
+                  "index": 4
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^g1\\|(.*)$",
+                "result": {
+                  "color": "#8c90a033",
+                  "text": "$1",
+                  "index": 5
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^g2\\|(.*)$",
+                "result": {
+                  "color": "#8c90a055",
+                  "text": "$1",
+                  "index": 6
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^g3\\|(.*)$",
+                "result": {
+                  "color": "#8c90a077",
+                  "text": "$1",
+                  "index": 7
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^g4\\|(.*)$",
+                "result": {
+                  "color": "#8c90a099",
+                  "text": "$1",
+                  "index": 8
+                }
+              }
+            },
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^R\\|(.*)$",
+                "result": {
+                  "color": "#d6334a",
+                  "text": "$1",
+                  "index": 9
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "alignValue": "left",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "mergeValues": false,
+        "rowHeight": 0.85,
+        "showValue": "auto",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none",
+          "hideZeros": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "lane"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
