@@ -57,6 +57,15 @@ func (w *iteratorConcator) Close() errors.Error {
 	return nil
 }
 
+func (w *iteratorConcator) Err() errors.Error {
+	for _, iterator := range w.iterators {
+		if err := api.IteratorError(iterator); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type iteratorWrapper struct {
 	original    api.Iterator
 	wrapperFunc func(interface{}) interface{}
@@ -80,6 +89,10 @@ func (w *iteratorWrapper) Fetch() (interface{}, errors.Error) {
 
 func (w *iteratorWrapper) Close() errors.Error {
 	return w.original.Close()
+}
+
+func (w *iteratorWrapper) Err() errors.Error {
+	return api.IteratorError(w.original)
 }
 
 type iteratorFromSlice struct {

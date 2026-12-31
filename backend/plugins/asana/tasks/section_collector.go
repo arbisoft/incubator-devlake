@@ -20,6 +20,7 @@ package tasks
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 
 	"github.com/apache/incubator-devlake/core/errors"
 	"github.com/apache/incubator-devlake/core/plugin"
@@ -39,10 +40,6 @@ var CollectSectionMeta = plugin.SubTaskMeta{
 	DomainTypes:      []string{plugin.DOMAIN_TYPE_TICKET},
 }
 
-type asanaListWrapper struct {
-	Data []json.RawMessage `json:"data"`
-}
-
 func CollectSection(taskCtx plugin.SubTaskContext) errors.Error {
 	data := taskCtx.GetData().(*AsanaTaskData)
 	collector, err := api.NewApiCollector(api.ApiCollectorArgs{
@@ -55,9 +52,16 @@ func CollectSection(taskCtx plugin.SubTaskContext) errors.Error {
 			Table: rawSectionTable,
 		},
 		ApiClient:   data.ApiClient,
+		PageSize:    asanaPageSize,
 		UrlTemplate: "projects/{{ .Params.ProjectId }}/sections",
+		Query: func(reqData *api.RequestData) (url.Values, errors.Error) {
+			query := url.Values{}
+			setAsanaPageQuery(query, reqData)
+			return query, nil
+		},
+		GetNextPageCustomData: getNextAsanaPageOffset,
 		ResponseParser: func(res *http.Response) ([]json.RawMessage, errors.Error) {
-			var w asanaListWrapper
+			var w asanaListResponse
 			err := api.UnmarshalResponse(res, &w)
 			if err != nil {
 				return nil, err

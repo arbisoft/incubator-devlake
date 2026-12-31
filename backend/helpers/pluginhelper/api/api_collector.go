@@ -199,6 +199,10 @@ func (collector *ApiCollector) Execute() errors.Error {
 	if collector.args.Input != nil {
 		iterator := collector.args.Input
 		defer iterator.Close()
+		if collector.args.GetNextPageCustomData != nil {
+			// sequential requests are slow to send, so don't hold the cursor open for them
+			iterator = &readAheadIterator{source: iterator}
+		}
 		apiClient := collector.args.ApiClient
 		if apiClient == nil {
 			return errors.Default.New("api_collector can not Execute with nil apiClient")
@@ -219,6 +223,10 @@ func (collector *ApiCollector) Execute() errors.Error {
 				break
 			}
 			collector.exec(input)
+		}
+		// HasNext also returns false when the database drops the cursor
+		if err == nil {
+			err = IteratorError(iterator)
 		}
 	} else {
 		// or we just did it once
@@ -291,7 +299,8 @@ func (collector *ApiCollector) fetchPagesSequentially(reqData *RequestData) {
 		})
 		return nil
 	}
-	collector.args.ApiClient.NextTick(collect)
+	// blocks while the workers are busy, so later pages don't queue behind every input's first page
+	_ = collect()
 }
 
 // fetchPagesDetermined fetches data of all pages for APIs that return paging information

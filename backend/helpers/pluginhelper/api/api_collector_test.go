@@ -19,9 +19,11 @@ package api
 
 import (
 	"bytes"
+	"database/sql/driver"
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"testing"
 
 	"github.com/apache/incubator-devlake/core/errors"
@@ -108,6 +110,108 @@ func TestFetchPageUndetermined(t *testing.T) {
 	assert.Nil(t, collector.Execute())
 
 	mockDal.AssertExpectations(t)
+}
+
+func TestFetchPagesSequentiallySubmitsFirstPageDirectly(t *testing.T) {
+	mockDal := new(mockdal.Dal)
+	mockDal.On("AutoMigrate", mock.Anything, mock.Anything).Return(nil)
+	mockDal.On("Delete", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	mockDal.On("Create", mock.Anything, mock.Anything).Return(nil)
+	mockInput := new(mockapi.Iterator)
+	mockInput.On("HasNext").Return(true).Twice()
+	mockInput.On("HasNext").Return(false)
+	var calls []string
+	mockInput.On("Fetch").Run(func(mock.Arguments) { calls = append(calls, "read") }).Return(nil, nil)
+	mockInput.On("Close").Return(nil)
+
+	bodies := []string{"[1,2]", "[3]", "[4]"}
+	mockApi := new(mockapi.RateLimitedApiClient)
+	mockApi.On("DoGetAsync", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		calls = append(calls, "request")
+		body := bodies[0]
+		bodies = bodies[1:]
+		handler := args.Get(3).(plugin.ApiAsyncCallback)
+		assert.Nil(t, handler(&http.Response{Request: &http.Request{URL: &url.URL{}}, Body: io.NopCloser(bytes.NewBufferString(body))}))
+	})
+	mockApi.On("NextTick", mock.Anything).Run(func(args mock.Arguments) {
+		calls = append(calls, "nextTick")
+		assert.Nil(t, args.Get(0).(func() errors.Error)())
+	})
+	mockApi.On("HasError").Return(false)
+	mockApi.On("WaitAsync").Return(nil)
+	mockApi.On("SetAfterFunction", mock.Anything).Return()
+
+	collector, err := NewApiCollector(ApiCollectorArgs{
+		RawDataSubTaskArgs: RawDataSubTaskArgs{Ctx: unithelper.DummySubTaskContext(mockDal), Table: "whatever rawtable", Options: &TestOpts{}},
+		ApiClient:          mockApi,
+		Input:              mockInput,
+		UrlTemplate:        "whatever url",
+		PageSize:           2,
+		GetNextPageCustomData: func(*RequestData, *http.Response) (interface{}, errors.Error) {
+			return "next", nil
+		},
+		ResponseParser: GetRawMessageArrayFromResponse,
+	})
+	assert.Nil(t, err)
+	assert.Nil(t, collector.Execute())
+	// inputs are read before the first request, and only page 2 of the first input goes through NextTick
+	assert.Equal(t, []string{"read", "read", "request", "nextTick", "request", "request"}, calls)
+}
+
+// droppedInput returns a cursor iterator that reads the given number of rows before the database drops it
+func droppedInput(t *testing.T, mockDal *mockdal.Dal, rowsRead int) Iterator {
+	mockRows := new(mockdal.Rows)
+	if rowsRead > 0 {
+		mockRows.On("Next").Return(true).Times(rowsRead)
+	}
+	mockRows.On("Next").Return(false)
+	mockRows.On("Err").Return(driver.ErrBadConn)
+	mockRows.On("Close").Return(nil)
+	mockDal.On("Fetch", mock.Anything, mock.Anything).Return(nil)
+	iterator, err := NewDalCursorIterator(mockDal, mockRows, reflect.TypeOf(struct{ Id int }{}))
+	assert.Nil(t, err)
+	return iterator
+}
+
+func TestExecuteFailsWhenInputCursorIsDropped(t *testing.T) {
+	sequential := func(*RequestData, *http.Response) (interface{}, errors.Error) { return nil, ErrFinishCollect }
+	cases := []struct {
+		name     string
+		rowsRead int
+		nextPage func(*RequestData, *http.Response) (interface{}, errors.Error)
+	}{
+		{name: "one request per input, first row", rowsRead: 0},
+		{name: "one request per input, partway", rowsRead: 2},
+		{name: "sequential pages, first row", rowsRead: 0, nextPage: sequential},
+		{name: "sequential pages, partway", rowsRead: 2, nextPage: sequential},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockDal := new(mockdal.Dal)
+			mockDal.On("AutoMigrate", mock.Anything, mock.Anything).Return(nil)
+			mockDal.On("Delete", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			mockApi := new(mockapi.RateLimitedApiClient)
+			mockApi.On("DoGetAsync", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return()
+			mockApi.On("HasError").Return(false)
+			mockApi.On("WaitAsync").Return(nil)
+			mockApi.On("SetAfterFunction", mock.Anything).Return()
+
+			args := ApiCollectorArgs{
+				RawDataSubTaskArgs:    RawDataSubTaskArgs{Ctx: unithelper.DummySubTaskContext(mockDal), Table: "whatever rawtable", Options: &TestOpts{}},
+				ApiClient:             mockApi,
+				Input:                 droppedInput(t, mockDal, tc.rowsRead),
+				UrlTemplate:           "whatever url",
+				GetNextPageCustomData: tc.nextPage,
+				ResponseParser:        GetRawMessageArrayFromResponse,
+			}
+			if tc.nextPage != nil {
+				args.PageSize = 2
+			}
+			collector, err := NewApiCollector(args)
+			assert.Nil(t, err)
+			assert.ErrorIs(t, collector.Execute(), driver.ErrBadConn)
+		})
+	}
 }
 
 func TestExecuteFlushesRawDataUnlessPreserved(t *testing.T) {

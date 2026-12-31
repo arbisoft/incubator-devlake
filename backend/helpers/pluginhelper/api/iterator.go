@@ -98,6 +98,19 @@ func (c *DalCursorIterator) Close() errors.Error {
 	return errors.Convert(c.cursor.Close())
 }
 
+// Err returns the error that ended the cursor early, if any
+func (c *DalCursorIterator) Err() errors.Error {
+	return errors.Convert(c.cursor.Err())
+}
+
+// IteratorError returns the error that ended the iterator early, or nil if it can't tell
+func IteratorError(iterator Iterator) errors.Error {
+	if it, ok := iterator.(interface{ Err() errors.Error }); ok {
+		return it.Err()
+	}
+	return nil
+}
+
 var _ Iterator = (*DalCursorIterator)(nil)
 
 // DateIterator FIXME ...
@@ -181,3 +194,51 @@ func NewQueueIterator() *QueueIterator {
 		queue: NewQueue(),
 	}
 }
+
+// readAheadIterator reads everything its source has before handing out the first item
+type readAheadIterator struct {
+	source Iterator
+	items  []interface{}
+	err    errors.Error
+}
+
+// HasNext reads the source again once the items run out, because a queue may have been refilled
+func (r *readAheadIterator) HasNext() bool {
+	if len(r.items) == 0 && r.err == nil {
+		r.readAll()
+	}
+	return len(r.items) > 0
+}
+
+func (r *readAheadIterator) readAll() {
+	for r.err == nil && r.source.HasNext() {
+		var item interface{}
+		item, r.err = r.source.Fetch()
+		r.items = append(r.items, item)
+	}
+	if r.err == nil {
+		r.err = IteratorError(r.source)
+	}
+	if r.err != nil {
+		r.items = nil
+	}
+}
+
+// Fetch returns the next item
+func (r *readAheadIterator) Fetch() (interface{}, errors.Error) {
+	item := r.items[0]
+	r.items = r.items[1:]
+	return item, nil
+}
+
+// Close iterator
+func (r *readAheadIterator) Close() errors.Error {
+	return r.source.Close()
+}
+
+// Err returns the error that stopped the reading, if any
+func (r *readAheadIterator) Err() errors.Error {
+	return r.err
+}
+
+var _ Iterator = (*readAheadIterator)(nil)
