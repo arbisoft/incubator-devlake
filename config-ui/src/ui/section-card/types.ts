@@ -21,7 +21,10 @@ import type { ReactNode } from 'react';
 export type SectionCardProps = {
   title: string;
   count?: number;
+  titleAdornment?: ReactNode;
   description?: string;
   actions?: ReactNode;
+  fill?: boolean;
+  singleLineHead?: boolean;
   children: ReactNode;
 };

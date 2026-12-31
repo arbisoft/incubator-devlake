@@ -23,7 +23,7 @@ import API from '@/api';
 import { PATHS } from '@/config';
 import { getRegisterPlugins } from '@/plugins';
 
-import { parseEnvPlugins } from './utils';
+import { INSIGHTS_PLUGIN, parseEnvPlugins } from './utils';
 
 type Props = {
   request: Request;
@@ -59,6 +59,7 @@ export const layoutLoader = async ({ request }: Props) => {
     ),
     user,
     access,
+    insightsLoaded: bePlugins.some(({ plugin }) => plugin === INSIGHTS_PLUGIN),
   };
 };
 

@@ -27,14 +27,14 @@ export const FilterTabs = ({ items, value, onChange, variant }: FilterTabsProps)
     <PillScroller>
       <PillTabs
         value={value}
-        options={items.map((item) => ({ value: item.key, label: labelOf(item) }))}
+        options={items.map((item) => ({ value: item.key, label: labelOf(item), disabled: item.disabled }))}
         onChange={(key) => onChange(String(key))}
       />
     </PillScroller>
   ) : (
     <FlatTabs
       activeKey={value}
-      items={items.map((item) => ({ key: item.key, label: labelOf(item) }))}
+      items={items.map((item) => ({ key: item.key, label: labelOf(item), disabled: item.disabled }))}
       onChange={onChange}
     />
   );

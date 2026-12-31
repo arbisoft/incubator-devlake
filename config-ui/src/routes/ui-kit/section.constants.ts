@@ -26,6 +26,8 @@ export const SECTION = {
   CODE_BLOCK: 'codeBlock',
   EMPTY_STATE: 'emptyState',
   METRIC_TILE: 'metricTile',
+  ECHART: 'eChart',
+  VERDICT_BANNER: 'verdictBanner',
   PIPELINE_PROGRESS: 'pipelineProgress',
   SEGMENTED_METER: 'segmentedMeter',
   SETTING_OPTION: 'settingOption',

@@ -21,4 +21,9 @@ export const METRIC_TILE_TONE = {
   ON_BRAND: 'onBrand',
   WARNING: 'warning',
   DANGER: 'danger',
+  SUCCESS: 'success',
 } as const;
+
+export const METRIC_TILE_LABEL_VARIANT = { DEFAULT: 'default', OVERLINE: 'overline' } as const;
+
+export const METRIC_TILE_VALUE_VARIANT = { DEFAULT: 'default', FIGURE: 'figure' } as const;

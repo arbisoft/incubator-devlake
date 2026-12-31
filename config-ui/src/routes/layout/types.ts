@@ -35,6 +35,7 @@ export type LayoutData = {
   plugins: string[];
   user: LayoutUser | null;
   access: AccessCurrent | null;
+  insightsLoaded: boolean;
 };
 
 export type UseAccountMenuOptions = {
@@ -60,6 +61,7 @@ export type NavMeta = {
 export type NavVisibility = {
   access: AccessCurrent | null;
   copyrightHide: boolean;
+  insightsLoaded: boolean;
 };
 
 export type AccountMenuState = {

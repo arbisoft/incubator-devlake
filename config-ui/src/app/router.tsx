@@ -25,7 +25,9 @@ import {
   Onboard,
   Otel,
   ErrorPage,
+  HomeRedirect,
   Layout,
+  LAYOUT_ROUTE_ID,
   layoutLoader,
   layoutShouldRevalidate,
   Login,
@@ -81,7 +83,7 @@ const blueprintViewRoutes: RouteObject[] = [BLUEPRINT_VIEW.CONFIGURATION].map((v
 export const routes: RouteObject[] = [
   {
     path: ROUTE_SEGMENTS.ROOT,
-    element: <Navigate to={PATH_PREFIX ? PATH_PREFIX : PATHS.CONNECTIONS()} />,
+    element: <Navigate to={PATH_PREFIX ? PATH_PREFIX : PATHS.OVERVIEW()} />,
   },
   {
     path: `${PATH_PREFIX}/${ROUTE_SEGMENTS.DB_MIGRATE}`,
@@ -100,6 +102,7 @@ export const routes: RouteObject[] = [
     element: <Onboard />,
   },
   {
+    id: LAYOUT_ROUTE_ID,
     path: `${PATH_PREFIX}`,
     element: <Layout />,
     loader: layoutLoader,
@@ -108,7 +111,13 @@ export const routes: RouteObject[] = [
     children: [
       {
         index: true,
-        element: <Navigate to={ROUTE_SEGMENTS.PROJECTS} />,
+        element: <HomeRedirect />,
+      },
+      {
+        path: ROUTE_SEGMENTS.OVERVIEW,
+        hydrateFallbackElement: <PageLoading />,
+        lazy: async () => ({ Component: (await import('@/routes/insights')).OverviewPage }),
+        children: [{ index: true }, { path: ROUTE_SEGMENTS.OVERVIEW_DELIVERY }],
       },
       {
         path: ROUTE_SEGMENTS.PROJECTS,

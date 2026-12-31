@@ -23,11 +23,11 @@ import { CodeBlock, DetailDrawer, KeyValueList, STATUS_TONE, StatusBadge } from 
 
 import { COPY, SECTION } from './constants';
 import { DemoCase, DemoSection } from './demo-section';
-import { JSON_LONG_SAMPLE, KEY_VALUE_ITEMS } from './fixtures';
+import { DRAWER_WIDE_DEMO, JSON_LONG_SAMPLE, KEY_VALUE_ITEMS } from './fixtures';
 
 const { detailDrawer: text } = COPY;
 
-const CASE = { DEFAULT: 'default', LONG: 'long' } as const;
+const CASE = { DEFAULT: 'default', LONG: 'long', WIDE: 'wide' } as const;
 type OpenCase = (typeof CASE)[keyof typeof CASE];
 
 export const DetailDrawerDemo = () => {
@@ -39,6 +39,7 @@ export const DetailDrawerDemo = () => {
       <DemoCase label={COPY.cases.interactive}>
         <Space wrap>
           <Button onClick={() => setOpen(CASE.DEFAULT)}>{text.open}</Button>
+          <Button onClick={() => setOpen(CASE.WIDE)}>{DRAWER_WIDE_DEMO.open}</Button>
           <Button onClick={() => setOpen(CASE.LONG)}>{`${COPY.cases.longText}: ${text.open}`}</Button>
         </Space>
       </DemoCase>
@@ -47,6 +48,8 @@ export const DetailDrawerDemo = () => {
         title={open === CASE.LONG ? text.longTitle : text.title}
         status={<StatusBadge tone={STATUS_TONE.ERROR} label={text.status} variant="dot" />}
         onClose={close}
+        size={open === CASE.WIDE ? DRAWER_WIDE_DEMO.size : undefined}
+        extra={open === CASE.WIDE ? <Button>{DRAWER_WIDE_DEMO.extra}</Button> : undefined}
         footer={
           <Space>
             <Button type="primary" onClick={close}>

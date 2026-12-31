@@ -62,6 +62,8 @@ export type DataTableProps<T extends object, S extends string = string> = {
   empty: EmptyStateProps;
   rowSelection?: TableProps<T>['rowSelection'];
   onRow?: TableProps<T>['onRow'];
+  // Fits the table to its container: fixed layout, unsized columns share the rest and wrap.
+  fitWidth?: boolean;
 };
 
 export type ListEmptyOptions = {

@@ -76,6 +76,18 @@ describe('DataTable', () => {
     expect(within(table).getByText('Beta')).toBeTruthy();
   });
 
+  it('lays the table out fixed without horizontal scrolling when it fits its container', () => {
+    const { container } = setup({ fitWidth: true });
+    expect(container.querySelector('.ant-table-fixed')).toBeNull();
+    expect((container.querySelector('table') as HTMLElement).style.tableLayout).toBe('fixed');
+    expect(container.querySelector('.ant-table-content')).not.toBeNull();
+  });
+
+  it('keeps the default layout without the fit prop', () => {
+    const { container } = setup();
+    expect((container.querySelector('table') as HTMLElement).style.tableLayout).not.toBe('fixed');
+  });
+
   it('shows no pager when pagination is turned off', () => {
     const { container } = setup({ pagination: false });
     expect(container.querySelector(PAGINATION_SELECTOR)).toBeNull();

@@ -34,6 +34,8 @@ export const COMPOSITES_COPY = {
     longTitle: 'A section title that is much longer than the card can show on one line at this width',
     body: 'Section content goes here.',
     action: 'Add domain',
+    adornment: 'Verified',
+    adornmentCase: 'With a title adornment',
     emptyTitle: 'No domains yet',
     emptyDescription: 'Everyone must be invited individually.',
   },
@@ -219,5 +221,9 @@ export const COMPOSITES_COPY = {
     active: (path: string) => `Active path: ${path}`,
   },
   pageFooter: { note: 'Shown at the foot of the content column.' },
-  appShell: { content: 'Page content', bannerNote: 'Banner slot above the content' },
+  appShell: {
+    content: 'Page content',
+    bannerNote: 'Banner slot above the content',
+    fillDescription: 'A description that is long enough to be cut off with an ellipsis when the card is narrow',
+  },
 };

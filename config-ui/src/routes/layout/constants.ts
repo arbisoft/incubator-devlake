@@ -21,6 +21,7 @@ import {
   BarChartOutlined,
   BookOutlined,
   BuildOutlined,
+  DashboardOutlined,
   ExperimentOutlined,
   GithubOutlined,
   HistoryOutlined,
@@ -43,10 +44,14 @@ export const NAV_GATE = {
   ACCESS: 'access', // customer administrators, when access control is on
   ADMIN: 'admin', // administrators, or everyone when access control is off
   COPYRIGHT: 'copyright', // hidden when the copyright is hidden
+  INSIGHTS: 'insights', // needs the insights plugin
 } as const;
+
+export const LAYOUT_ROUTE_ID = 'layout';
 
 // NAV is every sidebar item: its key, label, icon and who sees it. nav.ts places them in the tree.
 export const NAV = {
+  OVERVIEW: { key: 'overview', label: 'Overview', icon: DashboardOutlined, gate: NAV_GATE.INSIGHTS },
   PROJECTS: { key: 'projects', label: 'Projects', icon: ProjectOutlined },
   CONNECTIONS: { key: 'connections', label: 'Connections', icon: ApiOutlined },
   ADVANCED: { key: 'advanced', label: 'Advanced', icon: ExperimentOutlined },

@@ -199,6 +199,7 @@ func TestTokensByModel(t *testing.T) {
 		{"gamma", []string{"Gamma"}, "", "2026-11-16", models.BucketWeek, []tokenSlice{gammaWeek}},
 		{"all projects", nil, "", "2026-11-16", models.BucketWeek, append(append([]tokenSlice{}, sharedWeek...), gammaWeek)},
 		{"mid-week from snaps back to the bucket start", []string{"Alpha"}, "2026-11-04", "2026-11-16", models.BucketWeek, alphaWeek},
+		{"an end inside the week leaves out later prompts", []string{"Alpha"}, "", "2026-11-04", models.BucketWeek, []tokenSlice{{"2026-11-02", opus, 110, 2}}},
 		{"month bucket", []string{"Alpha"}, "", "2026-12-02", models.BucketMonth, []tokenSlice{
 			{"2026-11-01", opus, 110, 2},
 			{"2026-11-01", sonnet, 5, 1},

@@ -25,6 +25,7 @@ import { renderWithTheme } from '@/ui/__tests__/render-with-theme';
 import { DetailDrawer } from './detail-drawer';
 
 const TITLE = 'Event detail';
+const SIZE = 800;
 
 describe('DetailDrawer', () => {
   it('shows its title and content while open', () => {
@@ -66,5 +67,24 @@ describe('DetailDrawer', () => {
     fireEvent.click(opener);
     fireEvent.click(await screen.findByRole('button', { name: 'close it' }));
     await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('shows the extra slot in the header', () => {
+    renderWithTheme(
+      <DetailDrawer open title={TITLE} onClose={vi.fn()} extra={<button>refresh</button>}>
+        <p>body</p>
+      </DetailDrawer>,
+    );
+    expect(screen.getByRole('button', { name: 'refresh' })).toBeTruthy();
+  });
+
+  it('takes its width from size and caps it at the viewport', () => {
+    renderWithTheme(
+      <DetailDrawer open title={TITLE} onClose={vi.fn()} size={SIZE}>
+        <p>body</p>
+      </DetailDrawer>,
+    );
+    const wrapper = document.querySelector('.ant-drawer-content-wrapper') as HTMLElement;
+    expect(wrapper.style.width).toBe(`min(${SIZE}px, 96vw)`);
   });
 });

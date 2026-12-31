@@ -71,7 +71,7 @@ var serverParamNames = []string{nowParam, prodPatternParam, utcOffsetParam}
 
 var namedParamPattern = regexp.MustCompile(`@([A-Za-z_][A-Za-z0-9_]*)`)
 
-// RangeRule snaps a time range to whole buckets and caps its span; an empty Bucket skips the snapping.
+// RangeRule moves a range's start back to the start of its bucket and caps the span; an empty Bucket skips the move.
 type RangeRule struct {
 	From, To, Bucket string
 	MaxSpan          time.Duration

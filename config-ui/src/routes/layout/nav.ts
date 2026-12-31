@@ -31,6 +31,7 @@ const gateChecks = {
   [NAV_GATE.ACCESS]: ({ access }) => canManageAccess(access),
   [NAV_GATE.ADMIN]: ({ access }) => canManageAdminFeatures(access),
   [NAV_GATE.COPYRIGHT]: ({ copyrightHide }) => !copyrightHide,
+  [NAV_GATE.INSIGHTS]: ({ insightsLoaded }) => insightsLoaded,
 } satisfies Record<NavGate, (visibility: NavVisibility) => boolean>;
 
 const isVisible = ({ gate }: NavMeta, visibility: NavVisibility) => !gate || gateChecks[gate](visibility);
@@ -49,6 +50,7 @@ export const getNavItems = (visibility: NavVisibility): NavItem[] => {
   const external = (item: NavMeta, href: string): NavItem => ({ kind: NAV_ITEM_KIND.EXTERNAL, ...meta(item), href });
 
   return [
+    route(NAV.OVERVIEW, PATHS.OVERVIEW()),
     route(NAV.PROJECTS, PATHS.PROJECTS()),
     route(NAV.CONNECTIONS, PATHS.CONNECTIONS(), { matchPaths: [PATHS.OTEL()] }),
     route(NAV.ADVANCED, PATHS.BLUEPRINTS(), {

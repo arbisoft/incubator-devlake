@@ -43,3 +43,38 @@ describe('CONNECTOR_BRAND_COLORS', () => {
     expect(contrast(colour, PALETTE[mode].colors.bgContainer)).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
 });
+
+// Split lines are decorative, not meaningful graphics.
+const DECORATIVE_CHART_TOKENS = ['grid', 'gridStrong'];
+
+const flattenChart = (chart: object, prefix = ''): [string, string][] =>
+  Object.entries(chart).flatMap(([key, value]) =>
+    typeof value === 'string'
+      ? [[`${prefix}${key}`, value] as [string, string]]
+      : flattenChart(value, `${prefix}${key}.`),
+  );
+
+const CHART_CASES = (['light', 'dark'] as const).flatMap((mode) =>
+  flattenChart(PALETTE[mode].chart)
+    .filter(([name]) => !DECORATIVE_CHART_TOKENS.includes(name))
+    .map(([name, colour]) => [mode, name, colour] as const),
+);
+
+describe('PALETTE chart tokens', () => {
+  it.each(CHART_CASES)('%s: chart.%s reaches 3:1 on the container', (mode, _name, colour) => {
+    expect(contrast(colour, PALETTE[mode].colors.bgContainer)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  });
+});
+
+const MIN_TEXT_CONTRAST = 4.5;
+const FILLED_TAG_FILLS = ['successText', 'warningText', 'errorActive', 'textSecondary'] as const;
+
+describe('filled status tags', () => {
+  it.each((['light', 'dark'] as const).flatMap((mode) => FILLED_TAG_FILLS.map((fill) => [fill, mode] as const)))(
+    'keeps container-coloured text readable on %s in %s mode',
+    (fill, mode) => {
+      const { colors } = PALETTE[mode];
+      expect(contrast(colors.bgContainer, colors[fill])).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+    },
+  );
+});

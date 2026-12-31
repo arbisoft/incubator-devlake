@@ -19,11 +19,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { ACCESS_ROLE } from '@/api/access';
+import { PATHS } from '@/config';
 import { ROLE_OPTIONS } from '@/routes/settings/constants';
 
 import { COPY } from './constants';
 import type { LayoutUser } from './types';
-import { getAccountLabels, parseEnvPlugins } from './utils';
+import { getAccountLabels, homePath, parseEnvPlugins } from './utils';
 
 const USER: LayoutUser = {
   authenticated: true,
@@ -70,5 +71,18 @@ describe('parseEnvPlugins', () => {
 
   it('splits on commas and drops empty entries', () => {
     expect(parseEnvPlugins('github,,jira')).toEqual(['github', 'jira']);
+  });
+});
+
+describe('homePath', () => {
+  it.each([
+    [true, { enabled: true }, PATHS.OVERVIEW()],
+    [true, { enabled: false }, PATHS.PROJECTS()],
+    [true, null, PATHS.OVERVIEW()],
+    [false, { enabled: true }, PATHS.PROJECTS()],
+    [false, { enabled: false }, PATHS.PROJECTS()],
+    [false, null, PATHS.PROJECTS()],
+  ])('with insights loaded %s and access %o is %s', (insightsLoaded, access, path) => {
+    expect(homePath({ insightsLoaded, access })).toBe(path);
   });
 });

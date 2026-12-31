@@ -37,8 +37,10 @@ export const Main = styled.main`
   padding: ${({ theme }) => theme.space.lg}px ${({ theme }) => theme.layout.contentGutter}px;
 `;
 
+// Sits above Main so a full-height page sizes against the space left under the banner.
 export const Banner = styled.div`
-  margin-bottom: ${({ theme }) => theme.space.lg}px;
+  flex: none;
+  padding: ${({ theme }) => theme.space.lg}px ${({ theme }) => theme.layout.contentGutter}px 0;
 
   &:empty {
     display: none;

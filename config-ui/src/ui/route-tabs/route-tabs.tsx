@@ -17,7 +17,7 @@
  */
 
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { FILTER_TABS_VARIANT, FilterTabs } from '@/ui/filter-tabs';
 import { useRouteTab } from '@/ui/hooks';
@@ -25,8 +25,9 @@ import { useRouteTab } from '@/ui/hooks';
 import { ROUTE_TABS_VARIANT } from './constants';
 import type { RouteTabsProps } from './types';
 
-export const RouteTabs = ({ items, variant }: RouteTabsProps) => {
+export const RouteTabs = ({ items, variant, keepSearch }: RouteTabsProps) => {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const activeKey = useRouteTab(items);
   const visible = useMemo(() => items.filter((item) => item.visible !== false), [items]);
 
@@ -37,7 +38,7 @@ export const RouteTabs = ({ items, variant }: RouteTabsProps) => {
       variant={variant === ROUTE_TABS_VARIANT.SEGMENTED ? FILTER_TABS_VARIANT.PILL : FILTER_TABS_VARIANT.FLAT}
       onChange={(key) => {
         const target = visible.find((item) => item.key === key);
-        if (target) navigate(target.path);
+        if (target) navigate(keepSearch ? { pathname: target.path, search } : target.path);
       }}
     />
   );

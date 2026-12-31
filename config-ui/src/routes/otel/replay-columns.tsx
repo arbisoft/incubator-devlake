@@ -19,7 +19,7 @@
 import { Button, Tooltip, Typography, type TableColumnsType } from 'antd';
 
 import type { OtelReplay } from '@/api/otel';
-import { LAYOUT } from '@/theme/scales';
+import { LAYOUT } from '@/theme/layout';
 import { IdentityCell, STATUS_BADGE_VARIANT, StatusBadge, formatDateTime } from '@/ui';
 import { COMMON_COPY } from '@/ui/constants';
 

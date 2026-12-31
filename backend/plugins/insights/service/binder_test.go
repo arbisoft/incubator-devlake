@@ -150,11 +150,11 @@ func TestBindRange(t *testing.T) {
 		wantTo   time.Time
 		badInput bool
 	}{
-		{"week from and to snap", rangeParams("2026-11-04", "2026-11-11", "week"), day(2026, 11, 2), day(2026, 11, 16), false},
+		{"week from snaps and to stays", rangeParams("2026-11-04", "2026-11-11", "week"), day(2026, 11, 2), day(2026, 11, 11), false},
 		{"week to already on a Monday stays", rangeParams("2026-11-04", "2026-11-16", "week"), day(2026, 11, 2), day(2026, 11, 16), false},
-		{"month from and to snap", rangeParams("2026-11-15", "2026-12-15", "month"), day(2026, 11, 1), day(2027, 1, 1), false},
+		{"month from snaps and to stays", rangeParams("2026-11-15", "2026-12-15", "month"), day(2026, 11, 1), day(2026, 12, 15), false},
 		{"month to already on the 1st stays", rangeParams("2026-11-15", "2026-12-01", "month"), day(2026, 11, 1), day(2026, 12, 1), false},
-		{"span of 366 days is accepted", rangeParams("2026-01-01", "2027-01-02", "week"), day(2025, 12, 29), day(2027, 1, 4), false},
+		{"span of 366 days is accepted", rangeParams("2026-01-01", "2027-01-02", "week"), day(2025, 12, 29), day(2027, 1, 2), false},
 		{"from equal to to", rangeParams("2026-11-02", "2026-11-02", "week"), time.Time{}, time.Time{}, true},
 		{"from after to", rangeParams("2026-11-09", "2026-11-02", "week"), time.Time{}, time.Time{}, true},
 		{"span of 367 days", rangeParams("2026-01-01", "2027-01-03", "week"), time.Time{}, time.Time{}, true},
@@ -173,12 +173,12 @@ func TestBindRange(t *testing.T) {
 		})
 	}
 
-	t.Run("different to values in one week share a key", func(t *testing.T) {
+	t.Run("different to values in one week have different keys", func(t *testing.T) {
 		a, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-11", "week"), []string{"Alpha"}, ServerValues{})
 		require.NoError(t, err)
 		b, err := Bind(rangeSpec(), rangeParams("2026-11-02", "2026-11-13", "week"), []string{"Alpha"}, ServerValues{})
 		require.NoError(t, err)
-		require.Equal(t, a.Key(), b.Key())
+		require.NotEqual(t, a.Key(), b.Key())
 	})
 }
 

@@ -33,7 +33,7 @@ export class ApiKeysPage extends BasePage implements Screen {
 
   // Where a session barred from API keys lands: the root redirect target.
   get barredLandingPattern(): RegExp {
-    return urlEndingWith(PATHS.projects);
+    return urlEndingWith(PATHS.overview);
   }
 
   get ready(): Locator {

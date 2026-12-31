@@ -50,4 +50,14 @@ describe('FilterTabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: CI_LABEL }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith('ci');
   });
+
+  it('pill: a disabled item cannot be chosen', () => {
+    const onChange = vi.fn();
+    const items = [ITEMS[0], { ...ITEMS[1], disabled: true }];
+    renderWithTheme(<FilterTabs items={items} value="all" onChange={onChange} variant={FILTER_TABS_VARIANT.PILL} />);
+    const disabled = screen.getByRole<HTMLInputElement>('radio', { name: COPY.withCount(SCM_LABEL, 6) });
+    expect(disabled.disabled).toBe(true);
+    fireEvent.click(disabled);
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

@@ -59,3 +59,4 @@ export * from './status-badge';
 export * from './toolbar';
 export type * from './types';
 export * from './utils';
+export * from './verdict-banner';

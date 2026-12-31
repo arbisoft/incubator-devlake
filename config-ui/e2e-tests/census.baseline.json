@@ -115,6 +115,13 @@
       "skips": 0,
       "fixmes": 0
     },
+    "insights/overview.spec.ts": {
+      "tests": 9,
+      "expects": 60,
+      "backend": 0,
+      "skips": 1,
+      "fixmes": 0
+    },
     "keys/api-keys.spec.ts": {
       "tests": 2,
       "expects": 29,
@@ -235,8 +242,8 @@
       "fixmes": 0
     },
     "shell/navigation.spec.ts": {
-      "tests": 6,
-      "expects": 41,
+      "tests": 7,
+      "expects": 44,
       "backend": 6,
       "skips": 1,
       "fixmes": 0
