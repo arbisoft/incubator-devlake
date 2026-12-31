@@ -48,12 +48,12 @@ Accepted queries are forwarded in a canonical form of the body, so the SQL that 
 These apply to gated requests from non-admins, in `report` mode as well as `enforce`:
 
 - request body at most 4 MiB (413);
-- each `rawSql` at most 256 KiB (413, `query too large`);
+- each `rawSql` at most 1 MiB (413, `query too large`);
 - at most 100 queries per request (400, `too many queries`);
 - the body must arrive within 30 seconds;
 - at most 4 × GOMAXPROCS requests are checked at once; the rest wait their turn rather than fail.
 
-The largest shipped query is about 10 KB.
+The largest shipped query is about 27 KB. A hidden variable can add over 100 KB to it: the AI usage pages pass each panel the list of prompts per ticket. Matching takes about 20 ms at 300 KB and 70 ms at 1 MiB.
 
 ## Configuration
 
